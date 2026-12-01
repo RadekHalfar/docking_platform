@@ -1,6 +1,6 @@
 # Stage 1 — T: tooling and test foundations
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 <!-- NOT STARTED · DESIGNING · AWAITING APPROVAL · IN PROGRESS · AWAITING ACCEPTANCE · BLOCKED (reason) · DONE (YYYY-MM-DD) -->
 
 Kind: **tooling** · Module: M4 · Closes: R0-10, R0-40, R0-42, R0-49, R0-80, R0-81, R0-82, R0-84
@@ -457,6 +457,24 @@ The live tests inside a throwaway stack: `-m docker` on `test_docker_integration
 
 **7. Commits in this stage:** see the list in the hand-over (`git log --oneline stage-1-start..HEAD`).
 
+### Re-close after acceptance findings (2026-12-01)
+- **F1 (needs Python ≥ 3.12):** fixed test-first in `17211ed`. `pytest_configure` checks the
+  interpreter before anything else and stops with a usage error (exit 4). Regression tests:
+  `tests/test_tiers_and_guards.py::TestPythonVersion` (the message, the passing versions, and a
+  whole session on a simulated 3.10 stopping before collection). Real check on a genuine Python 3.10:
+  ```
+  $ docker run --rm -v "$PWD:/w:ro" -w /w python:3.10-slim sh -c "pip install -q pytest==8.4.1; python -m pytest -q -p no:cacheprovider"
+  ERROR: This test suite needs Python 3.12 or newer; this is Python 3.10.22. Use a 3.12 environment with the locked packages: `python3.12 -m venv .venv && . .venv/bin/activate && pip install --require-hashes -r requirements.txt` (docs/install.md).
+  exit=4
+  ```
+  `docs/install.md` states the requirement and the virtual environment.
+- Full suite: `python3 -m pytest -q -p no:cacheprovider` → `1589 passed, 95 skipped, 37 deselected`;
+  Docker-tier harness checks (they start inner sessions through the changed plugin):
+  `4 passed`; spec files unchanged since approval; `pre-commit run --all-files` → every hook Passed;
+  gitleaks over `stage-1-start..HEAD` → no leaks. Mutation: the changed file is
+  `tests/suite_plugin.py`, which mutmut cannot score (see above); not rerun.
+- Unfixed issues: none new.
+
 Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
@@ -467,6 +485,7 @@ Status: AWAITING ACCEPTANCE
   `typing_extensions`/pydantic mismatch) instead of saying what is wrong. Expected: a run on an
   interpreter older than 3.12 stops at once with one clear message naming the version found, the
   version needed and how to get the locked environment.
+  Fixed in `17211ed` (see the re-close note in the close report).
 
 ## Delivered
 Stage 1 made the suite evidence and laid the infrastructure later stages assume. A plain `pytest`

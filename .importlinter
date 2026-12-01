@@ -1,67 +1,115 @@
-# Architecture contracts (import-linter), architecture_rules.md A6. Python example.
-# Layout assumed (L2):
-#   myapp/features/<slice>/{api,application,domain,infrastructure}
-#   myapp/platform/<capability>/{port,fake,adapters}
-#   myapp/shared/   myapp/bootstrap/
-# L1 projects: keep core-is-pure and api-uses-use-cases-only with one "slice"; drop slices-independent.
-# Existing codebases: the ratchet. List today's violations under ignore_imports, one comment line
-# above each naming its baseline finding; refactoring stages delete lines; the list only shrinks.
-# Newer import-linter versions also accept wildcards such as myapp.features.*.domain.
+# Architecture contracts (import-linter), architecture_rules.md A6. Level L3:
+# docs/adr/0001-architecture-level.md; module map: docs/architecture.md.
+# Run: lint-imports (CI job `architecture` in .github/workflows/ci.yml).
+#
+# Ratchet: today's violations are listed under ignore_imports, one comment line above each
+# naming its baseline finding (docs/reviews/R0-baseline-2026-12-01.md). Refactoring stages
+# delete lines; the list only shrinks. Adding a line needs an ADR.
+#
+# nlp_orchestrator.py is a top-level module, not a package, so import-linter cannot take it
+# as a root; the CLI's imports are checked in review until it moves into a package.
 
 [importlinter]
-root_package = myapp
+root_packages =
+    common
+    services
+    ui
+    ui_nice
 include_external_packages = True
 
-[importlinter:contract:slice-layers]
-name = Inside each slice: api -> application -> domain
+[importlinter:contract:system-layers]
+name = Front end -> UI core -> services -> common
 type = layers
-containers =
-    myapp.features.ingest_document
-    myapp.features.search_documents
 layers =
-    api
-    application
-    domain
+    ui_nice
+    ui
+    services
+    common
 
-[importlinter:contract:slices-independent]
-name = Slices keep their internals private
+[importlinter:contract:deployed-parts-independent]
+name = Separately deployed services share only common
 type = independence
 modules =
-    myapp.features.ingest_document
-    myapp.features.search_documents
+    services.rcsb_downloader
+    services.ligand_preparer
+    services.protein_preparer
+    services.moldina_runner
+    services.llm_orchestrator
 
-[importlinter:contract:core-is-pure]
-name = Domain and application depend on ports, not adapters, frameworks or SDKs
+[importlinter:contract:tool-logic-is-transport-free]
+name = Tool service logic does not depend on the HTTP server
+type = forbidden
+as_packages = False
+source_modules =
+    services.rcsb_downloader
+    services.ligand_preparer
+    services.protein_preparer
+    services.moldina_runner
+forbidden_modules =
+    flask
+    waitress
+    common.mcp_base
+    common.mcp_tooling
+    common.mcp_bootstrap
+
+[importlinter:contract:ui-core-framework-free]
+name = The UI core does not import a UI framework
 type = forbidden
 source_modules =
-    myapp.features.ingest_document.domain
-    myapp.features.ingest_document.application
-    myapp.features.search_documents.domain
-    myapp.features.search_documents.application
+    ui
 forbidden_modules =
-    myapp.platform.llm.adapters
-    myapp.platform.storage.adapters
-    myapp.features.ingest_document.infrastructure
-    myapp.features.search_documents.infrastructure
-    myapp.bootstrap
+    nicegui
     fastapi
-    sqlalchemy
-    httpx
-    anthropic
-    openai
-# Ratchet example (existing codebase):
-# ignore_imports =
-#     # R0-12: domain model imports the ORM; removed in Stage 4
-#     myapp.features.ingest_document.domain.models -> sqlalchemy
+    starlette
 
-[importlinter:contract:api-uses-use-cases-only]
-name = Inbound adapters reach outbound adapters only through use cases
+[importlinter:contract:common-runtime-free]
+name = common runs in every image: no chemistry or UI runtimes
 type = forbidden
 source_modules =
-    myapp.features.ingest_document.api
-    myapp.features.search_documents.api
+    common
 forbidden_modules =
-    myapp.platform.llm.adapters
-    myapp.platform.storage.adapters
-    myapp.features.ingest_document.infrastructure
-    myapp.features.search_documents.infrastructure
+    rdkit
+    meeko
+    gemmi
+    nicegui
+    pandas
+    plotly
+
+[importlinter:contract:llm-adapters-via-factory]
+name = LLM provider adapters are built only by the factory
+type = forbidden
+source_modules =
+    ui
+    ui_nice
+    services.llm_orchestrator.orchestrator
+    services.llm_orchestrator.workflow_llm_parser
+    services.llm_orchestrator.workflow_parser
+    services.llm_orchestrator.interactive_session
+    services.llm_orchestrator.workflow_state_manager
+forbidden_modules =
+    services.llm_orchestrator.llm_adapters
+allow_indirect_imports = True
+ignore_imports =
+    # R0-A2: Ollama model listing/pull calls adapter functions directly instead of the factory or a port
+    ui.ollama_models -> services.llm_orchestrator.llm_adapters
+
+[importlinter:contract:gui-through-ui-core]
+name = The NiceGUI front end reaches the orchestrator only through the UI core
+type = forbidden
+source_modules =
+    ui_nice
+forbidden_modules =
+    services
+allow_indirect_imports = True
+ignore_imports =
+    # R0-A1: chat drawer calls the request parser module directly
+    ui_nice.chat_drawer -> services.llm_orchestrator.workflow_llm_parser
+    # R0-A1: results tab imports SAVED_RESULTS_DIRNAME and skipped_ligand_notes directly
+    ui_nice.results_tab -> services.llm_orchestrator.interactive_session
+    ui_nice.results_tab -> services.llm_orchestrator.orchestrator
+    # R0-A1: sessions tab runs compare_jobs directly
+    ui_nice.sessions_tab -> services.llm_orchestrator.job_comparator
+    # R0-A1: settings dialog imports the NO_LLM_PROVIDER constant (whole-package exemption)
+    ui_nice.settings_dialog -> services.llm_orchestrator
+    # R0-A1: setup tab calls describe_rerun_plan directly
+    ui_nice.setup_tab -> services.llm_orchestrator.rerun_planner

@@ -26,6 +26,7 @@ repos:
       - id: import-linter
         name: architecture contracts (import-linter)
         entry: lint-imports
-        language: system
+        language: python
+        additional_dependencies: [import-linter==2.15]
         pass_filenames: false
         types: [python]

@@ -1,26 +1,28 @@
-# The same gates as pre-commit, plus the full hermetic suite, dependency audit and contracts.
-# Python/uv example; swap setup and commands for your stack.
+# Architecture contracts, secrets scan and the accepted-push backstop.
+# The test suite runs in tests.yml (host tier, GUI tier, real dock).
 name: ci
 on: [push, pull_request]
 jobs:
-  checks:
+  architecture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # import-linter reads the source statically; the project's own dependencies are not needed.
+      - run: pip install import-linter==2.15
+      - run: lint-imports          # contracts and ratchet exceptions in .importlinter
+
+  secrets:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0              # gitleaks scans history
-      - uses: astral-sh/setup-uv@v5
-      - run: uv sync --frozen
-      - run: uv run ruff check .
-      - run: uv run mypy src
-      - run: uv run lint-imports      # architecture contracts (with ratchet exceptions, if any)
-      - run: uv run pytest -q -m "not live"
-      - run: uv run pip-audit         # dependency vulnerabilities
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # Interchange contracts (multi-module): validate examples and fixtures against the schema.
-      # - run: uvx check-jsonschema --schemafile contracts/<name>/<name>.v1.schema.json contracts/<name>/examples/valid/*.json
 
   # Backstop (P-7.5): every push to the default branch should land on an accepted stage.
   # A warning means an owner override (git push --no-verify) or a bypass of the playbook hooks.

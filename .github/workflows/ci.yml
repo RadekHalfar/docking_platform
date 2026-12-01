@@ -1,5 +1,5 @@
-# Architecture contracts, secrets scan and the accepted-push backstop.
-# The test suite runs in tests.yml (host tier, GUI tier, real dock).
+# Architecture contracts, lint, types, the lint ratchet, contracts, the CI guard, the secrets
+# scan and the accepted-push backstop. The test suite runs in tests.yml.
 name: ci
 on: [push, pull_request]
 jobs:
@@ -13,6 +13,77 @@ jobs:
       # import-linter reads the source statically; the project's own dependencies are not needed.
       - run: pip install import-linter==2.15
       - run: lint-imports          # contracts and ratchet exceptions in .importlinter
+
+  # ruff (installed by its own pre-commit repo), the import contracts and gitleaks, on every file.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements.txt
+      - run: pre-commit run --all-files
+
+  # mypy on common/ and services/llm_orchestrator/ (pyproject.toml). Reporting only until Stage 15:
+  # it prints the count next to the recorded baseline and never fails the run.
+  types:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements.txt
+      - name: mypy (reporting)
+        run: |
+          mypy | tail -1 || true
+          echo "baseline: $(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["tool"]["stage-baselines"]["mypy_errors"])') errors"
+
+  # The ruff baseline and the import-linter exceptions may only shrink.
+  ratchet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compare with the base commit
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          base="${PR_BASE:-$PUSH_BEFORE}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]              || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base="$(git merge-base HEAD "origin/$DEFAULT_BRANCH")"
+          fi
+          python tools/ratchet.py check --base "$base"
+
+  # Contract schemas, the producer's examples and the consumers' pinned copies.
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements.txt
+      - run: python tools/check_contracts.py
+
+  # Plan Q7: no workflow configures a paid LLM provider or passes an LLM key.
+  ci-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements.txt
+      - run: python tools/ci_guard.py
 
   secrets:
     runs-on: ubuntu-latest

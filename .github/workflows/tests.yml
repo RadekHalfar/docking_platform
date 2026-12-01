@@ -1,15 +1,19 @@
 name: Tests
 
-# Runs the pytest suite on every push/PR. Hermetic unit tests only -- the
-# `integration` marker (real network/service calls) is excluded here and
-# self-skips anyway when no live endpoint/API key is configured.
+# The host tier on Linux and Windows, and the image tiers (GUI, chemistry, real dock) in images
+# built here. Plain `pytest` selects no opt-in tier (integration, validation, docker, image) and
+# fails on any socket connect, docker process or new file in the repository.
 on:
   push:
   pull_request:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
@@ -17,43 +21,54 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+      - name: Install dependencies (hashed locks)
+        run: pip install --require-hashes -r requirements.txt
 
-      - name: Run tests
-        run: python -m pytest -m "not integration"
+      - name: Run the host tier
+        run: python -m pytest -p no:cacheprovider
 
-  # The GUI tier: NiceGUI, pandas and plotly exist only in
-  # the ui image, so the job above skips these tests. Run in the image built
-  # here, exactly as locally (README "Running Tests").
+  # The GUI tier: NiceGUI, pandas and plotly exist only in the ui image. --fail-on-skip: a broken
+  # image cannot turn the tier green by skipping it (R0-82).
   gui-tier:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - name: Build the base and ui images
-        run: |
-          docker build -f docker/base.Dockerfile -t mcp-docking-base:latest .
-          docker build -f Dockerfile.ui -t mcp-docking-ui:latest .
+        run: ./docker_build.sh --service base --service ui
 
       - name: Run the GUI tier
         run: >
           docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace
           mcp-docking-ui:latest
-          python -m pytest -c ui_nice/pytest.ini
+          python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider --fail-on-skip
           tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
 
-  # A real dock: the Moldina binary is only in its own image, and
-  # the job above mocks it. No network or running service is needed.
+  # The chemistry tier: RDKit, Meeko and gemmi exist only in the preparer images.
+  chemistry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the base and ligand-preparer images
+        run: ./docker_build.sh --service base --service ligand-preparer
+
+      - name: Run the chemistry tier
+        run: >
+          docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace
+          mcp-ligand-preparer:latest
+          python -m pytest -p no:cacheprovider --fail-on-skip
+          tests/test_ligand_preparer.py tests/test_protein_preparer.py tests/test_mcp_contract.py
+          tests/test_integration.py
+
+  # A real dock: the Moldina binary is only in its own image, and the host tier mocks it.
   real-docking:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - name: Build the base and moldina-runner images
-        run: |
-          docker build -f docker/base.Dockerfile -t mcp-docking-base:latest .
-          docker build -f docker/moldina_runner.Dockerfile -t mcp-moldina-runner:latest .
+        run: ./docker_build.sh --service base --service moldina-runner
 
       - name: Run a real dock
         run: >

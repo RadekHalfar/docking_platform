@@ -28,6 +28,11 @@ jobs:
       - name: Build installer
         run: pyinstaller --onefile --name docking-platform-installer installer/install.py
 
+      # Smoke-run the built binary before publishing it (R0-84).
+      - name: Run the installer binary with --dry-run
+        shell: bash
+        run: ./dist/docking-platform-installer${{ runner.os == 'Windows' && '.exe' || '' }} --dry-run
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

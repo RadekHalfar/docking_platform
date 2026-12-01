@@ -128,3 +128,9 @@ The part that turns a **Request** into a **Workflow** and runs its **Steps** by 
 
 **Front end**:
 A way a user drives the **Orchestrator**: the web GUI or the command-line interface.
+
+**Throwaway stack**:
+A compose project of its own (`dockingtest-<id>`) that a test or a person starts from the
+platform's images, with its own ports and volumes, and removes afterwards; it never shares
+containers, ports or job folders with a running stack. Built by `tools/stack_harness.py`.
+_Avoid_: test stack, live stack (for this)

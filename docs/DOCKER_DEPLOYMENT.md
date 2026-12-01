@@ -361,38 +361,32 @@ docker volume ls
 
 ## Testing
 
-### Run Full Test Suite In Docker
+### Run The Test Suite In Docker
 
 ```bash
-# Make sure services are running
-docker compose up -d
+# The host tier (no network, no services, no Moldina binary): needs no running stack
+docker compose --profile dev run --rm --no-deps script-runner python -m pytest -p no:cacheprovider
 
-# Run all tests from script-runner (integration tests included)
-docker compose --profile dev run --rm \
-  -e SERVICE_HOST=host.docker.internal \
-  script-runner python -m pytest tests/ --tb=short
-
-# Optional: run only slow tests
-docker compose --profile dev run --rm \
-  -e SERVICE_HOST=host.docker.internal \
-  script-runner python -m pytest tests/ -m "slow" --tb=short
+# The live-service tests run in a throwaway stack of their own, started from the host;
+# they never use a running stack (see tests/test_docker_integration.py)
+DOCKING_IMAGE_TAG=latest python3 -m pytest -m docker
 ```
 
-`SERVICE_HOST=host.docker.internal` allows containerized tests to reach host-published service ports.
-
 `script-runner` has neither the GUI packages nor the Moldina binary, so the
-GUI tier and the real-docking test skip here; run them with their own
+GUI tier and the real-docking test do not run here; run them with their own
 commands ([GUI Tests](#gui-tests), [Real Docking Tests](#real-docking-tests)).
-The hermetic suite alone is `python -m pytest -m "not integration"`.
+Opt-in tiers (`integration`, `validation`, `docker`, `image`) run only when `-m`
+names them.
 
 ### GUI Tests
 
 `nicegui`, `pytest-asyncio`, `pandas` and `plotly` are only in the `ui`
-service's image (`Dockerfile.ui`), not in `script-runner`'s or
-`requirements.txt`. So the tests that need them (`tests/test_nicegui_*.py`,
+service's image (`Dockerfile.ui`, from `requirements/ui.txt`), not in
+`script-runner`'s or the host's. So the tests that need them (`tests/test_nicegui_*.py`,
 `tests/test_ui_comparison.py`, `tests/test_ui_results_rendering.py`)
 `pytest.importorskip` them and skip under the default suite. Run them for
-real via the `ui` image, with their own pytest config:
+real via the `ui` image, with their own pytest config (add `--fail-on-skip`, as
+CI does, so a missing package fails the run instead of skipping it):
 
 ```bash
 docker compose run --rm --no-deps ui \
@@ -400,8 +394,7 @@ docker compose run --rm --no-deps ui \
   tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
 ```
 
-This is a third test tier (alongside the hermetic default and the opt-in
-`integration` marker). CI runs it in its own `gui-tier` job
+This is a test tier of its own, selected by file rather than by marker. CI runs it in its own `gui-tier` job
 (`.github/workflows/tests.yml`), which builds the base and `ui` images and
 runs the same files in them. The
 framework-free GUI logic in `ui/core/` is tested by `tests/test_ui_core_*.py`,
@@ -579,15 +572,12 @@ docker exec mcp-rcsb-downloader curl -s http://ligand-preparer:8002/health
 
 ### Integration Tests Cannot Reach Services
 
-**Problem:** Docker integration tests fail to connect when run from script-runner.
+**Problem:** a `docker`-tier test fails while starting its throwaway stack.
 
-**Fix:** Set service host for containerized test process.
-
-```bash
-docker compose --profile dev run --rm \
-  -e SERVICE_HOST=host.docker.internal \
-  script-runner python -m pytest tests/test_docker_integration.py --tb=short
-```
+**Fix:** the stack uses images tagged `DOCKING_IMAGE_TAG` (default `latest`); build them first
+(`./docker_build.sh --tag <tag>`), and check Compose is 2.24 or newer (`docker compose version`),
+which the override `docker/compose.harness.yml` needs. `python3 tools/stack_harness.py up --tag <tag>`
+starts the same stack by hand and prints its project name for `health` and `down`.
 
 ### Real Docking Tests
 

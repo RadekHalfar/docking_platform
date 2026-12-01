@@ -1,23 +1,83 @@
 # Install and quickstart
 
-Kept current from Stage 0; every command here is run by the docs audit in review stages.
+Kept current from Stage 1; every command here is run by the docs audit in review stages. The
+longer guides are [INSTALLATION.md](INSTALLATION.md) (native setup, troubleshooting) and
+[DOCKER_DEPLOYMENT.md](DOCKER_DEPLOYMENT.md) (the compose stack in depth).
 
 ## Prerequisites
-- <runtime and version>
-- <package manager>
+- Docker Desktop (Windows, macOS) or Docker Engine with the Compose plugin (Linux); Compose
+  2.24 or newer for the throwaway test stack
+- 8 GB RAM, about 10 GB free disk for the images and their build layers
+- For development on the host: Python 3.12 and git (`pre-commit` installs its own tools)
 
 ## Install
+
+### With the installer (Windows, macOS, Linux)
+The installer is a single Python script that needs a clone of this repository: it checks for
+Docker (installing it on Linux), builds the images with `docker compose build`, starts the stack,
+waits for the GUI and writes a launcher script (`docking-platform.bat` on Windows,
+`.command` on macOS, `.sh` on Linux).
+
 ```
-<clone, install dependencies>
+git clone <this repository> && cd docking_platform
+python installer/install.py --dry-run      # print the steps only
+python installer/install.py                # do them
+```
+
+The same script is published as a single-file binary per platform
+(`docking-platform-installer` for Windows, macOS and Linux) by the `Build Installer` workflow on a
+version tag; each binary is smoke-run with `--dry-run` before upload.
+
+### With docker compose
+```
+./docker_build.sh                          # Linux, macOS (Windows: .\docker_build.ps1)
+docker compose up -d                       # the four tool services and the GUI
+```
+`./docker_build.sh --tag <tag>` builds every image under another tag, and
+`DOCKING_IMAGE_TAG=<tag> docker compose up -d` runs them; the default tag is `latest`, so a
+build under another tag never replaces the images a running stack uses.
+
+Each image installs only its own pinned, hashed requirements: `requirements/base.txt` in every
+image, plus `ligand-preparer.txt`, `protein-preparer.txt` or `ui.txt`. Regenerate the locks from
+their `.in` files with `tools/lock_requirements.sh` (runs uv in a container).
+
+### For development on the host
+```
+pip install --require-hashes -r requirements.txt   # base + dev tooling, hashed
 pre-commit install
 ```
 
 ## Run
-```
-<start command>
-```
+- GUI: <http://localhost:3000> once `docker compose up -d` reports the services healthy.
+- CLI: `docker compose --profile dev run --rm script-runner python nlp_orchestrator.py --help`.
+
+### Running services natively (without their containers)
+The services and the orchestrator read these environment variables:
+
+| Variable | Read by | Default | Meaning |
+|---|---|---|---|
+| `MCP_RCSB_DOWNLOADER_URL` | orchestrator, GUI, CLI | `http://localhost:8001` | where the RCSB downloader listens |
+| `MCP_LIGAND_PREPARER_URL` | orchestrator, GUI, CLI | `http://localhost:8002` | ligand preparer |
+| `MCP_PROTEIN_PREPARER_URL` | orchestrator, GUI, CLI | `http://localhost:8003` | protein preparer |
+| `MCP_MOLDINA_RUNNER_URL` | orchestrator, GUI, CLI | `http://localhost:8004` | docking runner |
+| `MCP_SERVER_THREADS` | every tool service (`common/mcp_base.py`) | `8` | waitress worker threads |
+| `MCP_HEALTH_RESERVE_THREADS` | every tool service | `4` | threads kept free so `/health` answers under load |
+| `MOLDINA_PATH` | moldina-runner | none (the image sets `/usr/local/bin/moldina`) | the Moldina binary |
+| `MOLDINA_WSL_DISTRO` | moldina-runner on Windows | `Ubuntu` | WSL distribution that runs the Linux Moldina binary |
+| `OUTPUT_BASE` | GUI | `/workspace/orchestrator_output` | the shared job-folder root |
+
+A preparer run natively also needs its chemistry lock:
+`pip install --require-hashes -r requirements.txt -r requirements/ligand-preparer.txt` (or
+`protein-preparer.txt`).
 
 ## Test
 ```
-<full suite command>
+python3 -m pytest                                  # host tier: no socket, no docker, no repo writes
+python3 -m pytest -m integration                   # live tier: RCSB or an LLM (local Ollama by default)
+DOCKING_IMAGE_TAG=<tag> python3 -m pytest -m docker  # throwaway stack and image checks
+python3 -m pytest tests/acceptance/<id>            # one stage's spec tests
 ```
+The GUI, chemistry and real-dock tiers run inside their images; the exact commands are in
+CLAUDE.md and `.github/workflows/tests.yml`. A throwaway stack by hand:
+`python3 tools/stack_harness.py up --tag <tag>`, then `health --project <name>` and
+`down --project <name>`.

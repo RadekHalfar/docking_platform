@@ -67,8 +67,8 @@ docker compose ps
 # 5. Optional: an LLM for chat and the natural-language CLI
 #    (see "Choose an LLM" below)
 
-# 6. Optional: run full tests in Docker
-docker compose --profile dev run --rm -e SERVICE_HOST=host.docker.internal script-runner python -m pytest tests/ --tb=short
+# 6. Optional: run the host test tier in Docker (no socket, no docker, no repo writes)
+docker compose --profile dev run --rm --no-deps script-runner python -m pytest -p no:cacheprovider
 # GUI (NiceGUI) tests need the ui image instead (see docs/DOCKER_DEPLOYMENT.md#gui-tests):
 docker compose run --rm --no-deps ui python -m pytest -c ui_nice/pytest.ini tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
 ```
@@ -357,19 +357,34 @@ docking_platform/
 │   └── build.sh                # Freezes install.py into a single-file executable
 │
 ├── tests/                       # Unit and integration tests
+│   ├── conftest.py, suite_plugin.py  # Opt-in tiers, the default-tier guards, the throwaway_stack fixture
+│   ├── acceptance/<id>/        # A stage's acceptance checks (written by the acceptance-author only)
+│   ├── characterization/<id>/  # Characterisation tests pinned before a structural change
+│   ├── contract/<id>/          # Port contract suites
 │   ├── fixtures/               # Test data (benzene.sdf, water.sdf, ...)
 │   ├── test_*.py               # Per-module/service tests
 │   ├── test_mcp_contract.py    # Orchestrator -> MCP tool -> service signatures
 │   ├── test_integration.py     # Download-then-prepare, in process (RCSB mocked)
 │   ├── test_real_docking.py    # A real dock with the real Moldina binary
-│   └── test_docker_integration.py  # Tests against live Docker services
+│   └── test_docker_integration.py  # Live services, run inside a throwaway stack (-m docker)
 │
 ├── docker/                      # Docker configurations
 │   ├── base.Dockerfile         # Base image with common dependencies + non-root user
 │   ├── rcsb_downloader.Dockerfile
 │   ├── ligand_preparer.Dockerfile
 │   ├── protein_preparer.Dockerfile
-│   └── moldina_runner.Dockerfile
+│   ├── moldina_runner.Dockerfile
+│   └── compose.harness.yml     # Override for a throwaway test stack (tools/stack_harness.py)
+│
+├── requirements/                # Hashed per-image locks: base, ligand-preparer, protein-preparer, ui, dev (.in -> .txt)
+├── contracts/                   # Machine-readable interchange contracts: schemas and examples
+├── tools/                       # Development tooling
+│   ├── stack_harness.py        # Throwaway compose stack for tests (never the owner's stack)
+│   ├── ratchet.py              # ruff baseline / import-linter exceptions may only shrink
+│   ├── check_contracts.py      # Validates contract schemas and both sides' examples
+│   ├── ci_guard.py             # No paid LLM provider or LLM key in CI
+│   ├── lock_requirements.sh    # Recompiles requirements/*.txt with hashes (uv, in a container)
+│   └── mutate.sh               # mutmut on given files, in a container
 │
 ├── docs/                        # Documentation
 │   ├── API.md                  # MCP tool specifications
@@ -403,8 +418,9 @@ docking_platform/
 ├── docker_build.ps1/.sh         # Docker build scripts
 ├── docking-platform-installer.spec  # PyInstaller-generated (not committed, see installer/build.sh)
 │
-├── requirements.txt             # Python dependencies
-├── pytest.ini                   # Pytest configuration
+├── requirements.txt             # Host development entry point (base + dev locks)
+├── pytest.ini                   # Pytest configuration (markers, opt-in tiers)
+├── ruff.toml, pyproject.toml    # ruff (with its baseline), mypy and mutmut configuration
 ├── .env.example                 # Environment variable reference
 ├── .gitignore                   # Git ignore rules
 ├── README.md                    # This file
@@ -414,9 +430,9 @@ docking_platform/
 ### Running Tests
 
 ```bash
-# The hermetic suite: no network, no services, no Moldina binary. What CI runs.
-python3 -m pytest -m "not integration"
-# Expected: ~1,360 passing, ~12 skipping (the GUI tier below, and Windows-only checks)
+# The host tier: no network, no services, no Moldina binary. What CI runs on Linux and Windows.
+# It cannot open a socket, start docker or leave a file in the repo (the run fails if it does).
+python3 -m pytest
 
 # The GUI tier (nicegui/pandas/plotly live only in the ui image)
 docker compose run --rm --no-deps ui python -m pytest -c ui_nice/pytest.ini tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
@@ -425,13 +441,13 @@ docker compose run --rm --no-deps ui python -m pytest -c ui_nice/pytest.ini test
 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
   mcp-moldina-runner:latest python -m pytest tests/test_real_docking.py -p no:cacheprovider
 
-# The live-service tests (requires the stack running)
-docker compose up -d
-docker compose --profile dev run --rm -e SERVICE_HOST=host.docker.internal script-runner python -m pytest tests/test_docker_integration.py -v
+# The live-service tests, in a throwaway stack of their own (never a running one)
+DOCKING_IMAGE_TAG=latest python3 -m pytest -m docker
 ```
 
-Tests that need a live service, the network or the Moldina binary carry the
-`integration` marker, so `-m "not integration"` is always safe to run offline.
+Opt-in tiers run only when `-m` names them: `integration` (RCSB or an LLM), `validation`
+(redocking), `docker` (throwaway stack, image checks) and `image` (inside a service image).
+A plain `python3 -m pytest` runs none of them.
 
 ## Key Features
 

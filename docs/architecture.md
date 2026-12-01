@@ -48,6 +48,7 @@ inside the GUI process or the CLI process.
 | `nlp_orchestrator.py` | Command-line front end, interactive Session loop | `main()` (CLI) | `common`, `services.llm_orchestrator` |
 | `installer/` | One-file installer: installs Docker, builds images, starts the stack | `install.py` (CLI) | stdlib only |
 | Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common` |
+| `tools/` | Development tooling: the **Throwaway stack** harness, lint ratchet, contract checker, CI guard, requirement locks, mutation runner (not part of any image) | CLI | stdlib, jsonschema, pyyaml; docker CLI |
 
 Module-level import graph (from an AST scan of every tracked `.py` file, 2026-12-01; no cycles):
 
@@ -101,5 +102,6 @@ There is no single composition root; each process wires itself:
 ## Enforcement
 `lint-imports` reads `.importlinter`. It runs in the pre-commit hook and in the CI job
 `architecture` (`.github/workflows/ci.yml`). Ratchet exceptions remaining: 7, listed in
-`.importlinter` (R0-A1 ×6, R0-A2 ×1). `nlp_orchestrator.py` is a top-level module, which
+`.importlinter` (R0-A1 ×6, R0-A2 ×1); `tools/ratchet.py check` in the CI job `ratchet` fails a
+push that grows that count or ruff's baseline. `nlp_orchestrator.py` is a top-level module, which
 import-linter cannot take as a root, so its imports are checked in review only.

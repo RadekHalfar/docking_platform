@@ -1,0 +1,4 @@
+# Keep shell scripts and the playbook's git hook at LF on every platform, so they run from
+# Git Bash and WSL even when the repo is cloned with Git for Windows (core.autocrlf=true).
+*.sh        text eol=lf
+.playbook/* text eol=lf

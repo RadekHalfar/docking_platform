@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Playbook pre-push hook, installed as .git/hooks/pre-push by the playbook's init-project script.
+# Git runs it for every push, however git was started (terminal, script, Python), so it backs up
+# the agent's git-guard hook. It blocks:
+#   - deleting a remote branch or tag
+#   - non-fast-forward (force) pushes to branches
+#   - pushing a branch tip that carries no stage-<id>-done tag (only accepted work is published)
+# The owner can override deliberately with `git push --no-verify`; the agent is blocked from that.
+zero=0000000000000000000000000000000000000000
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$local_sha" = "$zero" ]; then
+    echo "pre-push (playbook): deleting $remote_ref is blocked." >&2; status=1; continue
+  fi
+  case "$remote_ref" in refs/tags/*) continue ;; esac
+  if [ "$remote_sha" != "$zero" ] && ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+    echo "pre-push (playbook): $remote_ref would not fast-forward (force push, or the remote moved: fetch and let the owner merge)." >&2; status=1; continue
+  fi
+  if ! git tag --points-at "$local_sha" | grep -Eq '^stage-.+-done$'; then
+    echo "pre-push (playbook): $remote_ref tip ${local_sha:0:12} has no stage-<id>-done tag; only accepted work is pushed. Owner override: git push --no-verify." >&2; status=1
+  fi
+done
+exit $status

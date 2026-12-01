@@ -1,0 +1,38 @@
+# The same gates as pre-commit, plus the full hermetic suite, dependency audit and contracts.
+# Python/uv example; swap setup and commands for your stack.
+name: ci
+on: [push, pull_request]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0              # gitleaks scans history
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run mypy src
+      - run: uv run lint-imports      # architecture contracts (with ratchet exceptions, if any)
+      - run: uv run pytest -q -m "not live"
+      - run: uv run pip-audit         # dependency vulnerabilities
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Interchange contracts (multi-module): validate examples and fixtures against the schema.
+      # - run: uvx check-jsonschema --schemafile contracts/<name>/<name>.v1.schema.json contracts/<name>/examples/valid/*.json
+
+  # Backstop (P-7.5): every push to the default branch should land on an accepted stage.
+  # A warning means an owner override (git push --no-verify) or a bypass of the playbook hooks.
+  accepted-push:
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0              # brings the tags
+      - name: Pushed tip carries an acceptance tag
+        run: |
+          tag="$(git tag --points-at HEAD | grep -E '^stage-.+-done$' || true)"
+          if [ -n "$tag" ]; then echo "accepted: $tag"
+          else echo "::warning::default branch moved to $(git rev-parse --short HEAD) without a stage-<id>-done tag (owner override, or a bypass of the playbook hooks)"; fi

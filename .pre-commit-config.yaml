@@ -1,0 +1,31 @@
+# Gates that run on every commit, the agent's and yours (playbook G1, G6).
+# After copying: `pre-commit install` and `pre-commit autoupdate` (pins current versions).
+# The git-guard hook refuses agent commits until `pre-commit install` has run.
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.18.0          # replaced by `pre-commit autoupdate`
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.5.0           # replaced by `pre-commit autoupdate`
+    hooks:
+      - id: check-added-large-files
+      - id: detect-private-key
+      - id: check-merge-conflict
+
+  # Python example: swap for your stack's tools. Keep the suite fast enough to run per commit;
+  # move slow tiers to CI.
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff
+        entry: ruff check
+        language: system
+        types: [python]
+      - id: import-linter
+        name: architecture contracts (import-linter)
+        entry: lint-imports
+        language: system
+        pass_filenames: false
+        types: [python]

@@ -1,0 +1,67 @@
+# Architecture contracts (import-linter), architecture_rules.md A6. Python example.
+# Layout assumed (L2):
+#   myapp/features/<slice>/{api,application,domain,infrastructure}
+#   myapp/platform/<capability>/{port,fake,adapters}
+#   myapp/shared/   myapp/bootstrap/
+# L1 projects: keep core-is-pure and api-uses-use-cases-only with one "slice"; drop slices-independent.
+# Existing codebases: the ratchet. List today's violations under ignore_imports, one comment line
+# above each naming its baseline finding; refactoring stages delete lines; the list only shrinks.
+# Newer import-linter versions also accept wildcards such as myapp.features.*.domain.
+
+[importlinter]
+root_package = myapp
+include_external_packages = True
+
+[importlinter:contract:slice-layers]
+name = Inside each slice: api -> application -> domain
+type = layers
+containers =
+    myapp.features.ingest_document
+    myapp.features.search_documents
+layers =
+    api
+    application
+    domain
+
+[importlinter:contract:slices-independent]
+name = Slices keep their internals private
+type = independence
+modules =
+    myapp.features.ingest_document
+    myapp.features.search_documents
+
+[importlinter:contract:core-is-pure]
+name = Domain and application depend on ports, not adapters, frameworks or SDKs
+type = forbidden
+source_modules =
+    myapp.features.ingest_document.domain
+    myapp.features.ingest_document.application
+    myapp.features.search_documents.domain
+    myapp.features.search_documents.application
+forbidden_modules =
+    myapp.platform.llm.adapters
+    myapp.platform.storage.adapters
+    myapp.features.ingest_document.infrastructure
+    myapp.features.search_documents.infrastructure
+    myapp.bootstrap
+    fastapi
+    sqlalchemy
+    httpx
+    anthropic
+    openai
+# Ratchet example (existing codebase):
+# ignore_imports =
+#     # R0-12: domain model imports the ORM; removed in Stage 4
+#     myapp.features.ingest_document.domain.models -> sqlalchemy
+
+[importlinter:contract:api-uses-use-cases-only]
+name = Inbound adapters reach outbound adapters only through use cases
+type = forbidden
+source_modules =
+    myapp.features.ingest_document.api
+    myapp.features.search_documents.api
+forbidden_modules =
+    myapp.platform.llm.adapters
+    myapp.platform.storage.adapters
+    myapp.features.ingest_document.infrastructure
+    myapp.features.search_documents.infrastructure

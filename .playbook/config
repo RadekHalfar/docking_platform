@@ -1,0 +1,7 @@
+# Opts this repo into the playbook's mechanical stops (read by the hooks as key=value data).
+# Branches where code commits need an open, owner-approved work item:
+main_branches=main master
+# Folders where only the acceptance-author writes spec tests, one subfolder per work item id:
+independent_dirs=tests/acceptance tests/characterization tests/contract evals
+# Paths that can be committed without an open work item (design and docs); extended regex:
+design_paths=^(docs/|\.playbook/|GLOSSARY\.md$|CLAUDE\.md$|AGENTS\.md$|CODING_STANDARDS\.md$|README\.md$|CHANGELOG\.md$)

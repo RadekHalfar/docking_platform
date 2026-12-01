@@ -1,0 +1,6 @@
+# Extras of mcp-docking-ui on top of base.txt.
+-c base.txt
+nicegui==3.17.1
+plotly==7.1.0
+pandas==3.0.6
+pytest-asyncio==1.4.0     # the GUI test tier (NiceGUI's User fixture is async)

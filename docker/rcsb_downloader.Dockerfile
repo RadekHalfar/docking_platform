@@ -4,7 +4,8 @@
 # Build with: docker build -f docker/rcsb_downloader.Dockerfile -t mcp-rcsb-downloader:latest .
 # Run with: docker run -p 8001:8001 -v ./cache:/app/cache mcp-rcsb-downloader:latest
 
-FROM mcp-docking-base:latest
+ARG BASE_TAG=latest
+FROM mcp-docking-base:${BASE_TAG}
 
 LABEL service="rcsb_downloader"
 LABEL port="8001"

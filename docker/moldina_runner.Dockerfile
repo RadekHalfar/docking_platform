@@ -4,7 +4,8 @@
 # Build with: docker build -f docker/moldina_runner.Dockerfile -t mcp-moldina-runner:latest .
 # Run with: docker run -p 8004:8004 -v ./cache:/app/cache mcp-moldina-runner:latest
 
-FROM mcp-docking-base:latest
+ARG BASE_TAG=latest
+FROM mcp-docking-base:${BASE_TAG}
 
 LABEL service="moldina_runner"
 LABEL port="8004"

@@ -17,7 +17,12 @@ echo "==========================================================================
 echo ""
 
 # Parse arguments
+#   --tag <tag>      image tag (default: latest); services build FROM the base with the same
+#                    tag, so another tag never replaces the images a running stack uses
+#   --service <s>    build one service (repeatable)
+#   --no-cache
 NO_CACHE=""
+TAG="latest"
 SERVICES=()
 
 while [[ $# -gt 0 ]]; do
@@ -28,6 +33,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --service)
             SERVICES+=("$2")
+            shift 2
+            ;;
+        --tag)
+            TAG="$2"
             shift 2
             ;;
         *)
@@ -61,7 +70,7 @@ build_image() {
     
     start_time=$(date +%s)
     
-    if docker build -f "$dockerfile" -t "$tag" $NO_CACHE .; then
+    if docker build -f "$dockerfile" -t "$tag" --build-arg "BASE_TAG=$TAG" $NO_CACHE .; then
         end_time=$(date +%s)
         duration=$((end_time - start_time))
         echo -e "${GREEN}✅ Successfully built $service in ${duration}s${NC}"
@@ -82,22 +91,22 @@ total_start_time=$(date +%s)
 for service in "${SERVICES[@]}"; do
     case $service in
         base)
-            build_image "base" "docker/base.Dockerfile" "mcp-docking-base:latest" "Base image with Python and scientific libraries"
+            build_image "base" "docker/base.Dockerfile" "mcp-docking-base:$TAG" "Base image with Python and scientific libraries"
             ;;
         rcsb-downloader)
-            build_image "rcsb-downloader" "docker/rcsb_downloader.Dockerfile" "mcp-rcsb-downloader:latest" "RCSB PDB structure downloader"
+            build_image "rcsb-downloader" "docker/rcsb_downloader.Dockerfile" "mcp-rcsb-downloader:$TAG" "RCSB PDB structure downloader"
             ;;
         ligand-preparer)
-            build_image "ligand-preparer" "docker/ligand_preparer.Dockerfile" "mcp-ligand-preparer:latest" "Ligand preparation service"
+            build_image "ligand-preparer" "docker/ligand_preparer.Dockerfile" "mcp-ligand-preparer:$TAG" "Ligand preparation service"
             ;;
         protein-preparer)
-            build_image "protein-preparer" "docker/protein_preparer.Dockerfile" "mcp-protein-preparer:latest" "Protein preparation service"
+            build_image "protein-preparer" "docker/protein_preparer.Dockerfile" "mcp-protein-preparer:$TAG" "Protein preparation service"
             ;;
         moldina-runner)
-            build_image "moldina-runner" "docker/moldina_runner.Dockerfile" "mcp-moldina-runner:latest" "Moldina molecular docking service"
+            build_image "moldina-runner" "docker/moldina_runner.Dockerfile" "mcp-moldina-runner:$TAG" "Moldina molecular docking service"
             ;;
         ui)
-            build_image "ui" "Dockerfile.ui" "mcp-docking-ui:latest" "NiceGUI web UI"
+            build_image "ui" "Dockerfile.ui" "mcp-docking-ui:$TAG" "NiceGUI web UI"
             ;;
         *)
             echo -e "${RED}Unknown service: $service${NC}"

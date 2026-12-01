@@ -1,0 +1,7 @@
+# Host development and CI tooling, on top of base.txt (root requirements.txt installs both).
+-c base.txt
+jsonschema==4.26.0        # tools/check_contracts.py
+mypy==2.4.1               # CI `types` job (reporting until Stage 15)
+types-requests==2.33.0.20261030
+types-PyYAML==6.0.12.20261122
+pre-commit==4.6.2         # CI `lint` job

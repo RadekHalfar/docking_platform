@@ -1,0 +1,4 @@
+# Extras of mcp-ligand-preparer on top of base.txt.
+-c base.txt
+-r chemistry.in
+dimorphite-dl==2.1.0      # ligand protonation at pH (Stage 3)

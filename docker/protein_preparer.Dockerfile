@@ -4,7 +4,12 @@
 # Build with: docker build -f docker/protein_preparer.Dockerfile -t mcp-protein-preparer:latest .
 # Run with: docker run -p 8003:8003 -v ./cache:/app/cache mcp-protein-preparer:latest
 
-FROM mcp-docking-base:latest
+ARG BASE_TAG=latest
+FROM mcp-docking-base:${BASE_TAG}
+
+# This image's extras on top of the base, from its hashed lock.
+COPY requirements/protein-preparer.txt /app/requirements/protein-preparer.txt
+RUN pip install --require-hashes -r /app/requirements/protein-preparer.txt
 
 LABEL service="protein_preparer"
 LABEL port="8003"

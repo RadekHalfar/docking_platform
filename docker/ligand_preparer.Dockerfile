@@ -4,7 +4,12 @@
 # Build with: docker build -f docker/ligand_preparer.Dockerfile -t mcp-ligand-preparer:latest .
 # Run with: docker run -p 8002:8002 -v ./cache:/app/cache mcp-ligand-preparer:latest
 
-FROM mcp-docking-base:latest
+ARG BASE_TAG=latest
+FROM mcp-docking-base:${BASE_TAG}
+
+# This image's extras on top of the base, from its hashed lock.
+COPY requirements/ligand-preparer.txt /app/requirements/ligand-preparer.txt
+RUN pip install --require-hashes -r /app/requirements/ligand-preparer.txt
 
 LABEL service="ligand_preparer"
 LABEL port="8002"

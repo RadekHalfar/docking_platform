@@ -1,0 +1,5 @@
+# Extras of mcp-protein-preparer on top of base.txt.
+-c base.txt
+-r chemistry.in
+pdb2pqr==3.8.0            # receptor protonation (Stage 2)
+propka==3.5.1             # pKa prediction for pdb2pqr (Stage 2)

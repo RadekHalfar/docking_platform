@@ -1,6 +1,9 @@
 # Docker Compose configuration for MCP Docking System
 # Orchestrates all microservices with proper networking and volumes
 #
+# Image tags come from DOCKING_IMAGE_TAG (default `latest`), so images built under another tag
+# (./docker_build.sh --tag <tag>) never replace the ones a running stack uses.
+#
 # Usage:
 #   docker-compose up -d          # Start all services in background
 #   docker-compose ps             # Check service status
@@ -25,10 +28,12 @@ services:
   # Downloads protein and ligand structures from RCSB PDB
   rcsb-downloader:
     <<: *service-common
-    image: mcp-rcsb-downloader:latest
+    image: mcp-rcsb-downloader:${DOCKING_IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: docker/rcsb_downloader.Dockerfile
+      args:
+        BASE_TAG: ${DOCKING_IMAGE_TAG:-latest}
     container_name: mcp-rcsb-downloader
     # Host-side port is configurable via .env (RCSB_DOWNLOADER_PORT) to work
     # around "Address already in use" without touching the container's own
@@ -55,10 +60,12 @@ services:
   # Prepares ligands for docking (protonation, PDBQT conversion)
   ligand-preparer:
     <<: *service-common
-    image: mcp-ligand-preparer:latest
+    image: mcp-ligand-preparer:${DOCKING_IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: docker/ligand_preparer.Dockerfile
+      args:
+        BASE_TAG: ${DOCKING_IMAGE_TAG:-latest}
     container_name: mcp-ligand-preparer
     # See rcsb-downloader above: host port configurable via .env, container
     # port fixed at 8002 to match the healthcheck.
@@ -84,10 +91,12 @@ services:
   # Prepares proteins for docking (clean, add H, PDBQT conversion)
   protein-preparer:
     <<: *service-common
-    image: mcp-protein-preparer:latest
+    image: mcp-protein-preparer:${DOCKING_IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: docker/protein_preparer.Dockerfile
+      args:
+        BASE_TAG: ${DOCKING_IMAGE_TAG:-latest}
     container_name: mcp-protein-preparer
     # See rcsb-downloader above: host port configurable via .env, container
     # port fixed at 8003 to match the healthcheck.
@@ -113,10 +122,12 @@ services:
   # Executes molecular docking with Moldina/Vina
   moldina-runner:
     <<: *service-common
-    image: mcp-moldina-runner:latest
+    image: mcp-moldina-runner:${DOCKING_IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: docker/moldina_runner.Dockerfile
+      args:
+        BASE_TAG: ${DOCKING_IMAGE_TAG:-latest}
     container_name: mcp-moldina-runner
     # See rcsb-downloader above: host port configurable via .env, container
     # port fixed at 8004 to match the healthcheck.
@@ -182,7 +193,7 @@ services:
   #   docker compose --profile dev run --rm script-runner python nlp_orchestrator.py "Download 6lu7 and ATP, prepare and dock"
   script-runner:
     profiles: ["dev"]
-    image: mcp-docking-base:latest
+    image: mcp-docking-base:${DOCKING_IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: docker/base.Dockerfile
@@ -232,7 +243,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.ui
-    image: mcp-docking-ui:latest
+      args:
+        BASE_TAG: ${DOCKING_IMAGE_TAG:-latest}
+    image: mcp-docking-ui:${DOCKING_IMAGE_TAG:-latest}
     container_name: mcp-ui
     ports:
       - "127.0.0.1:3000:3000"

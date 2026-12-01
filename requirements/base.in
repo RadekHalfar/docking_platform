@@ -1,0 +1,12 @@
+# Shared core, installed in mcp-docking-base and so in every image. Compile with
+# tools/lock_requirements.sh; never edit the .txt by hand.
+requests==2.34.2
+flask==3.1.3
+waitress==3.0.2           # production WSGI server for the MCP services (common/mcp_base.py)
+pydantic==2.14.3          # common/schemas.py
+pyyaml==6.0.3             # ui/worker_cap.py, run through the script-runner as well as the UI
+# Test runner: every image runs its own test tier (gui-tier, chemistry, real-docking).
+# Leaving the runtime images is Stage 18's slimming.
+pytest==9.2.0
+pytest-mock==3.17.0
+pytest-cov==7.1.0

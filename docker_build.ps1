@@ -6,9 +6,13 @@
 #   -Services <service1,service2,...>  Build specific services only
 #   -NoCache                           Build without using cache
 #   -Parallel                          Build images in parallel (faster)
+#   -Tag <tag>                         Image tag (default: latest); services build FROM the
+#                                      base with the same tag, so another tag never replaces
+#                                      the images a running stack uses
 
 param(
     [string[]]$Services = @(),
+    [string]$Tag = "latest",
     [switch]$NoCache,
     [switch]$Parallel
 )
@@ -22,36 +26,36 @@ Write-Host ""
 $allServices = @{
     "base" = @{
         dockerfile = "docker/base.Dockerfile"
-        tag = "mcp-docking-base:latest"
+        tag = "mcp-docking-base:$Tag"
         description = "Base image with Python and scientific libraries"
     }
     "rcsb-downloader" = @{
         dockerfile = "docker/rcsb_downloader.Dockerfile"
-        tag = "mcp-rcsb-downloader:latest"
+        tag = "mcp-rcsb-downloader:$Tag"
         description = "RCSB PDB structure downloader"
         depends = @("base")
     }
     "ligand-preparer" = @{
         dockerfile = "docker/ligand_preparer.Dockerfile"
-        tag = "mcp-ligand-preparer:latest"
+        tag = "mcp-ligand-preparer:$Tag"
         description = "Ligand preparation service"
         depends = @("base")
     }
     "protein-preparer" = @{
         dockerfile = "docker/protein_preparer.Dockerfile"
-        tag = "mcp-protein-preparer:latest"
+        tag = "mcp-protein-preparer:$Tag"
         description = "Protein preparation service"
         depends = @("base")
     }
     "moldina-runner" = @{
         dockerfile = "docker/moldina_runner.Dockerfile"
-        tag = "mcp-moldina-runner:latest"
+        tag = "mcp-moldina-runner:$Tag"
         description = "Moldina molecular docking service"
         depends = @("base")
     }
     "ui" = @{
         dockerfile = "Dockerfile.ui"
-        tag = "mcp-docking-ui:latest"
+        tag = "mcp-docking-ui:$Tag"
         description = "NiceGUI web UI"
         depends = @("base")
     }
@@ -107,7 +111,8 @@ function Build-DockerImage {
     $buildArgs = @(
         "build",
         "-f", $Config.dockerfile,
-        "-t", $Config.tag
+        "-t", $Config.tag,
+        "--build-arg", "BASE_TAG=$Tag"
     )
     
     if (-not $UseCache) {
@@ -159,9 +164,9 @@ if ($Parallel -and $servicesToBuild.Count -gt 1) {
     foreach ($service in $servicesToBuild) {
         $config = $allServices[$service]
         $jobs += Start-Job -ScriptBlock {
-            param($svc, $cfg, $cache)
-            & docker build -f $cfg.dockerfile -t $cfg.tag $(if (-not $cache) { "--no-cache" }) .
-        } -ArgumentList $service, $config, (-not $NoCache)
+            param($svc, $cfg, $cache, $baseTag)
+            & docker build -f $cfg.dockerfile -t $cfg.tag --build-arg "BASE_TAG=$baseTag" $(if (-not $cache) { "--no-cache" }) .
+        } -ArgumentList $service, $config, (-not $NoCache), $Tag
     }
     
     # Wait for all jobs

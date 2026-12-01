@@ -1,6 +1,6 @@
 # Stage 1 — T: tooling and test foundations
 
-Status: NOT STARTED
+Status: AWAITING APPROVAL
 <!-- NOT STARTED · DESIGNING · AWAITING APPROVAL · IN PROGRESS · AWAITING ACCEPTANCE · BLOCKED (reason) · DONE (YYYY-MM-DD) -->
 
 Kind: **tooling** · Module: M4 · Closes: R0-10, R0-40, R0-42, R0-49, R0-80, R0-81, R0-82, R0-84
@@ -15,15 +15,16 @@ playbook's Stage-0 role.
 
 ## Scope
 - In:
-  - **Tiers and markers:** `pytest.ini` selecting no opt-in tier by default; `integration`,
-    `validation` and `acceptance` registered; `tests/acceptance/<id>/`,
-    `tests/characterization/<id>/` and `tests/contract/<id>/` created with a README each naming the
-    acceptance-author as their only writer.
-  - **Socket guard:** the default host tier cannot open a socket at all (not merely "the markers are
-    deselected"), and no test writes outside `tmp_path`.
+  - **Tiers and markers:** `pytest.ini` selecting no opt-in tier by default; the opt-in tiers
+    `integration`, `validation`, `docker` and `image` and the label `acceptance` registered;
+    `tests/acceptance/<id>/`, `tests/characterization/<id>/` and `tests/contract/<id>/` created
+    with a README each naming the acceptance-author as their only writer.
+  - **Guards:** the default host tier cannot open a socket at all (not merely "the markers are
+    deselected"), cannot start a `docker` process, and fails if it leaves a new file in the repo.
   - **Throwaway-stack harness:** a script and fixture that bring up a compose project with its own
     project name and output volume, and tear it down on pass and on failure; used by every
-    stack-dependent stage and never pointed at the owner's stack.
+    stack-dependent stage and never pointed at the owner's stack. The two test files that today
+    send work to whatever listens on `localhost:8001-8004` move onto it.
   - **Split base (CF-5):** `mcp-docking-base` keeps the shared core; each service Dockerfile
     installs its own extras, every requirement pinned to an exact version with hashes; the chemistry
     stack (rdkit, meeko, gemmi, and the pdb2pqr/PROPKA/Dimorphite-DL additions Stages 2–3 need) only
@@ -38,59 +39,301 @@ playbook's Stage-0 role.
     here so Stages 2–4 can write their result-field sections against it.
   - **CI:** a `chemistry` job running the chemistry tier in the preparer images; a check that the
     `.importlinter` exception count and the ruff baseline cannot grow; a guard that no paid LLM
-    provider is configured in CI (Q7); a per-OS dry-run step for the installer; `.coveragerc`.
+    provider is configured in CI (Q7); a per-OS dry-run step for the installer; `.coveragerc`; the
+    host tier on Windows as well as Linux.
   - **Fixes:** the two tests that write `./orchestrator_output`; the Windows CRLF test; the
     assertion-free test; the GUI tier's silent `importorskip` skip; real retry behaviour including
     `allowed_methods`.
   - **Docs:** `docs/install.md` and `docs/security.md` filled; README's structural claims (module
-    tree, test counts) corrected.
+    tree, test counts) corrected; CLAUDE.md's Commands section follows the new tiers.
 - Out: every product-code defect (Stages 2 onward); repo-wide mypy; the rest of the docs pass
-  (Stage 19b); digest pinning of base images and action SHAs (Stage 18, which builds on this
-  stage's per-service pins).
+  (Stage 19b); digest pinning of base images and action SHAs, and removing compilers and pytest
+  from the runtime images (Stage 18, which builds on this stage's per-service pins).
 
 ## Exit criteria
 - `python3 -m pytest` with no arguments, run with the owner's stack up, opens no socket (asserted
-  by a `socket` guard that fails the test session on connect), creates no job folder and leaves
-  `git status --porcelain` clean with no `./orchestrator_output`.
-- `python3 -m pytest -m validation` and `-m integration` select only their own tiers.
-- The host tier passes on this Windows host and on Linux, with no assertion-free test and no
-  `importorskip` that can turn a broken UI image green (the `gui-tier` CI job fails if that tier
-  skips).
+  by a `socket` guard that fails the test session on connect, even when the code under test
+  swallows the error), starts no `docker` process, creates no job folder and leaves
+  `git status --porcelain` clean with no new `./orchestrator_output` entry.
+- `python3 -m pytest -m validation`, `-m integration`, `-m docker` and `-m image` each select only
+  their own tier; `-m "not integration"` selects none of the opt-in tiers.
+- The host tier passes on this Windows host and on Linux (CI runs both), with no assertion-free
+  test; the `gui-tier` and `chemistry` CI jobs fail when any test in their tier skips
+  (`--fail-on-skip`), so a broken image cannot turn a tier green.
 - The throwaway-stack harness brings a stack up and down, under its own project name and volume,
-  in a test that asserts the owner's project name is never touched; teardown runs on a failing test
-  too (proven by a deliberately failing case).
-- Every image builds from the split base; `pip install --require-hashes` succeeds per image;
-  `rcsb-downloader`, `moldina-runner` and the UI image do **not** grow (sizes recorded before and
-  after, with growth of those three failing the criterion), and each image's installed package list
-  contains only its own extras.
-- `pre-commit run --all-files` passes with `ruff` installed by the hook itself; `mypy` reports on the
-  two named packages in CI with its baseline count recorded; CI fails a pushed increase in the ruff
-  baseline or in `.importlinter`'s `ignore_imports` count (proven by a deliberate increase).
-- `mutmut` runs on a named file and reports surviving mutants (one proven run recorded).
-- The `contracts` CI job validates a sample schema and example pair and fails on a mismatch.
+  in a test that asserts every docker command it ran named its own project and that the owner's
+  containers keep their ids and start times; teardown runs on a failing test too (proven by a
+  deliberately failing inner session).
+- Every image builds from the split base (tag `stage1`); `pip install --require-hashes` succeeds
+  per image; `rcsb-downloader`, `moldina-runner` and the UI image are no larger than the recorded
+  `latest` sizes (1 989 096 923, 2 007 084 130 and 2 198 038 204 bytes); each image's `pip freeze`
+  is a subset of `requirements/base.txt` plus its own lock file; no chemistry package is in those
+  three; pdb2pqr and PROPKA import in `protein-preparer`, Dimorphite-DL in `ligand-preparer`.
+- `pre-commit run --all-files` passes with `ruff` installed by the hook itself; `mypy` reports on
+  the two named packages in CI, and its baseline count is recorded in `pyproject.toml` as
+  `[tool.stage-baselines] mypy_errors = <n>`; `tools/ratchet.py check` fails
+  when the ruff baseline or `.importlinter`'s `ignore_imports` count grows against a base commit
+  (proven by a deliberate increase in a temporary repository), and CI runs it on every push and
+  pull request.
+- `tools/mutate.sh` runs `mutmut` on a named file and reports surviving mutants (one proven run
+  on `common/http_retry.py`, recorded in the close report).
+- `tools/check_contracts.py` validates a sample schema and example pair and exits non-zero on a
+  mismatch, naming the file and the failing JSON pointer; the `contracts` CI job runs it.
+- `tools/ci_guard.py` fails when a workflow configures a paid LLM provider or passes an LLM API
+  key secret, and CI runs it.
 - `docs/install.md` covers the three installer platforms, the compose install and the native-run env
   vars (`MCP_SERVER_THREADS`, `MCP_HEALTH_RESERVE_THREADS`, `MOLDINA_WSL_DISTRO`, `MOLDINA_PATH`,
   the `MCP_*_URL` set); `docs/security.md` lists every open security surface with the stage that
   closes it, including SEC-02's unconfined path arguments (open until Stage 17).
 - `lint-imports`: 7 kept, 0 broken, 7 ignored (unchanged by this stage).
+- Smaller fixes: `build-installer.yml` runs each built binary with `--dry-run` before upload;
+  `.coveragerc` exists and `pytest.ini` has no `--disable-warnings`; `tests/test_http_retry.py`
+  drives one request through urllib3's retry loop per session, and the LLM session's
+  `allowed_methods` contains `POST`; README's module tree lists every top-level package and
+  `tools/`, and it states no test count; CLAUDE.md's Commands name the four opt-in tiers and the
+  harness CLI; GLOSSARY.md defines "Throwaway stack".
 
 ## Real-data example
 With the owner's compose stack running: `python3 -m pytest -q` finishes green while
 `docker compose -p <owner's project> ps` shows unchanged container ids and uptimes and the owner's
-`OUTPUT_BASE` has no new or modified entries; then the harness brings up its own stack, runs one
-`/health` call against it and tears it down.
+`OUTPUT_BASE` has no new or modified entries; then
+`python3 tools/stack_harness.py up --tag stage1` brings up its own stack,
+`python3 tools/stack_harness.py health --project <printed name>` reports all four tool services
+healthy, and `python3 tools/stack_harness.py down --project <printed name>` leaves no container,
+network or volume of that project behind.
 
 ## Design
 <!-- Written by /plan-stage. Ends with: Design approved YYYY-MM-DD (by /approve-stage). -->
 ### Approach
+Facts checked on 2026-12-01 (G3): host tier `1 failed (R0-80), 1394 passed, 95 skipped,
+11 deselected`; GUI tier in `mcp-docking-ui:latest` 214 passed, 0 skipped; chemistry files in
+`mcp-ligand-preparer:latest` 102 passed, 1 skipped (`test_mcp_contract.py:234`, a parametrised
+case for a tool with no required parameters). `test_real_docking.py` is marked `integration`, so
+plain deselection would also drop it from the `real-docking` CI job. `docker-compose.yml` hard-codes
+`container_name` and host ports, so a second project from the same file collides with the owner's
+stack unless an override resets both. Every image today is ~2 GB because the base installs the
+whole `requirements.txt`, chemistry included; nothing outside the two preparers imports rdkit,
+meeko or gemmi, and only `ligand_preparer` calls `obabel`. ruff 0.17.6 with
+`E4,E7,E9,F,B,I` finds 168 violations in 115 (file, rule) pairs across 73 files; mypy 2.4.1 finds
+73 errors in 8 of the 30 files in `common/` and `services/llm_orchestrator/`. pdb2pqr 3.8.0,
+PROPKA 3.5.1 and Dimorphite-DL 2.1.0 resolve together with rdkit 2026.9.1, meeko 0.8.0 and
+gemmi 0.7.5 (uv dry resolve). Docker 29.9.2, Compose v5.6.1 on this host.
+
+Slices, in build order; each is one test-first commit (`Stage: 1`):
+1. **Tiers and selection.** `pytest.ini` registers the markers; a conftest hook deselects any test
+   carrying an opt-in marker unless that marker's name appears in the `-m` expression. (A `-m` in
+   `addopts` would not do: a later `-m "not integration"` replaces it and would let `validation`
+   in.) `test_real_docking.py` moves from `integration` to `image`; the CI job adds `-m image`.
+   `--disable-warnings` goes; the `[coverage:*]` sections move to `.coveragerc`.
+2. **Guards** (active only when no opt-in tier is selected): the socket guard wraps
+   `socket.socket.connect`/`connect_ex` and records every attempt, raising at the call and
+   failing the session at `pytest_sessionfinish` even if the code under test caught the error;
+   `socket.socketpair` stays allowed (asyncio's Windows event loop builds its self-pipe with a
+   loopback socketpair). The docker guard wraps `subprocess.Popen` and refuses an argv whose
+   program is `docker`/`docker.exe`. The repo-write guard snapshots untracked and ignored paths
+   (a walk of the repo containing `tests/conftest.py`, including the inside of ignored folders such
+   as `orchestrator_output/`, skipping `.git/` and `__pycache__/`) at session start and fails the
+   session on any new entry. `--fail-on-skip` makes a session with any skip exit 1, listing them.
+3. **Test fixes:** R0-40 (`output_base=str(tmp_path)`), R0-80 (`write_bytes`), R0-81 (the LLM
+   smoke test asserts `check_health()` is true and fails, not skips, when configured but
+   unreachable; it skips a paid provider unless `ALLOW_PAID_LLM=1`, Q7), R0-42 (assert
+   `allowed_methods` contains `POST` for the LLM session, and one behavioural test per session
+   that drives a request through urllib3's retry loop with `HTTPConnectionPool._make_request`
+   patched to fail then succeed — no socket, so it runs under the guard), the
+   `test_mcp_contract.py` parametrisation stops generating a case for tools with no required
+   parameters (the skip carried no assertion; nothing is weakened); the second assertion-free
+   test the spec scan finds, `test_docking_stop.py::test_clear_without_flag_is_a_noop`, gains a
+   real assertion.
+4. **Spec-test layout:** the three directories with their READMEs; `pytester` enabled in
+   `tests/conftest.py` for the plugin tests.
+5. **Harness:** `tools/stack_harness.py` (library + CLI) and the `throwaway_stack` fixture;
+   `docker/compose.harness.yml` resets `container_name`, publishes each service on an ephemeral
+   `127.0.0.1` port, and replaces the `./cache`, `./demo_output` and `./orchestrator_output` bind
+   mounts with project-scoped named volumes. Images come from `DOCKING_IMAGE_TAG` (compose now
+   reads `mcp-*:${DOCKING_IMAGE_TAG:-latest}`); the harness never builds, so it never retags an
+   image the owner's stack uses. `test_docker_integration.py` and
+   `test_docking_stop_integration.py` move to the `docker` tier and take their service URLs from
+   the fixture.
+6. **Split base and locks:** `requirements/*.in` → `requirements/*.txt` compiled with hashes by
+   `tools/lock_requirements.sh` (uv in a throwaway `python:3.12-slim` container). Base installs
+   `base.txt`; each service Dockerfile installs its own lock with `--require-hashes`; Dockerfiles
+   take `ARG BASE_TAG=latest`. Preparer images keep every package they have today (no product
+   behaviour change) and gain the three additions; the three other images lose the chemistry.
+   The base's unhashed `pip install --upgrade pip setuptools wheel` goes; every `pip install` in a
+   Dockerfile reads a hashed lock with `--require-hashes`.
+   `docker_build.sh`/`.ps1` gain `--tag`. Root `requirements.txt` becomes the host development
+   entry point (`-r requirements/base.txt -r requirements/dev.txt`).
+7. **Lint and types:** `ruff.toml` (rule set `E4,E7,E9,F,B,I`; the baseline is its
+   `[lint.per-file-ignores]` table, generated from today's violations by
+   `tools/ratchet.py baseline`); pre-commit's `ruff` hook switches to `astral-sh/ruff-pre-commit`
+   at `v0.17.6`; `pyproject.toml` carries `[tool.mypy]` (files: `common`,
+   `services/llm_orchestrator`) and records the baseline count.
+8. **Ratchet:** `tools/ratchet.py count|check --base <ref>` counts ruff per-file-ignore pairs and
+   `.importlinter` `ignore_imports` lines at HEAD and at `<ref>` (via `git show`) and exits 1 when
+   either grew.
+9. **Contracts:** `tools/check_contracts.py [root]` following `docs/contracts/_template.md`'s
+   layout: `contracts/<name>/<name>.v<N>.schema.json` (checked against the Draft 2020-12
+   metaschema), producer examples `contracts/<name>/examples/*.json` validated against the highest
+   version, consumer copies `tests/fixtures/contracts/<name>/*.json` validated against the version
+   in `tests/fixtures/contracts/<name>/PINNED_VERSION`. An empty `contracts/` passes.
+   `docs/contracts/_template.md`'s compatibility-policy line is updated to this pin location
+   (consumer pins live with the consumer's fixtures, since both sides share one repository).
+10. **Mutation:** `pyproject.toml` `[tool.mutmut]`; `tools/mutate.sh <file>...` copies the repo
+    into a throwaway container from `mcp-docking-base:<tag>`, runs mutmut 3.9.0 there (mutmut 3
+    needs `fork`, so not on the Windows host) and prints the survivors; nothing is written to the
+    working tree.
+11. **CI:** see Public interface.
+12. **Docs:** `docs/install.md`, `docs/security.md`, README tree and counts, CLAUDE.md Commands,
+    GLOSSARY entry "Throwaway stack", the stale `docs/reviews/` comment in `.gitignore`.
+
+Decided here (delegated, reasons recorded): the opt-in selection is a conftest hook rather than
+`addopts -m` (reason above); the harness never builds and images carry a tag variable, so building
+this stage's images never retags the owner's `latest`; base apt packages stay as they are
+(slimming is Stage 18); the two tests that target the owner's stack move to the harness now,
+because the plan's live-validation decision forbids that target and the fixture exists in this
+stage; uv over pip-tools for locking (one static binary in a throwaway container, hashes for every
+published artifact of a pinned version, so Linux/amd64 and arm64 builds both verify).
+
 ### Public interface (used by the acceptance checks)
+- **Markers** (`pytest.ini`, `--strict-markers`): `integration` (live: RCSB or an LLM),
+  `validation` (redocking, Stage 5), `docker` (drives Docker from the host; throwaway stack and
+  image checks), `image` (runs inside a service image), `acceptance` (label only), `slow`. An item
+  with an opt-in marker (`integration`, `validation`, `docker`, `image`) is deselected unless the
+  marker's name occurs in the `-m` expression.
+- **Where it lives:** the selection hook, the three guards, `--fail-on-skip` and the
+  `throwaway_stack` fixture are all reachable by loading `tests/conftest.py` as a plugin (defined
+  there or imported by it); the repo-write guard watches the repository that `tests/conftest.py`
+  sits in.
+- **pytest options** (registered in `tests/conftest.py`): `--fail-on-skip`.
+- **Retry tests:** each behavioural test in `tests/test_http_retry.py` calls
+  `build_llm_retry_session` or `build_mcp_retry_session` in its own body (or through a helper in
+  that file), not through a fixture.
+- **Guard failures:** the session exits non-zero and the terminal summary names, per attempt, the
+  test node id and the address (socket), the argv (docker) or the new path (repo write).
+- **Harness, library** (`tools/stack_harness.py`):
+  `ThrowawayStack(project: str | None = None, tag: str = "latest", services: Sequence[str] = TOOL_SERVICES, runner=subprocess.run)`
+  with `.project` (always `dockingtest-<8 hex>` or a caller name with that prefix, else
+  `ValueError`), `.up()` (raises `RuntimeError` when the project already has containers; waits for health),
+  `.down()` (`docker compose -p <project> down -v --remove-orphans`), `.health(service) -> bool`
+  (`curl -sf http://localhost:<port>/health` through `docker compose exec`),
+  `.url(service) -> str` (`http://127.0.0.1:<published port>`), `.commands: list[list[str]]` (every
+  argv run), and use as a context manager (entering it starts the stack; leaving it runs `down()`
+  in `finally`). `TOOL_SERVICES =
+  ("rcsb-downloader", "ligand-preparer", "protein-preparer", "moldina-runner")`.
+- **Harness, CLI:** `python3 tools/stack_harness.py up [--project NAME] [--tag TAG] [--service S ...]`
+  (prints the project name), `health --project NAME` (exit 0 only if every service is healthy),
+  `down --project NAME`.
+- **Harness, fixture:** `throwaway_stack` (session scope, `docker` tier; image tag from
+  `DOCKING_IMAGE_TAG`, default `latest`) yields a started `ThrowawayStack` and sets the
+  `MCP_*_URL` env vars to its `.url()`s for the session.
+- **Compose:** `image: mcp-<service>:${DOCKING_IMAGE_TAG:-latest}`; `docker/compose.harness.yml`
+  as the override.
+- **Requirements:** `requirements/{base,ligand-preparer,protein-preparer,ui,dev}.in` and the
+  compiled `.txt` beside each; every non-comment line of a `.txt` is `name==version` followed by at
+  least one `--hash=sha256:`; `tools/lock_requirements.sh` regenerates them.
+- **Build:** `./docker_build.sh [--tag TAG] [--service S] [--no-cache]` and
+  `.\docker_build.ps1 -Tag TAG …`; every Dockerfile has `ARG BASE_TAG=latest`.
+- **Ratchet** (works on the git repository of its current directory): `python3 tools/ratchet.py count` prints `ruff_baseline=<n> importlinter_ignores=<n>`;
+  `check --base <ref>` exits 1 naming the count that grew; `baseline` rewrites `ruff.toml`'s
+  per-file-ignores from a `ruff check --output-format json` report on stdin and refuses to add a
+  pair that is not in the current table unless `--initial` is given.
+- **Contracts:** `python3 tools/check_contracts.py [ROOT]` (ROOT default: repo root; reads
+  `ROOT/contracts/` and `ROOT/tests/fixtures/contracts/`); exit 0 when all valid, 1 with one line
+  per failure `<file>: <json pointer>: <message>`.
+- **Mutation:** `tools/mutate.sh [--tag TAG] <file> ...` prints mutmut's results; exit 0 when it ran.
+- **CI guard:** `python3 tools/ci_guard.py [WORKFLOW_DIR]` exits 1 when any workflow sets
+  `LLM_PROVIDER` to anything other than `none` or `ollama`, or references a secret whose name
+  contains `API_KEY`, `OPENAI` or `ANTHROPIC`.
+- **CI jobs** (`.github/workflows/tests.yml`, `ci.yml`): `test` (matrix ubuntu + windows,
+  `pip install --require-hashes -r requirements.txt`, plain `python -m pytest`), `gui-tier` and
+  `chemistry` (built images, `--fail-on-skip`), `real-docking` (`-m image`), `lint`
+  (`pre-commit run --all-files`), `types` (mypy, reporting, never fails the run), `ratchet`,
+  `contracts`, `ci-guard`, plus the existing `architecture`, `secrets`, `accepted-push`;
+  `build-installer.yml` runs each built binary with `--dry-run` before upload.
+
 ### Slices, ports and adapters touched (A4 category for each dependency)
+No product port or adapter changes. Dependencies touched: Docker Engine and Compose (local
+stand-in, used directly by the harness through a `runner` seam so the unit tests fake it); PyPI
+(true external, reached only by the lock script and image builds, never by tests); GitHub Actions
+(true external, configuration only).
+
 ### Level check (does this stage fire an A0 trigger?)
+No. It adds no runtime, deployable or inbound adapter; `tools/` is development tooling outside the
+import-linter root packages.
+
 ### Data shapes and contract changes
+No interchange contract changes. New file formats owned by M4: the lock files, `ruff.toml`'s
+baseline table, the contracts directory layout above (first used by Stage 2) and the
+`PINNED_VERSION` file (one line, an integer). The compose `image:` change keeps `latest` as the
+default, so the owner's `docker compose up` is unchanged.
+
 ### Files
+- New: `requirements/*.in`, `requirements/*.txt`, `ruff.toml`, `pyproject.toml`, `.coveragerc`,
+  `docker/compose.harness.yml`, `tools/stack_harness.py`, `tools/ratchet.py`,
+  `tools/check_contracts.py`, `tools/ci_guard.py`, `tools/lock_requirements.sh`,
+  `tools/mutate.sh`, `contracts/README.md`, `tests/acceptance/README.md`,
+  `tests/characterization/README.md`, `tests/contract/README.md`, `tests/test_tiers_and_guards.py`,
+  `tests/test_stack_harness.py`, `tests/test_ratchet.py`, `tests/test_check_contracts.py`,
+  `tests/test_ci_guard.py`, `tests/test_requirements_locks.py`.
+- Changed: `pytest.ini`, `ui_nice/pytest.ini` (markers), `tests/conftest.py`,
+  `tests/test_llm_orchestrator.py`, `tests/test_ui_core_results_view.py`,
+  `tests/test_llm_adapters.py`, `tests/test_http_retry.py`, `tests/test_mcp_contract.py`,
+  `tests/test_real_docking.py`, `tests/test_docker_integration.py`,
+  `tests/test_docking_stop_integration.py`, `requirements.txt`, `docker/*.Dockerfile`,
+  `Dockerfile.ui`, `docker-compose.yml`, `docker_build.sh`, `docker_build.ps1`,
+  `.pre-commit-config.yaml`, `.github/workflows/{tests,ci,build-installer}.yml`, `.gitignore`,
+  `docs/install.md`, `docs/security.md`, `README.md`, `CLAUDE.md`, `GLOSSARY.md`,
+  `docs/architecture.md` (M4 file list), `docs/contracts/_template.md` (pin location),
+  `tests/test_docking_stop.py` (one assertion).
+
 ### Test seams (unit, contract/integration, live, evals)
+- **Selection and guards — `pytester` inner sessions (host unit).** Catches: wrong deselection
+  for each `-m` form, a connect that the code swallows, a socketpair wrongly blocked (real
+  Windows event loop on this host), a docker argv slipping through, a new repo file, a skip under
+  `--fail-on-skip`. Misses: a socket opened from a C extension that bypasses `socket.socket`
+  (none in the host tier today).
+- **Harness — fake `runner` (host unit).** Catches: a docker argv without `-p <own project>`, a
+  missing `down` after an exception, a project name without the prefix, refusing an occupied
+  project. Misses: whether Compose honours the `!reset`/`!override` tags — covered by the next seam.
+- **Harness — real Docker (`docker` tier).** Up, health, down against `DOCKING_IMAGE_TAG`
+  images, owner containers' ids and `StartedAt` compared before and after, and an inner failing
+  session proving teardown. Misses: nothing in scope; costs ~1–2 min per run.
+- **Locks — file parsing (host unit).** Catches an unpinned or unhashed line, a chemistry package
+  in `base.in`/`ui.in`. Misses: whether the hashes match PyPI — the image builds catch that.
+- **Images — `docker` tier.** `docker image inspect` sizes and `docker run --rm <image> pip
+  freeze` against the locks; import checks for the additions. Misses: runtime behaviour of the
+  added packages (Stages 2–3).
+- **Ratchet — temporary git repository (host unit).** Catches growth in either count against a
+  base commit, a missing base ref. Misses: the CI event's base selection — read in review.
+- **Contracts and CI guard — temporary trees (host unit).** Catch a mismatching example, an
+  invalid schema, a consumer copy against the wrong pinned version, a paid provider in a workflow.
+- **Mutation — one real run (`docker` tier, at close).** Proves the wiring; its numbers go in the
+  close report.
+- No live LLM or eval tier is touched.
+
 ### Dependencies added (with reasons)
+Pinned exactly; licences checked from PyPI metadata when the lock slice lands.
+- Runtime, preparer images only: `pdb2pqr==3.8.0` and `propka==3.5.1` (protein-preparer),
+  `dimorphite-dl==2.1.0` (ligand-preparer) — the owner's receptor and ligand pH decision; installed
+  here so the size and packaging cost is known before Stage 2 (CF-12). Not imported until
+  Stages 2–3.
+- Development only (`requirements/dev.txt` or a container): `ruff==0.17.6` (via pre-commit repo),
+  `mypy==2.4.1` with `types-requests` and `types-PyYAML`, `mutmut==3.9.0` (container only),
+  `jsonschema==4.26.0` (contract checker; was in `requirements.txt` with no importer),
+  `uv==0.13.10` (lock script, container only), `PyYAML` (already in the old `requirements.txt`;
+  the host tier's CI-workflow checks read YAML). `pre-commit` 4.6.2 is already on the host.
+
 ### Risks and open questions
+- Compose's `!reset`/`!override` tags need Compose ≥ 2.24; this host has v5.6.1, the CI runner's
+  version is checked when the `docker`-tier job is first wired (it is not run in CI in this stage).
+- A Windows CI runner may surface POSIX assumptions beyond R0-80; each one found is fixed in this
+  stage if it is a test bug, or filed as an issue if it is a product bug.
+- Building six `stage1` images adds ~8 GB on the host; the owner removes them after acceptance
+  and rebuilds `latest` with `./docker_build.sh` when they choose (the owner's stack is never
+  rebuilt or restarted by this stage).
+- mypy and ruff numbers above are for the pinned versions; a version bump re-baselines in its own
+  commit.
+- Open questions: none.
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/1/`

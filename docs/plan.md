@@ -1,59 +1,254 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/plan-project refactor docs/reviews/R0-baseline-2026-12-01.md` (order T → A → B → D3/D1 → C → D2 → F → D → D5 → D7 → D8; inputs in `.scratch/r0-baseline/issues/`).
+**Next step:** owner: review the plan; then `/plan-stage 1`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
 (get input files, prepare ligands, prepare protein, dock, visualize). The Workflow runs against
 separately deployed MCP tool services, with Sessions that support Reruns, Undo and Saved results.
 The codebase was built before the engineering playbook (Stage 0, legacy). The R0 baseline review
-recorded its state and the refactor plan follows from that review.
+recorded its state, and this plan refactors from that review: correctness of the scientific output
+first, then state integrity, then the ports and contracts an L3 system owes.
 
 **Decisions already made**
 - 2026-12-01 — Architecture level L3 with the Full process profile (owner, during R0; ADR 0001).
 - 2026-12-01 — R0 triage accepted as proposed; refactor order is correctness first:
   T → A → B → D3/D1 → C → D2 → F → D → D5 → D7 → D8 (owner, during R0).
+- 2026-12-01 — Docking scores must be trustworthy, not merely honestly labelled (owner): the
+  receptor PDBQT gets real AutoDock types and partial charges through Meeko's `Polymer` receptor
+  path, and `ph` is really applied — pdb2pqr/PROPKA for the receptor, Dimorphite-DL for ligands.
+  The hand-written writer stays only as a labelled fallback that reports `charges: none`.
+  Rejected: Open Babel `-p` alone (protonates by functional-group rules, with no regard for the
+  local protein environment, so it cannot support a defensible exit criterion).
+- 2026-12-01 — "Trustworthy" is proven by redocking, not by golden files alone (owner): Stage 5
+  re-docks the native ligand of three known complexes and requires the best pose within 2.0 Å RMSD
+  of the crystal pose. A complex that honestly misses stops for the owner with its measured number
+  and the named options (swap the complex, raise exhaustiveness within the cost budget, or accept
+  two of three with the third documented); the threshold is never relaxed to make a stage close (G2).
+- 2026-12-01 — Every result records the `preparation_version` and the charge and pH method, and
+  the Comparison view warns when it compares results produced by different versions (owner),
+  because the preparation fix makes every earlier affinity incomparable.
+- 2026-12-01 — The shared base image is split (owner): `mcp-docking-base` keeps the shared core,
+  and each service Dockerfile installs its own pinned extras, so the chemistry additions grow only
+  the two preparer images. Rejected: one shared `requirements.txt` for every image — it would
+  grow `rcsb-downloader`, `moldina-runner` and the UI image for packages they never import, undoing
+  part of the lean-install work. The split lands in Stage 1, before Stage 2 needs it, and carries
+  per-image hashed pins from the start.
+- 2026-12-01 — The orchestrator-to-service shared secret is written into Stages 13 and 14 (owner),
+  so the JSON-RPC envelope contract is authored with authentication and X1 reviews it once.
+  Rejected: adding it in Stage 17 — a newly required header is a breaking envelope change after
+  the only compatibility review, which would need a second review and an envelope v2.
+- 2026-12-01 — Cost ceiling (owner): the live LLM tier runs against the local Ollama by default;
+  a paid provider is exercised only when the owner asks, on its cheapest model, with a few calls at
+  most, and never in CI. The validation tier has a stated wall-clock budget per run (Q7).
+- 2026-12-01 — Stage ids are flat numbers in the accepted order, with the R0 working letter in the
+  stage name (owner); the R0 groups A, B, C, D and F are split so each stage closes in one pass.
+- 2026-12-01 — Stage 1 (T) doubles as the playbook's Stage 0: test tiers and markers, the
+  spec-test layout, the throwaway-stack harness, lint, types, mutation tooling, contract tooling,
+  the docs tree and the architecture tool (owner).
+- 2026-12-01 — Lint and types: ruff repo-wide with a baseline; mypy on `common/` and
+  `services/llm_orchestrator/` only, reporting from Stage 1 and blocking from Stage 15 (owner).
+  Rejected: repo-wide mypy — a baseline of thousands of errors on untyped code that nobody reads.
+- 2026-12-01 — Four modules take a Tier-3 gate each: M1 tool services (the four services plus
+  `common/mcp_base`, `mcp_client`, `pdb_geometry`, `docking_algorithm`, `docking_stop`, `schemas`),
+  M2 orchestrator and state (`services/llm_orchestrator`, `common/file_io`, `job_log`, `param_diff`,
+  `config`, `path_utils`, `utils`, `file_utils`, `http_retry`, `mcp_tooling`), M3 front ends (`ui`,
+  `ui/core`, `ui_nice`, `nlp_orchestrator.py`), M4 entry points and tooling (`installer/`,
+  `docker_build.*`, the example and benchmark scripts, CI workflows, the test and lint config, the
+  docs tree). Every file in the repo belongs to exactly one module.
+- 2026-12-01 — One contract stage produces all six MCP tool contracts, the shared JSON-RPC envelope
+  and the job-folder tree (owner), because every tool goes through `common/mcp_base`; the producing
+  stage writes its own result-field section as those fields land.
+- 2026-12-01 — The import-contract ratchet is an exit criterion, not Future Work (owner): R0-A1's
+  six lines are deleted by Stages 10 and 20, R0-A2's one line by Stage 11, reaching 0 at Stage 20.
+- 2026-12-01 — Live validation runs as a throwaway compose project with its own output volume,
+  never against the owner's running stack (owner).
 
-**Quality attributes:** to be set by `/plan-project`.
+**Quality attributes** (each checkable, each mapped to a stage or review)
+| ID | Attribute | Target | Proven by |
+|---|---|---|---|
+| Q1 | Scientific integrity | No tool reports success for output its own validator would reject; a parameter that is not applied says so in the result; the receptor PDBQT carries real AutoDock atom types and partial charges | Stages 2, 3, 4 exit criteria; Stage 5 redocking (best pose ≤ 2.0 Å RMSD, affinity within the recorded tolerance); correctness pass of every Tier-2; R11 |
+| Q2 | State integrity | A corrupt, concurrent or interrupted write never loses Revision history, and no Pose is ever labelled with Parameters that did not produce it | Stages 6, 6b, 8, 9, 10 exit criteria; R2, R3; R9 |
+| Q3 | Front-end parity | The same Session command yields the same decision in the CLI and the GUI, proven by one shared suite run against both front ends | Stages 10, 20 exit criteria; R10 |
+| Q4 | Portability | Adding an LLM provider or faking the tool services is a new adapter, a passing contract suite and a config entry — no use-case change | Stages 11, 13, 14, 22 exit criteria; architecture pass of every Tier-2 |
+| Q5 | Localhost-desktop security | No unauthenticated caller can write outside its own Job folder; no stored credential reaches a browser client; every base image and action is pinned | Stages 13, 16, 17, 18 exit criteria; R6; R11 |
+| Q6 | Suite trustworthiness | The default `pytest` invocation opens no socket and writes no repo state; ruff and scoped mypy run in pre-commit and CI (mypy blocking from Stage 15); the ruff baseline and the `.importlinter` exception count can only shrink, reaching 0 exceptions at Stage 20 | Stage 1 exit criteria (socket guard, CI growth check); Stage 15 (mypy blocking); Stage 20 (ratchet 0); the close checklist of every stage |
+| Q7 | Cost and runtime ceiling | Live LLM calls use the local Ollama unless the owner asks otherwise, and a paid provider's suite uses its cheapest model with at most a few calls, never in CI; one `-m validation` run finishes inside its stated wall-clock budget on the owner's host | Stage 1 (markers and the CI guard that no paid provider is configured there); Stage 5 (budget recorded and met); Stage 11 (providers exercised named in the close report); the mechanical-runs line of every review |
 
 **Architecture level:** L3 — evidence: four tool services and the GUI each run in their own container and runtime, talking MCP JSON-RPC over HTTP; plus long-running services, external RCSB and LLM APIs, and CLI, GUI and MCP inbound adapters. ADR: `docs/adr/0001-architecture-level.md`.
 **Process profile:** Full (follows the level; workplan guide §10)
-**Process:** follows playbook v2.4.8; deviations: none.
+**Process:** follows playbook v2.4.8; deviations: (1) the contract *documents* are completed at
+Stage 14 rather than alongside the first producing stage, because the owner's accepted order fixes
+the scientific output first — Stages 2, 3 and 4 each write the result-field section of their own
+tool contract as those fields land, so Stage 14 assembles rather than invents; (2) acceptance tests
+for the stack-dependent stages (5, 13, 14, 16, 17, 18, 19) run at close against a throwaway stack
+and not in CI, because they need the Moldina binary and real containers.
 
 # Part 1 — Critical findings
-Filled by `/plan-project`. Input: the 10 high findings in `docs/reviews/R0-baseline-2026-12-01.md`.
+| # | Finding | Why it matters | Resolution |
+|---|---|---|---|
+| CF-1 | The 10 high R0 findings all report success for wrong output or lost state; the suite passes with every one of them present (R0-41) | A green suite is currently no evidence of correct behaviour | Every **defect** stage fixes its named findings test-first, each with a regression test (G2, tdd); R0-41 is discharged by that rule, not by one stage |
+| CF-2 | "Trustworthy scores" had no checkable definition — R0 recommended either real chemistry or an honest "not applied" flag, and the plan cannot leave that open | Without a measured criterion, Stage 2 could close with output nobody can defend | Owner decided real chemistry; Stage 5 makes it checkable (2.0 Å RMSD on 6LU7, 1HSG, 3PTB) with an affinity tolerance and a pre-agreed stop-and-decide branch on a miss |
+| CF-3 | Fixing the receptor changes every affinity the platform has produced; saved bundles from before and after would sit side by side with nothing to tell them apart | A silent comparison across preparation versions is a new scientific defect introduced by the fix | Stage 2 records `preparation_version` plus the charge and pH method in every result and warns in the Comparison view |
+| CF-4 | R0 planned behaviour-unchanged refactor stages, but groups T, A and B exist to change behaviour | One exit-criteria template cannot serve both, and "characterisation green" would forbid the fixes | Every stage is labelled **tooling**, **defect** or **structural** (see the Stages legend) |
+| CF-5 | Every image is built `FROM mcp-docking-base`, which installs one shared `requirements.txt`, so the new chemistry dependencies would grow five images — including `rcsb-downloader`, `moldina-runner` and the UI, which never import them | A silent image regression would undo delivered lean-install work, and a criterion that only *records* a size delta can never fail | Stage 1 splits the base and gives each service its own pinned extras; Stages 2, 3 and 18 carry a size *ceiling* per image, with the two non-chemistry services and the UI image required not to grow |
+| CF-6 | No interchange contract exists for any of the six MCP tools, although the level is L3 (R0-46) | The contract is what makes separately deployed parts safe to change | Stages 2–4 write their own result-field sections; Stage 13 lands the envelope's authentication; Stage 14 assembles all seven contracts; X1 reviews both sides |
+| CF-7 | The shared job folder is a real interchange contract that no document covers, and the mount path differs per container | Four services and both front ends read and write it; a shape change breaks them silently | Part 2 lists the whole tree — manifest, checkpoints, results, progress, `job.log`, the Stage 9 run record, `docking_box.json`, `metadata.json`, the per-run files and the per-ligand logs — plus the saved bundle as its own contract |
+| CF-8 | ~20 deferred items from Phases 11–19 sat in the archive as one untriaged row | Deferred work with no trigger is work forgotten | Re-triaged into Future Work below, one row each; two are absorbed by R0 findings (the `FileLock` stale-lock item by R0-11 → Stage 6, the `workflow_results.json` merge staleness by Stage 15) |
+| CF-9 | `nlp_orchestrator.py` (1691 lines) cannot be checked by import-linter, and it holds Session logic that has already drifted from `ui/core` (R0-8, R0-47) | The one file the architecture tool cannot see is the one that drifted | Stage 10 moves the Session rules into one module both front ends use, with a mechanical proxy (an allow-list of CLI-adapter function names and a line-count bound); R10 reviews the file by hand |
+| CF-10 | The plan commits reviewers to live LLM calls across five adapters and repeated real redockings, with no bound on spend or runtime | A reviewer following the plan would spend the owner's credit and hours of CPU, and nothing would call it a violation | Q7, mapped to Stage 1's CI guard, Stage 5's budget, Stage 11's named providers and every review's mechanical-runs line |
+| CF-11 | The plan's own architecture target ("L2 inside each part") is scheduled by no stage: Stage 20 takes the ratchet to 0 but adds no A1/A2 contract and no slices | After Stage 22 the stated target would still be unmet, and the next reviewer would read the silence as an oversight | Deliberate: the parts stay flat-module L2-minus inside, recorded as a Future Work row with its trigger (a third inbound adapter or a second docking engine). Stage 20's close notes it in ADR 0001 rather than leaving it implied |
+| CF-12 | Stage 2's whole narrative rests on the Meeko version the image happens to resolve (`requirements.txt` says `meeko>=0.5.0`, unpinned), and it commits a golden PDBQT file while pinning was deferred to Stage 18 | An approved design could be invalidated by a surprise (G8), or the golden file could break on an unrelated rebuild | Stage 1's per-service extras pin the chemistry stack to exact versions; Stage 2's design records the resolved versions before approval and its golden file carries them. The probe on 2026-12-01 found Meeko 0.8.0, RDKit 2026.09.1, gemmi 0.7.5 and Open Babel 3.1.0 in `mcp-protein-preparer:latest`; pdb2pqr, PROPKA and Dimorphite-DL are absent, and their packaging cost is unverified until Stage 1 installs them |
 
 # Part 2 — Interchange contracts
-None yet. The MCP tool interfaces need contracts (R0-46); `/plan-project` schedules `/define-contract` per tool service.
+| Contract | Producer | Consumers | Format | Version | Location | Compatibility policy |
+|---|---|---|---|---|---|---|
+| JSON-RPC envelope (`/mcp`, `tools/list`, `tools/call`, error codes, the shared-secret header) | `common/mcp_base` in all four services | orchestrator via the tool-call port; any MCP client | JSON-RPC 2.0 over HTTP | v1 (authenticated from Stage 13) | `docs/contracts/mcp-envelope.md` | Additive only; a new error code is a minor version; codes follow the spec (-32700/-32600/-32602). A change to the authentication requirement is a major version and needs a compatibility review |
+| `search_ligands`, `download_structures` | `rcsb-downloader` | orchestrator | JSON schema + examples | v1 | `docs/contracts/rcsb-downloader.md` | Additive fields; a removed or retyped field is a major version with both sides in one stage |
+| `prepare_ligands`, `convert_docked_poses` | `ligand-preparer` | orchestrator | JSON schema + examples | v1 | `docs/contracts/ligand-preparer.md` | As above; `preparation_version`, `ph_applied` and a `partial` status are required result fields from Stage 3 |
+| `prepare_proteins` | `protein-preparer` | orchestrator | JSON schema + examples | v1 | `docs/contracts/protein-preparer.md` | As above; `charges`, `ph_applied` and `preparation_version` are required result fields from Stage 2 |
+| `run_docking` | `moldina-runner` | orchestrator | JSON schema + examples | v1 | `docs/contracts/moldina-runner.md` | As above; a terminal `docking_progress.json` state is required from Stage 4 |
+| Job folder tree: `workflow_manifest.json`, `checkpoints/`, `workflow_results.json`, `docking_progress.json`, `job.log`, the run record (Stage 9), `docking_box.json`, the per-run files (`center.txt`, `parameters.txt`, the stop flag) and `docking_results/*_moldina_output.log` | orchestrator and `moldina-runner` | both front ends, Comparison, Results view, the pose parser | JSON and text files on the shared volume, mounted at a different path per container (`common/path_utils`) | v1 | `docs/contracts/job-folder.md` | Additive keys only; every reader tolerates unknown keys and missing optional ones; a shape or filename change needs a compatibility review. The per-run filenames are part of the contract from Stage 4, and the log format from Stage 21 |
+| Saved results bundle: `saved_results/<name>/` with `metadata.json`, `docking_box.json`, poses and the results snapshot | the save gate (`ui/core/save_results`, shared with the CLI from Stage 10) | Results view, Comparison, the 3Dmol viewer | JSON + pose files | v1 | `docs/contracts/saved-bundle.md` | Additive keys only; `preparation_version` is required from Stage 2, and readers warn rather than fail on an older bundle |
 
 # Part 3 — Tooling and architecture
-- Tests: host tier `python3 -m pytest -m "not integration"`; GUI tier and chemistry tests in their Docker images (commands in `CLAUDE.md`); live tier `-m integration` (opt-in).
-- Architecture: contracts in `.importlinter` (7, ratchet of 7 exceptions), run by pre-commit and CI job `architecture`. Module map: `docs/architecture.md`.
-- Lint and types: none yet (R0-49).
-- Docs tree: README, docs/install.md, docs/architecture.md, docs/security.md, GLOSSARY.md, docs/contracts/, docs/adr/, docs/reviews/, docs/stages/, docs/devlog.md
+Decided at Stage 1 (which plays the playbook's Stage-0 role; the rows below are its target state).
+- Local dev: Docker Compose, Python 3.12 · CI: GitHub Actions — `test`, `gui-tier`, `chemistry`
+  (new in Stage 1), `real-docking`, `architecture`, `contracts` (new in Stage 1, runs the contract
+  tier), `secrets`, `accepted-push` · Runtime: Docker Compose, one container per tool service
+- Dependencies: a split base — `mcp-docking-base` installs the shared core, each service Dockerfile
+  installs its own extras, every file pinned to exact versions with hashes (CF-5); the chemistry
+  stack (rdkit, meeko, gemmi, pdb2pqr, propka, dimorphite-dl) lives only in the two preparer images
+- Stack: Flask + waitress (MCP services), NiceGUI (GUI), RDKit/Meeko/gemmi + pdb2pqr/PROPKA/
+  Dimorphite-DL (chemistry, from Stage 2), Moldina binary (docking); lint `ruff` (pinned via
+  pre-commit, baseline that can only shrink), types `mypy` on `common/` and
+  `services/llm_orchestrator/` (reporting from Stage 1, blocking from Stage 15), mutation testing
+  `mutmut` with `paths_to_mutate` configured in Stage 1 and run per stage close
+- Test tiers: unit · contract and integration against fakes and recorded fixtures (hermetic, what
+  CI runs) · spec tests per stage (`tests/acceptance/<id>/`, `tests/characterization/<id>/`,
+  `tests/contract/<id>/`, written by the acceptance-author) · GUI tier and chemistry tier in their
+  images · live tier, opt-in (`-m integration`) · redocking validation, opt-in (`-m validation`,
+  Stage 5). The default invocation selects none of the opt-in tiers and opens no socket (Stage 1's
+  socket guard). The throwaway-stack harness (its own project name, its own output volume,
+  teardown on pass and on failure) is a Stage 1 deliverable used by every stack-dependent stage
+- Contract tooling: JSON Schema per tool plus committed request/response examples, validated by
+  `jsonschema` in the `contracts` tier; each side keeps its pinned copy of the examples and CI
+  checks both against the schema (chosen in Stage 1)
+- Architecture: parts stay flat-module inside (CF-11); ports — `BaseLLMClient` (true external,
+  Stage 11 gains fake + contract suite), tool-call port (remote but owned, Stage 13),
+  `StructureSource` (true external, Stage 22); composition roots `services/*/server.py`,
+  `ui_nice/app.py`, `nlp_orchestrator.py::main`; enforcement `lint-imports` (`.importlinter`,
+  7 ratchet exceptions today, 0 at Stage 20), in pre-commit and the CI `architecture` job, with a
+  check that the exception count cannot grow
+- Docs tree: README, docs/install.md, docs/architecture.md, docs/security.md, GLOSSARY.md,
+  docs/contracts/, docs/adr/, docs/reviews/, docs/stages/, docs/devlog.md, docs/benchmarks/
 
 # Stages
+Kind: **tooling** = build, test and docs infrastructure; no product behaviour changes.
+**defect** = the named findings get regression tests, everything else stays characterisation-green.
+**structural** = behaviour unchanged, characterisation green, named ratchet lines deleted.
+The stage-close checklist (Tier 1) applies to every stage, review stages included; Full profile
+adds mutation testing on each stage's changed files.
+
 | ID | Delivers | Status | File |
 |---|---|---|---|
 | 0 | Legacy: the platform as built before the playbook | DONE (2026-12-01) | [stage](stages/0/stage.md) |
 | R0 | Baseline review: as-is architecture, glossary, level ADR, import-contract ratchet, triaged report | DONE (2026-12-01) | [stage](stages/R0/stage.md) |
+| 1 | T — foundations: tiers, markers, spec-test layout, split base with pinned extras, throwaway-stack harness, ruff, mypy, mutmut, contract tooling, docs tree (tooling) | NOT STARTED | [stage](stages/1/stage.md) |
+| 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | NOT STARTED | [stage](stages/2/stage.md) |
+| 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | NOT STARTED | [stage](stages/3/stage.md) |
+| R1 | Review: Stages 1–3 (Tier 2) | NOT STARTED | [stage](stages/R1/stage.md) |
+| 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | NOT STARTED | [stage](stages/4/stage.md) |
+| 5 | A4 — redocking validation harness: three known complexes, ≤ 2.0 Å, affinity baseline (defect) | NOT STARTED | [stage](stages/5/stage.md) |
+| 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | NOT STARTED | [stage](stages/6/stage.md) |
+| R2 | Review: Stages 4–6 (Tier 2) | NOT STARTED | [stage](stages/R2/stage.md) |
+| 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | NOT STARTED | [stage](stages/6b/stage.md) |
+| 7 | B2 — GUI form and run guards (defect) | NOT STARTED | [stage](stages/7/stage.md) |
+| 8 | B3 — CLI gates and Session commands (defect) | NOT STARTED | [stage](stages/8/stage.md) |
+| R3 | Review: Stages 6b–8 (Tier 2) | NOT STARTED | [stage](stages/R3/stage.md) |
+| 9 | D3 — persisted Job run record: the Revision each completed run used (structural) | NOT STARTED | [stage](stages/9/stage.md) |
+| 10 | D1 — one Session module for both front ends (structural) | NOT STARTED | [stage](stages/10/stage.md) |
+| 11 | C1 — LLM port: typed errors, fake, contract suite (structural) | NOT STARTED | [stage](stages/11/stage.md) |
+| R4 | Review: Stages 9–11 (Tier 2) | NOT STARTED | [stage](stages/R4/stage.md) |
+| 12 | C2 — LLM-boundary validation and parser hardening (defect) | NOT STARTED | [stage](stages/12/stage.md) |
+| 13 | C3 — tool-call port, fake, JSON-RPC error codes, shared secret, injected config (structural) | NOT STARTED | [stage](stages/13/stage.md) |
+| 14 | C4 — interchange contracts: six tools, the envelope, the job folder, the saved bundle (structural) | NOT STARTED | [stage](stages/14/stage.md) |
+| X1 | Cross-module compatibility review: both sides against the contracts | NOT STARTED | [stage](stages/X1/stage.md) |
+| R5 | Review: Stages 12–14 (Tier 2), re-checking X1's findings | NOT STARTED | [stage](stages/R5/stage.md) |
+| 15 | D2 — step-table Workflow runner; mypy becomes blocking (structural) | NOT STARTED | [stage](stages/15/stage.md) |
+| 16 | F1 — credential exposure, Host checks and mounts (defect) | NOT STARTED | [stage](stages/16/stage.md) |
+| 17 | F2 — path confinement and input bounds (defect) | NOT STARTED | [stage](stages/17/stage.md) |
+| R6 | Review: Stages 15–17 (Tier 2) | NOT STARTED | [stage](stages/R6/stage.md) |
+| 18 | F3 — supply chain and image slimming (defect) | NOT STARTED | [stage](stages/18/stage.md) |
+| 19 | D — installer, build and example scripts (defect) | NOT STARTED | [stage](stages/19/stage.md) |
+| 19b | D — docs pass: every docs-auditor item, no open item left in a code comment (defect) | NOT STARTED | [stage](stages/19b/stage.md) |
+| R7 | Review: Stages 18–19b (Tier 2) | NOT STARTED | [stage](stages/R7/stage.md) |
+| 20 | D5 — one Intent recognition module; ratchet to 0 (structural) | NOT STARTED | [stage](stages/20/stage.md) |
+| 21 | D7 — one Pose table parser (structural) | NOT STARTED | [stage](stages/21/stage.md) |
+| 22 | D8 — `StructureSource` port for RCSB (structural) | NOT STARTED | [stage](stages/22/stage.md) |
+| R8 | Review: Stages 20–22 (Tier 2) | NOT STARTED | [stage](stages/R8/stage.md) |
+| R9 | Review: M2 orchestrator and state — Tier 3, the module's acceptance gate | NOT STARTED | [stage](stages/R9/stage.md) |
+| R10 | Review: M3 front ends — Tier 3, the module's acceptance gate | NOT STARTED | [stage](stages/R10/stage.md) |
+| R11 | Review: M1 tool services — Tier 3, the module's acceptance gate | NOT STARTED | [stage](stages/R11/stage.md) |
+| R12 | Review: M4 entry points and tooling — Tier 3, the module's acceptance gate | NOT STARTED | [stage](stages/R12/stage.md) |
 
-Fixes between stages: [devlog](devlog.md).
+Fixes between stages: [devlog](devlog.md). Ids are unique in the repo.
 
 # Known issues
-Open defects live in the issue tracker: `.scratch/r0-baseline/issues/` (one file per stage group).
+Open defects live in the issue tracker: `.scratch/r0-baseline/issues/` (one file per R0 stage
+group). Each stage header names the issue file and the finding ids it closes; the issue file's
+`Status:` line moves when the stage closes.
+
+Aliases from the R0 report, so no id looks unassigned: SEC-06 is R0-57 and SEC-12 is R0-56 (both
+Stage 17); SEC-04 is Stage 19. Four findings are deliberately split across two stages, each noted
+in the stage headers: R0-8 (symptom in Stage 8, root in Stage 10), R0-76 (protein in Stage 2,
+ligand in Stage 3), R0-A1 (2 ratchet lines in Stage 10, 4 in Stage 20) and SEC-02 (authentication in
+Stage 13, path confinement in Stage 17). R0-41 ("a regression test per fix") is discharged by CF-1's
+rule for every defect stage rather than owned by one stage.
+
+| Issue | Where | Found in | Recommendation |
+|---|---|---|---|
+| R0-78, accepted as a documented risk: `MoldinaRunner` is built lazily without a lock, so two threads can both probe | `services/moldina_runner/server.py:57-66` | R0 | Leave: the duplicate work is a benign double probe. Revisit only if construction gains a side effect |
 
 # Future Work
 | Item | Reason deferred | Trigger to revisit | Links |
 |---|---|---|---|
-| R0-A1: `ui_nice` reaches `services.llm_orchestrator` directly (6 imports) | Small payoff alone; the views would not concentrate complexity | When a `ui_nice` view with a ratchet line is next changed: re-export through `ui.core`, delete its line | `.importlinter`, R0 report |
+| Vertical slices inside `services/llm_orchestrator` and `ui/core` (the plan's "L2 inside each part" target; CF-11) | The parts have one use-case family each; slices would add structure that nothing varies across | A third inbound adapter, a second docking engine, or a second use-case family in either part | A1/A2, ADR 0001 |
+| The ruff baseline's remaining suppressions | Stage 1 adopts ruff with today's violations suppressed so new ones fail | Each suppression goes when its file is next touched; the count can only shrink (Stage 1's CI check) | `.ruff.toml` baseline |
+| R0 standards items with no defect behind them: f-string logging, trailing whitespace, unused imports, emoji in CLI output, prompt text in logic files, the four over-long modules | Mechanical or stylistic; ruff's baseline covers the mechanical ones | When the file is next touched; the over-long modules shrink as Stages 10, 15 and 20 move code out | R0 report "Standards" |
 | R0-66: job-history cache prunes by string prefix | Low impact (needless re-parses) | Next change to `ui/job_history.py` | R0 report |
 | R0-72: rename does not hold `controller.busy` | Small race window | Next change to `ui_nice/sessions_tab.py` | R0 report |
 | R0-73: `ui_nice` task boundaries without handlers; off-loop read of mutable Session | Rare, recoverable on next sync | Next change to sessions/settings/results views | R0 report |
 | R0-74: cancelled Job labelled "failed" | Cosmetic | Next change to `ui_nice/results_tab.py` | R0 report |
 | R0-75: settings load and LLM client build on the event loop | Unverified whether the build does I/O | A slow page open is observed, or `app.py` changes | R0 report |
-| R0-79: RCSB search candidate `name` equals the component ID | Cosmetic | Next change to ligand search | R0 report |
-| R0-83: missing direct tests (job_log, param_diff, mcp_tooling, form, mol_viewer.js, installer OS branches, scripts) | Covered indirectly | When the file is next changed | R0 report |
-| R0-87: vendored 3Dmol in `ui/`, no version or checksum | No functional impact | Next 3Dmol upgrade, or Stage F supply-chain work | R0 report |
+| R0-79: RCSB search candidate `name` equals the component ID | Cosmetic | Stage 22 takes it if the port makes it a one-liner; otherwise the next change to ligand search | R0 report |
+| R0-83's remainder: no direct tests for `job_log`, `param_diff`, `mcp_tooling`, `ui/core/form`, `mol_viewer.js` | Covered indirectly (the installer and script gaps close in Stage 19) | When the file is next changed | R0 report |
+| R0-87's remainder: the vendored 3Dmol asset lives in `ui/` although only `ui_nice` uses it | No functional impact (Stage 18 records its version and checksum) | Next 3Dmol upgrade | R0 report |
 | R0-92: benchmark baseline row and probe timeouts | Benchmark-only | Next benchmark run | R0 report |
-| Earlier Future Work (Phases 11–19) | Not yet re-triaged | `/plan-project` carries the open items over | `docs/archive/workplan-v1.md` § Future Work |
+| Receptor pH beyond PROPKA defaults (alternate protonation states, metal sites, non-standard residues needing Meeko templates) | Stage 2 covers the standard path; exotic sites need case-by-case chemistry judgement | A validation complex fails Stage 5's criterion for a protonation reason | Stages 2, 5 |
+| Multi-user authentication for the GUI, and un-binding the compose ports from 127.0.0.1 with TLS behind a reverse proxy | Needs the owner's deployment decision; Stage 16 closes the credential and Host paths for localhost use | The platform is wanted off localhost | Stage 16; archive (Phase 11) |
+| Settings "Download a model" needs Enter before Download | A workaround passed tests and headless checks but changed nothing in the owner's browser | Next Settings-dialog stage; the fix must be reproduced in the owner's browser, not only headless | archive; `ui_nice/settings_dialog.py::_on_download` |
+| A model download's Cancel waits for Ollama's next stream line | Ollama sends status lines throughout a normal pull | A Cancel is seen to hang | archive; `llm_adapters.py::pull_ollama_model` |
+| A pose click re-sends every ligand's pose to the viewer (~1 MB per click on 300 ligands) | Not noticeable on normal batches | A click on a large batch is noticeably slow | archive; `ui_nice/results_tab.py::ResultsView._redraw_poses` |
+| Auto-resume after a browser refresh (`app.storage.tab`) | A new feature, deliberately outside parity scope | The owner asks for it | archive (Phase 16) |
+| Run Docking / Confirm redock / Save Session do file work on the shared event loop (150–600 ms) | Owner's decision while the GUI is single-user on 127.0.0.1 | The GUI serves more than one user, or a stall is noticed | archive; `ui/core/run_control.py::run_docking` |
+| Every Sessions row is rebuilt on any listing change (~2,500 elements at 190 sessions) | Not seen by hand | A click is lost during a redraw, or a stall is noticed | archive; `ui_nice/sessions_tab.py::SessionsView._draw_rows` |
+| The parameters summary lists every ligand file and redraws per Docking Box keystroke | Only hurts large batches | Typing lags after a large Batch Processing drop | archive; `ui/core/form.py::params_summary` |
+| A redock stopped with Stop hides the earlier run's results | Same in both GUIs, so not a parity gap; needs an owner decision | The owner decides a stopped redock should keep the previous results in view | archive (Phase 16) |
+| A prep job ending any other way drops a pending geometry command silently | Unreachable: nothing stops the prep job today | Whichever stage adds a Stop for the prep job | archive; `ui/core/box_picker.py::process_box_picker_bridge` |
+| Adaptive concurrency and auto-tuned worker count | Refinement, not breakage; the clamp is safe | The measured default proves wrong for real batches | archive (Phase 14); [[parallel-docking-future-work]] |
+| Re-benchmark and profile per-worker memory after the `cpus: '10'` / `memory: 8G` change | The safety margin is a guess but the clamp holds | `cpus`/`memory` change again, or jobs fail under memory pressure | archive (Phase 14) |
+| Ask moldina-runner for its worker cap instead of parsing `docker-compose.yml` | The compose read works on this host | moldina-runner stops running on this host with this compose file (remote/HPC, renamed service) | archive; `ui/worker_cap.py` |
+| Exact peak memory per benchmark configuration via cgroup `memory.peak` | Caption-only today | The per-worker memory figure starts deciding a limit | archive; `benchmark_docking.py` |
+| Engine-neutral names for `moldina-runner`, `MCP_MOLDINA_RUNNER_URL`, `*_moldina_output.log` | Churn across compose, config, orchestrator and installer | A second docking engine is added, or the contracts are versioned past v1 | archive (Phase 15) |
+| Vina-only options (`--scoring`, `--seed`, `--min_rmsd`, `--max_evals`) | Out of scope by decision; the binary already supports them | Someone needs a non-default scoring function, or Stage 5 needs seed control to stabilise a number | archive (Phase 15); Stage 5 |
+| `parameters.txt` records a `cpu` that PSO ignores | The file faithfully records the command line; nothing reads it programmatically | Someone is misled by it | archive (Phase 15) |
+| Validate the CLI's LLM parameter updates through the parser | The CLI re-validates today, and Stage 10 narrows the path | The next enum- or alias-valued parameter on the CLI `set …` path | archive; `nlp_orchestrator.py::_handle_update_parameters` |
+| LLM recognition of geometry commands (phrasings the two regexes miss) | No evidence of a real missed phrasing; the computation stays deterministic either way | Real usage shows a common missed phrasing | archive (Phase 12) |
+| Configurable padding percentage via chat | Unrequested scope; the signature already accepts `padding_fraction` | The owner asks for it | archive (Phase 12) |
+| One module-level `runner` fixture in `tests/test_moldina_runner.py` (six copies) | No defect behind it | The file is restructured, or a seventh copy is about to be added | archive (Phase 15) |
+| Cross-container MCP service log aggregation into `job.log` | Needs a shared writer in every service and cross-container append coordination; per-ligand docking logs cover the failures actually seen | A failure is traced that the per-ligand logs cannot explain | archive (Phase 11) |
+
+Absorbed, not deferred: the archive's `FileLock` stale-lock item is R0-11 (Stage 6), and its
+`workflow_results.json` merge-staleness and `execute_workflow()` cancellation-guard items are
+Stage 15's reason to exist.

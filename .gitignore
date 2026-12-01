@@ -81,7 +81,7 @@ dev_plan.md
 development_process_rules.md
 workplan_creation_guide.md
 # Internal review reports (kept locally, not published)
-docs/reviews/
+# docs/reviews/
 .env
 .env.*
 !.env.example

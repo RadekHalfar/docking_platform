@@ -28,7 +28,13 @@ import pytest
 
 OPT_IN_TIERS = ("integration", "validation", "docker", "image")
 REPO = Path(__file__).resolve().parents[1]
-_WALK_SKIP = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+# Not leftovers: version control, caches, and coverage output (pytest --cov writes .coverage*
+# and htmlcov/ into the repository by design; all git-ignored).
+_WALK_SKIP = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "htmlcov"}
+
+
+def _is_coverage_data(name: str) -> bool:
+    return name == ".coverage" or name.startswith(".coverage.")
 
 
 # ---------------------------------------------------------------------------
@@ -74,7 +80,9 @@ def repo_entries(root: Path = REPO) -> set[str]:
     for base, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in _WALK_SKIP]
         rel = Path(base).relative_to(root)
-        found.update((rel / name).as_posix() for name in dirs + files)
+        found.update((rel / name).as_posix() for name in dirs)
+        found.update((rel / name).as_posix() for name in files
+                     if not (rel == Path(".") and _is_coverage_data(name)))
     return found
 
 

@@ -189,6 +189,26 @@ class TestRepoWriteGuard:
             if target.parent != REPO:
                 target.parent.rmdir()
 
+    def test_coverage_output_is_not_a_leftover(self, inner):
+        """pytest --cov writes .coverage and htmlcov/ into the repo by design (git-ignored)."""
+        data, html = REPO / ".coverage.guard-probe", REPO / "htmlcov" / "guard-probe.html"
+        existed = html.parent.exists()
+        inner.makepyfile(test_probe=f"""
+            from pathlib import Path
+
+            def test_writes_coverage_output():
+                Path({str(data)!r}).write_text("x")
+                Path({str(html)!r}).parent.mkdir(exist_ok=True)
+                Path({str(html)!r}).write_text("x")
+        """)
+        try:
+            assert inner.runpytest_inprocess().ret == 0
+        finally:
+            data.unlink(missing_ok=True)
+            html.unlink(missing_ok=True)
+            if not existed and html.parent.exists():
+                html.parent.rmdir()
+
     def test_the_mutation_copy_can_switch_it_off(self, inner, monkeypatch):
         """tools/mutate.sh runs the suite inside mutmut's own copy, which mutmut writes into."""
         target = REPO / "guard-probe-switched-off.txt"

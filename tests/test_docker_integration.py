@@ -2,20 +2,15 @@
 Docker Container Integration Tests
 
 Tests that verify Docker images and services work correctly, including a
-complete real docking through the running services.
-Run these tests after building Docker images:
-    docker-compose up -d
-    pytest tests/test_docker_integration.py -v
+complete real docking through the running services. They run in a throwaway
+stack (tools/stack_harness.py), never against another stack:
 
-Requirements:
-- Docker images built
-- Docker Compose running
-- Services accessible on localhost:8001-8004
-- Network access to RCSB
+    DOCKING_IMAGE_TAG=<tag> python3 -m pytest tests/test_docker_integration.py -m docker
 
-When running inside a container, set the SERVICE_HOST env var to reach host
-services (e.g. SERVICE_HOST=host.docker.internal on Docker Desktop for Windows):
-    docker compose --profile dev run --rm -e SERVICE_HOST=host.docker.internal script-runner python -m pytest tests/test_docker_integration.py --tb=short
+The `docker`-tier launcher below starts the stack and runs the `integration`
+tests inside its script-runner container, which shares the stack's cache and
+output volumes and reaches the services by name. Outside that container
+(DOCKING_HARNESS_INSIDE unset) they skip. Needs network access to RCSB.
 """
 import os
 import shutil
@@ -27,10 +22,8 @@ from pathlib import Path
 
 from common.mcp_client import call_mcp_tool
 
-pytestmark = pytest.mark.integration
-
-# Resolve service host: use env override or fall back to localhost
-_SERVICE_HOST = os.getenv("SERVICE_HOST", "localhost")
+# The live tests run only inside a throwaway stack's script-runner (see the launcher at the end).
+INSIDE_HARNESS = os.getenv("DOCKING_HARNESS_INSIDE") == "1"
 
 # Repo root as seen from wherever pytest runs (tests/ is always one level down).
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -57,12 +50,12 @@ def docker_cache_subdir():
     yield f"/app/cache/{name}"
     shutil.rmtree(_REPO_ROOT / "cache" / name, ignore_errors=True)
 
-# Service endpoints
+# Service endpoints (the script-runner's compose environment names the stack's services)
 SERVICES = {
-    "rcsb_downloader": f"http://{_SERVICE_HOST}:8001",
-    "ligand_preparer": f"http://{_SERVICE_HOST}:8002",
-    "protein_preparer": f"http://{_SERVICE_HOST}:8003",
-    "moldina_runner": f"http://{_SERVICE_HOST}:8004",
+    "rcsb_downloader": os.getenv("MCP_RCSB_DOWNLOADER_URL", "http://rcsb-downloader:8001"),
+    "ligand_preparer": os.getenv("MCP_LIGAND_PREPARER_URL", "http://ligand-preparer:8002"),
+    "protein_preparer": os.getenv("MCP_PROTEIN_PREPARER_URL", "http://protein-preparer:8003"),
+    "moldina_runner": os.getenv("MCP_MOLDINA_RUNNER_URL", "http://moldina-runner:8004"),
 }
 
 
@@ -106,6 +99,8 @@ def wait_for_services():
     return True
 
 
+@pytest.mark.integration
+@pytest.mark.skipif(not INSIDE_HARNESS, reason="runs inside a throwaway stack: use -m docker")
 class TestDockerHealthChecks:
     """Test that all Docker services are running and healthy"""
 
@@ -126,6 +121,8 @@ class TestDockerHealthChecks:
         assert data["status"] == "ok"
 
 
+@pytest.mark.integration
+@pytest.mark.skipif(not INSIDE_HARNESS, reason="runs inside a throwaway stack: use -m docker")
 class TestDockerServiceFunctionality:
     """Test basic functionality of services in Docker"""
 
@@ -168,6 +165,8 @@ class TestDockerServiceFunctionality:
 
 
 @pytest.mark.slow
+@pytest.mark.integration
+@pytest.mark.skipif(not INSIDE_HARNESS, reason="runs inside a throwaway stack: use -m docker")
 class TestDockerEndToEndWorkflow:
     """Test complete workflow through Docker services"""
 
@@ -223,5 +222,11 @@ class TestDockerEndToEndWorkflow:
         _assert_written(poses["converted"][0]["sdf_path"])
 
 
-if __name__ == "__main__":
-    pytest.main([__file__, "-v", "--tb=short"])
+@pytest.mark.docker
+def test_the_live_tests_pass_inside_a_throwaway_stack(throwaway_stack):
+    result = throwaway_stack.run(
+        "script-runner", "python", "-m", "pytest", "tests/test_docker_integration.py",
+        "-m", "integration", "-p", "no:cacheprovider", "-q", "--fail-on-skip",
+        env={"DOCKING_HARNESS_INSIDE": "1"},
+    )
+    assert result.returncode == 0, result.stdout[-6000:] + result.stderr[-2000:]

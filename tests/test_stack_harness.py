@@ -1,0 +1,120 @@
+"""tools/stack_harness.py through its runner seam (no Docker): naming, commands, teardown."""
+
+import importlib.util
+import subprocess
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("stack_harness_under_test", REPO / "tools" / "stack_harness.py")
+harness = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(harness)
+
+PROJECT = "dockingtest-0000beef"
+
+
+class Runner:
+    """Answers each command from `replies` (matched by a substring of the joined argv)."""
+
+    def __init__(self, replies=None):
+        self.calls = []
+        self.replies = replies or {}
+
+    def __call__(self, argv, **kwargs):
+        argv = [str(a) for a in argv]
+        self.calls.append(argv)
+        joined = " ".join(argv)
+        for needle, (code, out) in self.replies.items():
+            if needle in joined:
+                return subprocess.CompletedProcess(argv, code, stdout=out, stderr="")
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+
+def _stack(runner, **kwargs):
+    return harness.ThrowawayStack(project=PROJECT, runner=runner, **kwargs)
+
+
+def test_every_command_names_the_project_and_both_compose_files():
+    runner = Runner({" ps ": (0, "")})
+    stack = _stack(runner)
+    stack.up()
+    stack.health("rcsb-downloader")
+    stack.down()
+    for argv in runner.calls:
+        assert argv[:4] == ["docker", "compose", "-p", PROJECT]
+        assert "docker/compose.harness.yml" in " ".join(argv).replace("\\", "/")
+
+
+def test_up_starts_only_the_requested_services_without_building_and_waits():
+    runner = Runner()
+    _stack(runner, services=("rcsb-downloader",)).up()
+    up = runner.calls[-1]
+    assert up[-5:] == ["up", "-d", "--no-build", "--wait", "rcsb-downloader"]
+
+
+def test_up_passes_the_image_tag_to_compose():
+    runner = Runner()
+    seen = {}
+
+    def capture(argv, **kwargs):
+        seen.update(kwargs.get("env") or {})
+        return runner(argv, **kwargs)
+
+    harness.ThrowawayStack(project=PROJECT, tag="stage1", runner=capture).up()
+    assert seen["DOCKING_IMAGE_TAG"] == "stage1"
+
+
+def test_up_refuses_a_project_that_already_has_containers():
+    runner = Runner({" ps -aq": (0, "abc123\n")})
+    with pytest.raises(RuntimeError, match=PROJECT):
+        _stack(runner).up()
+    assert not any("up" in argv for argv in runner.calls)
+
+
+def test_a_failed_up_tears_down_what_it_started():
+    runner = Runner({" up -d": (1, "")})
+    with pytest.raises(RuntimeError):
+        _stack(runner).up()
+    assert "down" in runner.calls[-1]
+
+
+def test_the_context_manager_runs_down_when_the_body_raises():
+    runner = Runner()
+    with pytest.raises(KeyError), _stack(runner):
+        assert any("--wait" in argv for argv in runner.calls)
+        raise KeyError("boom")
+    assert runner.calls[-1][-3:] == ["down", "-v", "--remove-orphans"]
+
+
+def test_url_reads_the_published_port():
+    runner = Runner({" port ": (0, "127.0.0.1:49213\n")})
+    assert _stack(runner).url("moldina-runner") == "http://127.0.0.1:49213"
+    assert runner.calls[-1][-2:] == ["moldina-runner", "8004"]
+
+
+def test_health_is_false_when_the_probe_fails():
+    assert _stack(Runner({" exec ": (7, "")})).health("ui") is False
+
+
+def test_running_services_come_from_compose_ps():
+    runner = Runner({"--services": (0, "rcsb-downloader\nmoldina-runner\n")})
+    assert _stack(runner).running_services() == ["rcsb-downloader", "moldina-runner"]
+
+
+@pytest.mark.parametrize("name", ["docking_platform", "dockingtest", "xdockingtest-1"])
+def test_a_name_without_the_prefix_is_refused(name):
+    with pytest.raises(ValueError):
+        harness.ThrowawayStack(project=name, runner=Runner())
+
+
+def test_an_unknown_service_is_refused():
+    with pytest.raises(ValueError):
+        _stack(Runner(), services=("ollama",))
+
+
+def test_run_starts_a_one_off_container_in_the_project_with_extra_env():
+    runner = Runner({" run ": (0, "ok\n")})
+    result = _stack(runner).run("script-runner", "python", "-V", env={"A": "1"})
+    assert result.stdout == "ok\n"
+    assert runner.calls[-1][-9:] == ["run", "--rm", "--no-deps", "-T", "-e", "A=1", "script-runner", "python", "-V"]

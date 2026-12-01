@@ -1,12 +1,14 @@
 """Live check: Stop halts a running multi-ligand dock within seconds.
 
-Opt-in (``integration`` marker) -- needs the full live stack, network access
-to RCSB, and a rebuilt ``mcp-moldina-runner`` image. Self-skips when
-moldina-runner isn't reachable. Run from the dev script-runner, which
-shares the orchestrator_output volume with the MCP services:
+Runs in a throwaway stack (tools/stack_harness.py), never against another
+stack; needs network access to RCSB:
 
-    docker compose --profile dev run --rm script-runner \
-        python -m pytest tests/test_docking_stop_integration.py -m integration -v -s
+    DOCKING_IMAGE_TAG=<tag> python3 -m pytest tests/test_docking_stop_integration.py -m docker
+
+The `docker`-tier launcher at the end starts the stack and runs the
+`integration` test inside its script-runner container, which shares the
+stack's orchestrator_output volume with the services. Outside that container
+(DOCKING_HARNESS_INSIDE unset) the test skips.
 
 Drives the same path the GUI's Stop button does: an OrchestratorBridge
 runs the real workflow; once docking_progress.json shows a ligand in
@@ -27,9 +29,8 @@ import requests
 from services.llm_orchestrator.orchestrator import WorkflowOrchestrator
 from ui.orchestrator_bridge import OrchestratorBridge
 
-pytestmark = pytest.mark.integration
-
-MOLDINA_URL = os.getenv("MCP_MOLDINA_RUNNER_URL", "http://localhost:8004")
+INSIDE_HARNESS = os.getenv("DOCKING_HARNESS_INSIDE") == "1"
+MOLDINA_URL = os.getenv("MCP_MOLDINA_RUNNER_URL", "http://moldina-runner:8004")
 
 # Several cofactor-sized ligands at high exhaustiveness, docked one at a
 # time, so docking is still running when Stop is pressed.
@@ -57,6 +58,8 @@ def _read_progress(path):
         return None
 
 
+@pytest.mark.integration
+@pytest.mark.skipif(not INSIDE_HARNESS, reason="runs inside a throwaway stack: use -m docker")
 def test_stop_during_docking_halts_within_seconds(live_stack):
     output_base = WorkflowOrchestrator().output_base
     job_id = f"job_stoptest_{uuid.uuid4().hex[:8]}"
@@ -110,3 +113,13 @@ def test_stop_during_docking_halts_within_seconds(live_stack):
             bridge.request_stop()
             bridge._thread.join(timeout=120)
         shutil.rmtree(job_dir, ignore_errors=True)
+
+
+@pytest.mark.docker
+def test_stop_passes_inside_a_throwaway_stack(throwaway_stack):
+    result = throwaway_stack.run(
+        "script-runner", "python", "-m", "pytest", "tests/test_docking_stop_integration.py",
+        "-m", "integration", "-p", "no:cacheprovider", "-q", "--fail-on-skip",
+        env={"DOCKING_HARNESS_INSIDE": "1"},
+    )
+    assert result.returncode == 0, result.stdout[-6000:] + result.stderr[-2000:]

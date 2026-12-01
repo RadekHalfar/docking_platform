@@ -1,0 +1,154 @@
+"""Throwaway stack: a compose project of its own, for tests that need real tool services.
+
+Never the owner's stack: every docker command carries `-p dockingtest-<id>`; the override
+docker/compose.harness.yml drops the fixed container names, publishes ephemeral 127.0.0.1 ports
+and gives the project its own named volumes (removed by `down`). The harness never builds, so it
+never retags an image another stack uses; images come from DOCKING_IMAGE_TAG (default latest).
+
+Library:
+    with ThrowawayStack(tag="stage1") as stack:      # up() on enter, down() on exit
+        stack.url("moldina-runner")                  # http://127.0.0.1:<published port>
+        stack.health("moldina-runner")               # True when /health answers inside it
+
+CLI:
+    python3 tools/stack_harness.py up [--project NAME] [--tag TAG] [--service S ...]
+    python3 tools/stack_harness.py health --project NAME    # exit 0 only if all are healthy
+    python3 tools/stack_harness.py down --project NAME
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+import uuid
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+PREFIX = "dockingtest-"
+TOOL_SERVICES = ("rcsb-downloader", "ligand-preparer", "protein-preparer", "moldina-runner")
+PORTS = {
+    "rcsb-downloader": 8001,
+    "ligand-preparer": 8002,
+    "protein-preparer": 8003,
+    "moldina-runner": 8004,
+    "ui": 3000,
+}
+COMPOSE_FILES = ("docker-compose.yml", "docker/compose.harness.yml")
+URL_ENV = {
+    "rcsb-downloader": "MCP_RCSB_DOWNLOADER_URL",
+    "ligand-preparer": "MCP_LIGAND_PREPARER_URL",
+    "protein-preparer": "MCP_PROTEIN_PREPARER_URL",
+    "moldina-runner": "MCP_MOLDINA_RUNNER_URL",
+}
+UP_TIMEOUT_S = 900
+
+
+class ThrowawayStack:
+    def __init__(
+        self,
+        project: str | None = None,
+        tag: str = "latest",
+        services: Sequence[str] = TOOL_SERVICES,
+        runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+    ) -> None:
+        if project is None:
+            project = PREFIX + uuid.uuid4().hex[:8]
+        if not project.startswith(PREFIX) or len(project) == len(PREFIX):
+            raise ValueError(f"a throwaway project name starts with {PREFIX!r}: {project!r}")
+        unknown = [s for s in services if s not in PORTS]
+        if unknown:
+            raise ValueError(f"unknown services {unknown}; known: {sorted(PORTS)}")
+        self.project = project
+        self.tag = tag
+        self.services = tuple(services)
+        self.commands: list[list[str]] = []
+        self._runner = runner
+
+    # -- commands ---------------------------------------------------------------
+    def _compose(self, *args: str, check: bool = False, timeout: float = 300) -> subprocess.CompletedProcess:
+        argv = ["docker", "compose", "-p", self.project]
+        for file in COMPOSE_FILES:
+            argv += ["-f", str(REPO / file)]
+        argv += list(args)
+        self.commands.append(argv)
+        env = {**os.environ, "DOCKING_IMAGE_TAG": self.tag}
+        result = self._runner(argv, cwd=str(REPO), env=env, capture_output=True, text=True, timeout=timeout)
+        if check and result.returncode != 0:
+            raise RuntimeError(f"`{' '.join(args)}` failed for {self.project}: {result.stderr or result.stdout}")
+        return result
+
+    def up(self) -> ThrowawayStack:
+        existing = self._compose("ps", "-aq").stdout.split()
+        if existing:
+            raise RuntimeError(f"compose project {self.project} already has containers; refusing to reuse it")
+        try:
+            self._compose("up", "-d", "--no-build", "--wait", *self.services, check=True, timeout=UP_TIMEOUT_S)
+        except BaseException:
+            self.down()
+            raise
+        return self
+
+    def down(self) -> None:
+        self._compose("down", "-v", "--remove-orphans", timeout=600)
+
+    def running_services(self) -> list[str]:
+        return self._compose("ps", "--services", "--status", "running").stdout.split()
+
+    def health(self, service: str) -> bool:
+        probe = f"http://localhost:{PORTS[service]}/health"
+        return self._compose("exec", "-T", service, "curl", "-sf", probe).returncode == 0
+
+    def run(self, service: str, *argv: str, env: dict[str, str] | None = None,
+            timeout: float = 3600) -> subprocess.CompletedProcess:
+        """A one-off container of `service` in this project (e.g. script-runner, which shares
+        the stack's volumes and reaches the services by name)."""
+        extra = [arg for key, value in (env or {}).items() for arg in ("-e", f"{key}={value}")]
+        return self._compose("run", "--rm", "--no-deps", "-T", *extra, service, *argv, timeout=timeout)
+
+    def url(self, service: str) -> str:
+        out = self._compose("port", service, str(PORTS[service]), check=True).stdout.strip()
+        port = out.rsplit(":", 1)[-1]
+        return f"http://127.0.0.1:{port}"
+
+    def __enter__(self) -> ThrowawayStack:
+        return self.up()
+
+    def __exit__(self, *exc) -> None:
+        self.down()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    up = sub.add_parser("up")
+    up.add_argument("--project")
+    up.add_argument("--tag", default=os.environ.get("DOCKING_IMAGE_TAG", "latest"))
+    up.add_argument("--service", action="append", dest="services")
+    for name in ("health", "down"):
+        sub.add_parser(name).add_argument("--project", required=True)
+    args = parser.parse_args(argv)
+
+    if args.command == "up":
+        stack = ThrowawayStack(args.project, tag=args.tag, services=args.services or TOOL_SERVICES)
+        stack.up()
+        print(stack.project)
+        return 0
+    stack = ThrowawayStack(args.project)
+    if args.command == "down":
+        stack.down()
+        return 0
+    running = [s for s in stack.running_services() if s in PORTS]
+    if not running:
+        print(f"{stack.project}: no running services", file=sys.stderr)
+        return 1
+    states = {s: stack.health(s) for s in running}
+    for service, ok in states.items():
+        print(f"{service}: {'healthy' if ok else 'UNHEALTHY'}")
+    return 0 if all(states.values()) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

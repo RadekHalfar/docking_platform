@@ -187,6 +187,21 @@ class TestRepoWriteGuard:
             if target.parent != REPO:
                 target.parent.rmdir()
 
+    def test_the_mutation_copy_can_switch_it_off(self, inner, monkeypatch):
+        """tools/mutate.sh runs the suite inside mutmut's own copy, which mutmut writes into."""
+        target = REPO / "guard-probe-switched-off.txt"
+        monkeypatch.setenv("DOCKING_REPO_WRITE_GUARD", "off")
+        inner.makepyfile(test_probe=f"""
+            from pathlib import Path
+
+            def test_writes():
+                Path({str(target)!r}).write_text("x")
+        """)
+        try:
+            assert inner.runpytest_inprocess().ret == 0
+        finally:
+            target.unlink(missing_ok=True)
+
     def test_writing_to_tmp_path_is_fine(self, inner):
         inner.makepyfile(test_probe="""
             def test_tmp(tmp_path):

@@ -10,6 +10,7 @@ from tests.suite_plugin import (  # noqa: F401  (the suite's hooks; see tests/su
     pytest_collection_modifyitems,
     pytest_configure,
     pytest_unconfigure,
+    throwaway_stack,
 )
 
 

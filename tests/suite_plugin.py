@@ -7,6 +7,8 @@ deselected unless that marker's name occurs in the ``-m`` expression, so a plain
 Guards, active only when no opt-in tier is selected: a socket connect, a ``docker`` process and a
 new file anywhere in the repository (ignored folders included) are each recorded and fail the
 session at the end, even when the code under test swallowed the error.
+DOCKING_REPO_WRITE_GUARD=off switches off the repository check only; tools/mutate.sh sets it,
+because mutmut runs the suite inside its own copy of the repository and writes into it.
 
 ``--fail-on-skip``: any skipped test or module fails the session (the image tiers use it, so a
 missing package cannot turn a tier green).
@@ -131,7 +133,8 @@ class _Guards:
                 raise guards._record(f"docker process `{command}`")
             return real_execute(popen, args, executable, *rest, **kwargs)
 
-        self.repo_before = repo_entries()
+        self.watch_repo = os.environ.get("DOCKING_REPO_WRITE_GUARD", "on") != "off"
+        self.repo_before = repo_entries() if self.watch_repo else set()
         self._patch(socket.socket, "connect", connect)
         self._patch(socket.socket, "connect_ex", connect_ex)
         self._patch(socket, "socketpair", socketpair)
@@ -143,7 +146,7 @@ class _Guards:
             setattr(owner, name, old)
 
     def problems(self) -> list[str]:
-        new = sorted(repo_entries() - self.repo_before)
+        new = sorted(repo_entries() - self.repo_before) if self.watch_repo else []
         return self.violations + [f"new file left in the repo: {path}" for path in new]
 
 
@@ -216,3 +219,37 @@ def pytest_unconfigure(config: pytest.Config) -> None:
     checks = config.stash.get(_CHECKS, None)
     if checks is not None:
         checks.close()
+
+
+# ---------------------------------------------------------------------------
+# The throwaway stack (docker tier)
+# ---------------------------------------------------------------------------
+
+def _load_harness():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("stack_harness", REPO / "tools" / "stack_harness.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="session")
+def throwaway_stack():
+    """A started stack of the four tool services under its own compose project, torn down
+    (containers, network, volumes) when the session ends, whether its tests pass or fail. The
+    MCP_*_URL variables point at it for the session. Image tag: DOCKING_IMAGE_TAG (default latest)."""
+    harness = _load_harness()
+    stack = harness.ThrowawayStack(tag=os.environ.get("DOCKING_IMAGE_TAG", "latest"))
+    saved = {var: os.environ.get(var) for var in harness.URL_ENV.values()}
+    with stack:
+        for service, var in harness.URL_ENV.items():
+            os.environ[var] = stack.url(service)
+        try:
+            yield stack
+        finally:
+            for var, value in saved.items():
+                if value is None:
+                    os.environ.pop(var, None)
+                else:
+                    os.environ[var] = value

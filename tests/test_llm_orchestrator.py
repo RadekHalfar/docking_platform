@@ -632,19 +632,19 @@ class TestWorkflowOrchestrator:
         assert orchestrator.services["rcsb_downloader"] == "http://example.local:9001"
     
     @patch('services.llm_orchestrator.orchestrator.requests.Session.get')
-    def test_check_services_health(self, mock_get):
+    def test_check_services_health(self, mock_get, tmp_path):
         """Test service health checking."""
         mock_get.return_value.status_code = 200
         
-        orchestrator = WorkflowOrchestrator()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
         health = orchestrator.check_services_health()
         
         assert isinstance(health, dict)
         assert "rcsb_downloader" in health
     
-    def test_normalize_path(self):
+    def test_normalize_path(self, tmp_path):
         """Test path normalization."""
-        orchestrator = WorkflowOrchestrator()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
         
         # Windows path
         result = orchestrator.normalize_path("C:\\Users\\test\\file.txt")

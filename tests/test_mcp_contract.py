@@ -227,14 +227,29 @@ class TestEveryTool:
         assert "error" not in reply, reply
         _service_method(stack, key, attribute, method).assert_called_once()
 
-    def test_a_missing_required_parameter_is_refused(self, stack, key, tool, attribute, method):
-        registered = stack.servers[key].tools[tool]
-        required = [p.name for p in registered.parameters if p.required]
-        if not required:
-            pytest.skip(f"{tool} has no required parameters")
-        arguments = {p.name: SAMPLE_BY_TYPE[p.type] for p in registered.parameters if p.name != required[0]}
 
-        reply = _post_tool_call(stack.servers[key], tool, arguments)
 
-        assert required[0] in reply["error"]["message"]
-        _service_method(stack, key, attribute, method).assert_not_called()
+# Tools whose parameters are all optional; the missing-parameter check has nothing to omit there.
+NO_REQUIRED_PARAMETERS = {"download_structures"}
+TOOLS_WITH_REQUIRED = [t for t in TOOLS if t[1] not in NO_REQUIRED_PARAMETERS]
+
+
+def test_exactly_the_listed_tools_have_no_required_parameters(stack):
+    without = {tool for server in stack.servers.values()
+               for tool, registered in server.tools.items()
+               if not any(p.required for p in registered.parameters)}
+
+    assert without == NO_REQUIRED_PARAMETERS
+
+
+@pytest.mark.parametrize("key, tool, attribute, method", TOOLS_WITH_REQUIRED,
+                         ids=[t[1] for t in TOOLS_WITH_REQUIRED])
+def test_a_missing_required_parameter_is_refused(stack, key, tool, attribute, method):
+    registered = stack.servers[key].tools[tool]
+    required = [p.name for p in registered.parameters if p.required]
+    arguments = {p.name: SAMPLE_BY_TYPE[p.type] for p in registered.parameters if p.name != required[0]}
+
+    reply = _post_tool_call(stack.servers[key], tool, arguments)
+
+    assert required[0] in reply["error"]["message"]
+    _service_method(stack, key, attribute, method).assert_not_called()

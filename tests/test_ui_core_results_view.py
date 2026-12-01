@@ -176,7 +176,7 @@ def test_other_download_files_skips_saved_bundles(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_read_results_data_reads_receptor_poses_and_download_lists(tmp_path, job, monkeypatch):
-    (tmp_path / JOB_ID / "visualization" / "receptor.pdb").write_text("ATOM      1  N\n")
+    (tmp_path / JOB_ID / "visualization" / "receptor.pdb").write_bytes(b"ATOM      1  N\n")
     (tmp_path / JOB_ID / "visualization" / "s.pml").write_text("load x\n")
     job["results"]["visualize"]["receptor_pdb"] = f"{MOUNT}/visualization/receptor.pdb"
     read = []

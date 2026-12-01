@@ -39,3 +39,7 @@ def test_request_twice_is_fine(tmp_path):
 def test_clear_without_flag_is_a_noop(tmp_path):
     clear_docking_stop(tmp_path)
     clear_docking_stop(tmp_path / "does_not_exist")
+
+    assert docking_stop_requested(tmp_path) is False
+    assert list(tmp_path.iterdir()) == []
+    assert not (tmp_path / "does_not_exist").exists()

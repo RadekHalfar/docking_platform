@@ -1,15 +1,37 @@
 """Tests for the shared HTTP retry/backoff session builders.
 
-These check the configured Retry policy itself (total attempts, which
-failure classes are retried) rather than simulating real network retries
-end-to-end -- the call-site tests (test_llm_adapters.py,
-test_llm_orchestrator.py) already cover error-handling behavior with
-Session.post/get mocked, which bypasses the retry machinery entirely by
-design (that's the layer being mocked out).
+Two kinds: the configured Retry policy itself, and behaviour -- one POST sent through
+urllib3's real retry loop with ``HTTPConnectionPool._make_request`` replaced, so each
+attempt's outcome is scripted and no socket is opened.
 """
 from __future__ import annotations
 
+import io
+from unittest import mock
+
+import urllib3
+from urllib3.connectionpool import HTTPConnectionPool
+from urllib3.exceptions import NewConnectionError
+
 from common.http_retry import build_llm_retry_session, build_mcp_retry_session
+
+
+def _post_through_retry_loop(session, outcomes):
+    """POST once; attempt n gets outcomes[n] ("refused" or an HTTP status).
+    Returns (final status, number of attempts)."""
+    attempts = []
+
+    def fake_make_request(self, conn, method, url, *args, **kwargs):
+        attempts.append(method)
+        outcome = outcomes[len(attempts) - 1]
+        if outcome == "refused":
+            raise NewConnectionError(conn, "connection refused")
+        return urllib3.HTTPResponse(body=io.BytesIO(b"{}"), status=outcome, preload_content=False,
+                                    request_method=method)
+
+    with mock.patch.object(HTTPConnectionPool, "_make_request", fake_make_request):
+        response = session.post("http://mcp.invalid:1/mcp", json={}, timeout=5)
+    return response.status_code, len(attempts)
 
 
 def _retry_config(session):
@@ -39,6 +61,30 @@ class TestLlmRetrySession:
         retry = _retry_config(build_llm_retry_session(retries=5))
         assert retry.total == 5
         assert retry.connect == 5
+
+
+class TestLlmRetryBehaviour:
+    def test_allowed_methods_include_post(self):
+        assert "POST" in _retry_config(build_llm_retry_session()).allowed_methods
+
+    def test_a_post_is_retried_after_a_refused_connection_and_a_503(self):
+        session = build_llm_retry_session(backoff_factor=0)
+        assert _post_through_retry_loop(session, ["refused", 503, 200]) == (200, 3)
+
+    def test_a_400_is_not_retried(self):
+        session = build_llm_retry_session(backoff_factor=0)
+        assert _post_through_retry_loop(session, [400, 200]) == (400, 1)
+
+
+class TestMcpRetryBehaviour:
+    def test_a_refused_connection_is_retried(self):
+        session = build_mcp_retry_session(backoff_factor=0)
+        assert _post_through_retry_loop(session, ["refused", 200]) == (200, 2)
+
+    def test_a_503_is_not_retried(self):
+        """The request reached the server, which may already be acting on it."""
+        session = build_mcp_retry_session(backoff_factor=0)
+        assert _post_through_retry_loop(session, [503, 200]) == (503, 1)
 
 
 class TestMcpRetrySession:

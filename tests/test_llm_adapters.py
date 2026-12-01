@@ -439,19 +439,25 @@ class TestLLMFactory:
         assert isinstance(client, expected_type)
 
 
+# Providers the live tier may call without the owner's say-so (plan Q7: local Ollama by default).
+FREE_LLM_PROVIDERS = {"ollama"}
+
+
 @pytest.mark.integration
 def test_llm_env_wiring_health_smoke():
-    """Non-mocked smoke test for provider/endpoint wiring via environment."""
+    """Non-mocked smoke test for provider/endpoint wiring via environment: a configured
+    endpoint must answer its health check. A paid provider runs only with ALLOW_PAID_LLM=1."""
     provider = os.getenv("LLM_PROVIDER")
     endpoint = os.getenv("LLM_ENDPOINT")
     model = os.getenv("LLM_MODEL")
 
     if not is_llm_configured(provider) or not endpoint or not model:
         pytest.skip("LLM_PROVIDER/LLM_ENDPOINT/LLM_MODEL not set; skipping runtime wiring smoke test")
+    if provider not in FREE_LLM_PROVIDERS and os.getenv("ALLOW_PAID_LLM") != "1":
+        pytest.skip(f"{provider} is a paid provider; set ALLOW_PAID_LLM=1 to call it")
 
     client = create_llm_client(provider=provider, endpoint=endpoint, model=model)
-    if not client.check_health():
-        pytest.skip("LLM endpoint not reachable in this test context")
+    assert client.check_health() is True, f"{provider} at {endpoint} is configured but unhealthy"
 
 
 class TestPullOllamaModel:

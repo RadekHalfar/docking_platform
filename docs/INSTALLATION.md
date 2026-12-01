@@ -201,16 +201,17 @@ obabel --version
 
 ## Running Tests
 
-### The Hermetic Suite (what CI runs)
+### The Host Tier (what CI runs)
 ```bash
-pytest -m "not integration"
+pytest
 ```
 
-Tests that need running services, the network or the Moldina binary carry
-the `integration` marker. A plain `pytest tests/` includes them, so without
-the stack running it waits 60 s for the services and then skips the live
-ones. The GUI tier, the real-docking test and the live-service tests run in
-Docker; see the README's "Running Tests".
+A plain `pytest` runs only the host tier: tests that need the network, an LLM,
+Docker or a service image carry an opt-in marker (`integration`, `validation`,
+`docker`, `image`) and run only when `-m` names it. The host tier cannot open a
+socket, start `docker` or leave a file in the repository; a run that does fails.
+The GUI tier, the real-docking test and the live-service tests run in Docker;
+see the README's "Running Tests".
 
 ### Specific Test Files
 ```bash
@@ -410,7 +411,7 @@ After installation:
 1. **Read the documentation**: [../QUICK_START.md](../QUICK_START.md) for the
    fastest path to a working workflow, then `docs/API.md` for the wire-level
    reference and `docs/LLM_ORCHESTRATION.md` for the natural-language CLI
-2. **Run the tests**: `pytest -m "not integration"`
+2. **Run the tests**: `pytest`
 3. **Start services**: Try the RCSB Downloader first
 4. **Explore examples**: Check `example_complete_workflow.py` and the test
    files for direct-API usage examples

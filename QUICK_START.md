@@ -104,7 +104,7 @@ Typical contents:
 The hermetic suite (no network or live services; what CI runs):
 
 ```powershell
-docker compose --profile dev run --rm script-runner python -m pytest -m "not integration"
+docker compose --profile dev run --rm --no-deps script-runner python -m pytest -p no:cacheprovider
 ```
 
 The GUI tier, the real-docking test and the live-service tests each need

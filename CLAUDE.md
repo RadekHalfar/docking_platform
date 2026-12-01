@@ -16,7 +16,7 @@
 - Images: `./docker_build.sh --tag <tag>` (or `.\docker_build.ps1 -Tag <tag>`); a tag other than `latest` never replaces the owner's images
 - Lint: `pre-commit run --all-files` (ruff 0.17.6 installed by the hook; rules and baseline in `ruff.toml`). Types: mypy on `common/` and `services/llm_orchestrator/` (`pyproject.toml`), reporting only until Stage 15; baseline in `[tool.stage-baselines]`
 - Ratchet: `python3 tools/ratchet.py count` or `check --base <ref>`; after fixing violations in a baselined file, `ruff check --output-format json --exit-zero . | python3 tools/ratchet.py baseline`
-- Architecture tests: `lint-imports` (import-linter 2.15, the newest that installs on the pre-commit Python; reads `.importlinter`); runs in pre-commit and the CI `architecture` job. Not installed on the host: run it in a throwaway container with `pip install --user import-linter==2.15`
+- Architecture tests: `lint-imports` (import-linter 2.15, the newest that installs on the pre-commit Python; reads `.importlinter`); runs in pre-commit and the CI `architecture` job. Not installed on the host: run it in a throwaway container: `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/w:ro" -w /w python:3.12-slim sh -c "pip install -q import-linter==2.15 && lint-imports --no-cache"` (`--no-cache` on the read-only mount)
 - Secrets scan: pre-commit runs gitleaks on every commit; whole stage: `gitleaks git --log-opts="stage-<id>-start..HEAD"`
 - Contracts: `python3 tools/check_contracts.py` (schemas in `contracts/`, consumer copies in `tests/fixtures/contracts/`). CI guard (Q7): `python3 tools/ci_guard.py`
 - Spec tests of a stage: `python3 -m pytest tests/acceptance/<id> tests/characterization/<id> tests/contract/<id>` (add `-m docker` for their Docker checks)

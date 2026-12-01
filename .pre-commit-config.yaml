@@ -14,15 +14,14 @@ repos:
       - id: detect-private-key
       - id: check-merge-conflict
 
-  # Python example: swap for your stack's tools. Keep the suite fast enough to run per commit;
-  # move slow tiers to CI.
+  # ruff installs itself at this pinned version; its rules and baseline live in ruff.toml.
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+
   - repo: local
     hooks:
-      - id: ruff
-        name: ruff
-        entry: ruff check
-        language: system
-        types: [python]
       - id: import-linter
         name: architecture contracts (import-linter)
         entry: lint-imports

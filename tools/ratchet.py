@@ -1,0 +1,163 @@
+"""The lint ratchet: the ruff baseline and the import-linter exceptions may only shrink.
+
+    python3 tools/ratchet.py count
+        print `ruff_baseline=<n> importlinter_ignores=<n>` for the working tree
+    python3 tools/ratchet.py check --base <ref>
+        compare HEAD with <ref>; exit 1 naming each count that grew, 2 on an unknown ref
+    ruff check --output-format json . | python3 tools/ratchet.py baseline [--initial]
+        rewrite ruff.toml's [lint.per-file-ignores] from the report; without --initial it
+        refuses (exit 1) to add a (file, rule) pair the table does not already hold
+
+The ruff baseline is the number of (file, rule) pairs in ruff.toml's per-file-ignores; the
+import-linter count is the number of non-comment entries under `ignore_imports`.
+Works on the git repository of the current directory.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+RUFF_FILE = "ruff.toml"
+LINTER_FILE = ".importlinter"
+TABLE = "[lint.per-file-ignores]"
+
+
+def count_ruff_pairs(text: str | None) -> int:
+    if not text:
+        return 0
+    table = tomllib.loads(text).get("lint", {}).get("per-file-ignores", {})
+    return sum(len(set(rules)) for rules in table.values())
+
+
+def count_import_ignores(text: str | None) -> int:
+    if not text:
+        return 0
+    count, inside = 0, False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if re.match(r"ignore_imports\s*=", stripped):
+            inside = True
+            continue
+        if inside and line[:1] in (" ", "\t") and stripped:
+            if not stripped.startswith(("#", ";")) and "->" in stripped:
+                count += 1
+        elif inside and stripped:
+            inside = False
+    return count
+
+
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8")
+
+
+def _show(ref: str, path: str) -> str | None:
+    proc = _git("show", f"{ref}:{path}")
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def _counts_at(ref: str) -> dict[str, int]:
+    return {
+        "ruff_baseline": count_ruff_pairs(_show(ref, RUFF_FILE)),
+        "importlinter_ignores": count_import_ignores(_show(ref, LINTER_FILE)),
+    }
+
+
+def _read(path: str) -> str | None:
+    p = Path(path)
+    return p.read_text(encoding="utf-8") if p.exists() else None
+
+
+def cmd_count() -> int:
+    print(f"ruff_baseline={count_ruff_pairs(_read(RUFF_FILE))} "
+          f"importlinter_ignores={count_import_ignores(_read(LINTER_FILE))}")
+    return 0
+
+
+def cmd_check(base: str) -> int:
+    if _git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
+        print(f"ratchet: unknown base ref {base!r}", file=sys.stderr)
+        return 2
+    before, after = _counts_at(base), _counts_at("HEAD")
+    grew = [f"{name} grew from {before[name]} to {after[name]}"
+            for name in before if after[name] > before[name]]
+    for name in before:
+        print(f"{name}: {before[name]} -> {after[name]}")
+    for line in grew:
+        print(f"ratchet: {line}; fix the new violations instead of growing the baseline")
+    return 1 if grew else 0
+
+
+def _repo_root() -> Path:
+    proc = _git("rev-parse", "--show-toplevel")
+    return Path(proc.stdout.strip()) if proc.returncode == 0 else Path.cwd()
+
+
+def _pairs_from_report(report: list[dict], root: Path) -> dict[str, set[str]]:
+    pairs: dict[str, set[str]] = {}
+    for entry in report:
+        path = Path(entry["filename"])
+        rel = (path.resolve().relative_to(root.resolve()) if path.is_absolute() else path).as_posix()
+        pairs.setdefault(rel, set()).add(entry["code"])
+    return pairs
+
+
+def render_table(pairs: dict[str, set[str]]) -> str:
+    lines = [TABLE]
+    for path in sorted(pairs):
+        rules = ", ".join(f'"{r}"' for r in sorted(pairs[path]))
+        lines.append(f'"{path}" = [{rules}]')
+    return "\n".join(lines) + "\n"
+
+
+def replace_table(text: str, table: str) -> str:
+    header = re.search(r"^" + re.escape(TABLE) + r"[ \t]*$", text, flags=re.MULTILINE)
+    if header is None:
+        return text.rstrip("\n") + "\n\n" + table
+    start = header.start()
+    nxt = re.search(r"^\[", text[header.end():], flags=re.MULTILINE)
+    end = header.end() + nxt.start() if nxt else len(text)
+    rest = text[end:]
+    return text[:start] + table + ("\n" + rest if rest else "")
+
+
+def cmd_baseline(initial: bool) -> int:
+    root = _repo_root()
+    ruff_path = root / RUFF_FILE
+    text = ruff_path.read_text(encoding="utf-8") if ruff_path.exists() else "[lint]\n"
+    current = {p: set(r) for p, r in tomllib.loads(text).get("lint", {}).get("per-file-ignores", {}).items()}
+    wanted = _pairs_from_report(json.load(sys.stdin), root)
+    added = sorted(f"{p}: {r}" for p, rules in wanted.items() for r in rules - current.get(p, set()))
+    if added and not initial:
+        print("ratchet: the baseline may only shrink; new violations to fix:", file=sys.stderr)
+        for line in added:
+            print(f"  {line}", file=sys.stderr)
+        return 1
+    ruff_path.write_text(replace_table(text, render_table(wanted)), encoding="utf-8", newline="\n")
+    print(f"ruff_baseline={sum(len(r) for r in wanted.values())}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("count")
+    check = sub.add_parser("check")
+    check.add_argument("--base", required=True)
+    baseline = sub.add_parser("baseline")
+    baseline.add_argument("--initial", action="store_true")
+    args = parser.parse_args(argv)
+    if args.command == "count":
+        return cmd_count()
+    if args.command == "check":
+        return cmd_check(args.base)
+    return cmd_baseline(args.initial)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

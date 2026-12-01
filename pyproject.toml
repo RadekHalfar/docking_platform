@@ -1,0 +1,14 @@
+# Tool configuration only (this repository is not an installable package).
+# pytest is configured in pytest.ini, ruff in ruff.toml, coverage in .coveragerc.
+
+[tool.mypy]
+# Reporting only until Stage 15, when the CI `types` job becomes blocking (plan, Part 3).
+files = ["common", "services/llm_orchestrator"]
+python_version = "3.12"
+ignore_missing_imports = true
+cache_dir = ".mypy_cache"
+
+[tool.stage-baselines]
+# mypy 2.4.1 errors on the files above when the baseline was taken; the CI `types` job prints
+# the current count. Lower it when the count drops; it is the starting point for Stage 15.
+mypy_errors = 71

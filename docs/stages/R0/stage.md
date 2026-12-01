@@ -1,6 +1,6 @@
 # Stage R0 — Baseline review of the existing codebase
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 ## Goal
 Record the codebase as it really is (architecture, glossary, level ADR), review every module once
@@ -28,7 +28,14 @@ none: review stage, no new behaviour.
 Follows the assess-codebase skill (development_process_rules §4, §4a; architecture_rules A0, A6, A7).
 
 ## Close report
+In the review report: `docs/reviews/R0-baseline-2026-12-01.md` § Close report (2026-12-01).
 
 ## Acceptance findings
 
 ## Delivered
+R0 reviewed the whole codebase module by module on Opus 5.5 and Sonnet 5.5, with deepening,
+security, docs-audit and mechanical passes. It wrote `docs/architecture.md` as the code is, built
+`GLOSSARY.md` from the code, and recorded L3 / Full in ADR 0001 (owner decision). It replaced the
+template `.importlinter` with 7 contracts (7 ratchet exceptions) and the template `ci.yml` with
+jobs that run them. The owner triaged 114 findings: 6 fixed in R0, 1 accepted, the rest deferred to
+stage groups T, A–F (`.scratch/r0-baseline/issues/`) or Future Work, fixing correctness first.

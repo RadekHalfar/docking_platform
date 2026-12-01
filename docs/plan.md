@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: R0 is awaiting acceptance. Read `docs/reviews/R0-baseline-2026-12-01.md`, then `/accept-stage R0 accepted` or `/accept-stage R0 findings: …`. After acceptance: `/plan-project refactor docs/reviews/R0-baseline-2026-12-01.md`.
+**Next step:** owner: run the acceptance checks in docs/stages/R0/stage.md (exit criteria; run sheet in the R0 report's close report), then /accept-stage R0 accepted or /accept-stage R0 findings: …. After acceptance: `/plan-project refactor docs/reviews/R0-baseline-2026-12-01.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -36,7 +36,7 @@ None yet. The MCP tool interfaces need contracts (R0-46); `/plan-project` schedu
 | ID | Delivers | Status | File |
 |---|---|---|---|
 | 0 | Legacy: the platform as built before the playbook | DONE (2026-12-01) | [stage](stages/0/stage.md) |
-| R0 | Baseline review: as-is architecture, glossary, level ADR, import-contract ratchet, triaged report | IN PROGRESS | [stage](stages/R0/stage.md) |
+| R0 | Baseline review: as-is architecture, glossary, level ADR, import-contract ratchet, triaged report | AWAITING ACCEPTANCE | [stage](stages/R0/stage.md) |
 
 Fixes between stages: [devlog](devlog.md).
 

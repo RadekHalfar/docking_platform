@@ -59,4 +59,4 @@ jobs:
         run: >
           docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace
           mcp-moldina-runner:latest
-          python -m pytest tests/test_real_docking.py -p no:cacheprovider
+          python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider

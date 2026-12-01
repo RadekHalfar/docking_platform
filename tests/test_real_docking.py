@@ -3,10 +3,10 @@
 The hermetic tests mock the binary, so only this one proves it still runs with
 the flags the runner builds, and that its output parses. It needs no network or
 running service, only the binary, which the moldina-runner image has. As CI runs
-it (the `integration` marker keeps it out of the hermetic job):
+it (the `image` marker keeps it out of the hermetic job):
 
     docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
-        mcp-moldina-runner:latest python -m pytest tests/test_real_docking.py -p no:cacheprovider
+        mcp-moldina-runner:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider
 
 Self-skips only with no binary to run. MOLDINA_PATH is set in that image, so
 a binary missing there fails instead of skipping.
@@ -21,7 +21,7 @@ import pytest
 from common.pdb_geometry import compute_protein_center_and_box
 from services.moldina_runner import MoldinaRunner
 
-pytestmark = pytest.mark.integration
+pytestmark = pytest.mark.image
 
 MOLDINA = os.getenv("MOLDINA_PATH") or shutil.which("moldina")
 FIXTURES = Path(__file__).parent / "fixtures"

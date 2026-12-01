@@ -5,6 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from tests.suite_plugin import pytest_collection_modifyitems  # noqa: F401  (suite hooks)
+
 
 @pytest.fixture
 def llm_client():

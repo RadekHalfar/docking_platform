@@ -1,26 +1,105 @@
 # Architecture
 
+This file describes the code as it is. Refactoring candidates are in
+`docs/reviews/R0-baseline-2026-12-01.md`.
+
 ## Level
-<L0 / L1 / L2 / L3> — evidence: <facts meeting the A0 trigger>. Decision: `docs/adr/0001-architecture-level.md`.
+L3: separately deployed tool services, each in its own runtime, talking MCP JSON-RPC over
+HTTP. Inside each part the target is L2. Evidence and decision:
+`docs/adr/0001-architecture-level.md`.
 
 ## Context
 ```mermaid
 flowchart LR
-  user([User]) --> app[<System>]
-  app --> ext1[(<External system>)]
+  user([User]) --> gui[Web GUI<br/>ui_nice + ui]
+  user --> cli[CLI<br/>nlp_orchestrator.py]
+  gui --> orch[Orchestrator library<br/>services/llm_orchestrator]
+  cli --> orch
+  orch -- MCP JSON-RPC --> rcsb[rcsb-downloader :8001]
+  orch -- MCP JSON-RPC --> lig[ligand-preparer :8002]
+  orch -- MCP JSON-RPC --> prot[protein-preparer :8003]
+  orch -- MCP JSON-RPC --> mold[moldina-runner :8004]
+  orch -- HTTP --> llm[(LLM provider<br/>Ollama / OpenAI / Anthropic / OpenAI-compatible)]
+  rcsb -- HTTPS --> pdb[(RCSB PDB API)]
+  mold -- subprocess --> bin[[Moldina binary]]
+  lig -- subprocess --> obabel[[Open Babel, optional]]
+  orch -. shared volume .- out[(OUTPUT_BASE<br/>job folders)]
+  lig -. shared volume .- out
+  prot -. shared volume .- out
+  mold -. shared volume .- out
 ```
 
-## Modules and slices
-| Module / slice | Purpose | Inbound adapters | Depends on |
+Deployment (`docker-compose.yml`): one container per tool service, `mcp-ui` (GUI with the
+orchestrator library inside), `mcp-llm` (Ollama), and `mcp-script-runner` for the CLI. Host
+ports are published on 127.0.0.1 only. The orchestrator is a library, not a service: it runs
+inside the GUI process or the CLI process.
+
+## Modules
+| Module | Purpose | Inbound adapters | Depends on (real imports) |
 |---|---|---|---|
+| `common/` | Shared kernel: MCP server base and client, JSON file I/O and locks, path mapping, PDB geometry, docking algorithm names, config | — | stdlib, flask, waitress, pydantic, requests, urllib3 |
+| `services/rcsb_downloader/` | Tools `search_ligands`, `download_structures` | `server.py` (MCP) | `common`; requests |
+| `services/ligand_preparer/` | Tools `prepare_ligands`, `convert_docked_poses` | `server.py` (MCP) | `common`; rdkit, meeko; obabel (subprocess) |
+| `services/protein_preparer/` | Tool `prepare_proteins` | `server.py` (MCP) | `common`; rdkit, gemmi |
+| `services/moldina_runner/` | Tool `run_docking` (Moldina PSO or Vina search) | `server.py` (MCP) | `common`; Moldina binary (subprocess) |
+| `services/llm_orchestrator/` | Request parsing (LLM and rules), Workflow execution, Sessions, Revisions, Reruns, Comparison, Job clean-up | — (library) | `common`; requests |
+| `ui/` | Framework-free GUI core (`ui/core/`), the bridge that runs the orchestrator in a thread, Job history, settings, result charts | — (library) | `common`, `services.llm_orchestrator`; pandas, plotly, yaml |
+| `ui_nice/` | NiceGUI web front end | `app.py` (HTTP, port 3000) | `ui`, `ui.core`, `common`, `services.llm_orchestrator` (6 ratchet exceptions); nicegui, fastapi |
+| `nlp_orchestrator.py` | Command-line front end, interactive Session loop | `main()` (CLI) | `common`, `services.llm_orchestrator` |
+| `installer/` | One-file installer: installs Docker, builds images, starts the stack | `install.py` (CLI) | stdlib only |
+| Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common` |
+
+Module-level import graph (from an AST scan of every tracked `.py` file, 2026-12-01; no cycles):
+
+```mermaid
+flowchart TD
+  ui_nice --> ui_core[ui.core]
+  ui_nice --> ui
+  ui_nice --> orch[services.llm_orchestrator]
+  ui_nice --> common
+  ui_core --> ui
+  ui_core --> orch
+  ui_core --> common
+  ui --> orch
+  ui --> common
+  cli[nlp_orchestrator.py] --> orch
+  cli --> common
+  orch --> common
+  rcsb[services.rcsb_downloader] --> common
+  lig[services.ligand_preparer] --> common
+  prot[services.protein_preparer] --> common
+  mold[services.moldina_runner] --> common
+  scripts[benchmark_* / example_*] --> common
+```
+
+The tool services import nothing from each other or from the orchestrator. The orchestrator
+reaches them only over MCP (`common/mcp_client.call_mcp_tool`).
+
+## External dependencies by A4 category
+| Dependency | Used by | A4 category | Port today |
+|---|---|---|---|
+| LLM providers (Ollama, OpenAI, Anthropic, OpenAI-compatible) | `services/llm_orchestrator/llm_adapters.py` | True external | `BaseLLMClient` (`llm_base.py`), 5 adapters, built by `llm_factory.create_llm_client`. No in-memory fake, no contract suite, untyped errors |
+| RCSB PDB API | `services/rcsb_downloader/__init__.py` | True external | none: `requests` called directly; tests mock `requests` |
+| Tool services (MCP over HTTP) | orchestrator via `common/mcp_client.py` | Remote but owned | none: module function `call_mcp_tool`; tests stub it, `tests/test_mcp_contract.py` checks the request shape |
+| Moldina binary, Open Babel | `moldina_runner`, `ligand_preparer` | Local executable (in-image) | none; called through `subprocess` |
+| RDKit, Meeko, gemmi | preparers | In-process | none (correct per A4) |
+| Shared output volume, job folders | all parts | Local-substitutable | none; tests use temp dirs (correct per A4) |
 
 ## Ports
 | Port | A4 category | Adapters | Fake | Contract suite |
 |---|---|---|---|---|
+| `BaseLLMClient` | True external | Ollama, OpenAI, Anthropic, OpenAI-compatible, MetaCentrum | none | none |
 
-## Composition root
-`<path>` — reads config, builds adapters, injects them.
+## Composition roots
+There is no single composition root; each process wires itself:
+- `services/<name>/server.py`: builds the service object and registers its MCP tools.
+- `ui_nice/app.py`: loads settings, builds the LLM client (`ui/settings.py` →
+  `llm_factory`), and creates one GUI Session per browser client.
+- `nlp_orchestrator.py` `main()`: parses arguments, builds the LLM client and the
+  `WorkflowOrchestrator`.
 
 ## Enforcement
-`<command>` (e.g. `lint-imports`), run in the full suite and CI.
-Ratchet exceptions remaining (existing codebases): <n>, listed in `<config file>`.
+`lint-imports` reads `.importlinter`. It runs in the pre-commit hook and in the CI job
+`architecture` (`.github/workflows/ci.yml`). Ratchet exceptions remaining: 7, listed in
+`.importlinter` (R0-A1 ×6, R0-A2 ×1). `nlp_orchestrator.py` is a top-level module, which
+import-linter cannot take as a root, so its imports are checked in review only.

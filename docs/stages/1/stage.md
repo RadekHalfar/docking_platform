@@ -1,6 +1,6 @@
 # Stage 1 — T: tooling and test foundations
 
-Status: AWAITING ACCEPTANCE
+Status: IN PROGRESS
 <!-- NOT STARTED · DESIGNING · AWAITING APPROVAL · IN PROGRESS · AWAITING ACCEPTANCE · BLOCKED (reason) · DONE (YYYY-MM-DD) -->
 
 Kind: **tooling** · Module: M4 · Closes: R0-10, R0-40, R0-42, R0-49, R0-80, R0-81, R0-82, R0-84
@@ -460,6 +460,13 @@ The live tests inside a throwaway stack: `-m docker` on `test_docker_integration
 Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
+
+### Acceptance findings (2026-12-01)
+- F1 — needs Python ≥ 3.12 (owner). Run from WSL with Python 3.10.12, `python3 -m pytest -q` stopped
+  with six import errors during collection (`tomllib` missing, an old system `jsonschema`, a
+  `typing_extensions`/pydantic mismatch) instead of saying what is wrong. Expected: a run on an
+  interpreter older than 3.12 stops at once with one clear message naming the version found, the
+  version needed and how to get the locked environment.
 
 ## Delivered
 Stage 1 made the suite evidence and laid the infrastructure later stages assume. A plain `pytest`

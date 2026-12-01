@@ -27,8 +27,11 @@ pip install -q --root-user-action=ignore --require-hashes -r requirements/dev.tx
 pip install -q --root-user-action=ignore mutmut==${MUTMUT_VERSION}
 export DOCKING_REPO_WRITE_GUARD=off
 mutmut run --max-children 4 > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
-tail -3 /tmp/run.log
-mutmut results --all true | tail -n +1
+# Plain ASCII output (mutmut's progress line is emoji, which a Windows console cannot decode).
+mutmut results --all true 2>/dev/null > /tmp/results.txt
+echo "mutants: \$(wc -l < /tmp/results.txt)"
+awk -F': ' '{print \$2}' /tmp/results.txt | sort | uniq -c | sed 's/^ */  /'
+grep ': survived' /tmp/results.txt || true
 for m in \$(mutmut results | awk -F: '/survived/ {print \$1}'); do mutmut show "\$m"; done
 SCRIPT
 MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/src:ro" "mcp-docking-base:${TAG}" bash -c "$script"

@@ -1,6 +1,6 @@
 # Stage 1 — T: tooling and test foundations
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 <!-- NOT STARTED · DESIGNING · AWAITING APPROVAL · IN PROGRESS · AWAITING ACCEPTANCE · BLOCKED (reason) · DONE (YYYY-MM-DD) -->
 
 Kind: **tooling** · Module: M4 · Closes: R0-10, R0-40, R0-42, R0-49, R0-80, R0-81, R0-82, R0-84
@@ -345,7 +345,134 @@ Design approved 2026-12-01 (owner, /approve-stage 1; no requested changes).
 
 ## Close report
 <!-- Written by /close-stage. -->
+## Close report (2026-12-01)
+
+**Delivered:** see "Delivered" below. In short: opt-in test tiers with three default-tier guards,
+a throwaway-stack harness the live tests now run in, a split base with hashed per-image locks
+(lean images ~0.5 GB smaller), ruff with a 106-pair baseline, scoped mypy (71), a lint ratchet,
+a contract checker, a CI guard, containerised mutation testing, and CI on Linux and Windows.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `1586 passed, 95 skipped, 37 deselected` (host; the 95 skips are the chemistry and GUI files, which run in their images) ·
+GUI tier in `mcp-docking-ui:stage1` with `--fail-on-skip` → `214 passed` · chemistry tier in
+`mcp-ligand-preparer:stage1` with `--fail-on-skip` → `103 passed` · real dock (`-m image`, ligand-preparer image) → `2 passed` ·
+spec tests: hermetic acceptance checks run inside the host tier above (114 of 138, all passed);
+`DOCKING_IMAGE_TAG=stage1 python3 -m pytest tests/acceptance/1 -m docker` → `24 passed`;
+no characterisation, contract or eval sets (not needed) · spec files unchanged since approval:
+`git diff stage-1-start..HEAD -- tests/acceptance/1 … docs/stages/1/acceptance.md` is empty ·
+lint: `pre-commit run --all-files` → every hook Passed (ruff 0.17.6 from its own repo) ·
+types: mypy 2.4.1 (`requirements.txt` installed in a container) → `Found 71 errors in 8 files
+(checked 30 source files)`, equal to `[tool.stage-baselines] mypy_errors = 71` ·
+architecture: `lint-imports --no-cache` → `Contracts: 7 kept, 0 broken.` (1 + 6 ignored imports).
+
+**Mutation testing:**
+- Proven run: `tools/mutate.sh --tag stage1 common/http_retry.py` → 63/69 killed (91%) after three
+  tests added for the first run's real gaps (13 survivors → 6). The 6 left are equivalent:
+  `x_build_llm_retry_session__mutmut_5`, `_9` (`status=None` or dropped: `total` caps the count),
+  `_13` (`raise_on_status=None`, falsy like `False`), `x_build_mcp_retry_session__mutmut_7`, `_13`,
+  `_16` (`raise_on_status` variants: with `status=0` no status retry is ever exhausted).
+- Changed files of the stage (`tools/ratchet.py`, `check_contracts.py`, `ci_guard.py`,
+  `stack_harness.py`, `tests/suite_plugin.py`): 1181 mutants, 183 killed, 54 survived, 21
+  suspicious, 923 "no tests". **Not a valid score**, so none is claimed: mutmut 3 does not attribute
+  the tools (driven by subprocess or loaded by file path) or the plugin's configure-time guard
+  code. Checked by hand: the survivor `if allowed():` (inverted socket guard) fails two of my guard
+  tests. The run's survivors are listed in [mutation-close.txt](mutation-close.txt); a runner that
+  attributes them is a Future Work row.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| HEM cannot be prepared: RDKit rejects the RCSB ideal SDF (`Explicit valence for atom # 13 O, 2`); reported as `failed`, no false success. Stage 3's real-data example assumes HEM prepares | `services/ligand_preparer` (SDF read with sanitization) | The live Stop test docked 7 of 8 ligands; reproduced in a throwaway stack and in `mcp-ligand-preparer:latest` (same result, so not a Stage 1 regression) | Defer to Stage 3's design: support metal-containing ligands, or reject them with a clear error and change the example | `.scratch/stage1-findings/issues/01-hem-fails-rdkit-sanitization.md` |
+| mutmut 3 cannot score `tools/` or the pytest plugin | `tools/mutate.sh`, `pyproject.toml [tool.mutmut]` | 923 "no tests"; a survivor shown killed by hand | Defer: only needed when a stage changes those files | Future Work row "Mutation testing that attributes `tools/*.py` …" |
+| `paths_to_mutate` and `tests_dir` are deprecated names in mutmut 3.9.0 (`source_paths`, `pytest_add_cli_args_test_selection`) | `pyproject.toml` | mutmut's UserWarning on every run | Leave: the frozen check A26 reads `paths_to_mutate`, and the old names still work; rename with an `/amend-acceptance` when mutmut drops them | This report |
+| PROPKA is LGPL-2.1 (the other additions are BSD, Apache-2.0, MIT or CC0) | `requirements/protein-preparer.in` | Package metadata in `mcp-protein-preparer:stage1` | Leave: installed unmodified from PyPI and imported; the owner may want it noted for distribution | This report |
+| The host's own Python has pytest 8.4.2, the lock pins 9.2.0 | host | `python3 -m pytest` header | Leave: CI and every image use the lock; `pip install --require-hashes -r requirements.txt` aligns the host (verified with `--dry-run`, every hash checked on Windows) | This report |
+| CI has not run on this stage's commits | `.github/workflows/*` | Pushing waits for acceptance (G1) | Owner: check the first CI run after `/accept-stage` (rows A8, A11, A24, A34) | Run sheet |
+
+**3. Docs updated:** `docs/install.md`, `docs/security.md` (both from templates), `README.md`
+(tree, test section, step 6), `CLAUDE.md` (Stack, Commands, notes), `docs/DOCKER_DEPLOYMENT.md`
+(test, GUI, real-dock, CI and troubleshooting sections), `docs/architecture.md` (tools/ row,
+ratchet), `docs/contracts/_template.md` (pin location), `contracts/README.md`, the three spec-folder
+READMEs · pre-existing drift fixed: `docs/INSTALLATION.md` and `QUICK_START.md` (marker behaviour),
+`Moldina/README.md` (real-dock command), `.gitignore` (stale `docs/reviews/` comment), README's
+`SERVICE_HOST` step · GLOSSARY: **Throwaway stack**.
+
+Decisions taken during the build (delegated; reasons here):
+- The real-dock test runs in the ligand-preparer image with `MOLDINA_PATH=/workspace/Moldina/moldina`:
+  it converts poses with RDKit, which the lean moldina-runner image no longer has (the exit
+  criterion), and the binary is the same file on the same base (verified: `--help` runs, no
+  missing libraries).
+- The two live test files run inside the throwaway stack's `script-runner` (they need the stack's
+  volumes, not just its ports); outside it they skip, so they can no longer reach the owner's ports.
+- The base image creates `/app/orchestrator_output` and `/app/demo_output` owned by `appuser`, so a
+  fresh named volume there is writable; bind mounts are unaffected.
+- `DOCKING_REPO_WRITE_GUARD=off` switches off the repo-write guard only, for mutmut's own copy;
+  coverage output (`.coverage`, `.coverage.*`, `htmlcov/`) is not counted as a leftover.
+- The root READMEs of the three spec folders were written by the builder with the file tool: the
+  acceptance-author's hook allows it only inside `<id>/` folders, and the READMEs are not spec tests.
+
+**4. Acceptance run sheet** (manual rows; the agent ran each first):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A4 | Exit code 0; same container ids, none restarted; no new or modified entry in `orchestrator_output/`; `git status --porcelain` shows the same output as before the run | Exit 0 (`1585 passed`). The six `mcp-*` containers: identical ids and `StartedAt` (08:07:05Z). `orchestrator_output/` entries identical; only the folder's own mtime changed, because frozen check A3 creates and removes a probe job folder there. `git status --porcelain` identical. One unrelated container (`ai-knowledge-pipeline` project) was replaced by its own project during the run |
+| A8 | Host run exits 0; the `test` job is green on both its ubuntu and windows legs; … | Host (Windows) exit 0. CI not run yet (push follows acceptance): **owner, check both legs** |
+| A11 | `gui-tier` and `chemistry` jobs green, their logs show 0 skipped | Same commands run locally in the `stage1` images: 214 passed and 103 passed, 0 skipped. CI: **owner, check** |
+| A16 | … the build script exits 0 and `docker image ls "mcp-*:stage1"` lists six images | `./docker_build.sh --tag stage1` → `Successful: 6`, `Failed: 0`; six `stage1` images listed |
+| A23 | the manual run exits 0 with every hook "Passed" | `pre-commit run --all-files` → every hook Passed; ruff was installed by the hook (the host's own ruff is not used by it) |
+| A24 | … the job log's "Found N errors" equals `mypy_errors` | Locally in a container with the locks: `Found 71 errors in 8 files`, equals 71. CI log: **owner, check** |
+| A26 | … the close report records killed/survived counts and lists the survivors | Recorded above (63/69; 6 equivalent, listed) |
+| A29 | … the commands in it run as written | `./docker_build.sh --tag stage1`, `python installer/install.py --dry-run`, the harness CLI and `pip install --dry-run --require-hashes -r requirements.txt` ran as written. Not run: `docker compose up -d` from this checkout, because the fixed container names would collide with the owner's running stack (the owner's own stack is that install) |
+| A31 | `ratchet.py count` … `importlinter_ignores=7`; lint-imports prints `Contracts: 7 kept, 0 broken.` and 7 ignored imports | `ruff_baseline=106 importlinter_ignores=7`; `Contracts: 7 kept, 0 broken.` with 1 + 6 ignored imports (needs `--no-cache` on the read-only mount) |
+| A34 | … the run's logs show the dry-run output on every leg | Workflow step present; locally `python installer/install.py --dry-run` prints the four `[DRY RUN]` lines. The `build-installer` workflow runs on a tag or a manual trigger: **owner, check on the next run** |
+
+Executable acceptance tests: hermetic within the host run above (all passed) and
+`DOCKING_IMAGE_TAG=stage1 python3 -m pytest tests/acceptance/1 -m docker` → `24 passed, 114 deselected` ·
+acceptance files unchanged since approval: yes.
+
+**5. Real-data example:** `python3 -m pytest -q` with the owner's stack up (A4 above), then:
+```
+$ python3 tools/stack_harness.py up --tag stage1
+dockingtest-185e445c
+$ python3 tools/stack_harness.py health --project dockingtest-185e445c
+ligand-preparer: healthy
+moldina-runner: healthy
+protein-preparer: healthy
+rcsb-downloader: healthy
+$ docker compose -p dockingtest-185e445c ps --format '{{.Service}} {{.Ports}} {{.Status}}'
+ligand-preparer 127.0.0.1:61817->8002/tcp Up 53 seconds (healthy)
+moldina-runner 127.0.0.1:61783->8004/tcp Up 56 seconds (healthy)
+protein-preparer 127.0.0.1:61780->8003/tcp Up 57 seconds (healthy)
+rcsb-downloader 127.0.0.1:61792->8001/tcp Up 54 seconds (healthy)
+$ python3 tools/stack_harness.py down --project dockingtest-185e445c
+left: 0 containers, 0 volumes, 0 networks
+owner's mcp-* containers: StartedAt 2026-12-01T08:07:05Z (unchanged)
+```
+The live tests inside a throwaway stack: `-m docker` on `test_docker_integration.py` and
+`test_docking_stop_integration.py` → `2 passed` (inside: 8 passed, a real dock and Stop after 0.4 s).
+
+**6. Secrets scan:** gitleaks (pre-commit's binary) `detect --log-opts="stage-1-start..HEAD"` →
+`18 commits scanned … no leaks found`; the diff grep finds prose and identifiers only;
+`.gitignore` covers `.env`, `.env.*`, `*.pem`, `*.key` → clean.
+
+**7. Commits in this stage:** see the list in the hand-over (`git log --oneline stage-1-start..HEAD`).
+
+Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
 
 ## Delivered
+Stage 1 made the suite evidence and laid the infrastructure later stages assume. A plain `pytest`
+now selects only the host tier (`integration`, `validation`, `docker` and `image` run only when
+`-m` names them) and fails on any socket connect, `docker` process or new file in the repository,
+even when the code swallows the error; `--fail-on-skip` keeps the image tiers honest. A
+throwaway-stack harness (`tools/stack_harness.py`, compose project `dockingtest-<id>`) gives
+stack-dependent tests their own containers, ports and volumes, and the two live test files moved
+onto it. The base image was split: every image installs only its own hashed lock, the chemistry
+stack (with pdb2pqr, PROPKA and Dimorphite-DL for Stages 2–3) lives only in the preparers, and the
+other three images shrank by about 0.5 GB each; images carry a tag so a build never replaces the
+running stack's. ruff (baseline of 106 pairs), scoped mypy (71 errors, reporting), the lint
+ratchet, a contract checker, a CI guard against paid LLM providers and containerised mutation
+testing landed with their CI jobs, and the host tier now runs on Linux and Windows. The R0 test
+findings (R0-10, R0-40, R0-42, R0-49, R0-80, R0-81, R0-82, R0-84) and R0-95 are closed;
+`docs/install.md` and `docs/security.md` are written.

@@ -19,3 +19,5 @@ Source: `docs/reviews/R0-baseline-2026-12-01.md` · 12 findings (5 low, 7 medium
 | R0-96 | low | Open items recorded only as code comments ("NOTE (known limitation)", "known design debt", the stale-lock gap in `FileLock`), and history wording in comments, against G4 and the no-history rule. `ui/core/run_control.py:57-67`, `form.py:459-462`, `box_picker.py:228-234`, `nlp_orchestrator.py:192,551`, `common/file_io.py:99-104`, `common/config.py:31` | Move items to Future Work / issues; reword comments |
 
 ## Comments
+
+- 2026-12-01: R0-95 closed by Stage 1 (`docs/install.md` and `docs/security.md` written); the rest stay with Stages 19 and 19b.

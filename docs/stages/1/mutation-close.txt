@@ -1,0 +1,70 @@
+# Stage 1 close: mutation run on the stage's changed source files
+# tools/mutate.sh --tag stage1 tools/ratchet.py tools/check_contracts.py tools/ci_guard.py tools/stack_harness.py tests/suite_plugin.py
+# Not a valid score: see the close report (configure-time plugin code and tools driven by subprocess or loaded by path are not attributed by mutmut 3).
+mutants: 1181
+  183 killed
+  923 no tests
+  54 survived
+  21 suspicious
+    tests.suite_plugin.x_named_tiers__mutmut_8: survived
+    tests.suite_plugin.x_named_tiers__mutmut_11: survived
+    tests.suite_plugin.x_selected_tiers__mutmut_3: survived
+    tests.suite_plugin.x_selected_tiers__mutmut_8: survived
+    tests.suite_plugin.x__program__mutmut_2: survived
+    tests.suite_plugin.x__program__mutmut_4: survived
+    tests.suite_plugin.x__program__mutmut_9: survived
+    tests.suite_plugin.x__program__mutmut_11: survived
+    tests.suite_plugin.xǁ_Guardsǁ__init____mutmut_1: survived
+    tests.suite_plugin.xǁ_Guardsǁ__init____mutmut_2: survived
+    tests.suite_plugin.xǁ_Guardsǁ__init____mutmut_5: survived
+    tests.suite_plugin.xǁ_Guardsǁ_record__mutmut_2: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_2: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_6: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_10: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_12: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_16: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_21: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_22: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_23: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_24: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_25: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_26: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_29: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_30: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_31: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_33: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_35: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_36: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_39: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_51: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_56: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_61: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_64: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_66: survived
+    tests.suite_plugin.xǁ_Guardsǁinstall__mutmut_76: survived
+    tests.suite_plugin.xǁ_SessionChecksǁ__init____mutmut_9: survived
+    tests.suite_plugin.xǁ_SessionChecksǁpytest_runtest_logreport__mutmut_1: survived
+    tests.suite_plugin.xǁ_SessionChecksǁpytest_collectreport__mutmut_1: survived
+    tests.suite_plugin.xǁ_SessionChecksǁpytest_terminal_summary__mutmut_3: survived
+    tests.suite_plugin.xǁ_SessionChecksǁpytest_terminal_summary__mutmut_5: survived
+    tests.suite_plugin.xǁ_SessionChecksǁpytest_terminal_summary__mutmut_6: survived
+    tests.suite_plugin.xǁ_SessionChecksǁpytest_terminal_summary__mutmut_8: survived
+    tests.suite_plugin.xǁ_SessionChecksǁpytest_terminal_summary__mutmut_9: survived
+    tests.suite_plugin.xǁ_SessionChecksǁpytest_terminal_summary__mutmut_10: survived
+    tests.suite_plugin.x_pytest_addoption__mutmut_3: survived
+    tests.suite_plugin.x_pytest_addoption__mutmut_4: survived
+    tests.suite_plugin.x_pytest_addoption__mutmut_7: survived
+    tests.suite_plugin.x_pytest_addoption__mutmut_8: survived
+    tests.suite_plugin.x_pytest_addoption__mutmut_14: survived
+    tests.suite_plugin.x_pytest_addoption__mutmut_15: survived
+    tests.suite_plugin.x_pytest_configure__mutmut_7: survived
+    tests.suite_plugin.x_pytest_configure__mutmut_8: survived
+    tests.suite_plugin.x_pytest_configure__mutmut_9: survived
+/usr/local/lib/python3.12/site-packages/mutmut/configuration.py:189: UserWarning: The config paths_to_mutate is deprecated. Please rename it to source_paths
+  warnings.warn("The config paths_to_mutate is deprecated. Please rename it to source_paths")
+/usr/local/lib/python3.12/site-packages/mutmut/configuration.py:201: UserWarning: The config tests_dir is deprecated. Please add the path to pytest_add_cli_args_test_selection instead
+  warnings.warn(
+/usr/local/lib/python3.12/site-packages/mutmut/configuration.py:189: UserWarning: The config paths_to_mutate is deprecated. Please rename it to source_paths
+  warnings.warn("The config paths_to_mutate is deprecated. Please rename it to source_paths")
+/usr/local/lib/python3.12/site-packages/mutmut/configuration.py:201: UserWarning: The config tests_dir is deprecated. Please add the path to pytest_add_cli_args_test_selection instead
+  warnings.warn(

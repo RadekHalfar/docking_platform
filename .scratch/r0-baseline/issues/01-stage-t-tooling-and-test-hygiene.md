@@ -1,6 +1,6 @@
 # Stage T — tooling and test hygiene
 
-Status: ready-for-human (needs a planned stage: `/plan-project`, then `/plan-stage`)
+Status: fixed in Stage 1, awaiting the owner's acceptance (2026-12-01)
 Source: `docs/reviews/R0-baseline-2026-12-01.md` · 8 findings (1 high, 4 low, 3 medium)
 
 | ID | Sev | Finding (file:line) | Recommendation |
@@ -15,3 +15,5 @@ Source: `docs/reviews/R0-baseline-2026-12-01.md` · 8 findings (1 high, 4 low, 3
 | R0-84 | low | `pytest.ini` has `--disable-warnings`, and its `[coverage:*]` sections are never read by coverage.py. CI runs tests on ubuntu only, and the installer binaries are published without a smoke run. `pytest.ini:12-25`, `.github/workflows/*.yml` | `.coveragerc`; `--dry-run` step per OS |
 
 ## Comments
+
+- 2026-12-01: all eight findings closed by Stage 1 (`docs/stages/1/stage.md`, close report); awaiting `/accept-stage 1`.

@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** all Stage 1 slices are built and committed; run `/close-stage 1` (checklist, close report).
+**Next step:** owner: run the acceptance checks in docs/stages/1/acceptance.md, then `/accept-stage 1 accepted` or `/accept-stage 1 findings: …`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -154,7 +154,7 @@ adds mutation testing on each stage's changed files.
 |---|---|---|---|
 | 0 | Legacy: the platform as built before the playbook | DONE (2026-12-01) | [stage](stages/0/stage.md) |
 | R0 | Baseline review: as-is architecture, glossary, level ADR, import-contract ratchet, triaged report | DONE (2026-12-01) | [stage](stages/R0/stage.md) |
-| 1 | T — foundations: tiers, markers, spec-test layout, split base with pinned extras, throwaway-stack harness, ruff, mypy, mutmut, contract tooling, docs tree (tooling) | IN PROGRESS | [stage](stages/1/stage.md) |
+| 1 | T — foundations: tiers, markers, spec-test layout, split base with pinned extras, throwaway-stack harness, ruff, mypy, mutmut, contract tooling, docs tree (tooling) | AWAITING ACCEPTANCE | [stage](stages/1/stage.md) |
 | 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | NOT STARTED | [stage](stages/2/stage.md) |
 | 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | NOT STARTED | [stage](stages/3/stage.md) |
 | R1 | Review: Stages 1–3 (Tier 2) | NOT STARTED | [stage](stages/R1/stage.md) |
@@ -214,6 +214,7 @@ rule for every defect stage rather than owned by one stage.
 | Item | Reason deferred | Trigger to revisit | Links |
 |---|---|---|---|
 | Vertical slices inside `services/llm_orchestrator` and `ui/core` (the plan's "L2 inside each part" target; CF-11) | The parts have one use-case family each; slices would add structure that nothing varies across | A third inbound adapter, a second docking engine, or a second use-case family in either part | A1/A2, ADR 0001 |
+| Mutation testing that attributes `tools/*.py` and `tests/suite_plugin.py` (mutmut 3 reports 923 of their 1181 mutants as "no tests" and counts configure-time guard code as survived although the tests kill it, checked by hand at Stage 1's close) | `tools/mutate.sh` works for importable product modules (proven on `common/http_retry.py`: 63/69, 6 equivalent); these files are development tooling | A stage changes `tools/` or the plugin and needs a mutation score for them: make `tools/` importable and test it in-process, or try another runner | Stage 1 close report; `docs/stages/1/mutation-close.txt` |
 | The ruff baseline's remaining suppressions | Stage 1 adopts ruff with today's violations suppressed so new ones fail | Each suppression goes when its file is next touched; the count can only shrink (Stage 1's CI check) | `.ruff.toml` baseline |
 | R0 standards items with no defect behind them: f-string logging, trailing whitespace, unused imports, emoji in CLI output, prompt text in logic files, the four over-long modules | Mechanical or stylistic; ruff's baseline covers the mechanical ones | When the file is next touched; the over-long modules shrink as Stages 10, 15 and 20 move code out | R0 report "Standards" |
 | R0-66: job-history cache prunes by string prefix | Low impact (needless re-parses) | Next change to `ui/job_history.py` | R0 report |

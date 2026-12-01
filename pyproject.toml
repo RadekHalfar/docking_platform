@@ -12,3 +12,15 @@ cache_dir = ".mypy_cache"
 # mypy 2.4.1 errors on the files above when the baseline was taken; the CI `types` job prints
 # the current count. Lower it when the count drops; it is the starting point for Stage 15.
 mypy_errors = 71
+
+[tool.mutmut]
+# mutmut 3 needs fork(), so it runs in a container: tools/mutate.sh <file>... replaces
+# paths_to_mutate with the files it is given (each stage close mutates its changed files).
+paths_to_mutate = ["common/http_retry.py"]
+tests_dir = ["tests/"]
+also_copy = ["common", "services", "ui", "ui_nice", "installer", "tools", "contracts", "requirements",
+             "docker", "docs", "Moldina", ".github", "nlp_orchestrator.py", "benchmark_docking.py",
+             "benchmark_gui.py", "benchmark_gui_browser.py", "example_complete_workflow.py",
+             "example_prepare_ligand.py", "docker-compose.yml", "Dockerfile.ui", "pytest.ini", "ruff.toml",
+             "pyproject.toml", ".importlinter", ".pre-commit-config.yaml", "requirements.txt", "VERSION"]
+pytest_add_cli_args = ["-p", "no:cacheprovider", "--ignore=tests/acceptance"]

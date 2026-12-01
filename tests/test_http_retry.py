@@ -71,9 +71,22 @@ class TestLlmRetryBehaviour:
         session = build_llm_retry_session(backoff_factor=0)
         assert _post_through_retry_loop(session, ["refused", 503, 200]) == (200, 3)
 
+    def test_allowed_methods_include_get(self):
+        assert "GET" in _retry_config(build_llm_retry_session()).allowed_methods
+
+    def test_an_exhausted_503_is_returned_not_raised(self):
+        session = build_llm_retry_session(retries=2, backoff_factor=0)
+        assert _post_through_retry_loop(session, [503, 503, 503]) == (503, 3)
+
     def test_a_400_is_not_retried(self):
         session = build_llm_retry_session(backoff_factor=0)
         assert _post_through_retry_loop(session, [400, 200]) == (400, 1)
+
+
+class TestBackoff:
+    def test_each_session_uses_the_given_backoff(self):
+        assert _retry_config(build_llm_retry_session(backoff_factor=0.25)).backoff_factor == 0.25
+        assert _retry_config(build_mcp_retry_session(backoff_factor=0.25)).backoff_factor == 0.25
 
 
 class TestMcpRetryBehaviour:

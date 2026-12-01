@@ -39,8 +39,10 @@ def test_image():
 
 
 @pytest.fixture
-def inner(pytester):
-    """An inner project with the repo's ini and the suite plugin."""
+def inner(pytester, monkeypatch):
+    """An inner project with the repo's ini and the suite plugin, every guard on (whatever the
+    outer run set: tools/mutate.sh switches the repo-write guard off for its own copy)."""
+    monkeypatch.setenv("DOCKING_REPO_WRITE_GUARD", "on")
     pytester.makeini((REPO / "pytest.ini").read_text(encoding="utf-8"))
     pytester.makeconftest("pytest_plugins = ['tests.conftest']")
     return pytester

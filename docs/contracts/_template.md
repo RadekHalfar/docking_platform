@@ -33,7 +33,7 @@
 ## Compatibility policy
 - Additive change (new optional field, new operation): minor version; consumers keep working.
 - Removal, rename or changed meaning: major version, with a deprecation window agreed with every consumer.
-- Consumers pin a version (`contracts/<name>/PINNED_VERSION`) and validate their fixtures against the pinned schema in CI; the producer runs every example against its real implementation in CI.
+- Consumers pin a version (`tests/fixtures/contracts/<name>/PINNED_VERSION`, beside their pinned copies of the examples) and `tools/check_contracts.py` validates those copies against the pinned schema in CI; the producer runs every example against its real implementation in CI.
 
 ## Changelog
 | Version | Date | Change | Deprecation window |

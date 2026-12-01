@@ -1,0 +1,119 @@
+"""Check the interchange contracts: each schema, the producer's examples and each consumer's copies.
+
+    python3 tools/check_contracts.py [ROOT]      (ROOT defaults to the repository root)
+
+Layout (docs/contracts/_template.md):
+    ROOT/contracts/<name>/<name>.v<N>.schema.json      JSON Schema Draft 2020-12, one per version
+    ROOT/contracts/<name>/examples/*.json              producer examples, checked against the highest N
+    ROOT/tests/fixtures/contracts/<name>/*.json        a consumer's pinned copies, checked against
+    ROOT/tests/fixtures/contracts/<name>/PINNED_VERSION   the version named here (one integer)
+
+Exit 0 when everything is valid; otherwise 1, with one line per failure:
+    <file>: <json pointer>: <message>
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
+
+REPO = Path(__file__).resolve().parents[1]
+_SCHEMA_NAME = re.compile(r"^(?P<name>.+)\.v(?P<version>\d+)\.schema\.json$")
+
+
+def _pointer(path) -> str:
+    return "/" + "/".join(str(part) for part in path)
+
+
+def _load(path: Path, root: Path, failures: list[str]):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        failures.append(f"{path.relative_to(root).as_posix()}: {exc}")
+        return None
+
+
+def _schemas(folder: Path) -> dict[int, Path]:
+    found = {}
+    for path in folder.glob("*.schema.json"):
+        match = _SCHEMA_NAME.match(path.name)
+        if match and match.group("name") == folder.name:
+            found[int(match.group("version"))] = path
+    return found
+
+
+def _validate(documents: list[Path], schema: dict, root: Path, failures: list[str]) -> None:
+    validator = Draft202012Validator(schema)
+    for doc_path in sorted(documents):
+        document = _load(doc_path, root, failures)
+        if document is None:
+            continue
+        rel = doc_path.relative_to(root).as_posix()
+        for error in sorted(validator.iter_errors(document), key=lambda e: list(e.absolute_path)):
+            failures.append(f"{rel}: {_pointer(error.absolute_path)}: {error.message}")
+
+
+def check(root: Path = REPO) -> list[str]:
+    """Every failure under ``root``, as `<file>: <json pointer>: <message>` lines."""
+    failures: list[str] = []
+    contracts = root / "contracts"
+    names = sorted(p.name for p in contracts.iterdir() if p.is_dir()) if contracts.is_dir() else []
+    consumers = root / "tests" / "fixtures" / "contracts"
+    names += sorted(p.name for p in consumers.iterdir() if p.is_dir() and p.name not in names) \
+        if consumers.is_dir() else []
+
+    for name in names:
+        schemas: dict[int, dict] = {}
+        for version, path in sorted(_schemas(contracts / name).items()):
+            schema = _load(path, root, failures)
+            if schema is None:
+                continue
+            try:
+                Draft202012Validator.check_schema(schema)
+            except SchemaError as exc:
+                failures.append(f"{path.relative_to(root).as_posix()}: "
+                                f"{_pointer(exc.absolute_path)}: {exc.message}")
+                continue
+            schemas[version] = schema
+        if not schemas and not _schemas(contracts / name):
+            failures.append(f"contracts/{name}: no schema `{name}.v<N>.schema.json`")
+            continue
+
+        examples = list((contracts / name / "examples").glob("*.json"))
+        if examples and schemas:
+            _validate(examples, schemas[max(schemas)], root, failures)
+
+        copies = list((consumers / name).glob("*.json")) if (consumers / name).is_dir() else []
+        if copies:
+            pin_file = consumers / name / "PINNED_VERSION"
+            pin_rel = pin_file.relative_to(root).as_posix()
+            if not pin_file.exists():
+                failures.append(f"{pin_rel}: missing; a consumer's copies need a pinned version")
+                continue
+            text = pin_file.read_text(encoding="utf-8").strip()
+            if not text.isdigit() or int(text) not in schemas:
+                failures.append(f"{pin_rel}: pins v{text}, but contracts/{name} has "
+                                f"{', '.join(f'v{v}' for v in sorted(schemas)) or 'no valid schema'}")
+                continue
+            _validate(copies, schemas[int(text)], root, failures)
+    return failures
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    root = Path(args[0]).resolve() if args else REPO
+    failures = check(root)
+    for line in failures:
+        print(line)
+    if not failures:
+        print(f"contracts: all valid under {root}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

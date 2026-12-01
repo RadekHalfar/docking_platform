@@ -1,0 +1,71 @@
+"""tools/check_contracts.py: schemas and both sides' examples are checked together."""
+
+import importlib.util
+import json
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+DRAFT = "https://json-schema.org/draft/2020-12/schema"
+
+_spec = importlib.util.spec_from_file_location("check_contracts_under_test", REPO / "tools" / "check_contracts.py")
+check_contracts = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(check_contracts)
+
+SCHEMA = {"$schema": DRAFT, "type": "object", "required": ["n"], "properties": {"n": {"type": "integer"}}}
+
+
+def _put(root: Path, rel: str, body) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body if isinstance(body, str) else json.dumps(body), encoding="utf-8")
+
+
+def test_a_valid_tree_has_no_failures(tmp_path):
+    _put(tmp_path, "contracts/c/c.v1.schema.json", SCHEMA)
+    _put(tmp_path, "contracts/c/examples/ok.json", {"n": 1})
+    assert check_contracts.check(tmp_path) == []
+
+
+def test_a_mismatch_names_file_pointer_and_message(tmp_path):
+    _put(tmp_path, "contracts/c/c.v1.schema.json", SCHEMA)
+    _put(tmp_path, "contracts/c/examples/bad.json", {"n": "one"})
+    [failure] = check_contracts.check(tmp_path)
+    assert failure.startswith("contracts/c/examples/bad.json: /n: ")
+
+
+def test_a_missing_required_field_points_at_the_parent(tmp_path):
+    _put(tmp_path, "contracts/c/c.v1.schema.json", SCHEMA)
+    _put(tmp_path, "contracts/c/examples/bad.json", {})
+    [failure] = check_contracts.check(tmp_path)
+    assert failure.startswith("contracts/c/examples/bad.json: /: ") and "'n'" in failure
+
+
+def test_producer_examples_use_the_highest_version(tmp_path):
+    _put(tmp_path, "contracts/c/c.v1.schema.json", {"$schema": DRAFT, "type": "string"})
+    _put(tmp_path, "contracts/c/c.v10.schema.json", SCHEMA)
+    _put(tmp_path, "contracts/c/examples/ok.json", {"n": 1})
+    assert check_contracts.check(tmp_path) == []
+
+
+def test_a_consumer_copy_needs_a_pinned_version_that_exists(tmp_path):
+    _put(tmp_path, "contracts/c/c.v1.schema.json", SCHEMA)
+    _put(tmp_path, "tests/fixtures/contracts/c/copy.json", {"n": 1})
+    assert "PINNED_VERSION" in check_contracts.check(tmp_path)[0]
+    _put(tmp_path, "tests/fixtures/contracts/c/PINNED_VERSION", "3\n")
+    assert "v3" in check_contracts.check(tmp_path)[0]
+
+
+def test_a_contract_folder_without_a_schema_is_reported(tmp_path):
+    _put(tmp_path, "contracts/c/examples/ok.json", {"n": 1})
+    assert "no schema" in check_contracts.check(tmp_path)[0]
+
+
+def test_an_unparseable_example_is_reported_not_raised(tmp_path):
+    _put(tmp_path, "contracts/c/c.v1.schema.json", SCHEMA)
+    _put(tmp_path, "contracts/c/examples/broken.json", "{not json")
+    assert check_contracts.check(tmp_path)[0].startswith("contracts/c/examples/broken.json: ")
+
+
+def test_files_at_the_contracts_root_are_not_contracts(tmp_path):
+    _put(tmp_path, "contracts/README.md", "# Contracts\n")
+    assert check_contracts.check(tmp_path) == []

@@ -437,9 +437,10 @@ python3 -m pytest
 # The GUI tier (nicegui/pandas/plotly live only in the ui image)
 docker compose run --rm --no-deps ui python -m pytest -c ui_nice/pytest.ini tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
 
-# A real dock with the real Moldina binary (no network or services needed)
+# A real dock with the real Moldina binary, poses converted with RDKit (no network or services needed)
 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
-  mcp-moldina-runner:latest python -m pytest tests/test_real_docking.py -p no:cacheprovider
+  -e MOLDINA_PATH=/workspace/Moldina/moldina \
+  mcp-ligand-preparer:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider
 
 # The live-service tests, in a throwaway stack of their own (never a running one)
 DOCKING_IMAGE_TAG=latest python3 -m pytest -m docker

@@ -582,20 +582,20 @@ starts the same stack by hand and prints its project name for `health` and `down
 ### Real Docking Tests
 
 `tests/test_real_docking.py` runs the real Moldina binary (no network, no
-running service), which only the `moldina-runner` image has. Everything else
-mocks the binary, so this is the one test that proves it still accepts the
-flags the runner builds and that its output parses:
+running service) and converts its poses with the ligand preparer. Everything
+else mocks the binary, so this is the one test that proves it still accepts the
+flags the runner builds and that its output parses. It needs the binary and
+RDKit together, which no single service image has since the images were split,
+so it runs in the `ligand-preparer` image with the repository's binary:
 
 ```bash
-docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
-  mcp-moldina-runner:latest python -m pytest tests/test_real_docking.py -p no:cacheprovider
+docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace   -e MOLDINA_PATH=/workspace/Moldina/moldina   mcp-ligand-preparer:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider
 ```
 
 (`-p no:cacheprovider` because the repo is mounted read-only.) It carries
-the `integration` marker, so `-m "not integration"` leaves it out, and it
-self-skips where no binary is available. In this image `MOLDINA_PATH` is
-set, so a missing binary there fails instead of skipping. CI runs it in its
-own `real-docking` job.
+the `image` marker, so a plain `pytest` leaves it out, and it self-skips where
+no binary is available; with `MOLDINA_PATH` set, a missing binary fails instead
+of skipping. CI runs it in its own `real-docking` job.
 
 ---
 
@@ -685,19 +685,22 @@ the host itself is reachable at `http://host.docker.internal:11434`
 
 ### CI/CD Integration
 
-`.github/workflows/tests.yml` runs three jobs on every push and pull request:
+`.github/workflows/tests.yml` runs on every push and pull request:
 
-- **`test`**: the hermetic suite, `python -m pytest -m "not integration"`,
-  on Python 3.12 with `requirements.txt`;
+- **`test`**: the host tier, plain `python -m pytest`, on Linux and Windows with
+  Python 3.12 and the hashed `requirements.txt`;
 - **`gui-tier`**: builds the base and `ui` images and runs the
-  [GUI tests](#gui-tests) in the `ui` image;
-- **`real-docking`**: builds the base and `moldina-runner` images and runs
+  [GUI tests](#gui-tests) in the `ui` image with `--fail-on-skip`;
+- **`chemistry`**: builds the base and `ligand-preparer` images and runs the
+  preparer and contract tests there with `--fail-on-skip`;
+- **`real-docking`**: builds the base and `ligand-preparer` images and runs
   [`tests/test_real_docking.py`](#real-docking-tests) there.
 
-No job starts the stack, so the live-service tests
-(`tests/test_docker_integration.py`) run only locally, as in
-[Integration Tests Cannot Reach Services](#integration-tests-cannot-reach-services).
-`.github/workflows/build-installer.yml` builds the standalone installer.
+`.github/workflows/ci.yml` runs the architecture contracts, lint, types (reporting),
+the lint ratchet, the contract checker, the CI guard and the secrets scan. No job
+starts a stack, so the `docker` tier (the live-service tests in a throwaway stack)
+runs only locally. `.github/workflows/build-installer.yml` builds the standalone
+installer and smoke-runs each binary with `--dry-run`.
 
 ---
 

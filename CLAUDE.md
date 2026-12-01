@@ -12,7 +12,7 @@
 - Throwaway stack: `python3 tools/stack_harness.py up --tag <tag>` prints a `dockingtest-<id>` project; then `health --project <name>` and `down --project <name>`. `docker`-tier tests use the `throwaway_stack` fixture
 - GUI tier (NiceGUI, pandas, plotly), in the UI image: `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace mcp-docking-ui:latest python -m pytest -c ui_nice/pytest.ini tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py -p no:cacheprovider --fail-on-skip`
 - Chemistry tier: the same `docker run`, with image `mcp-ligand-preparer:latest` (RDKit, Meeko, gemmi), on `tests/test_ligand_preparer.py tests/test_protein_preparer.py tests/test_mcp_contract.py tests/test_integration.py --fail-on-skip`
-- Real dock: `docker run ... mcp-moldina-runner:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider`
+- Real dock (needs the binary and RDKit, so the ligand-preparer image with the repo's binary): `docker run ... -e MOLDINA_PATH=/workspace/Moldina/moldina mcp-ligand-preparer:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider`
 - Images: `./docker_build.sh --tag <tag>` (or `.\docker_build.ps1 -Tag <tag>`); a tag other than `latest` never replaces the owner's images
 - Lint: `pre-commit run --all-files` (ruff 0.17.6 installed by the hook; rules and baseline in `ruff.toml`). Types: mypy on `common/` and `services/llm_orchestrator/` (`pyproject.toml`), reporting only until Stage 15; baseline in `[tool.stage-baselines]`
 - Ratchet: `python3 tools/ratchet.py count` or `check --base <ref>`; after fixing violations in a baselined file, `ruff check --output-format json --exit-zero . | python3 tools/ratchet.py baseline`

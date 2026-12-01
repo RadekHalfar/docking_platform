@@ -61,17 +61,19 @@ jobs:
           tests/test_ligand_preparer.py tests/test_protein_preparer.py tests/test_mcp_contract.py
           tests/test_integration.py
 
-  # A real dock: the Moldina binary is only in its own image, and the host tier mocks it.
+  # A real dock, then its poses converted: needs the Moldina binary and RDKit together, which no
+  # single service image has, so it runs in the ligand-preparer image with the repo's binary.
   real-docking:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build the base and moldina-runner images
-        run: ./docker_build.sh --service base --service moldina-runner
+      - name: Build the base and ligand-preparer images
+        run: ./docker_build.sh --service base --service ligand-preparer
 
       - name: Run a real dock
         run: >
           docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace
-          mcp-moldina-runner:latest
+          -e MOLDINA_PATH=/workspace/Moldina/moldina
+          mcp-ligand-preparer:latest
           python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider

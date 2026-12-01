@@ -2,14 +2,16 @@
 
 The hermetic tests mock the binary, so only this one proves it still runs with
 the flags the runner builds, and that its output parses. It needs no network or
-running service, only the binary, which the moldina-runner image has. As CI runs
-it (the `image` marker keeps it out of the hermetic job):
+running service, only the binary and RDKit (for the pose conversion). No single
+service image has both, so CI runs it in the ligand-preparer image with the
+repository's binary (the `image` marker keeps it out of the host tier):
 
     docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
-        mcp-moldina-runner:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider
+        -e MOLDINA_PATH=/workspace/Moldina/moldina \
+        mcp-ligand-preparer:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider
 
-Self-skips only with no binary to run. MOLDINA_PATH is set in that image, so
-a binary missing there fails instead of skipping.
+Self-skips only with no binary to run. With MOLDINA_PATH set, a missing binary
+fails instead of skipping.
 """
 import os
 import shutil

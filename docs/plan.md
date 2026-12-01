@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** build Stage 1 test-first, slice 1 (tiers and selection); then `/close-stage 1`.
+**Next step:** all Stage 1 slices are built and committed; run `/close-stage 1` (checklist, close report).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

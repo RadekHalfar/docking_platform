@@ -1,6 +1,6 @@
 # Stage R0 — Baseline review of the existing codebase
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-01)
 
 ## Goal
 Record the codebase as it really is (architecture, glossary, level ADR), review every module once
@@ -39,3 +39,4 @@ security, docs-audit and mechanical passes. It wrote `docs/architecture.md` as t
 template `.importlinter` with 7 contracts (7 ratchet exceptions) and the template `ci.yml` with
 jobs that run them. The owner triaged 114 findings: 6 fixed in R0, 1 accepted, the rest deferred to
 stage groups T, A–F (`.scratch/r0-baseline/issues/`) or Future Work, fixing correctness first.
+Accepted 2026-12-01.

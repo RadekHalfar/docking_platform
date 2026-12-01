@@ -5,7 +5,12 @@ from unittest.mock import Mock
 
 import pytest
 
-from tests.suite_plugin import pytest_collection_modifyitems  # noqa: F401  (suite hooks)
+from tests.suite_plugin import (  # noqa: F401  (the suite's hooks; see tests/suite_plugin.py)
+    pytest_addoption,
+    pytest_collection_modifyitems,
+    pytest_configure,
+    pytest_unconfigure,
+)
 
 
 @pytest.fixture

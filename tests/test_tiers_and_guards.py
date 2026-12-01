@@ -80,3 +80,135 @@ class TestOptInSelection:
         result = _run(inner)
         assert len(result.getcalls("pytest_deselected")[0].items) == 4
         assert not result.listoutcomes()[1]  # nothing skipped
+
+
+def _session_failed(rec) -> bool:
+    return rec.ret != 0
+
+
+class TestSocketGuard:
+    def test_a_swallowed_connect_fails_the_session_and_names_test_and_address(self, inner):
+        inner.makepyfile(test_probe="""
+            import socket
+
+            def test_swallows():
+                s = socket.socket()
+                try:
+                    s.connect(("127.0.0.1", 9))
+                except Exception:
+                    pass
+                finally:
+                    s.close()
+        """)
+        result = inner.runpytest_inprocess()
+        assert result.ret != 0
+        result.stdout.fnmatch_lines(["*test_probe.py::test_swallows*127.0.0.1*"])
+
+    def test_socketpair_and_an_event_loop_still_work(self, inner):
+        inner.makepyfile(test_probe="""
+            import asyncio
+            import socket
+
+            def test_pair():
+                a, b = socket.socketpair()
+                a.sendall(b"x")
+                assert b.recv(1) == b"x"
+                a.close(); b.close()
+
+            def test_loop():
+                async def f():
+                    return 1
+                assert asyncio.run(f()) == 1
+        """)
+        assert inner.runpytest_inprocess().ret == 0
+
+    def test_the_guard_is_off_when_a_tier_is_selected(self, inner):
+        inner.makepyfile(test_probe="""
+            import socket
+            import pytest
+
+            @pytest.mark.integration
+            def test_live():
+                s = socket.socket()
+                try:
+                    s.connect(("127.0.0.1", 9))
+                except OSError:
+                    pass
+                finally:
+                    s.close()
+        """)
+        assert inner.runpytest_inprocess("-m", "integration").ret == 0
+
+
+class TestDockerGuard:
+    def test_a_docker_process_is_refused_and_fails_the_session(self, inner):
+        inner.makepyfile(test_probe="""
+            import subprocess
+
+            def test_docker():
+                try:
+                    subprocess.run(["docker", "ps"], capture_output=True)
+                except Exception:
+                    pass
+        """)
+        result = inner.runpytest_inprocess()
+        assert result.ret != 0
+        result.stdout.fnmatch_lines(["*test_probe.py::test_docker*docker ps*"])
+
+    def test_other_processes_run(self, inner):
+        inner.makepyfile(test_probe="""
+            import subprocess, sys
+
+            def test_python():
+                out = subprocess.run([sys.executable, "-c", "print(42)"], capture_output=True, text=True)
+                assert out.stdout.strip() == "42"
+        """)
+        assert inner.runpytest_inprocess().ret == 0
+
+
+class TestRepoWriteGuard:
+    @pytest.mark.parametrize("relative", ["guard-probe-{n}.txt", "orchestrator_output/guard_probe_{n}/x.json"])
+    def test_a_new_repo_entry_fails_the_session_and_is_named(self, inner, relative, request):
+        target = REPO / relative.format(n=abs(hash(request.node.nodeid)) % 10**8)
+        inner.makepyfile(test_probe=f"""
+            from pathlib import Path
+
+            def test_writes():
+                p = Path({str(target)!r})
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("x")
+        """)
+        try:
+            result = inner.runpytest_inprocess()
+            assert result.ret != 0
+            result.stdout.fnmatch_lines([f"*{target.name}*"])
+        finally:
+            target.unlink(missing_ok=True)
+            if target.parent != REPO:
+                target.parent.rmdir()
+
+    def test_writing_to_tmp_path_is_fine(self, inner):
+        inner.makepyfile(test_probe="""
+            def test_tmp(tmp_path):
+                (tmp_path / "a").write_text("x")
+                assert (tmp_path / "a").exists()
+        """)
+        assert inner.runpytest_inprocess().ret == 0
+
+
+class TestFailOnSkip:
+    def test_a_skip_fails_the_session_only_with_the_flag(self, inner):
+        inner.makepyfile(test_probe="""
+            import pytest
+
+            def test_skips():
+                pytest.skip("why")
+
+            @pytest.mark.docker
+            def test_deselected():
+                assert True
+        """)
+        assert inner.runpytest_inprocess().ret == 0
+        flagged = inner.runpytest_inprocess("--fail-on-skip")
+        assert flagged.ret != 0
+        flagged.stdout.fnmatch_lines(["*test_skips*"])

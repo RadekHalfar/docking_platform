@@ -3,16 +3,35 @@
 Opt-in tiers: a test marked ``integration``, ``validation``, ``docker`` or ``image`` is
 deselected unless that marker's name occurs in the ``-m`` expression, so a plain run, and any
 ``-m`` that does not name a tier, selects only the hermetic host tier.
+
+Guards, active only when no opt-in tier is selected: a socket connect, a ``docker`` process and a
+new file anywhere in the repository (ignored folders included) are each recorded and fail the
+session at the end, even when the code under test swallowed the error.
+
+``--fail-on-skip``: any skipped test or module fails the session (the image tiers use it, so a
+missing package cannot turn a tier green).
 """
 
 from __future__ import annotations
 
+import os
 import re
+import shlex
+import socket
+import subprocess
+import threading
+from pathlib import Path
 
 import pytest
 
 OPT_IN_TIERS = ("integration", "validation", "docker", "image")
+REPO = Path(__file__).resolve().parents[1]
+_WALK_SKIP = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 
+
+# ---------------------------------------------------------------------------
+# Opt-in tier selection
+# ---------------------------------------------------------------------------
 
 def named_tiers(markexpr: str) -> set[str]:
     """The opt-in tiers whose names occur as identifiers in a ``-m`` expression."""
@@ -32,3 +51,168 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     if drop:
         config.hook.pytest_deselected(items=drop)
         items[:] = keep
+
+
+# ---------------------------------------------------------------------------
+# Guards
+# ---------------------------------------------------------------------------
+
+class GuardViolation(OSError):
+    """Raised at a call the default test tier may not make."""
+
+
+# Depth of nested sessions (pytester in-process runs) that selected an opt-in tier: while it is
+# above zero, outer guards let calls through, as the inner session asked for its tier.
+_SUSPENDED = [0]
+
+
+def repo_entries(root: Path = REPO) -> set[str]:
+    """Every file and directory under ``root``, ignored folders included."""
+    found: set[str] = set()
+    for base, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in _WALK_SKIP]
+        rel = Path(base).relative_to(root)
+        found.update((rel / name).as_posix() for name in dirs + files)
+    return found
+
+
+def _program(args, executable) -> tuple[str, str]:
+    argv = shlex.split(args) if isinstance(args, str) else [os.fspath(a) for a in args]
+    return str(executable or (argv[0] if argv else "")), " ".join(map(str, argv))
+
+
+class _Guards:
+    def __init__(self) -> None:
+        self.current = "<collection>"
+        self.violations: list[str] = []
+        self.repo_before: set[str] = set()
+        self._local = threading.local()
+        self._saved: list[tuple[object, str, object]] = []
+
+    def _record(self, what: str) -> GuardViolation:
+        self.violations.append(f"{self.current}: {what}")
+        return GuardViolation(f"{what} is blocked in the default test tier")
+
+    def _patch(self, owner: object, name: str, new: object) -> None:
+        self._saved.append((owner, name, getattr(owner, name)))
+        setattr(owner, name, new)
+
+    def install(self) -> None:
+        guards = self
+        real_connect = socket.socket.connect
+        real_connect_ex = socket.socket.connect_ex
+        real_socketpair = socket.socketpair
+        real_execute = subprocess.Popen._execute_child
+
+        def allowed() -> bool:
+            # socket.socketpair() on Windows connects two loopback sockets (asyncio's self-pipe).
+            return _SUSPENDED[0] > 0 or getattr(guards._local, "in_socketpair", False)
+
+        def connect(sock, address):
+            if not allowed():
+                raise guards._record(f"socket connect to {address!r}")
+            return real_connect(sock, address)
+
+        def connect_ex(sock, address):
+            if not allowed():
+                raise guards._record(f"socket connect to {address!r}")
+            return real_connect_ex(sock, address)
+
+        def socketpair(*args, **kwargs):
+            guards._local.in_socketpair = True
+            try:
+                return real_socketpair(*args, **kwargs)
+            finally:
+                guards._local.in_socketpair = False
+
+        def execute_child(popen, args, executable, *rest, **kwargs):
+            program, command = _program(args, executable)
+            if _SUSPENDED[0] == 0 and Path(program).name.lower() in ("docker", "docker.exe"):
+                raise guards._record(f"docker process `{command}`")
+            return real_execute(popen, args, executable, *rest, **kwargs)
+
+        self.repo_before = repo_entries()
+        self._patch(socket.socket, "connect", connect)
+        self._patch(socket.socket, "connect_ex", connect_ex)
+        self._patch(socket, "socketpair", socketpair)
+        self._patch(subprocess.Popen, "_execute_child", execute_child)
+
+    def restore(self) -> None:
+        while self._saved:
+            owner, name, old = self._saved.pop()
+            setattr(owner, name, old)
+
+    def problems(self) -> list[str]:
+        new = sorted(repo_entries() - self.repo_before)
+        return self.violations + [f"new file left in the repo: {path}" for path in new]
+
+
+class _SessionChecks:
+    """Per-config plugin: guards (default tier only) and --fail-on-skip."""
+
+    def __init__(self, config: pytest.Config) -> None:
+        self.config = config
+        self.guards = None if selected_tiers(config) else _Guards()
+        self.skipped: list[str] = []
+        self.problems: list[str] = []
+        if self.guards is not None:
+            self.guards.install()
+        else:
+            _SUSPENDED[0] += 1
+
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_runtest_protocol(self, item, nextitem):
+        if self.guards is not None:
+            self.guards.current = item.nodeid
+        yield
+        if self.guards is not None:
+            self.guards.current = "<between tests>"
+
+    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        if report.skipped:
+            self.skipped.append(report.nodeid)
+
+    def pytest_collectreport(self, report: pytest.CollectReport) -> None:
+        if report.skipped:
+            self.skipped.append(report.nodeid)
+
+    @pytest.hookimpl(trylast=True)
+    def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
+        if self.guards is not None:
+            self.problems += self.guards.problems()
+        if self.config.getoption("fail_on_skip"):
+            self.problems += [f"skipped under --fail-on-skip: {n}" for n in self.skipped]
+        if self.problems:
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+    def pytest_terminal_summary(self, terminalreporter) -> None:
+        if self.problems:
+            terminalreporter.section("test-suite guards", sep="=", red=True)
+            for line in self.problems:
+                terminalreporter.line(line)
+
+    def close(self) -> None:
+        if self.guards is not None:
+            self.guards.restore()
+        else:
+            _SUSPENDED[0] -= 1
+
+
+_CHECKS = pytest.StashKey[_SessionChecks]()
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--fail-on-skip", action="store_true", default=False,
+                     help="fail the session when any test or module is skipped")
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    checks = _SessionChecks(config)
+    config.stash[_CHECKS] = checks
+    config.pluginmanager.register(checks, "suite-session-checks")
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    checks = config.stash.get(_CHECKS, None)
+    if checks is not None:
+        checks.close()

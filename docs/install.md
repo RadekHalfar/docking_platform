@@ -42,7 +42,10 @@ image, plus `ligand-preparer.txt`, `protein-preparer.txt` or `ui.txt`. Regenerat
 their `.in` files with `tools/lock_requirements.sh` (runs uv in a container).
 
 ### For development on the host
+Python 3.12 or newer is required; on an older interpreter `pytest` stops at once and says so.
+Use a virtual environment so the system's own packages cannot shadow the locked ones:
 ```
+python3.12 -m venv .venv && . .venv/bin/activate   # Windows: py -3.12 -m venv .venv; .venv\Scripts\activate
 pip install --require-hashes -r requirements.txt   # base + dev tooling, hashed
 pre-commit install
 ```

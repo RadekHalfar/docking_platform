@@ -21,6 +21,7 @@ import re
 import shlex
 import socket
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -35,6 +36,32 @@ _WALK_SKIP = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cach
 
 def _is_coverage_data(name: str) -> bool:
     return name == ".coverage" or name.startswith(".coverage.")
+
+
+# ---------------------------------------------------------------------------
+# Interpreter check: the project runs on Python 3.12 (tomllib, the hashed locks). An older
+# interpreter would otherwise fail later with unrelated-looking import errors.
+# ---------------------------------------------------------------------------
+
+REQUIRED_PYTHON = (3, 12)
+
+
+def _python_version() -> tuple[int, int, int]:
+    return tuple(sys.version_info[:3])
+
+
+def python_version_problem(version: tuple[int, ...]) -> str | None:
+    """The message for an interpreter older than REQUIRED_PYTHON, else None."""
+    if tuple(version[:2]) >= REQUIRED_PYTHON:
+        return None
+    found = ".".join(str(part) for part in version[:3])
+    needed = ".".join(map(str, REQUIRED_PYTHON))
+    return (
+        f"This test suite needs Python {needed} or newer; this is Python {found}. "
+        f"Use a {needed} environment with the locked packages: "
+        f"`python{needed} -m venv .venv && . .venv/bin/activate && "
+        f"pip install --require-hashes -r requirements.txt` (docs/install.md)."
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -218,6 +245,9 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    problem = python_version_problem(_python_version())
+    if problem:
+        raise pytest.UsageError(problem)
     checks = _SessionChecks(config)
     config.stash[_CHECKS] = checks
     config.pluginmanager.register(checks, "suite-session-checks")

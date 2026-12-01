@@ -249,3 +249,29 @@ class TestFailOnSkip:
         flagged = inner.runpytest_inprocess("--fail-on-skip")
         assert flagged.ret != 0
         flagged.stdout.fnmatch_lines(["*test_skips*"])
+
+
+class TestPythonVersion:
+    """Acceptance finding F1: an interpreter older than 3.12 stops the run with one clear line."""
+
+    def test_an_old_interpreter_is_named_with_the_fix(self):
+        from tests import suite_plugin
+
+        message = suite_plugin.python_version_problem((3, 10, 12))
+        assert "3.10.12" in message and "3.12" in message
+        assert "requirements.txt" in message
+
+    def test_the_project_interpreter_passes(self):
+        from tests import suite_plugin
+
+        assert suite_plugin.python_version_problem((3, 12, 0)) is None
+        assert suite_plugin.python_version_problem((3, 13, 1)) is None
+
+    def test_a_session_on_an_old_interpreter_stops_before_collecting(self, inner, monkeypatch):
+        from tests import suite_plugin
+
+        monkeypatch.setattr(suite_plugin, "_python_version", lambda: (3, 10, 12))
+        inner.makepyfile(test_probe="import tomllib\n\ndef test_x():\n    assert True\n")
+        result = inner.runpytest_inprocess()
+        assert result.ret == pytest.ExitCode.USAGE_ERROR
+        result.stderr.fnmatch_lines(["*needs Python 3.12 or newer*3.10.12*"])

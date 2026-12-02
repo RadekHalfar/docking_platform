@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/plan-stage 2` (A1 — receptor preparation integrity). Stage 1 and fix-ci-after-stage1 accepted 2026-12-02; the `.scratch/stage1-findings` HEM issue waits for Stage 3's design.
+**Next step:** owner: `/approve-fix moldina-exec-bit`: CI `Tests` run 46837939886 on `82f1599` is red in real-docking only (acceptance finding 2026-12-02: `PermissionError: [Errno 13] Permission denied: '/workspace/Moldina/moldina'`; the binary is committed 100644, and fix-ci-after-stage1's mode test covered only `*.sh`). Every other job is green. Then `/plan-stage 2` (A1 — receptor preparation integrity).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

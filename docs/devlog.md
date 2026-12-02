@@ -15,7 +15,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 -->
 
 ### 2026-12-02 — fix-ci-after-stage1: CI green on the first push of Stage 1
-- Status: AWAITING ACCEPTANCE
+- Status: Accepted 2026-12-02
 - Trigger: `/accept-stage 1` pushed `993e97c`. In `ci` run 46827343168 the ratchet failed
   (`ruff_baseline grew from 0 to 106`). In `Tests` run 46827343075 the host tier failed on
   ubuntu and windows (`new file left in the repo: orchestrator_output`), and gui-tier,

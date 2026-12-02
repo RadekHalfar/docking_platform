@@ -35,10 +35,12 @@ from stage3_support import (  # noqa: E402
     CHARGE_METHOD,
     EXACT_COORDINATE_TOLERANCE,
     FORBIDDEN_ERROR_TEXT,
-    HEM_ATOM_TYPES,
+    HEM_BY_PH,
     HEM_IDEAL,
     HEM_REPAIRS,
     HEM_TORSDOF,
+    HEM_UNPROTONATED_ATOM_TYPES,
+    HEM_UNPROTONATED_TORSDOF,
     IBUPROFEN_BY_PH,
     IBUPROFEN_SMILES,
     MAX_HEAVY_ATOM_SHIFT_WITH_OPTIMISE,
@@ -453,24 +455,74 @@ def test_a_provided_pdbqt_claims_neither_a_ph_method_nor_charges_it_did_not_comp
 # EC7 — metal-coordinated ligands
 # ---------------------------------------------------------------------------
 
-def test_the_metal_coordinated_ligand_prepares_with_its_iron_typed(tmp_path):
+@pytest.mark.parametrize(
+    ("ph", "kwargs"),
+    [(7.4, {}), (2.0, {"ph": 2.0})],
+    ids=["default-ph-7.4", "ph-2.0"],
+)
+def test_the_metal_coordinated_ligand_prepares_with_its_iron_typed(tmp_path, ph, kwargs):
     """EC7: "today's RCSB `HEM_ideal.sdf` prepares, its PDBQT types the iron `Fe`, and the
-    result records `repairs: ["metal_ligated_charge"]`. Measured target, pinned versions:
-    atom types `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` and `TORSDOF 10`."
+    result records `repairs: ["metal_ligated_charge"]`. Measured target, pinned versions,
+    **at the default pH 7.4**: atom types `{C: 34, N: 4, Fe: 1, OA: 4}` and `TORSDOF 8` --
+    haem's two propionic acid groups ionise at physiological pH, which takes their two `HD`
+    hydroxyl hydrogens and the two O-H torsions with them. At pH 2.0 ... the same file gives
+    `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` and `TORSDOF 10`. This criterion pins both, so the
+    metal check is a pH check as well."
+
+    The pH-7.4 case runs with **no** `ph` argument, because EC7's target is the default; the
+    pH-2.0 case is the same real cofactor protonated differently, so together they prove the
+    metal path *and* that EC6's pH reached a biological metal ligand, not only ibuprofen.
 
     Today this ligand fails with a bare `UnboundLocalError` from Meeko.
     """
-    result = prepare([HEM_IDEAL], tmp_path / "prepared")
+    expected = HEM_BY_PH[ph]
+
+    result = prepare([HEM_IDEAL], tmp_path / f"prepared_{ph}", **kwargs)
 
     assert result["status"] == "ok", all_error_text(result)
     entry = only_entry(result)
     text = pdbqt_text(entry)
 
-    assert atom_types(text) == HEM_ATOM_TYPES, atom_types(text)
-    assert torsdof(text) == HEM_TORSDOF
-    assert entry["rotatable_bonds"] == HEM_TORSDOF
+    assert atom_types(text) == expected["atom_types"], atom_types(text)
+    assert torsdof(text) == expected["torsdof"]
+    assert entry["rotatable_bonds"] == expected["torsdof"]
     assert entry["repairs"] == HEM_REPAIRS, entry
     assert entry["conversion_method"] == "meeko"
+    assert entry["ph_applied"] is True, entry
+    assert entry["ph_method"] == PH_METHOD, entry
+
+
+def test_the_two_ph_values_reach_the_metal_ligand_differently(tmp_path):
+    """EC7's "This criterion pins both" stated as one comparison, so neither case can go
+    vacuous: the default pH 7.4 and pH 2.0 must give the real cofactor *different* torsion
+    trees — the two propionate O-H torsions EC7 names."""
+    default = only_entry(prepare([HEM_IDEAL], tmp_path / "default"))
+    acidic = only_entry(prepare([HEM_IDEAL], tmp_path / "acidic", ph=2.0))
+
+    assert torsdof(pdbqt_text(default)) == torsdof(pdbqt_text(acidic)) - 2
+    assert atom_types(pdbqt_text(default)).get("HD", 0) == 0
+    assert atom_types(pdbqt_text(acidic))["HD"] == 2
+
+
+def test_the_metal_ligand_without_hydrogens_is_the_ph_not_applied_state(tmp_path):
+    """EC7: "At pH 2.0, and **equally with `add_hydrogens=False`**, the same file gives
+    `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` and `TORSDOF 10`" — the pH-not-applied state, which
+    EC7 names so that it can never again be read as the pH-7.4 target.
+
+    The two states side by side are what makes the pair of checks above meaningful: a
+    pipeline that silently skipped protonation would produce this histogram at pH 7.4 and
+    fail the default case, instead of passing it by accident.
+    """
+    entry = only_entry(
+        prepare([HEM_IDEAL], tmp_path / "prepared", ph=7.4, add_hydrogens=False)
+    )
+    text = pdbqt_text(entry)
+
+    assert atom_types(text) == HEM_UNPROTONATED_ATOM_TYPES, atom_types(text)
+    assert torsdof(text) == HEM_UNPROTONATED_TORSDOF
+    assert entry["ph_applied"] is False, entry
+    assert entry["ph_method"] is None, entry
+    assert reason_text(entry).strip(), "nothing says why the pH was not applied"
 
 
 def test_no_bare_unbound_local_error_reaches_the_caller(tmp_path):
@@ -639,7 +691,12 @@ def test_the_metadata_file_carries_the_same_batch_result(tmp_path):
 
 def test_the_real_data_example_of_the_stage(tmp_path):
     """The stage's Real-data example: "`prepare_ligands` on sodium acetate and on today's
-    RCSB `HEM_ideal.sdf` ... The same batch reports `partial`, not `ok`"."""
+    RCSB `HEM_ideal.sdf` ... HEM prepares with its iron typed `Fe`, its torsion tree intact
+    (`TORSDOF 8` at the default pH 7.4, `TORSDOF 10` at pH 2.0) ... The same batch reports
+    `partial`, not `ok`".
+
+    The batch runs at the default pH, so `HEM_TORSDOF` here is EC7's pH-7.4 target, 8.
+    """
     output = tmp_path / "prepared"
 
     result = prepare([SODIUM_ACETATE, HEM_IDEAL], output)

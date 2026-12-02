@@ -56,9 +56,29 @@ RDKIT_SODIUM_ACETATE_MESSAGE = "2 fragments"
 # EC7 — the metal-coordinated ligand
 # ---------------------------------------------------------------------------
 
-#: EC7: "atom types `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` and `TORSDOF 10`".
-HEM_ATOM_TYPES = {"C": 34, "N": 4, "Fe": 1, "OA": 4, "HD": 2}
-HEM_TORSDOF = 10
+#: EC7 pins the metal ligand at **two** pH values, so the metal check is a pH check as well:
+#: "atom types `{C: 34, N: 4, Fe: 1, OA: 4}` and `TORSDOF 8`" at the default pH 7.4, where
+#: haem's two propionic acid groups ionise and take their two `HD` hydroxyl hydrogens and the
+#: two O-H torsions with them; "at pH 2.0, and equally with `add_hydrogens=False`, the same
+#: file gives `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` and `TORSDOF 10`".
+#: Re-measured 2026-12-02 through the built pipeline in `mcp-ligand-preparer:stage2`
+#: (amendment, see `docs/stages/3/acceptance.md`): pH 7.4 and pH 5.0 both give the ionised
+#: state, pH 2.0 and `add_hydrogens=False` both give the neutral one.
+HEM_BY_PH = {
+    2.0: {"atom_types": {"C": 34, "N": 4, "Fe": 1, "OA": 4, "HD": 2}, "torsdof": 10},
+    7.4: {"atom_types": {"C": 34, "N": 4, "Fe": 1, "OA": 4}, "torsdof": 8},
+}
+#: `prepare_ligands`' default `ph`, which the Real-data example and the real dock run at.
+HEM_DEFAULT_PH = 7.4
+#: The state the **default** run must produce — EC7's "Measured target ... at the default
+#: pH 7.4". Used by the Real-data example (A35) and the real-dock fixture (A17), both of
+#: which prepare without naming a pH.
+HEM_ATOM_TYPES = HEM_BY_PH[HEM_DEFAULT_PH]["atom_types"]
+HEM_TORSDOF = HEM_BY_PH[HEM_DEFAULT_PH]["torsdof"]
+#: The pH-not-applied state: what the same file gives when the protonation step does not
+#: run. EC7 names it so that it can never again be mistaken for the pH-7.4 target.
+HEM_UNPROTONATED_ATOM_TYPES = HEM_BY_PH[2.0]["atom_types"]
+HEM_UNPROTONATED_TORSDOF = HEM_BY_PH[2.0]["torsdof"]
 #: EC7: "the result records `repairs: ["metal_ligated_charge"]`".
 HEM_REPAIRS = ["metal_ligated_charge"]
 #: EC7's named negative assertion — the pre-stage behaviour that must never return.

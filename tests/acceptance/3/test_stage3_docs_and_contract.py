@@ -264,6 +264,8 @@ def test_the_stage_file_records_the_measured_targets_the_checks_use():
     stage = read_doc("docs/stages/3/stage.md")
 
     for quoted in (
+        "{C: 34, N: 4, Fe: 1, OA: 4}",
+        "TORSDOF 8",
         "{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}",
         "TORSDOF 10",
         "metal_ligated_charge",

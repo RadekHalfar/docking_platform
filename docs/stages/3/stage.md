@@ -1,12 +1,21 @@
 # Stage 3 — A2: ligand preparation integrity
 
-Status: IN PROGRESS
+Status: AWAITING APPROVAL
 Design approved 2026-12-02 (owner, no requested changes; the two forks the design put to the
 owner were answered during it — metal-coordinated ligands are supported, and ligand `ph` keeps
 the input's coordinates)
 Spec tests written and committed 2026-12-02: 36 checks (A1-A36) across five tiers;
 characterisation 36 passed against the pre-stage code, host-tier acceptance 15 failed / 10
 passed, which is the work this stage does.
+Acceptance amended 2026-12-02 (owner, /amend-acceptance 3): the metal-ligand criterion's measured
+target was the pH-**not**-applied histogram, so it contradicted the criterion above it that requires
+the pH to be applied -- at the default pH 7.4 haem's two propionates ionise and no implementation
+could satisfy both. Re-measured through the built pipeline: the target is now `TORSDOF 8` with
+`{C: 34, N: 4, Fe: 1, OA: 4}` at the default pH, with the old `HD: 2` / `TORSDOF 10` pair kept as a
+pH-2.0 case, so the metal check is a pH check as well. Nothing was weakened: 39 checks (A1-A36,
+A14 parametrised over both pH values, two added), and the amended set passes against the three
+slices built so far (chemistry tier 77 passed / 3 failed, the 3 being the unbuilt pose-conversion
+slice). The error was in this design's own text, not in the checks.
 
 Kind: **defect** · Module: M1 · Closes: R0-2, R0-27, R0-76 (ligand part), R0-77
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`), the R0 standards item
@@ -74,8 +83,17 @@ fail with a named reason rather than a third-party library's bare `UnboundLocalE
   `ph_method: null` and a reason, and claims no method it did not use.
 - Metal-coordinated ligands prepare (owner decision, 2026-12-02): today's RCSB `HEM_ideal.sdf`
   prepares, its PDBQT types the iron `Fe`, and the result records
-  `repairs: ["metal_ligated_charge"]`. Measured target, pinned versions: atom types
-  `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` and `TORSDOF 10`. The real Moldina binary docks that file
+  `repairs: ["metal_ligated_charge"]`. Measured target, pinned versions, **at the default pH 7.4**:
+  atom types `{C: 34, N: 4, Fe: 1, OA: 4}` and `TORSDOF 8` — haem's two propionic acid groups ionise
+  at physiological pH, which takes their two `HD` hydroxyl hydrogens and the two O–H torsions with
+  them. At pH 2.0, and equally with `add_hydrogens=False`, the same file gives
+  `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` and `TORSDOF 10`. This criterion pins both, so the metal
+  check is a pH check as well. (An earlier draft gave the pH-2.0 histogram as the pH-7.4 one,
+  because the design measured it with a probe that ran the metal repair but not this stage's own
+  protonation step — the step the pH criterion above exists to add. Measured in the image and
+  corrected 2026-12-02; the owner amended the acceptance checks to match.) The ionised haem docks:
+  exit 0, no `PDBQT parsing error`, best −5.314 kcal/mol at the first box below with `--seed 42`.
+  The real Moldina binary docks that file
   without a `PDBQT parsing error`: exit 0, at least one pose, a finite negative affinity. The two
   affinities measured during design are evidence, **not** a threshold, because the number depends on
   the docking box, which this criterion deliberately does not fix: -5.388 kcal/mol with 7 poses at
@@ -119,8 +137,9 @@ fail with a named reason rather than a third-party library's bare `UnboundLocalE
 ## Real-data example
 `prepare_ligands` on sodium acetate and on today's RCSB `HEM_ideal.sdf` in the
 `mcp-ligand-preparer` image: the salt now fails with a named reason from the tool that refused it
-instead of writing a 0-byte "prepared" file, and HEM prepares with its iron typed `Fe`, its torsion tree intact
-(`TORSDOF 10`) and `repairs: ["metal_ligated_charge"]` in its result. The same batch reports
+instead of writing a 0-byte "prepared" file, and HEM prepares with its iron typed `Fe`, its torsion
+tree intact (`TORSDOF 8` at the default pH 7.4, `TORSDOF 10` at pH 2.0) and
+`repairs: ["metal_ligated_charge"]` in its result. The same batch reports
 `partial`, not `ok`. A third ligand (ibuprofen) prepared at pH 2.0 and at pH 7.4 differs in
 hydrogen count and net formal charge, with its heavy-atom coordinates unchanged.
 
@@ -176,7 +195,11 @@ Stage 1 already pinned the ligand pH addition:
    atom indices 38 and 40) makes the molecule sanitize, charge and prepare: types
    `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}`, `TORSDOF 10`, 4439 bytes. Moldina docked that PDBQT against
    `tests/golden/2/6LU7.receptor.pdbqt` at exhaustiveness 1: exit 0, seven poses, best
-   -5.388 kcal/mol. The repair is deliberately narrow -- it does **not** touch alkali counter-ions,
+   -5.388 kcal/mol. **Those numbers are the repair alone**, measured by a probe that did not run the
+   protonation step of finding 8; through the whole pipeline at the default pH 7.4 haem's two
+   propionates ionise and the output is `{C: 34, N: 4, Fe: 1, OA: 4}` with `TORSDOF 8`, which also
+   docks (exit 0, no parse error, best -5.314 kcal/mol with `--seed 42`). The exit criterion pins
+   both pH values. The repair is deliberately narrow -- it does **not** touch alkali counter-ions,
    so sodium acetate still fails, as the first exit criterion requires.
 7. **Dimorphite-DL 2.1.0 is SMILES-in / SMILES-out.** Its public surface is
    `protonate_smiles(smiles, ph_min, ph_max, precision, max_variants, ...) -> list[str]`; there is
@@ -262,7 +285,7 @@ Per-ligand result entry (new keys marked **+**):
   "pdb_path": "/app/prepared/HEM_ideal_prepared.pdb",
   "pdbqt_path": "/app/prepared/HEM_ideal.pdbqt",
   "checksum": "...",
-  "rotatable_bonds": 10,
+  "rotatable_bonds": 8,
   "conversion_method": "meeko",
   "preparation_version": 2,
   "charges": "gasteiger",
@@ -383,7 +406,7 @@ confirms these seams.
 | `chemistry.protonate_at_ph(mol, ph)` | chemistry tier | Ibuprofen neutral at 2.0 and anionic at 7.4; ATP's four phosphate oxygens at 7.4; benzene unchanged; heavy-atom coordinates identical before and after; a molecule whose charge-stripped form will not canonicalise raises instead of silently skipping | Whether dimorphite's pKa rules are the right chemistry |
 | `write_string` returning `(text, False, err)` and `("", True, "")`, with Meeko stubbed | host unit | Both failure shapes become typed failures; no 0-byte file is left behind; the error text reaches `errors` with `tool: "meeko"` | Whether real Meeko fails this way |
 | Real sodium acetate through `prepare_ligands` | chemistry tier | R0-2 end to end: `successful: 0`, `status: "failed"`, Meeko's message in `errors`, no 0-byte PDBQT on disk | Only one of Meeko's failure modes |
-| Real `tests/golden/3/HEM_ideal.sdf` against the golden summary | chemistry tier | The metal path end to end: types, `TORSDOF 10`, `Fe` present, `repairs` reported | Whether the pose is chemically sensible (Stage 5's business) |
+| Real `tests/golden/3/HEM_ideal.sdf` against the golden summary | chemistry tier | The metal path end to end: types, `TORSDOF` (8 at pH 7.4, 10 at pH 2.0), `Fe` present, `repairs` reported | Whether the pose is chemically sensible (Stage 5's business) |
 | Meeko absent (`ImportError`) with `obabel` failing | host unit + chemistry tier | "no PDBQT converter available"; nothing written; the batch `failed` | Only the two converter-absence modes |
 | `_write_poses_meeko` with `_sdf_to_mol2` raising, mol2 requested without sdf | host unit (tmp dir) | R0-77: no `tmp*.sdf` left, descriptor count unchanged | Other leak sites |
 | `convert_docked_poses` with a missing and an absent pose file | host unit | R0-76: both named in `errors`; `partial` when some converted | Whether the viewer then behaves |

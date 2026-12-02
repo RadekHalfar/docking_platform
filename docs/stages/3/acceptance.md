@@ -3,6 +3,33 @@
 Written by the acceptance-author subagent before implementation; frozen when the owner
 approves the stage. Changes only through `/amend-acceptance 3`.
 
+**Amended 2026-12-02 (`/amend-acceptance 3`) — EC7's metal-ligand numbers.** The frozen A14
+required `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` with `TORSDOF 10` from a run at the default
+pH 7.4. Those are the **pH-not-applied** numbers: at pH 7.4 dimorphite-DL ionises haem's two
+propionic acid groups — correctly, that is how haem exists at physiological pH — which takes
+their two `HD` hydroxyl hydrogens and the two O–H torsions with them. No implementation could
+satisfy both A14 and EC6, which requires pH to be applied. The numbers came from a design
+probe that ran the metal repair but not the pipeline's own protonation step, and the author
+took them from the stage file as written. The stage file now pins both pH values, and A14
+follows it: the pH-7.4 state is the target of the default run, the pH-2.0 state is a second
+case, and A14b pins the pH-not-applied state under its own name so it can never again be read
+as the pH-7.4 target. The metal check is now a pH check as well — strictly better evidence
+than the frozen version, because it proves the requested pH reaches a real cofactor and not
+only ibuprofen. Re-measured in `mcp-ligand-preparer:stage2` against the committed
+implementation (2026-12-02):
+
+| Run | Atom types | `TORSDOF` | `ph_applied` |
+|---|---|---|---|
+| default (pH 7.4) | `{C: 34, N: 4, Fe: 1, OA: 4}` | 8 | true |
+| `ph=7.4` | `{C: 34, N: 4, Fe: 1, OA: 4}` | 8 | true |
+| `ph=5.0` | `{C: 34, N: 4, Fe: 1, OA: 4}` | 8 | true |
+| `ph=2.0` | `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` | 10 | true |
+| `ph=7.4, add_hydrogens=False` | `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` | 10 | false |
+
+The ionised haem still docks: at EC7's recorded box the author measured `status: "ok"`,
+7 poses, best −5.302 kcal/mol and no `PDBQT parsing error` (A17, which asserts no number).
+Nothing else changed: A1–A13, A15–A36 are the frozen checks, and no check was weakened.
+
 Executable checks live in `tests/acceptance/3/` (all marked `acceptance`; the image-budget
 ones also carry `docker` and the real dock `image`). Five tiers, because the ligand pipeline
 lives in one image, the Comparison view in another, and the real binary in neither:
@@ -52,10 +79,11 @@ File names below are relative to `tests/acceptance/3/`; `C` =
 | A11 | EC6 "The heavy atoms keep the input's coordinates: **exactly** with `optimize=False` ... and within the MMFF relaxation with the default `optimize=True` (measured max 0.68 Å ... against max 9.08 Å for a fresh embedding)" | `C::test_the_heavy_atoms_keep_the_inputs_coordinates_exactly_without_optimisation`, `C::test_the_heavy_atoms_are_relaxed_not_regenerated_with_the_default_optimise` | against the input SDF the test itself wrote: max heavy-atom shift ≤ 0.001 Å with `optimize=False`, ≤ 2.0 Å with the default — a bound a re-embedding (9.08 Å) cannot meet |
 | A12 | EC6 "A ligand with no titratable site (benzene) is unchanged and still reports `ph_applied: true`" | `C::test_a_ligand_with_nothing_to_titrate_is_unchanged_and_still_reports_ph_applied` | benzene at pH 2.0 and 7.4: same hydrogen count, same atom-type histogram, net formal charge 0, and `ph_applied: true` with the method named both times |
 | A13 | EC6 "When the protonation step cannot run, the result reports `ph_applied: false` with `ph_method: null` and a reason, and claims no method it did not use" | `C::test_a_protonation_that_cannot_run_claims_no_method`, `C::test_a_provided_pdbqt_claims_neither_a_ph_method_nor_charges_it_did_not_compute` | `add_hydrogens=False` → `ph_applied: false`, `ph_method: null`, a non-empty reason; a `provided` PDBQT → the same plus `charges` not `"gasteiger"` |
-| A14 | EC7 "today's RCSB `HEM_ideal.sdf` prepares, its PDBQT types the iron `Fe`, and the result records `repairs: ["metal_ligated_charge"]` ... atom types `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` and `TORSDOF 10`" | `C::test_the_metal_coordinated_ligand_prepares_with_its_iron_typed` | batch `ok`; the PDBQT's type histogram is exactly the measured one, `TORSDOF 10`, `rotatable_bonds: 10`, `repairs: ["metal_ligated_charge"]`, `conversion_method: "meeko"` |
+| A14 | EC7 "today's RCSB `HEM_ideal.sdf` prepares, its PDBQT types the iron `Fe`, and the result records `repairs: ["metal_ligated_charge"]`. Measured target ... **at the default pH 7.4**: atom types `{C: 34, N: 4, Fe: 1, OA: 4}` and `TORSDOF 8` ... At pH 2.0 ... `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` and `TORSDOF 10`. This criterion pins both, so the metal check is a pH check as well" | `C::test_the_metal_coordinated_ligand_prepares_with_its_iron_typed[default-ph-7.4, ph-2.0]`, `C::test_the_two_ph_values_reach_the_metal_ligand_differently` | batch `ok` both times; the PDBQT's type histogram is exactly the measured one for that pH, `TORSDOF`/`rotatable_bonds` 8 at the default pH and 10 at pH 2.0, `repairs: ["metal_ligated_charge"]`, `conversion_method: "meeko"`, `ph_applied: true` with `ph_method: "dimorphite-dl"`. The pH-7.4 case passes **no** `ph` argument, because EC7's target is the default. The pair really differs: the default run has no `HD` at all and exactly two torsions fewer than the pH-2.0 run — haem's two propionate O–H torsions |
+| A14b | EC7 "At pH 2.0, and equally with `add_hydrogens=False`, the same file gives `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` and `TORSDOF 10`" — the pH-not-applied state, named so it cannot be mistaken for the pH-7.4 target (the amendment above) | `C::test_the_metal_ligand_without_hydrogens_is_the_ph_not_applied_state` | `ph=7.4, add_hydrogens=False` → that histogram, `TORSDOF 10`, and `ph_applied: false` with `ph_method: null` and a non-empty reason. A pipeline that silently skipped protonation would produce this at pH 7.4 and so fail A14's default case rather than pass it by accident |
 | A15 | EC7's named negative assertion: "the bare `UnboundLocalError: cannot access local variable 'charges'` reaching the caller as a ligand error" | `C::test_no_bare_unbound_local_error_reaches_the_caller` | no error text for HEM holds `UnboundLocalError` or `cannot access local variable`. Today that is exactly the error the caller gets |
 | A16 | EC7 "Every applied repair is named in `repairs`; nothing is repaired silently" (design) | `C::test_nothing_is_repaired_silently` | benzene reports `repairs: []`, so a non-empty list means a repair really ran |
-| A17 | EC7 "The real Moldina binary docks that file without a `PDBQT parsing error`: exit 0, at least one pose, a finite negative affinity" — "the two affinities measured during design are evidence, **not** a threshold" | `R::test_the_real_binary_docks_the_prepared_metal_ligand`, `R::test_the_iron_survives_into_the_docked_poses` | at EC7's recorded box (centre (−10, 12, 68), 20×20×20, exhaustiveness 1): `status: "ok"`, `successful: 1`, `errors: []`, ≥ 1 pose, a finite negative `best_affinity`, and no `PDBQT parsing error` in any `*.log`. The docked pose file holds `MODEL` records and at least one `Fe` atom. (Measured by the author: 4 poses, best −5.318, no parse error) |
+| A17 | EC7 "The real Moldina binary docks that file without a `PDBQT parsing error`: exit 0, at least one pose, a finite negative affinity" — "the two affinities measured during design are evidence, **not** a threshold" | `R::test_the_real_binary_docks_the_prepared_metal_ligand`, `R::test_the_iron_survives_into_the_docked_poses` | at EC7's recorded box (centre (−10, 12, 68), 20×20×20, exhaustiveness 1): `status: "ok"`, `successful: 1`, `errors: []`, ≥ 1 pose, a finite negative `best_affinity`, and no `PDBQT parsing error` in any `*.log`. The docked pose file holds `MODEL` records and at least one `Fe` atom. The ligand is the ionised haem of A14's default case (`TORSDOF 8`). (Measured by the author on that file, 2026-12-02: `ok`, 7 poses, best −5.302, no parse error) |
 | A18 | EC8 "a sanitization failure is a typed failure from `read_ligand` ... it must stay a typed failure and not regress into a default" | `C::test_a_sanitization_failure_stays_a_typed_failure_from_read_ligand` | an overvalent-nitrogen SDF: `read_ligand` raises `ValueError` naming the file, and the batch is `failed` with the input named in `errors` and nothing prepared |
 | A19 | EC8 "a failed 3D embedding is checked on `prepare_molecule`, the only interface where a molecule can arrive without a conformer, and must never return a coordinateless molecule" | `C::test_a_failed_embedding_never_returns_a_coordinateless_molecule` | with RDKit's own `EmbedMolecule` returning −1 for every attempt, `prepare_molecule` either raises with a reason or returns a molecule that has a conformer. Today it returns a molecule with none |
 | A20 | EC8 "a missing `TORSDOF` gives `rotatable_bonds: null` with a `warnings` entry naming it, never a silent `0` -- while a real `TORSDOF 0` (water, benzene) stays `0`" | `C::test_a_missing_torsdof_is_null_with_a_warning_never_a_silent_zero`, `C::test_a_real_torsdof_zero_stays_zero[water, benzene]` | a stand-in `obabel` exiting 0 with a `TORSDOF`-less PDBQT: the batch is not `ok`, and either the ligand is a named failure or its entry has `rotatable_bonds: None` with a warning naming `TORSDOF`. Water and benzene keep `rotatable_bonds: 0` against a real `TORSDOF 0`. Today the stand-in's output is reported as `ok` with `rotatable_bonds: 0` |
@@ -75,8 +103,8 @@ File names below are relative to `tests/acceptance/3/`; `C` =
 | A32 | CF-3 "a silent comparison across preparation versions is a new scientific defect introduced by the fix" | A22–A24, and `V::test_the_glossary_defines_the_stages_two_new_terms` (GLOSSARY defines **Ligand preparation method**, **Ligand protonation** and **Preparation version**, and names dimorphite) | as above |
 | A33 | CF-5 image budget, CF-12 pinned versions | A27, A27b | as above |
 | A34 | Q6 "The default `pytest` invocation opens no socket and writes no repo state" | `C::test_the_run_writes_nothing_outside_the_output_directory`; Manual: the host run below | preparing a ligand adds no file beside its input; `python3 -m pytest -p no:cacheprovider` ends with no "test-suite guards" section and `git status --porcelain` unchanged. Every check here writes only under `tmp_path` |
-| A35 | The stage's Real-data example: "the salt now fails ... and HEM prepares ... The same batch reports `partial`, not `ok`" | `C::test_the_real_data_example_of_the_stage` | one batch of the salt and `HEM_ideal.sdf`: `partial`, `successful: 1`, `failed: 1`, HEM's entry carrying `repairs: ["metal_ligated_charge"]`, an `Fe` type and `TORSDOF 10`, the salt named in `errors`, and no 0-byte PDBQT anywhere |
-| A36 | G3, so the owner can read promise and check side by side | `D::test_the_stage_file_records_the_measured_targets_the_checks_use` | the stage file holds every load-bearing number these checks assert (the HEM histogram, `TORSDOF 10`, `metal_ligated_charge`, `dimorphite-dl`, `2 fragments`, the image ceiling) and names the contract page |
+| A35 | The stage's Real-data example: "the salt now fails ... and HEM prepares ... The same batch reports `partial`, not `ok`" | `C::test_the_real_data_example_of_the_stage` | one batch of the salt and `HEM_ideal.sdf` at the default pH: `partial`, `successful: 1`, `failed: 1`, HEM's entry carrying `repairs: ["metal_ligated_charge"]`, an `Fe` type and `TORSDOF 8`, the salt named in `errors`, and no 0-byte PDBQT anywhere |
+| A36 | G3, so the owner can read promise and check side by side | `D::test_the_stage_file_records_the_measured_targets_the_checks_use` | the stage file holds every load-bearing number these checks assert (**both** HEM histograms and **both** `TORSDOF` values, 8 and 10, `metal_ligated_charge`, `dimorphite-dl`, `2 fragments`, the image ceiling) and names the contract page |
 
 ## Real-data run (performed by the owner)
 
@@ -142,14 +170,21 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace \
 Expected: step 1 green with 0 skipped. Step 2 prints `status: "partial"`, `successful: 1`,
 `failed: 1`, an error naming `sodium_acetate` with its tool and reason, **no**
 `sodium_acetate.pdbqt` (or a non-empty one), and a HEM entry with
-`repairs: ["metal_ligated_charge"]`, `rotatable_bonds: 10`, `charges: "gasteiger"`,
+`repairs: ["metal_ligated_charge"]`, `rotatable_bonds: 8` (the default pH 7.4 ionises haem's
+two propionates; at `ph=2.0` the same file gives 10), `charges: "gasteiger"`,
 `ph_applied: true`, `ph_method: "dimorphite-dl"`, `preparation_version: 2`; the printed PDBQT
 head shows `ROOT`, a charge column that changes per atom, and an `Fe` type. Step 3 prints
 `2.0 True dimorphite-dl H: 18 charge: 0 TORSDOF: 5` and
 `7.4 True dimorphite-dl H: 17 charge: -1 TORSDOF: 4`. Step 4 green, the host run with no
 guard section and `git status` unchanged. Step 5 green. Step 6 green: exit 0, at least one
-pose and no `PDBQT parsing error` (the author measured 4 poses, best −5.318 kcal/mol, at the
-box EC7 records).
+pose and no `PDBQT parsing error` (the author measured 7 poses, best −5.302 kcal/mol, at the
+box EC7 records, on the ionised haem the default pH produces).
+
+The image the chemistry, real-dock and GUI steps use must be **built for this stage**
+(step 0): `mcp-ligand-preparer:latest` on this host predates Stage 1's `dimorphite-dl==2.1.0`
+pin and has no `dimorphite_dl` module, so every protonation check fails there with
+`No module named 'dimorphite_dl'`. The amended numbers above were measured in
+`mcp-ligand-preparer:stage2`, which does carry the pinned stack.
 
 ## Negative and edge cases
 
@@ -173,6 +208,11 @@ box EC7 records).
   observable is the anionic-oxygen count, not the net charge (A10).
 - An alkali counter-ion is **not** a metal-ligated charge: sodium acetate still fails after
   the repair exists (A2).
+- The metal ligand at the default pH 7.4 and at pH 2.0 → two different torsion trees
+  (`TORSDOF` 8 and 10) and two different histograms (A14); the **pH-not-applied** state
+  (`add_hydrogens=False`) is the pH-2.0 one, so a pipeline that skipped protonation fails
+  A14's default case (A14b). A fix that applied pH to ibuprofen but not through the metal
+  path fails A14.
 - A ligand needing no repair → `repairs: []` (A16).
 - A pose entry with no `output_path` and one whose file is absent → both named in `errors`
   (A21); a mixed run → `partial`; an all-converted run → still `ok` with its old entry
@@ -191,13 +231,18 @@ box EC7 records).
 
 - **Whether the affinities are right.** This stage proves the ligand is prepared honestly and
   that the binary reads it; that the numbers are right is Stage 5's redocking. EC7's two
-  affinities are evidence, not thresholds, and A17 pins neither (the author measured 4 poses
-  and −5.318 at EC7's box, against the 7 poses and −5.388 recorded there — the pose count and
-  the last digits move with the binary's search, which is exactly why they are not asserted).
+  affinities are evidence, not thresholds, and A17 pins neither (the author measured 7 poses
+  and −5.302 at EC7's box on the ionised haem, against the −5.314 EC7 records with `--seed 42`
+  and the 7 poses / −5.388 the design measured on the un-ionised file — the pose count and the
+  last digits move with the binary's random seed, which is exactly why they are not asserted).
 - **Whether dimorphite-dl's pKa rules are the right chemistry.** A9–A13 prove the requested
   pH reaches the molecule and changes it in the measured way; they say nothing about the
   prediction being correct. The stage's own risk row says ligand `ph` is weaker evidence than
   the receptor's PROPKA titration.
+- **Whether the ionised haem is the right protonation state for docking.** A14 pins what the
+  requested pH does to the real cofactor, and A17 proves the binary reads the result; whether
+  a docking run should use the pH-7.4 or the pH-2.0 state of a cofactor is the caller's
+  scientific choice, and `ph` is the parameter for it.
 - **Whether the metal repair is the right chemistry for every metal.** A14 covers HEM's iron;
   metals outside the eight-element list are out of scope by the stage's Scope, and a ligand
   the list does not cover is only required to fail with a named reason (A1's rule), not to
@@ -240,7 +285,16 @@ and EC6's ATP net-charge observable. The sixth — whether an empty batch raises
 against the author's reading: Stage 2 does not raise (`services/protein_preparer/__init__.py:608-609`),
 so A8 requires `status: "failed"` with the reason in `errors`.
 
-One residual inconsistency, in prose only: the stage's **Real-data example** still says the
-salt "fails with Meeko's own message" and that ibuprofen "differs in hydrogen count and net
-formal charge". EC1 and EC6 are the checked statements (whichever tool refused it; the
-anionic-oxygen count for ATP, the net charge for ibuprofen), and A35 follows the criteria.
+A sixth was found during the build and answered by the amendment above: EC7's histogram and
+`TORSDOF` contradicted EC6, because they were measured without the protonation step EC6 adds.
+The stage file now pins both pH values and A14/A14b follow it.
+
+One residual inconsistency, in prose only: the stage's **Real-data example** says ibuprofen
+"differs in hydrogen count and net formal charge". That is true of ibuprofen, but for ATP the
+checked observable is the anionic-oxygen count, not the net charge (EC6 says so, and A10
+follows EC6).
+
+One environment finding, not a design gap: `mcp-ligand-preparer:latest` on the owner's host
+has no `dimorphite_dl` (it predates Stage 1's pin), so the chemistry tier must run against an
+image built for this stage. The amended numbers were measured in `:stage2`, which carries the
+pinned stack.

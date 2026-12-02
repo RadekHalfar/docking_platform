@@ -54,7 +54,12 @@ BOX_SIZE = (20.0, 20.0, 20.0)
 
 @pytest.fixture(scope="module")
 def prepared_metal_ligand(tmp_path_factory):
-    """`HEM_ideal.sdf` through `prepare_ligands` — the file the binary has to read."""
+    """`HEM_ideal.sdf` through `prepare_ligands` — the file the binary has to read.
+
+    Prepared at the **default** pH 7.4, so this is the ionised haem of EC7's pH-7.4 target
+    (`{C: 34, N: 4, Fe: 1, OA: 4}`, `TORSDOF 8`): "The ionised haem docks: exit 0, no
+    `PDBQT parsing error`".
+    """
     if not MOLDINA:
         pytest.skip("no Moldina binary (set MOLDINA_PATH, or use the ligand-preparer image)")
     assert RECEPTOR.exists(), f"missing {RECEPTOR}"

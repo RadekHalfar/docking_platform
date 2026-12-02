@@ -41,15 +41,45 @@ mols = [mol for mol in supplier if mol is not None]
 - Validates chemical structure, checks valence and aromaticity
 - Corrects common issues
 
-**Step 2: Add Hydrogens**
+**Step 2: Repair Metal-Coordinated Charges**
 ```python
-mol = Chem.AddHs(mol)
+mol, repairs = repair_metal_ligated_charges(mol)
 ```
-- Adds explicit hydrogen atoms
-- pH consideration: Current implementation uses standard protonation
-- For pH-specific protonation, consider tools like Dimorphite-DL
+- RCSB writes a cofactor's metal-coordinating N, O or S with a negative formal charge
+  (`M  CHG`), which RDKit's valence model rejects: the molecule then fails to charge, and
+  Meeko 0.8 raises a bare `UnboundLocalError`
+- Setting that atom's formal charge to 0 when it coordinates one of Fe, Zn, Mg, Mn, Cu, Co,
+  Ni or Ca makes the molecule sanitize, charge and prepare. Haem is the common case: its two
+  Fe-coordinated pyrrole nitrogens, and the prepared PDBQT types the iron `Fe`
+- Every repair is named in the result's `repairs`, so a caller can tell a repaired molecule
+  from the one it supplied
+- The rule is **deliberately narrow**: an alkali counter-ion is not touched, so a salt such
+  as sodium acetate still fails — a two-fragment input has no single-molecule PDBQT
 
-**Step 3: Generate 3D Coordinates**
+**Step 3: Apply the Requested pH**
+```python
+mol, notes = protonate_at_ph(mol, ph)
+```
+- Applied by **dimorphite-dl**, which enumerates each ionisable group's protonation states
+  from its pKa and keeps the one the requested pH selects
+- It changes the molecule that gets docked. Ibuprofen's carboxylic acid is neutral at pH 2.0
+  and an anion at pH 7.4; haem's two propionic acid groups ionise at physiological pH, which
+  removes two `HD` hydrogens and drops `TORSDOF` from 10 to 8
+- **Coordinates are preserved.** The pH is applied through a SMILES round trip that changes
+  bonding and formal charges only, and the result is mapped back onto the original atoms, so
+  the heavy-atom geometry of a 3D input is unchanged and a pose stays comparable with its
+  input
+- Skipped when `add_hydrogens` is false, since there is nothing to protonate. The result then
+  reports `ph_applied: false`, `ph_method: null` and a warning saying so, rather than
+  claiming a method that did not run
+
+**Step 4: Add Hydrogens**
+```python
+mol = Chem.AddHs(mol, addCoords=True)
+```
+- Adds explicit hydrogen atoms, in the protonation state the step above selected
+
+**Step 5: Generate 3D Coordinates**
 ```python
 AllChem.EmbedMolecule(mol, AllChem.ETKDGv3())
 ```
@@ -57,7 +87,7 @@ AllChem.EmbedMolecule(mol, AllChem.ETKDGv3())
 - Generates realistic conformations
 - Only if input lacks 3D coordinates
 
-**Step 4: Optimize Geometry**
+**Step 6: Optimize Geometry**
 ```python
 AllChem.MMFFOptimizeMolecule(mol, maxIters=200)
 ```
@@ -65,7 +95,7 @@ AllChem.MMFFOptimizeMolecule(mol, maxIters=200)
 - Falls back to UFF if MMFF unavailable
 - Produces stable, low-energy conformation
 
-**Step 5: Assign Partial Charges**
+**Step 7: Assign Partial Charges**
 ```python
 AllChem.ComputeGasteigerCharges(mol)
 ```
@@ -73,11 +103,11 @@ AllChem.ComputeGasteigerCharges(mol)
 - Standard for AutoDock Vina and Moldina
 - Required for electrostatic calculations
 
-**Step 6: Convert to PDBQT**
+**Step 8: Convert to PDBQT**
 
-Three methods available (in order of preference):
+Two converters, in order of preference, plus the caller's own file:
 
-**Method 1: Meeko (Recommended)**
+**Method 1: Meeko (the real path)**
 ```python
 from meeko import MoleculePreparation, PDBQTWriterLegacy
 preparator = MoleculePreparation()
@@ -89,20 +119,30 @@ pdbqt_string = PDBQTWriterLegacy.write_string(setup)
 - Handles aromatic systems correctly
 - Install: `conda install -c conda-forge meeko`
 
-**Method 2: OpenBabel**
-```bash
-obabel input.pdb -O output.pdbqt -xh -p 7.4
-```
-- Command-line tool
-- Widely available
-- Good for batch processing
-- Install: `conda install -c conda-forge openbabel`
+- `write_string` returns `(text, success, error)`. A refusal, or an empty text, is a
+  **failure**: the ligand is reported in `errors` with Meeko's own message, and no file is
+  written. A 0-byte PDBQT is never produced
 
-**Method 3: Manual (Fallback)**
-- Basic conversion from PDB
-- Adds TORSDOF line
-- Limited functionality
-- Only used when other methods unavailable
+**Method 2: Open Babel (a labelled fallback)**
+```bash
+obabel input.pdb -O output.pdbqt
+```
+- Reached only when Meeko is not installed, and the entry then carries
+  `conversion_method: "openbabel"` with a `fallback_reason`, so a degraded conversion is
+  visible rather than silent. The batch reports `partial`
+- No `-p` flag: the protonation is already decided by step 3, and letting Open Babel
+  re-protonate at its own hard-coded pH would overwrite that decision
+- Install: `conda install -c conda-forge openbabel`
+- With neither converter available the ligand **fails** with "no PDBQT converter available".
+  There is no third converter: a hand-written writer used to fill that place, and the file it
+  produced had element-symbol atom types and no torsion tree, which the docking engine
+  refuses outright (`PDBQT parsing error: Unknown or inappropriate tag found in flex residue
+  or ligand`) while the service reported the ligand as prepared
+
+**The caller's own file: `provided`**
+- An already-prepared PDBQT passed as input is used as-is, with
+  `conversion_method: "provided"`, `charges: "unknown"` and `ph_applied: false`. This service
+  did not compute that file's chemistry and does not claim to know it
 
 ## PDBQT Format Details
 
@@ -248,14 +288,16 @@ TORSDOF 8
 
 ### 1. Protonation State
 - Use physiological pH (7.4) for most cases
-- Consider target protein environment
-- For specific pH, use specialized tools:
-  - Dimorphite-DL
-  - OpenBabel's -p flag
-  - Epik (Schrödinger)
+- Consider target protein environment, and keep the ligand and receptor pH the same
+- The requested pH is applied by **dimorphite-dl** (see Step 3). Pass the `ph` parameter
+  rather than pre-protonating the input: the pipeline records which method ran and whether
+  it ran, and a comparison across two pH values is flagged as not comparable
+- Two runs at different pH values docked different molecules, so their affinities may not be
+  read side by side
 
 ### 2. Tautomers
-- Current implementation uses single tautomer
+- One tautomer per ligand is prepared: dimorphite-dl is asked for the single state the
+  requested pH selects, not for an enumeration
 - For important cases, prepare multiple tautomers
 - Tools: RDKit, OpenEye QUACPAC
 

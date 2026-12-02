@@ -44,6 +44,7 @@ jobs:
           python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider --fail-on-skip
           tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
           tests/acceptance/2/test_stage2_comparison_warning.py
+          tests/acceptance/3/test_stage3_comparison_warning.py
 
   # The chemistry tier: RDKit, Meeko and gemmi exist only in the preparer images.
   chemistry:
@@ -60,7 +61,10 @@ jobs:
           mcp-ligand-preparer:latest
           python -m pytest -p no:cacheprovider --fail-on-skip
           tests/test_ligand_preparer.py tests/test_protein_preparer.py tests/test_mcp_contract.py
-          tests/test_integration.py
+          tests/test_integration.py tests/test_ligand_chemistry.py
+          tests/acceptance/3/test_stage3_ligand_chemistry.py
+          tests/acceptance/3/test_stage3_pose_conversion.py
+          tests/characterization/3
 
   # The receptor tier: pdb2pqr and PROPKA exist only in mcp-protein-preparer, so the chemistry
   # job above (which runs in mcp-ligand-preparer) cannot exercise the receptor path at all. A

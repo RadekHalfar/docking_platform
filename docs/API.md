@@ -185,12 +185,17 @@ Prepares ligand molecules for molecular docking by converting them to PDBQT form
 
 **Preparation Steps:**
 1. Read ligand from SDF/MOL/MOL2 file
-2. Add explicit hydrogens at specified pH
-3. Generate 3D coordinates if missing
-4. Optimize geometry with MMFF force field
-5. Assign Gasteiger partial charges
-6. Detect and mark rotatable bonds
-7. Convert to PDBQT format
+2. Repair metal-coordinated charges, if the molecule carries them (reported in `repairs`)
+3. Apply the requested pH with dimorphite-dl, which picks each ionisable group's protonation
+   state from its pKa; heavy-atom coordinates are left alone
+4. Add explicit hydrogens
+5. Generate 3D coordinates if missing
+6. Optimize geometry with MMFF force field
+7. Assign Gasteiger partial charges
+8. Convert to PDBQT format with Meeko, which assigns AutoDock atom types and the torsion tree
+
+A step that cannot do its work produces an error entry naming the tool that refused the
+ligand, never a prepared entry with a default in place of the answer.
 
 **Parameters:**
 
@@ -198,8 +203,8 @@ Prepares ligand molecules for molecular docking by converting them to PDBQT form
 |------|------|----------|-------------|
 | `ligand_paths` | array | Yes | List of paths to ligand files (SDF, MOL, MOL2, or an already-prepared PDBQT, used as-is with `"conversion_method": "provided"`) |
 | `output_dir` | string | No | Directory to save prepared ligands (default: "./data/prepared") |
-| `ph` | number | No | pH for protonation state (default: 7.4) |
-| `add_hydrogens` | boolean | No | Add explicit hydrogens (default: true) |
+| `ph` | number | No | pH for protonation state (default: 7.4). Applied by **dimorphite-dl**: it selects each ionisable group's protonation state, so the molecule that gets docked depends on this value — ibuprofen's carboxylic acid is neutral at pH 2.0 and an anion at pH 7.4. Ignored when `add_hydrogens` is false, and the result then reports `ph_applied: false` with a warning |
+| `add_hydrogens` | boolean | No | Add explicit hydrogens (default: true). False also suppresses the pH step, since there is nothing to protonate |
 | `generate_3d` | boolean | No | Generate 3D coordinates if missing (default: true) |
 | `optimize` | boolean | No | Optimize 3D structure with force field (default: true) |
 
@@ -240,6 +245,17 @@ Prepares ligand molecules for molecular docking by converting them to PDBQT form
         "checksum": "a1b2c3d4e5f6...",
         "rotatable_bonds": 8,
         "conversion_method": "meeko",
+        "preparation_version": 2,
+        "charges": "gasteiger",
+        "ph_applied": true,
+        "ph_method": "dimorphite-dl",
+        "repairs": [],
+        "warnings": [],
+        "tool_versions": {
+          "rdkit": "2026.09.1",
+          "meeko": "0.8.0",
+          "dimorphite-dl": "2.1.0"
+        },
         "preparation_params": {
           "ph": 7.4,
           "add_hydrogens": true,
@@ -253,8 +269,14 @@ Prepares ligand molecules for molecular docking by converting them to PDBQT form
         "pdb_path": "/data/jobs/job_001/prepared/HEM_prepared.pdb",
         "pdbqt_path": "/data/jobs/job_001/prepared/HEM.pdbqt",
         "checksum": "g7h8i9j0k1l2...",
-        "rotatable_bonds": 12,
+        "rotatable_bonds": 8,
         "conversion_method": "meeko",
+        "preparation_version": 2,
+        "charges": "gasteiger",
+        "ph_applied": true,
+        "ph_method": "dimorphite-dl",
+        "repairs": ["metal_ligated_charge"],
+        "warnings": [],
         "preparation_params": {
           "ph": 7.4,
           "add_hydrogens": true,
@@ -268,13 +290,26 @@ Prepares ligand molecules for molecular docking by converting them to PDBQT form
     "successful": 2,
     "failed": 0,
     "errors": [],
-    "status": "ok"
+    "status": "ok",
+    "preparation_version": 2
   }
 }
 ```
 
 `total` counts input files; `total_ligands` counts prepared molecules (a
 multi-molecule SDF file yields several).
+
+`charges`, `ph_applied`, `ph_method` and `repairs` report what was really **done**, while
+`preparation_params` echoes what was **asked for**; the two differ whenever a parameter could
+not be honoured. HEM above carries `repairs: ["metal_ligated_charge"]` because RCSB writes its
+Fe-coordinated pyrrole nitrogens with a negative formal charge that RDKit's valence model
+rejects. Its `rotatable_bonds` is 8 and not 10 because at pH 7.4 both propionic acid groups
+ionise, which removes their two O-H torsions.
+
+`status` is `ok` only when every ligand came through Meeko or was supplied already prepared;
+it is `partial` when any ligand failed or took the Open Babel fallback, and `failed` when
+none succeeded. `rotatable_bonds` is `null`, never 0, when the written PDBQT carries no
+`TORSDOF` line — a rigid ligand really reports 0, so the two are different answers.
 
 **Error Response Example:**
 ```json
@@ -295,18 +330,27 @@ multi-molecule SDF file yields several).
     "errors": [
       {
         "ligand": "/data/jobs/job_001/raw/INVALID.sdf",
-        "error": "Failed to read molecule from file"
+        "error": "Failed to read molecule from /data/jobs/job_001/raw/INVALID.sdf",
+        "tool": "rdkit"
       }
     ],
-    "status": "ok"
+    "status": "partial"
   }
 }
 ```
 
+A batch that lost a ligand reports `partial`, and the lost ligand is in `errors` with the
+`tool` that refused it, so a caller knows whether to fix the molecule, the request or the
+installation.
+
 **Notes:**
 - Requires RDKit (install via pip: `pip install rdkit`)
-- Optionally uses Meeko for PDBQT conversion (recommended)
-- Falls back to OpenBabel or manual conversion if Meeko unavailable
+- Uses Meeko for PDBQT conversion, and Open Babel as a labelled fallback when Meeko is not
+  installed (`conversion_method: "openbabel"` with a `fallback_reason`). With neither
+  available the ligand fails: there is no third converter
+- An already-prepared PDBQT given as input is used as-is, with
+  `conversion_method: "provided"`, `charges: "unknown"` and `ph_applied: false` — this
+  service did not compute that file's chemistry and does not claim to know it
 - PDBQT files include TORSDOF (torsional degrees of freedom) for Moldina/Vina
 - See [DOCKING_PARAMETERS.md § Stage 2](DOCKING_PARAMETERS.md#stage-2-ligand-preparation) for tuning guidance on `ph`/`add_hydrogens`/`optimize`
 

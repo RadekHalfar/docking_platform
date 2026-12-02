@@ -84,15 +84,29 @@ Complete overview of all parameters used in the molecular docking workflow acros
 #### `ph` (pH Value)
 - **Range:** 0.0 - 14.0
 - **Physiological:** 7.4 (blood pH)
-- **Impact:** Determines protonation state of ionizable groups
+- Applied by **dimorphite-dl**, which enumerates each ionisable group's protonation states
+  from its pKa and keeps the one this pH selects. It changes the **molecule that is docked**,
+  not only its charges: ibuprofen's carboxylic acid is neutral at pH 2.0 and an anion at
+  pH 7.4, and haem's two propionic acid groups ionise at physiological pH, which removes two
+  `HD` hydrogens and drops `TORSDOF` from 10 to 8
+- Only the bonding and the charges change. Heavy-atom coordinates of an input that already
+  carries 3D coordinates are preserved, so a docked pose stays comparable with the input
+  geometry
 - **Common values:**
+  - 2.0 - Strongly acidic; carboxylic acids stay neutral
   - 5.0 - Acidic environment (e.g., stomach)
   - 7.4 - Physiological (most common)
   - 9.0 - Basic environment
+- Two runs at different pH values are **not comparable**: they docked different molecules.
+  The result reports `ph_applied` and `ph_method`, and the Comparison view warns when the
+  runs it shows were not prepared alike
+- Should match the receptor pH for consistency
 
 #### `add_hydrogens`
 - **true:** Adds polar hydrogens for accurate docking
-- **false:** Uses existing hydrogens only
+- **false:** Uses existing hydrogens only, and **suppresses the pH step** -- there is nothing
+  to protonate. The result then reports `ph_applied: false`, `ph_method: null` and a warning
+  saying `ph` was accepted and not applied
 - **Impact:** Critical for hydrogen bonding calculations
 
 #### `generate_3d`
@@ -123,8 +137,10 @@ Complete overview of all parameters used in the molecular docking workflow acros
 
 ### Impact on Docking
 
-- **ph**: Affects charge distribution and hydrogen bonding
-- **add_hydrogens**: Essential for accurate scoring
+- **ph**: Decides the protonation state, so it decides which molecule is docked -- a changed
+  formal charge changes the atom types and the torsion count, both of which the scoring
+  function reads
+- **add_hydrogens**: Essential for accurate scoring, and the switch that enables the pH step
 - **optimize**: Better conformations may lead to better binding poses
 
 ---
@@ -150,8 +166,9 @@ Complete overview of all parameters used in the molecular docking workflow acros
 
 #### `ph` (pH Value)
 - Applied by **pdb2pqr** with **PROPKA**, which predicts each titratable residue's
-  pKa from its local environment and protonates accordingly -- so this really changes
-  the receptor, unlike the ligand's `ph`, which is a functional-group rule
+  pKa from its local environment and protonates accordingly. The ligand's `ph` is applied by
+  **dimorphite-dl** from each ionisable group's own pKa, so both sides really change their
+  structure; they differ in the method, not in whether anything happens
 - Measurable effect: on 6LU7, His172 of the S1 pocket carries `HE2` at pH 5.0 and
   not at pH 8.0; the prepared structure holds 2345 hydrogens against 2339
 - Should match the ligand pH for consistency

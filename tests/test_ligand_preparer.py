@@ -705,17 +705,23 @@ def test_convert_docked_poses_records_error_when_both_conversions_fail(preparer,
     assert result["errors"][0]["ligand_id"] == "bad"
 
 
-def test_convert_docked_poses_skips_missing_or_absent_pose_files(preparer, tmp_path):
+def test_convert_docked_poses_names_a_pose_file_it_cannot_read(preparer, tmp_path):
+    """R0-76: both shapes were a bare `continue` with an empty `errors`, so a job whose
+    docked poses never reached the viewer still reported itself without a word about them."""
+    missing = tmp_path / "nope.pdbqt"
     pose_results = [
         {"ligand_id": "no_path", "output_path": None, "modes": []},
-        {"ligand_id": "missing_file", "output_path": str(tmp_path / "nope.pdbqt"), "modes": []},
+        {"ligand_id": "missing_file", "output_path": str(missing), "modes": []},
     ]
 
     result = preparer.convert_docked_poses(pose_results, str(tmp_path / "viz"))
 
     assert result["converted"] == []
-    assert result["errors"] == []
     assert result["status"] == "failed"
+    assert {error["ligand_id"] for error in result["errors"]} == {"no_path", "missing_file"}
+    assert str(missing) in result["errors"][1]["error"]
+    for error in result["errors"]:
+        assert error["error"].strip()
 
 
 def _pose_without_meeko_smiles(tmp_path: Path, n_poses: int = 2) -> Path:

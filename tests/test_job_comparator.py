@@ -266,3 +266,133 @@ class TestPreparationOfEachJob:
             {"version": None, "method": None, "charges": None}
         ]
         assert comparison["affinities"] == [[-6.0]]
+
+
+class TestPreparationLookupPrecisely:
+    """`_preparation_of`'s edge cases, pinned after mutation testing found the lookup's
+    fallbacks and its tolerance of odd shapes unexercised."""
+
+    @staticmethod
+    def _compare(results):
+        import tempfile
+        from pathlib import Path as _Path
+
+        job_dir = _Path(tempfile.mkdtemp()) / "job"
+        job_dir.mkdir()
+        (job_dir / "workflow_results.json").write_text(
+            json.dumps({"status": "completed", "results": results})
+        )
+        return compare_jobs([str(job_dir)])["preparation"][0]
+
+    def test_the_batch_level_version_is_preferred(self):
+        entry = self._compare(
+            {
+                "dock": {"results": []},
+                "prepare_protein": {
+                    "preparation_version": 2,
+                    "prepared_proteins": [{"conversion_method": "meeko_polymer"}],
+                },
+            }
+        )
+
+        assert entry == {"version": 2, "method": "meeko_polymer", "charges": None}
+
+    def test_a_per_protein_version_is_used_when_the_batch_has_none(self):
+        """The orchestrator merges steps across runs, so a block can carry one and not
+        the other."""
+        entry = self._compare(
+            {
+                "prepare_protein": {
+                    "prepared_proteins": [
+                        {"preparation_version": 2, "conversion_method": "meeko_polymer"}
+                    ]
+                }
+            }
+        )
+
+        assert entry["version"] == 2
+
+    def test_an_empty_prepared_proteins_list_is_tolerated(self):
+        entry = self._compare({"prepare_protein": {"status": "failed", "prepared_proteins": []}})
+
+        assert entry == {"version": None, "method": None, "charges": None}
+
+    def test_a_null_prepare_protein_step_is_tolerated(self):
+        entry = self._compare({"prepare_protein": None})
+
+        assert entry == {"version": None, "method": None, "charges": None}
+
+    def test_only_the_first_receptor_is_described(self):
+        """A batch's receptors all come from one pipeline, so the first one speaks for it."""
+        entry = self._compare(
+            {
+                "prepare_protein": {
+                    "preparation_version": 2,
+                    "prepared_proteins": [
+                        {"conversion_method": "meeko_polymer", "charges": "amber"},
+                        {"conversion_method": "manual_rigid", "charges": "none"},
+                    ],
+                }
+            }
+        )
+
+        assert entry["method"] == "meeko_polymer"
+        assert entry["charges"] == "amber"
+
+
+class TestAResultsFileMissingItsResultsKey:
+    """A `workflow_results.json` with no `results` key at all: mutation testing showed
+    every fixture had one, so the `.get("results", {})` defaults were never exercised and
+    a malformed file would have crashed the comparison with an AttributeError."""
+
+    @staticmethod
+    def _job(tmp_path, name, payload):
+        job_dir = tmp_path / name
+        job_dir.mkdir(parents=True)
+        (job_dir / "workflow_results.json").write_text(json.dumps(payload))
+        return str(job_dir)
+
+    def test_a_file_with_no_results_key_compares_without_raising(self, tmp_path):
+        job = self._job(tmp_path, "bare", {"status": "completed"})
+
+        comparison = compare_jobs([job])
+
+        assert comparison["ligands"] == []
+        assert comparison["preparation"] == [
+            {"version": None, "method": None, "charges": None}
+        ]
+        # `algorithms` keeps its own pre-existing default for a missing dock step; the
+        # preparation lookup deliberately does not invent one, because claiming a version
+        # a run did not record is the silent comparison CF-3 forbids.
+        assert comparison["algorithms"] == ["moldina"]
+
+    def test_an_empty_object_compares_without_raising(self, tmp_path):
+        job = self._job(tmp_path, "empty", {})
+
+        comparison = compare_jobs([job])
+
+        assert comparison["ligands"] == []
+        assert comparison["preparation"][0]["version"] is None
+
+    def test_a_bare_file_beside_a_real_one_does_not_hide_the_real_one(self, tmp_path):
+        bare = self._job(tmp_path, "bare", {"status": "completed"})
+        real = self._job(
+            tmp_path,
+            "real",
+            {
+                "status": "completed",
+                "results": {
+                    "dock": {"results": [{"ligand_id": "ATP", "best_affinity": -8.0}]},
+                    "prepare_protein": {
+                        "preparation_version": 2,
+                        "prepared_proteins": [{"conversion_method": "meeko_polymer"}],
+                    },
+                },
+            },
+        )
+
+        comparison = compare_jobs([bare, real])
+
+        assert comparison["ligands"] == ["ATP"]
+        assert comparison["affinities"] == [[None, -8.0]]
+        assert comparison["preparation"][1]["version"] == 2

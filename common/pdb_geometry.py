@@ -47,9 +47,11 @@ def element_from_atom_name(raw_atom_name: str) -> str:
     Takes the raw field rather than a stripped name, because the alignment *is* the
     information: once stripped, calcium and the alpha carbon are both ``"CA"``.
     """
-    field = raw_atom_name.ljust(4)[:4]
-    candidate = field[:2] if field[0] != " " else field[1:2]
-    return candidate.strip().lstrip("0123456789") or field.strip()[:1]
+    field = raw_atom_name.ljust(4)
+    # The first two columns are enough on their own: a one-letter element is indented, so
+    # columns 13-14 read as " C", which strips to the same "C" an explicit else branch
+    # would pick out. Mutation testing found that branch could never change an answer.
+    return field[:2].strip().lstrip("0123456789") or field.strip()[:1]
 
 
 def parse_pdb_atom_line(line: str) -> Optional[PdbAtomRecord]:
@@ -74,10 +76,12 @@ def parse_pdb_atom_line(line: str) -> Optional[PdbAtomRecord]:
         x = float(line[30:38])
         y = float(line[38:46])
         z = float(line[46:54])
-        stated_element = line[76:78].strip() if len(line) > 77 else ""
-        # A line can be long enough to have columns 77-78 and still leave them blank, so
-        # the fallback keys off an empty field rather than a short line.
-        element = stated_element or element_from_atom_name(line[12:16])
+        # Columns 77-78, and never columns 79-80: those hold the formal charge ("2+"), which
+        # a wider slice would read as part of the element. No length guard is needed -- a
+        # slice past the end of a short line is simply empty, and an empty or blank field
+        # falls back to the atom name, which is also what a long line with blank element
+        # columns must do.
+        element = line[76:78].strip() or element_from_atom_name(line[12:16])
     except (ValueError, IndexError):
         return None
     return PdbAtomRecord(record_type, atom_name, res_name, chain, res_num, x, y, z, element)

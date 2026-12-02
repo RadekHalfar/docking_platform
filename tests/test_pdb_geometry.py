@@ -5,6 +5,7 @@ import pytest
 
 from common.pdb_geometry import (
     compute_protein_center_and_box,
+    element_from_atom_name,
     parse_atom_coordinates,
     parse_pdb_atom_line,
 )
@@ -194,3 +195,93 @@ class TestElementFallback:
         line = self._line(" CA ").ljust(76) + " C"
 
         assert parse_pdb_atom_line(line).element == "C"
+
+
+class TestElementFromAtomNameDirectly:
+    """`element_from_atom_name` on its own, including inputs the fixed-column callers
+    cannot produce. Added after mutation testing showed the padding and the digit strip
+    were unpinned."""
+
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            ("FE  ", "FE"),
+            (" CA ", "C"),
+            ("1HB ", "H"),
+            ("N   ", "N"),
+            ("XE  ", "XE"),
+            (" SE ", "S"),
+        ],
+        ids=["iron", "alpha-carbon", "numbered-hydrogen", "nitrogen", "xenon", "selenium-indented"],
+    )
+    def test_a_full_four_column_field(self, raw, expected):
+        assert element_from_atom_name(raw) == expected
+
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [("CA", "CA"), ("FE", "FE"), ("N", "N"), ("C", "C")],
+        ids=["calcium", "iron", "nitrogen", "carbon"],
+    )
+    def test_a_short_field_is_padded_on_the_right_not_the_left(self, raw, expected):
+        """Padding side decides the answer: left-padding `CA` would indent it into the
+        one-letter-element column and read calcium as the alpha carbon."""
+        assert element_from_atom_name(raw) == expected
+
+    def test_an_all_digit_name_falls_back_to_its_first_character(self):
+        assert element_from_atom_name("12  ") == "1"
+
+    def test_an_empty_field_yields_the_empty_string(self):
+        assert element_from_atom_name("    ") == ""
+        assert element_from_atom_name("") == ""
+
+
+class TestAtomNameColumns:
+    """`atom_name` spans columns 13-16, so a name starting in column 13 keeps its first
+    character -- mutation testing found no test pinned this."""
+
+    def test_a_name_starting_in_column_13_is_not_truncated(self):
+        line = (
+            "ATOM      1 1HB  ALA A   1       1.000   2.000   3.000  1.00  0.00           H"
+        )
+
+        assert parse_pdb_atom_line(line).atom_name == "1HB"
+
+    def test_a_four_character_name_is_kept_whole(self):
+        line = (
+            "ATOM      1 1HD1 ILE A   1       1.000   2.000   3.000  1.00  0.00           H"
+        )
+
+        assert parse_pdb_atom_line(line).atom_name == "1HD1"
+
+
+class TestElementColumnBoundaries:
+    """Columns 77-78 only. Columns 79-80 are the formal charge, and a line can end
+    anywhere. Both pinned after mutation testing found the slice width and the length
+    guard unexercised."""
+
+    def test_a_formal_charge_in_columns_79_80_is_not_read_as_the_element(self):
+        """A metal ion is written `FE` in 77-78 and `2+` in 79-80."""
+        line = (
+            "HETATM    1 FE    FE A 101       1.000   2.000   3.000  1.00  0.00          FE2+"
+        )
+
+        assert parse_pdb_atom_line(line).element == "FE"
+
+    @pytest.mark.parametrize("length", [55, 66, 76, 77, 78])
+    def test_a_line_ending_before_or_inside_the_element_columns_falls_back(self, length):
+        """Truncated at any of these points there is no usable element field, so the atom
+        name decides -- and nothing raises."""
+        full = (
+            "ATOM      1  CA  ALA A   1       1.000   2.000   3.000  1.00  0.00           C"
+        )
+        record = parse_pdb_atom_line(full[:length])
+
+        assert record is not None
+        assert record.element == "C"
+
+    def test_a_blank_element_field_on_a_full_length_line_falls_back(self):
+        line = (
+            "ATOM      1  SD  MET A   1       1.000   2.000   3.000  1.00  0.00            "
+        )
+
+        assert parse_pdb_atom_line(line).element == "S"

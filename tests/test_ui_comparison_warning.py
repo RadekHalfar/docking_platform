@@ -85,3 +85,34 @@ class TestWarning:
 
         assert "<b>x</b>" in warning
         assert "&lt;" not in warning
+
+
+class TestTheExactText:
+    """Mutation testing showed the substring assertions above let the wording drift: the
+    words a reader relies on are pinned here in full."""
+
+    def test_the_whole_sentence_for_a_mixed_pair(self):
+        warning = comparison_preparation_warning(
+            _comparison(V2, PRE, jobs=["today", "march"])
+        )
+
+        assert warning == (
+            "\u26a0 These runs used different receptor preparations, so their affinities "
+            "are not comparable: today — version 2 (meeko_polymer, amber); "
+            "march — before versioning (manual_rigid, no charges)."
+        )
+
+    def test_a_fallback_run_is_described_as_having_no_charges(self):
+        warning = comparison_preparation_warning(_comparison(V2, FALLBACK, jobs=["a", "b"]))
+
+        assert "b — version 2 (manual_rigid, none)" in warning
+
+    def test_a_missing_entry_is_described_as_unknown(self):
+        warning = comparison_preparation_warning(_comparison(V2, None, jobs=["a", "b"]))
+
+        assert "b — before versioning (unknown method, no charges)" in warning
+
+    def test_jobs_are_paired_with_their_own_preparation_in_order(self):
+        warning = comparison_preparation_warning(_comparison(PRE, V2, jobs=["first", "second"]))
+
+        assert warning.index("first — before versioning") < warning.index("second — version 2")

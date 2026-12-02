@@ -3,8 +3,13 @@
 .gitignore
 .gitattributes
 
-# Python cache and build artifacts
+# Python cache and build artifacts. The `**/` matters: a .dockerignore pattern without it
+# matches only at the context root, so `__pycache__/` alone let common/__pycache__ and
+# services/*/__pycache__ into every image -- stale bytecode shipped to production, and an
+# image size that depended on whether the tests had been run before the build.
 __pycache__/
+**/__pycache__/
+**/*.py[cod]
 *.py[cod]
 *$py.class
 *.so

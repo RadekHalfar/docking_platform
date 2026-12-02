@@ -36,6 +36,22 @@ class PdbAtomRecord:
     element: str
 
 
+def element_from_atom_name(raw_atom_name: str) -> str:
+    """The element symbol of a raw (unstripped) PDB atom-name field, columns 13-16.
+
+    The PDB format encodes the element in the name's alignment: a two-letter element starts
+    in column 13 (``FE``, ``ZN``, ``CA`` for calcium), while a one-letter element's name is
+    indented into column 14 (`` CA `` is the alpha carbon, not calcium). Hydrogens may carry
+    a numeric prefix in column 13 (``1HB``), which is not part of the element.
+
+    Takes the raw field rather than a stripped name, because the alignment *is* the
+    information: once stripped, calcium and the alpha carbon are both ``"CA"``.
+    """
+    field = raw_atom_name.ljust(4)[:4]
+    candidate = field[:2] if field[0] != " " else field[1:2]
+    return candidate.strip().lstrip("0123456789") or field.strip()[:1]
+
+
 def parse_pdb_atom_line(line: str) -> Optional[PdbAtomRecord]:
     """Parse one ``ATOM``/``HETATM`` line, or return ``None``.
 
@@ -58,7 +74,10 @@ def parse_pdb_atom_line(line: str) -> Optional[PdbAtomRecord]:
         x = float(line[30:38])
         y = float(line[38:46])
         z = float(line[46:54])
-        element = line[76:78].strip() if len(line) > 77 else atom_name[0]
+        stated_element = line[76:78].strip() if len(line) > 77 else ""
+        # A line can be long enough to have columns 77-78 and still leave them blank, so
+        # the fallback keys off an empty field rather than a short line.
+        element = stated_element or element_from_atom_name(line[12:16])
     except (ValueError, IndexError):
         return None
     return PdbAtomRecord(record_type, atom_name, res_name, chain, res_num, x, y, z, element)

@@ -113,3 +113,84 @@ def test_parse_pdb_atom_line_short_line_falls_back_to_atom_name_first_char():
     record = parse_pdb_atom_line(line)
     assert record is not None
     assert record.element == "N"
+
+
+class TestElementFallback:
+    """R0-9: the element of an atom line when columns 77-78 do not give one.
+
+    Two defects: a line long enough to *have* columns 77-78 but with them blank fell
+    through to the empty string instead of the fallback (so the receptor writer typed every
+    such atom as carbon), and the fallback itself was `atom_name[0]`, which is wrong for a
+    two-letter element and for a name that starts with a digit.
+    """
+
+    @staticmethod
+    def _line(atom_name: str, tail: str = "") -> str:
+        body = (
+            f"ATOM      1 {atom_name.ljust(4)[:4]} ALA A   1       1.000   2.000   3.000"
+            "  1.00  0.00"
+        )
+        return body.ljust(76) + tail if tail else body
+
+    def test_a_blank_element_column_falls_back_to_the_atom_name(self):
+        """The line is long enough to have columns 77-78, but they are spaces."""
+        record = parse_pdb_atom_line(self._line(" CA ", "  "))
+
+        assert record is not None
+        assert record.element == "C"
+
+    def test_a_blank_element_column_does_not_yield_the_empty_string(self):
+        record = parse_pdb_atom_line(self._line(" CB ", "  "))
+
+        assert record.element != ""
+
+    @pytest.mark.parametrize(
+        "atom_name,expected",
+        [
+            ("FE  ", "FE"),
+            ("ZN  ", "ZN"),
+            ("CL  ", "CL"),
+            ("MG  ", "MG"),
+            ("CA  ", "CA"),
+        ],
+        ids=["iron", "zinc", "chlorine", "magnesium", "calcium"],
+    )
+    def test_a_two_letter_element_starting_in_column_13_keeps_both_letters(
+        self, atom_name, expected
+    ):
+        """PDB convention: a two-letter element's name starts in column 13, so `FE` is
+        iron -- not fluorine, which `atom_name[0]` returned."""
+        assert parse_pdb_atom_line(self._line(atom_name)).element == expected
+
+    @pytest.mark.parametrize(
+        "atom_name,expected",
+        [(" CA ", "C"), (" N  ", "N"), (" OG1", "O"), (" SD ", "S")],
+        ids=["alpha-carbon", "backbone-nitrogen", "hydroxyl-oxygen", "thioether-sulfur"],
+    )
+    def test_a_one_letter_element_starting_in_column_14_takes_one_letter(
+        self, atom_name, expected
+    ):
+        """`CA` in columns 14-15 is the alpha carbon, not calcium."""
+        assert parse_pdb_atom_line(self._line(atom_name)).element == expected
+
+    @pytest.mark.parametrize(
+        "atom_name,expected",
+        [("1HB ", "H"), ("2HB ", "H"), ("1HD1", "H"), ("3HG2", "H")],
+        ids=["1HB", "2HB", "1HD1", "3HG2"],
+    )
+    def test_a_name_starting_with_a_digit_is_not_typed_as_that_digit(
+        self, atom_name, expected
+    ):
+        """Hydrogen names are numbered in column 13; `atom_name[0]` returned the digit."""
+        assert parse_pdb_atom_line(self._line(atom_name)).element == expected
+
+    def test_a_filled_element_column_still_wins_over_the_atom_name(self):
+        """The fallback never overrides an element the file actually states."""
+        line = self._line("CA  ").ljust(76) + "CA"
+
+        assert parse_pdb_atom_line(line).element == "CA"
+
+    def test_a_filled_column_disagreeing_with_the_name_is_trusted(self):
+        line = self._line(" CA ").ljust(76) + " C"
+
+        assert parse_pdb_atom_line(line).element == "C"

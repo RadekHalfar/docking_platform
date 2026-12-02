@@ -241,10 +241,18 @@ class TestProteinPreparer:
         assert os.path.exists(result["pdbqt_path"])
     
     def test_prepare_proteins_batch(self, sample_protein_pdb, protein_with_ligand, temp_dir):
-        """Test batch protein preparation."""
+        """Both receptors of a batch are prepared and reported.
+
+        These two fixtures are hand-written fragments, not real structures, so pdb2pqr
+        refuses them and each takes the labelled fallback. That makes the batch
+        ``partial`` rather than ``ok``: both proteins succeeded, but neither got the
+        trustworthy receptor it asked for. Asserted here rather than left loose, because
+        the distinction is the point -- a caller must be able to tell this batch from one
+        where the real chemistry ran.
+        """
         preparer = ProteinPreparer()
         output_dir = os.path.join(temp_dir, "prepared")
-        
+
         result = preparer.prepare_proteins(
             protein_paths=[sample_protein_pdb, protein_with_ligand],
             output_dir=output_dir,
@@ -252,16 +260,19 @@ class TestProteinPreparer:
             add_hydrogens=False,
             remove_waters=True
         )
-        
-        assert result["status"] == "ok"
+
         assert result["total"] == 2
         assert result["successful"] == 2
         assert result["failed"] == 0
         assert len(result["prepared_proteins"]) == 2
         assert len(result["errors"]) == 0
-        
-        # Verify output files exist
+
+        assert result["status"] == "partial"
         for protein_result in result["prepared_proteins"]:
+            assert protein_result["conversion_method"] == "manual_rigid"
+            assert protein_result["charges"] == "none"
+            assert protein_result["ph_applied"] is False
+            assert protein_result["fallback_reason"]
             assert os.path.exists(protein_result["pdbqt_path"])
     
     def test_prepare_proteins_with_error(self, sample_protein_pdb, temp_dir):

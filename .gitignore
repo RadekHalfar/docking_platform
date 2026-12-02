@@ -54,7 +54,9 @@ cache/
 *.pse
 *.png
 orchestrator_output/*
+!orchestrator_output/.gitkeep
 demo_output/*
+!demo_output/.gitkeep
 test_output/*
 
 # ...but small test fixtures of those same extensions are intentionally committed

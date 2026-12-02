@@ -1,7 +1,11 @@
 # Stage 2 — A1: receptor preparation integrity
 
-Status: IN PROGRESS
+Status: AWAITING APPROVAL
 Design approved 2026-12-02 (owner, no requested changes)
+Acceptance amended 2026-12-02: `tests/characterization/2` pinned `status == "ok"` for a
+synthetic fixture that pdb2pqr refuses on every input route, so it took the labelled fallback
+and EC4's rule made the batch `"partial"` — the two frozen sets could not both be satisfied.
+One assertion dropped; the status rule stays the acceptance set's.
 
 Kind: **defect** · Module: M1 · Closes: R0-1, R0-3, R0-9, R0-54, R0-76 (protein part)
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`)

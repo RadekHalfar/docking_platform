@@ -9,6 +9,7 @@ in `test_stage2_comparison_warning.py` (GUI tier).
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -192,20 +193,44 @@ def test_the_characterisation_set_for_this_stage_exists():
     assert "protein_preparer" in bodies and "pdb_geometry" in bodies
 
 
-def test_the_frozen_spec_tests_are_unchanged_since_the_stage_started():
-    """The spec tests are the owner's contract: frozen at approval, changed only through
-    `/amend-acceptance 2`. Checked once the start tag exists."""
+#: The three paths that hold this stage's spec tests — the owner's contract.
+SPEC_TEST_PATHS = (
+    "tests/acceptance/2",
+    "tests/characterization/2",
+    "docs/stages/2/acceptance.md",
+)
+#: The only commit subject allowed to touch them once the stage is building: the commit an
+#: `/amend-acceptance 2` produces. A builder's `fix:`, `feat:` or `refactor:` is not one.
+AMENDMENT_SUBJECT = re.compile(r"^test\(acceptance\)!?:")
+
+
+def test_only_an_amendment_may_change_the_spec_tests_while_the_stage_builds():
+    """The spec tests are the owner's contract: written before the build and changed only
+    after the owner types `/amend-acceptance 2`. A sanctioned amendment *is* a change, so
+    the question this check asks is not whether they changed but **who** changed them —
+    since `stage-2-start`, every commit touching them must be an amendment commit, and the
+    working tree must hold no further edit of its own.
+
+    Every commit in the range is checked, not just the newest: a `fix:` that quietly edited
+    a check must not be able to hide under a later amendment stacked on top of it.
+    """
     if git("rev-parse", "--verify", "--quiet", "stage-2-start").returncode != 0:
         pytest.skip("stage-2-start not tagged yet (the stage is not approved)")
-    diff = git(
-        "diff",
-        "--name-only",
-        "stage-2-start",
-        "--",
-        "tests/acceptance/2",
-        "tests/characterization/2",
-        "docs/stages/2/acceptance.md",
+
+    log = git("log", "--format=%H%x1f%s", "stage-2-start..HEAD", "--", *SPEC_TEST_PATHS)
+    assert log.returncode == 0, log.stderr
+    unsanctioned = [
+        f"{sha[:9]} {subject}"
+        for sha, _, subject in (line.partition("\x1f") for line in log.stdout.splitlines())
+        if not AMENDMENT_SUBJECT.match(subject)
+    ]
+    assert not unsanctioned, (
+        "the spec tests were changed by commits that are not `/amend-acceptance 2` "
+        "commits:\n  " + "\n  ".join(unsanctioned)
     )
 
-    assert diff.returncode == 0, diff.stderr
-    assert diff.stdout.strip() == "", f"frozen spec tests changed: {diff.stdout}"
+    pending = git("status", "--porcelain", "--", *SPEC_TEST_PATHS)
+    assert pending.returncode == 0, pending.stderr
+    assert pending.stdout.strip() == "", (
+        f"the spec tests hold an uncommitted change:\n{pending.stdout}"
+    )

@@ -19,7 +19,10 @@ Deliberately **not** pinned — the defects this stage fixes:
 * that Gasteiger charges are computed at all (R0-1: computed, then discarded);
 * that `ph` makes no difference (R0-1/R0-9);
 * output naming when two inputs share a stem (R0-3);
-* the batch `status` of a batch with failures, and a swallowed sanitize failure (R0-76);
+* the batch `status` — of a batch with failures, of one whose receptor took the labelled
+  fallback (every structure in this module is small enough that pdb2pqr refuses it, so after
+  the stage they all do), and a swallowed sanitize failure (R0-76). The status rule is the
+  acceptance set's, not this one's;
 * `common/pdb_geometry`'s element fallback (R0-9/R0-54), pinned in
   `test_pdb_geometry_unchanged.py` only where this stage does not touch it.
 
@@ -372,12 +375,18 @@ def test_the_manual_writers_columns_are_where_a_pdbqt_reader_looks(preparer, tmp
 # ---------------------------------------------------------------------------
 
 def test_a_prepared_protein_is_named_after_its_input_stem(preparer, tmp_path):
+    """Where the outputs land and what they are called. The batch `status` is **not**
+    pinned here: pdb2pqr exits 1 on this synthetic structure (measured, every input route),
+    so after the stage it takes the labelled fallback and the batch becomes `"partial"`.
+    That rule belongs to the acceptance set
+    (`tests/acceptance/2/test_stage2_receptor_chemistry.py::test_the_labelled_fallback_claims_no_method_it_did_not_use`).
+    A fallback is still a success for the one protein that was asked for, so the counts and
+    the empty `errors` list below stay."""
     source = write(tmp_path, "6ABC.cif", mmcif_text())
     out_dir = tmp_path / "prepared"
 
     result = preparer.prepare_proteins([source], str(out_dir), add_hydrogens=False)
 
-    assert result["status"] == "ok"
     assert (result["total"], result["successful"], result["failed"]) == (1, 1, 0)
     assert result["errors"] == []
     entry = result["prepared_proteins"][0]

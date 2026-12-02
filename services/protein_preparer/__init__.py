@@ -18,6 +18,7 @@ Tool: prepare_proteins
 from __future__ import annotations
 import os
 import logging
+import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional, Any, TYPE_CHECKING
 
@@ -34,6 +35,17 @@ except ImportError:
 
 from common.pdb_geometry import parse_pdb_atom_line
 from common.utils import ensure_directory, compute_file_checksum
+from services.protein_preparer.naming import allocate_output_paths, prepared_pdb_path
+from services.protein_preparer.receptor import (
+    CHARGE_METHOD_NAME,
+    PH_METHOD_NAME,
+    ReceptorPreparationError,
+    build_receptor,
+    dropped_residue_names,
+    keep_residues_warning,
+    run_pdb2pqr,
+    tool_versions,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +59,37 @@ PREPARATION_VERSION = 2
 #: `conversion_method` of the trustworthy path and of the labelled fallback.
 METHOD_POLYMER = "meeko_polymer"
 METHOD_MANUAL = "manual_rigid"
+
+
+#: Residue names treated as water, dropped when `remove_waters` asks for it.
+WATER_RESIDUES = ("HOH", "WAT", "H2O", "DOD")
+
+
+def count_atom_lines(text: str) -> int:
+    """``ATOM``/``HETATM`` records in PDB, PQR or PDBQT text."""
+    return sum(1 for line in text.splitlines() if line.startswith(("ATOM", "HETATM")))
+
+
+def _dropped_atom_count(
+    source_text: str, dropped_residues: List[str], remove_waters: bool
+) -> int:
+    """Atoms of *source_text* that cleaning removed: waters plus the dropped residues.
+
+    Counted from the input rather than derived from the atom totals, because the pipeline
+    also adds hydrogens and then merges the non-polar ones, so no subtraction of the
+    reported counts would mean anything.
+    """
+    unwanted = set(dropped_residues)
+    if remove_waters:
+        unwanted.update(WATER_RESIDUES)
+    if not unwanted:
+        return 0
+    return sum(
+        1
+        for line in source_text.splitlines()
+        if line.startswith(("ATOM", "HETATM")) and len(line) >= 20
+        and line[17:20].strip() in unwanted
+    )
 
 
 def batch_status(prepared: List[Dict[str, Any]], errors: List[Any], total: int) -> str:
@@ -367,6 +410,23 @@ class ProteinPreparer:
             "atom_count": atom_count
         }
     
+    def normalised_pdb_text(self, protein_path: str) -> str:
+        """The input structure as PDB text, whatever format it arrived in.
+
+        mmCIF goes through gemmi (first model only, chain names shortened), which is the
+        one normalisation route for both formats: feeding ``.cif`` straight to pdb2pqr
+        works too, but then the ``.pdb`` and the ``.cif`` of one structure would travel
+        through different readers and could disagree.
+        """
+        suffix = Path(protein_path).suffix.lower()
+        if suffix in CIF_EXTENSIONS:
+            return cif_to_pdb_text(protein_path)
+        if suffix == '.pdb':
+            return Path(protein_path).read_text(encoding='utf-8', errors='replace')
+        raise ValueError(
+            f"Unsupported file format: {suffix}. Supported: .pdb, .cif, .mmcif."
+        )
+
     def prepare_protein_file(
         self,
         protein_path: str,
@@ -375,75 +435,133 @@ class ProteinPreparer:
         add_hydrogens: bool = True,
         remove_waters: bool = True,
         remove_heteroatoms: bool = False,
-        keep_residues: Optional[List[str]] = None
+        keep_residues: Optional[List[str]] = None,
+        collided_with: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """
-        Prepare a single protein file for docking.
-        
-        Args:
-            protein_path: Path to input protein .pdb or .cif/.mmcif file
-            output_path: Path for output PDBQT file
-            ph: pH for protonation state
-            add_hydrogens: Add explicit hydrogens
-            remove_waters: Remove water molecules
-            remove_heteroatoms: Remove heteroatoms
-            keep_residues: Residue names to keep
-            
-        Returns:
-            Dictionary with preparation results
+        """Prepare one receptor, through the trustworthy path or the labelled fallback.
+
+        The result always says which chemistry really ran: ``conversion_method``,
+        ``charges``, ``ph_applied`` and ``ph_method`` describe what was done rather than
+        what was asked for, and ``preparation_version`` lets a reader tell results of this
+        pipeline from older ones, whose affinities are not comparable with these.
+
+        Raises only when neither path produced a receptor; the caller turns that into an
+        entry in the batch's ``errors``.
         """
         logger.info(f"Preparing protein: {protein_path}")
-        
-        try:
-            # Read protein
-            mol = self.read_protein(protein_path)
-            initial_atoms = mol.GetNumAtoms()
-            
-            # Prepare protein
-            mol = self.prepare_protein(
-                mol,
-                ph=ph,
-                add_hydrogens=add_hydrogens,
-                remove_waters=remove_waters,
-                remove_heteroatoms=remove_heteroatoms,
-                keep_residues=keep_residues
+        pdb_path = prepared_pdb_path(output_path)
+        ensure_directory(os.path.dirname(output_path))
+        warnings: List[str] = []
+        if collided_with:
+            warnings.append(
+                f"output name disambiguated: {Path(protein_path).name} shares its stem "
+                f"with {collided_with}, so this receptor was written to "
+                f"{Path(output_path).name} rather than overwriting it"
             )
-            
-            final_atoms = mol.GetNumAtoms()
-            
-            # Save intermediate PDB
-            pdb_path = output_path.replace('.pdbqt', '_prepared.pdb')
-            self.save_as_pdb(mol, pdb_path)
-            
-            # Convert to PDBQT
-            conversion_info = self.convert_to_pdbqt(pdb_path, output_path)
-            
-            # Calculate checksum
-            checksum = compute_file_checksum(output_path)
-            
-            return {
-                "id": Path(protein_path).stem,
-                "input_path": protein_path,
-                "pdb_path": pdb_path,
-                "pdbqt_path": output_path,
-                "initial_atoms": initial_atoms,
-                "final_atoms": final_atoms,
-                "atoms_removed": initial_atoms - final_atoms,
-                "conversion_method": conversion_info["method"],
-                "checksum": checksum,
-                "preparation_params": {
-                    "ph": ph,
-                    "add_hydrogens": add_hydrogens,
-                    "remove_waters": remove_waters,
-                    "remove_heteroatoms": remove_heteroatoms,
-                    "keep_residues": keep_residues or []
-                }
-            }
-            
-        except Exception as e:
-            logger.error(f"Failed to prepare protein {protein_path}: {e}")
-            raise
-    
+
+        source_text = self.normalised_pdb_text(protein_path)
+        initial_atoms = count_atom_lines(source_text)
+
+        entry: Dict[str, Any] = {
+            "id": Path(protein_path).stem,
+            "input_path": protein_path,
+            "pdb_path": pdb_path,
+            "pdbqt_path": output_path,
+            "preparation_version": PREPARATION_VERSION,
+            "initial_atoms": initial_atoms,
+            "preparation_params": {
+                "ph": ph,
+                "add_hydrogens": add_hydrogens,
+                "remove_waters": remove_waters,
+                "remove_heteroatoms": remove_heteroatoms,
+                "keep_residues": list(keep_residues) if keep_residues else [],
+            },
+            "tool_versions": tool_versions(),
+        }
+
+        try:
+            self._prepare_through_polymer(
+                source_text,
+                entry,
+                ph=ph,
+                remove_waters=remove_waters,
+                keep_residues=keep_residues,
+                warnings=warnings,
+            )
+        except ReceptorPreparationError as exc:
+            # The only route to the hand-written writer, and it is labelled as such: that
+            # receptor has no partial charges and no applied pH, so reporting it as an
+            # ordinary success is the defect this stage removes.
+            logger.warning("%s: falling back to the manual writer: %s", protein_path, exc)
+            self._prepare_through_fallback(
+                protein_path, entry, warnings=warnings, reason=str(exc)
+            )
+
+        entry["final_atoms"] = count_atom_lines(
+            Path(output_path).read_text(encoding="utf-8", errors="replace")
+        )
+        entry["atoms_removed"] = _dropped_atom_count(
+            source_text, entry["dropped_residues"], remove_waters
+        )
+        entry["checksum"] = compute_file_checksum(output_path)
+        entry["warnings"] = warnings
+        return entry
+
+    def _prepare_through_polymer(
+        self, source_text, entry, *, ph, remove_waters, keep_residues, warnings
+    ) -> None:
+        """pdb2pqr/PROPKA, then Meeko's ``Polymer``. Raises ReceptorPreparationError."""
+        with tempfile.TemporaryDirectory(prefix="receptor_") as scratch:
+            normalised = Path(scratch) / "input.pdb"
+            normalised.write_text(source_text, encoding="utf-8", newline="\n")
+            pqr_text = run_pdb2pqr(
+                normalised,
+                Path(scratch) / "receptor.pqr",
+                ph=ph,
+                drop_water=remove_waters,
+            )
+
+        dropped = dropped_residue_names(source_text, pqr_text)
+        build_receptor(pqr_text, entry["pdbqt_path"], entry["pdb_path"])
+
+        not_honoured = keep_residues_warning(keep_residues, dropped)
+        if not_honoured:
+            warnings.append(not_honoured)
+
+        entry.update(
+            conversion_method=METHOD_POLYMER,
+            charges=CHARGE_METHOD_NAME,
+            ph_applied=True,
+            ph_method=PH_METHOD_NAME,
+            dropped_residues=dropped,
+        )
+
+    def _prepare_through_fallback(self, protein_path, entry, *, warnings, reason) -> None:
+        """The hand-written rigid-receptor writer, reporting exactly what it did not do."""
+        params = entry["preparation_params"]
+        mol = self.read_protein(protein_path)
+        for note in getattr(mol, "__dict__", {}).get("sanitize_warnings", []) or []:
+            warnings.append(note)
+        mol = self.prepare_protein(
+            mol,
+            ph=params["ph"],
+            add_hydrogens=params["add_hydrogens"],
+            remove_waters=params["remove_waters"],
+            remove_heteroatoms=params["remove_heteroatoms"],
+            keep_residues=params["keep_residues"] or None,
+        )
+        self.save_as_pdb(mol, entry["pdb_path"])
+        self.convert_to_pdbqt_manual(entry["pdb_path"], entry["pdbqt_path"])
+        warnings.append(f"receptor prepared without charges and without applied pH: {reason}")
+        entry.update(
+            conversion_method=METHOD_MANUAL,
+            charges="none",
+            ph_applied=False,
+            ph_method=None,
+            dropped_residues=[],
+            fallback_reason=reason,
+        )
+
     def prepare_proteins(
         self,
         protein_paths: List[str],
@@ -454,55 +572,43 @@ class ProteinPreparer:
         remove_heteroatoms: bool = False,
         keep_residues: Optional[List[str]] = None
     ) -> Dict[str, Any]:
-        """
-        Prepare multiple proteins for docking.
-        
-        Args:
-            protein_paths: List of paths to protein .pdb or .cif/.mmcif files
-            output_dir: Directory for output PDBQT files
-            ph: pH for protonation state
-            add_hydrogens: Add explicit hydrogens
-            remove_waters: Remove water molecules
-            remove_heteroatoms: Remove heteroatoms
-            keep_residues: Residue names to keep
-            
-        Returns:
-            Dictionary with batch preparation results
+        """Prepare several receptors, reporting honestly what each one got.
+
+        Output paths are allocated before any work starts, so two inputs sharing a stem
+        get two files instead of one silently overwriting the other.
         """
         ensure_directory(output_dir)
-        
-        results = []
-        errors = []
-        
-        for protein_path in protein_paths:
+
+        results: List[Dict[str, Any]] = []
+        errors: List[Dict[str, Any]] = []
+
+        if not protein_paths:
+            errors.append({"protein": None, "error": "no protein paths were given"})
+
+        for allocation in allocate_output_paths(protein_paths, output_dir):
             try:
-                protein_name = Path(protein_path).stem
-                output_path = os.path.join(output_dir, f"{protein_name}.pdbqt")
-                
-                result = self.prepare_protein_file(
-                    protein_path=protein_path,
-                    output_path=output_path,
-                    ph=ph,
-                    add_hydrogens=add_hydrogens,
-                    remove_waters=remove_waters,
-                    remove_heteroatoms=remove_heteroatoms,
-                    keep_residues=keep_residues
+                results.append(
+                    self.prepare_protein_file(
+                        protein_path=allocation.input_path,
+                        output_path=allocation.pdbqt_path,
+                        ph=ph,
+                        add_hydrogens=add_hydrogens,
+                        remove_waters=remove_waters,
+                        remove_heteroatoms=remove_heteroatoms,
+                        keep_residues=keep_residues,
+                        collided_with=allocation.collided_with,
+                    )
                 )
-                
-                results.append(result)
-                
             except Exception as e:
-                logger.error(f"Error preparing {protein_path}: {e}")
-                errors.append({
-                    "protein": protein_path,
-                    "error": str(e)
-                })
-        
+                logger.error(f"Error preparing {allocation.input_path}: {e}")
+                errors.append({"protein": allocation.input_path, "error": str(e)})
+
         return {
-            "status": "ok" if len(results) > 0 else "failed",
+            "status": batch_status(results, errors, total=len(protein_paths)),
             "prepared_proteins": results,
             "errors": errors,
             "successful": len(results),
             "failed": len(errors),
-            "total": len(protein_paths)
+            "total": len(protein_paths),
+            "preparation_version": PREPARATION_VERSION,
         }

@@ -1,0 +1,29 @@
+{
+  "atom_types": {
+    "A": 213,
+    "C": 1300,
+    "HD": 529,
+    "N": 398,
+    "NA": 7,
+    "OA": 449,
+    "SA": 22
+  },
+  "atoms": 2918,
+  "atoms_removed": 113,
+  "bytes": 233440,
+  "charge_max": 0.345,
+  "charge_min": -0.549,
+  "charges": "amber",
+  "conversion_method": "meeko_polymer",
+  "distinct_charges": 121,
+  "dropped_residues": [
+    "010",
+    "02J",
+    "PJE"
+  ],
+  "final_atoms": 2918,
+  "initial_atoms": 2500,
+  "ph_applied": true,
+  "ph_method": "propka",
+  "preparation_version": 2
+}

@@ -2,3 +2,8 @@
 # Git Bash and WSL even when the repo is cloned with Git for Windows (core.autocrlf=true).
 *.sh        text eol=lf
 .playbook/* text eol=lf
+
+# Golden structure files are compared byte for byte inside the chemistry-tier container, so
+# they must stay at LF even though this repo is cloned with core.autocrlf=true. Scoped to the
+# golden set on purpose: tests/fixtures keeps whatever line endings it has today.
+tests/golden/** text eol=lf

@@ -32,11 +32,27 @@ partial charges) or *manual rigid* (the hand-written writer, which reports no ch
 only a labelled fallback). Every preparation result names the one that really ran.
 _Avoid_: conversion method (in prose; it is the result field's name)
 
+**Ligand preparation method**:
+How a **Ligand**'s **Prepared structure** was produced: *Meeko* (AutoDock atom types,
+Gasteiger partial charges and a torsion tree) or *Open Babel* (a labelled fallback used only
+when Meeko is unavailable). *provided* means the caller supplied an already-prepared PDBQT,
+which is used as-is. Every preparation result names the one that really ran, and a result
+that names none was not prepared.
+_Avoid_: conversion method (in prose; it is the result field's name)
+
+**Ligand protonation**:
+Which ionisable groups of a **Ligand** carry their hydrogens, decided by dimorphite-dl from
+the requested pH before the **Prepared structure** is written. It changes the molecule that
+is docked -- at pH 7.4 a carboxylic acid is an anion with one torsion fewer than at pH 2.0 --
+so a result records both the pH method that ran and whether it ran at all.
+_Avoid_: pH correction, hydrogen addition (adding hydrogens is a separate, later step)
+
 **Preparation version**:
-The version of the receptor preparation pipeline that produced a result. It changes when the
-chemistry changes in a way that makes **Affinity** values from different versions
-incomparable, so the Comparison view can warn instead of putting them side by side. A result
-with no preparation version predates versioning.
+The version of a preparation pipeline -- receptor or **Ligand**, each versioned separately --
+that produced a result. It changes when the chemistry changes in a way that makes
+**Affinity** values from different versions incomparable, so the Comparison view can warn
+instead of putting them side by side. A result with no preparation version predates
+versioning.
 
 ## Docking
 

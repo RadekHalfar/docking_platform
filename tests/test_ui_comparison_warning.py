@@ -17,6 +17,14 @@ from ui.results import comparison_preparation_warning
 V2 = {"version": 2, "method": "meeko_polymer", "charges": "amber"}
 PRE = {"version": None, "method": "manual_rigid", "charges": None}
 FALLBACK = {"version": 2, "method": "manual_rigid", "charges": "none"}
+LIGAND_V2 = {"version": 2, "method": "meeko", "charges": "gasteiger",
+             "ph_method": "dimorphite-dl"}
+LIGAND_PRE = {"version": None, "method": "meeko", "charges": None, "ph_method": None}
+
+
+def with_ligand(receptor, ligand):
+    """One `preparation` entry: the receptor's keys flat, the ligand's nested."""
+    return {**receptor, "ligand": ligand}
 
 
 def _comparison(*preparation, jobs=None):
@@ -97,22 +105,74 @@ class TestTheExactText:
         )
 
         assert warning == (
-            "\u26a0 These runs used different receptor preparations, so their affinities "
-            "are not comparable: today — version 2 (meeko_polymer, amber); "
-            "march — before versioning (manual_rigid, no charges)."
+            "⚠ These runs used different receptor preparations, so their affinities "
+            "are not comparable: today — receptor version 2 (meeko_polymer, amber); "
+            "march — receptor before versioning (manual_rigid, no charges)."
         )
 
     def test_a_fallback_run_is_described_as_having_no_charges(self):
         warning = comparison_preparation_warning(_comparison(V2, FALLBACK, jobs=["a", "b"]))
 
-        assert "b — version 2 (manual_rigid, none)" in warning
+        assert "b — receptor version 2 (manual_rigid, none)" in warning
 
     def test_a_missing_entry_is_described_as_unknown(self):
         warning = comparison_preparation_warning(_comparison(V2, None, jobs=["a", "b"]))
 
-        assert "b — before versioning (unknown method, no charges)" in warning
+        assert "b — receptor before versioning (unknown method, no charges)" in warning
 
     def test_jobs_are_paired_with_their_own_preparation_in_order(self):
         warning = comparison_preparation_warning(_comparison(PRE, V2, jobs=["first", "second"]))
 
-        assert warning.index("first — before versioning") < warning.index("second — version 2")
+        assert warning.index("first — receptor before versioning") < warning.index(
+            "second — receptor version 2"
+        )
+
+
+class TestTheSideThatDiffers:
+    """The warning names the side, because "the ligands were protonated differently" and
+    "the receptor was built differently" send a reader to different places. A comparison
+    built before this stage carries no `ligand` key at all, so the receptor case must keep
+    reading exactly as it did."""
+
+    def test_a_ligand_only_difference_names_the_ligand_and_not_the_receptor(self):
+        warning = comparison_preparation_warning(
+            _comparison(with_ligand(V2, LIGAND_V2), with_ligand(V2, LIGAND_PRE),
+                        jobs=["today", "march"])
+        )
+
+        assert warning == (
+            "⚠ These runs used different ligand preparations, so their affinities "
+            "are not comparable: today — ligand version 2 (meeko, gasteiger, "
+            "dimorphite-dl); march — ligand before versioning (meeko, no charges)."
+        )
+
+    def test_the_ph_method_is_part_of_what_the_ligand_side_reports(self):
+        """The same ligand at pH 2.0 and at pH 7.4 docks as two different molecules, so a
+        run that applied no pH is not comparable with one that did."""
+        no_ph = dict(LIGAND_V2, ph_method=None)
+        warning = comparison_preparation_warning(
+            _comparison(with_ligand(V2, LIGAND_V2), with_ligand(V2, no_ph), jobs=["a", "b"])
+        )
+
+        assert warning
+        assert "a — ligand version 2 (meeko, gasteiger, dimorphite-dl)" in warning
+        assert "b — ligand version 2 (meeko, gasteiger)" in warning
+
+    def test_both_sides_differing_names_both(self):
+        warning = comparison_preparation_warning(
+            _comparison(with_ligand(V2, LIGAND_V2), with_ligand(PRE, LIGAND_PRE),
+                        jobs=["a", "b"])
+        )
+
+        assert "different receptor and ligand preparations" in warning
+        assert "a — receptor version 2 (meeko_polymer, amber), ligand version 2" in warning
+
+    def test_two_runs_of_this_pipeline_are_not_warned_about(self):
+        entry = with_ligand(V2, LIGAND_V2)
+
+        assert comparison_preparation_warning(_comparison(entry, dict(entry))) is None
+
+    def test_a_comparison_with_no_ligand_side_at_all_is_still_uniform(self):
+        """Every comparison built before this stage: the lookup must not read a missing
+        ligand key as a difference."""
+        assert comparison_preparation_warning(_comparison(V2, dict(V2))) is None

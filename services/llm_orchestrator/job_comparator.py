@@ -46,26 +46,49 @@ def _affinities(data: Dict[str, Any]) -> Dict[str, Optional[float]]:
     return affinities
 
 
-def _preparation_of(data: Dict[str, Any]) -> Dict[str, Any]:
-    """Which receptor preparation produced this job's results.
+def _side_of(
+    step: Dict[str, Any], entries_key: str, *, with_ph: bool = False
+) -> Dict[str, Any]:
+    """One preparation step's identity: its version, converter, charge model and pH method.
 
-    The receptor fix changed every affinity the platform produces, so two runs prepared
-    by different pipelines are not comparable and the Comparison view has to be able to
-    say so. Read from the step result rather than the run's timestamp, because
-    `workflow_results.json` merges steps across runs and can hold a `prepare_protein`
-    block older than its `dock` block.
+    Read from the step result rather than the run's timestamp, because
+    `workflow_results.json` merges steps across runs and can hold a `prepare_protein` or
+    `prepare_ligands` block older than its `dock` block.
 
-    Every lookup tolerates absence: a run from before the fix has no `preparation_version`
-    key, and a results file need not hold a `prepare_protein` step at all.
+    Every lookup tolerates absence: a run from before the fix carries no
+    `preparation_version` key, and a results file need not hold the step at all.
     """
-    step = data.get("results", {}).get("prepare_protein") or {}
-    proteins = step.get("prepared_proteins") or []
-    first = proteins[0] if proteins else {}
-    return {
+    entries = step.get(entries_key) or []
+    first = entries[0] if entries else {}
+    side = {
         "version": step.get("preparation_version", first.get("preparation_version")),
         "method": first.get("conversion_method"),
         "charges": first.get("charges"),
     }
+    if with_ph:
+        side["ph_method"] = first.get("ph_method")
+    return side
+
+
+def _preparation_of(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Which preparation -- receptor and ligand -- produced this job's results.
+
+    Both fixes changed every affinity the platform produces, so two runs prepared by
+    different pipelines are not comparable and the Comparison view has to be able to say
+    so, naming the side that differs.
+
+    The receptor's keys stay at the top level, where this function has always put them,
+    and the ligand's sit under `"ligand"`: comparison dicts built by hand carry the flat
+    receptor keys and no ligand key at all, and the view reads both with `.get()`.
+    """
+    steps = data.get("results", {})
+    receptor = _side_of(steps.get("prepare_protein") or {}, "prepared_proteins")
+    # The ligand side carries its pH method because this stage made it a real choice:
+    # the same ligand at pH 2.0 and pH 7.4 docks as two different molecules.
+    ligand = _side_of(
+        steps.get("prepare_ligands") or {}, "prepared_ligands", with_ph=True
+    )
+    return {**receptor, "ligand": ligand}
 
 
 def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
@@ -80,9 +103,12 @@ def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
                    shared by several jobs gets each one's directory
                    basename appended, so every column is distinct),
           "algorithms": docking_algorithm per job, aligned with "jobs",
-          "preparation": {version, method, charges} per job, aligned with
-                   "jobs"; a run from before the receptor fix reads as
-                   version None, so a cross-version comparison is visible,
+          "preparation": per job, aligned with "jobs": the receptor's
+                   {version, method, charges} with the ligand's
+                   {version, method, charges, ph_method} under "ligand". A run
+                   from before either fix reads as version None on that side,
+                   so a cross-version comparison is visible whichever side
+                   changed,
           "affinities": list-of-lists [ligand_idx][job_idx] = float|None,
           "best_per_ligand": {ligand_id: (job_name, affinity)}
         }

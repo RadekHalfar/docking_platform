@@ -215,6 +215,11 @@ class TestPreparationOfEachJob:
         assert len(comparison["preparation"]) == len(comparison["jobs"]) == 2
         assert comparison["preparation"][0] == {
             "version": 2, "method": "meeko_polymer", "charges": "amber",
+            # These fixtures prepare no ligands, so the ligand side reads as a run that
+            # recorded nothing -- not as absent, which would make a mixed comparison of
+            # a ligand difference invisible.
+            "ligand": {"version": None, "method": None, "charges": None,
+                       "ph_method": None},
         }
 
     def test_a_pre_stage_run_claims_no_version_it_did_not_have(self, tmp_path):
@@ -263,7 +268,11 @@ class TestPreparationOfEachJob:
         comparison = compare_jobs([str(job_dir)])
 
         assert comparison["preparation"] == [
-            {"version": None, "method": None, "charges": None}
+            {
+            "version": None, "method": None, "charges": None,
+            "ligand": {"version": None, "method": None, "charges": None,
+                       "ph_method": None},
+        }
         ]
         assert comparison["affinities"] == [[-6.0]]
 
@@ -295,7 +304,11 @@ class TestPreparationLookupPrecisely:
             }
         )
 
-        assert entry == {"version": 2, "method": "meeko_polymer", "charges": None}
+        assert entry["version"] == 2
+        assert entry["method"] == "meeko_polymer"
+        assert entry["charges"] is None
+        # The ligand side of the same entry: this job prepared no ligands.
+        assert entry["ligand"]["version"] is None
 
     def test_a_per_protein_version_is_used_when_the_batch_has_none(self):
         """The orchestrator merges steps across runs, so a block can carry one and not
@@ -315,12 +328,20 @@ class TestPreparationLookupPrecisely:
     def test_an_empty_prepared_proteins_list_is_tolerated(self):
         entry = self._compare({"prepare_protein": {"status": "failed", "prepared_proteins": []}})
 
-        assert entry == {"version": None, "method": None, "charges": None}
+        assert entry == {
+        "version": None, "method": None, "charges": None,
+        "ligand": {"version": None, "method": None, "charges": None,
+                   "ph_method": None},
+    }
 
     def test_a_null_prepare_protein_step_is_tolerated(self):
         entry = self._compare({"prepare_protein": None})
 
-        assert entry == {"version": None, "method": None, "charges": None}
+        assert entry == {
+        "version": None, "method": None, "charges": None,
+        "ligand": {"version": None, "method": None, "charges": None,
+                   "ph_method": None},
+    }
 
     def test_only_the_first_receptor_is_described(self):
         """A batch's receptors all come from one pipeline, so the first one speaks for it."""
@@ -359,7 +380,11 @@ class TestAResultsFileMissingItsResultsKey:
 
         assert comparison["ligands"] == []
         assert comparison["preparation"] == [
-            {"version": None, "method": None, "charges": None}
+            {
+            "version": None, "method": None, "charges": None,
+            "ligand": {"version": None, "method": None, "charges": None,
+                       "ph_method": None},
+        }
         ]
         # `algorithms` keeps its own pre-existing default for a missing dock step; the
         # preparation lookup deliberately does not invent one, because claiming a version

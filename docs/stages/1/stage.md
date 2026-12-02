@@ -1,6 +1,7 @@
 # Stage 1 — T: tooling and test foundations
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-02)
+Accepted 2026-12-02 (owner: /accept-stage 1 accepted, after F1 was fixed and the real-data check rerun on 33721cb)
 <!-- NOT STARTED · DESIGNING · AWAITING APPROVAL · IN PROGRESS · AWAITING ACCEPTANCE · BLOCKED (reason) · DONE (YYYY-MM-DD) -->
 
 Kind: **tooling** · Module: M4 · Closes: R0-10, R0-40, R0-42, R0-49, R0-80, R0-81, R0-82, R0-84
@@ -475,7 +476,7 @@ The live tests inside a throwaway stack: `-m docker` on `test_docker_integration
   `tests/suite_plugin.py`, which mutmut cannot score (see above); not rerun.
 - Unfixed issues: none new.
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-02), accepted 2026-12-02
 
 ## Acceptance findings
 

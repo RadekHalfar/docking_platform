@@ -1,0 +1,227 @@
+"""The trustworthy receptor path: pdb2pqr/PROPKA protonation, then Meeko's `Polymer`.
+
+AutoDock Vina needs a receptor whose atoms carry real AutoDock types; the AD4 and Vinardo
+scoring functions additionally read the partial charges. This module produces both:
+
+1. ``pdb2pqr --ff=AMBER --titration-state-method=propka --with-ph=<ph>`` protonates the
+   structure at the requested pH -- PROPKA predicts each titratable residue's pKa from its
+   local environment -- and writes a PQR carrying AMBER partial charges.
+2. Meeko's ``Polymer.from_pqr_string`` reads that PQR against Meeko's residue templates and
+   assigns AutoDock atom types, which ``PDBQTWriterLegacy`` exports as the receptor PDBQT.
+   ``Polymer.to_pdb`` writes the matching all-hydrogen PDB that the viewer and the Docking
+   Box picker read, so they see the same atoms and protonation as the docked receptor.
+
+pdb2pqr drops every non-standard residue, because it has no force-field parameters for one.
+That is required when redocking a native ligand (the ligand must leave the pocket), but it
+means a cofactor cannot be kept: the caller is told which residues were dropped rather than
+left to discover it. Keeping a cofactor needs a Meeko residue template per cofactor.
+
+Every failure here is typed, so the caller can fall back to the labelled hand-written writer
+deliberately instead of returning a success-shaped default.
+"""
+from __future__ import annotations
+
+import logging
+import subprocess
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+logger = logging.getLogger(__name__)
+
+#: Force field for pdb2pqr. AMBER is the AutoDock-family standard, so its per-atom charges
+#: are on the force field AD4's electrostatic term expects. PARSE targets Poisson-Boltzmann
+#: electrostatics and CHARMM a different atom-naming convention.
+FORCE_FIELD = "AMBER"
+#: The only titration-state method pdb2pqr 3.8 offers, and the one that makes `ph` real.
+TITRATION_METHOD = "propka"
+PH_METHOD_NAME = "propka"
+CHARGE_METHOD_NAME = "amber"
+
+#: pdb2pqr on a 306-residue receptor takes ~2.5 s; the ceiling is for a pathological input.
+PDB2PQR_TIMEOUT_SECONDS = 600
+
+
+class ReceptorPreparationError(RuntimeError):
+    """A step of the trustworthy receptor path failed, with the reason it failed."""
+
+
+class Pdb2pqrFailed(ReceptorPreparationError):
+    """pdb2pqr could not protonate the structure."""
+
+
+class PolymerBuildFailed(ReceptorPreparationError):
+    """Meeko could not build a `Polymer` from the protonated structure."""
+
+
+class ReceptorWriteFailed(ReceptorPreparationError):
+    """Meeko built the `Polymer` but no receptor PDBQT came out of it."""
+
+
+def run_pdb2pqr(
+    input_path: Any,
+    pqr_path: Any,
+    ph: float,
+    drop_water: bool,
+) -> str:
+    """Protonate *input_path* at *ph* and return the PQR text written to *pqr_path*.
+
+    Raises :class:`Pdb2pqrFailed` on a non-zero exit **or** on an exit code of zero that
+    produced no output file -- reporting success for a receptor that does not exist is the
+    defect this stage removes.
+    """
+    pqr_path = Path(pqr_path)
+    command: List[str] = [
+        "pdb2pqr",
+        f"--ff={FORCE_FIELD}",
+        f"--titration-state-method={TITRATION_METHOD}",
+        f"--with-ph={ph}",
+        "--keep-chain",
+    ]
+    if drop_water:
+        command.append("--drop-water")
+    command += [str(input_path), str(pqr_path)]
+
+    try:
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=PDB2PQR_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except OSError as exc:  # pdb2pqr missing from the image
+        raise Pdb2pqrFailed(f"pdb2pqr could not be run: {exc}") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise Pdb2pqrFailed(
+            f"pdb2pqr timed out after {PDB2PQR_TIMEOUT_SECONDS}s"
+        ) from exc
+
+    if completed.returncode != 0:
+        raise Pdb2pqrFailed(
+            f"pdb2pqr exited {completed.returncode}: {_last_meaningful_line(completed.stderr)}"
+        )
+    if not pqr_path.exists() or pqr_path.stat().st_size == 0:
+        raise Pdb2pqrFailed(
+            "pdb2pqr exited 0 but wrote no PQR: "
+            f"{_last_meaningful_line(completed.stderr) or 'no output'}"
+        )
+    return pqr_path.read_text(encoding="utf-8")
+
+
+def _last_meaningful_line(stderr: str) -> str:
+    """The most informative tail of pdb2pqr's chatty stderr, for a one-line reason."""
+    lines = [line.strip() for line in (stderr or "").splitlines() if line.strip()]
+    for line in reversed(lines):
+        if line.startswith(("ERROR", "CRITICAL", "RuntimeError", "ValueError", "Traceback")):
+            return line
+    return lines[-1] if lines else ""
+
+
+def dropped_residue_names(source_text: str, pqr_text: str) -> List[str]:
+    """Residue names present in the input structure but absent from the PQR.
+
+    Waters are excluded: dropping them is what `remove_waters` asks for, and they are
+    reported through the atom counts rather than as a surprise.
+    """
+    waters = {"HOH", "WAT", "H2O", "DOD"}
+    before = _residue_names(source_text) - waters
+    after = _residue_names(pqr_text)
+    return sorted(before - after)
+
+
+def _residue_names(text: str) -> set:
+    return {
+        line[17:20].strip()
+        for line in text.splitlines()
+        if line.startswith(("ATOM", "HETATM")) and len(line) >= 20
+    }
+
+
+def build_receptor(
+    pqr_text: str,
+    pdbqt_path: Any,
+    pdb_path: Any,
+) -> Tuple[int, int]:
+    """Write the receptor PDBQT and the matching all-hydrogen PDB from *pqr_text*.
+
+    Returns ``(pdbqt atom count, prepared PDB atom count)``. Raises
+    :class:`PolymerBuildFailed` or :class:`ReceptorWriteFailed`, never a partial file.
+    """
+    from meeko import (
+        MoleculePreparation,
+        PDBQTWriterLegacy,
+        Polymer,
+        ResidueChemTemplates,
+    )
+
+    try:
+        polymer = Polymer.from_pqr_string(
+            pqr_text,
+            chem_templates=ResidueChemTemplates.create_from_defaults(),
+            mk_prep=MoleculePreparation(),
+        )
+    except Exception as exc:
+        # Strict on purpose: a residue Meeko cannot template is a named failure, not a
+        # silent drop from the receptor that gets docked.
+        raise PolymerBuildFailed(f"Meeko could not build a receptor Polymer: {exc}") from exc
+
+    ignored = polymer.get_ignored_monomers()
+    if ignored:
+        raise PolymerBuildFailed(
+            f"Meeko has no template for {len(ignored)} residue(s): {sorted(ignored)[:5]}"
+        )
+
+    try:
+        written = PDBQTWriterLegacy.write_string_from_polymer(polymer)
+    except Exception as exc:
+        raise ReceptorWriteFailed(f"Meeko could not write the receptor PDBQT: {exc}") from exc
+
+    pdbqt_text = written[0] if isinstance(written, (tuple, list)) else written
+    if not pdbqt_text or not pdbqt_text.strip():
+        raise ReceptorWriteFailed("Meeko produced an empty receptor PDBQT")
+
+    try:
+        prepared_pdb = polymer.to_pdb()
+    except Exception as exc:
+        raise ReceptorWriteFailed(f"Meeko could not write the prepared PDB: {exc}") from exc
+
+    Path(pdbqt_path).write_text(pdbqt_text, encoding="utf-8", newline="\n")
+    Path(pdb_path).write_text(prepared_pdb, encoding="utf-8", newline="\n")
+    return _atom_count(pdbqt_text), _atom_count(prepared_pdb)
+
+
+def _atom_count(text: str) -> int:
+    return sum(1 for line in text.splitlines() if line.startswith(("ATOM", "HETATM")))
+
+
+def keep_residues_warning(
+    keep_residues: Optional[Sequence[str]], dropped: Sequence[str]
+) -> Optional[str]:
+    """The warning for a `keep_residues` request the Polymer path cannot honour.
+
+    pdb2pqr has no parameters for a non-standard residue, so it drops every one of them.
+    Saying so is the difference between a known limitation and a silent loss.
+    """
+    if not keep_residues:
+        return None
+    return (
+        "keep_residues was not honoured: the receptor path drops every non-standard residue "
+        f"(requested {sorted(keep_residues)}; dropped {sorted(dropped)}). Keeping a cofactor "
+        "needs a Meeko residue template for it."
+    )
+
+
+def tool_versions() -> Dict[str, str]:
+    """``{tool: version}`` of the chemistry stack that produced a receptor."""
+    import importlib
+
+    versions: Dict[str, str] = {}
+    for name in ("meeko", "rdkit", "gemmi", "pdb2pqr", "propka"):
+        try:
+            module = importlib.import_module(name)
+        except ImportError:
+            continue
+        version = getattr(module, "__version__", None) or getattr(module, "VERSION", None)
+        if version:
+            versions[name] = str(version)
+    return versions

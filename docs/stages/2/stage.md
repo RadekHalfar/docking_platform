@@ -1,6 +1,7 @@
 # Stage 2 — A1: receptor preparation integrity
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
+Design approved 2026-12-02 (owner, no requested changes)
 
 Kind: **defect** · Module: M1 · Closes: R0-1, R0-3, R0-9, R0-54, R0-76 (protein part)
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`)

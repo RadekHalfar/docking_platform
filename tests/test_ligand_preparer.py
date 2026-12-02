@@ -112,33 +112,22 @@ def test_save_as_pdb(preparer, tmp_path):
     assert pdb_file.read_text().startswith("HETATM") or pdb_file.read_text().startswith("ATOM")
 
 
-def test_convert_to_pdbqt_manual(preparer, tmp_path):
-    """Test manual PDBQT conversion."""
-    mol = Chem.MolFromSmiles("C")
-    from rdkit.Chem import AllChem
-    AllChem.EmbedMolecule(mol)
-    mol = Chem.AddHs(mol, addCoords=True)
-    
-    pdb_file = tmp_path / "test.pdb"
-    preparer.save_as_pdb(mol, str(pdb_file))
-    
-    pdbqt_file = tmp_path / "test.pdbqt"
-    result = preparer.convert_to_pdbqt_manual(str(pdb_file), str(pdbqt_file))
-    
-    assert os.path.exists(pdbqt_file)
-    assert result["method"] == "manual"
-    assert result["rotatable_bonds"] >= 0
-    
-    # Check PDBQT content
-    content = pdbqt_file.read_text()
-    assert "TORSDOF" in content
+def test_there_is_no_hand_written_pdbqt_writer(preparer):
+    """The hand-written fallback is gone. It produced a PDBQT with element-symbol atom
+    types and no torsion tree, which the real docking engine refuses outright ("PDBQT
+    parsing error: Unknown or inappropriate tag found in flex residue or ligand"), while
+    the service reported the ligand as prepared."""
+    assert not hasattr(preparer, "convert_to_pdbqt_manual")
 
 
-def test_convert_to_pdbqt_obabel_falls_back_to_manual_on_nonzero_exit(preparer, tmp_path):
-    """obabel missing (FileNotFoundError) and obabel running but failing
-    (non-zero exit) are the same underlying situation -- neither produced a
-    usable PDBQT -- so both must fall back to the manual converter the same
-    way, not just the missing-binary case."""
+@pytest.mark.parametrize(
+    "fails_by_exception",
+    [False, True],
+    ids=["obabel-exits-nonzero", "obabel-missing"],
+)
+def test_a_failing_or_missing_obabel_is_a_typed_failure(preparer, tmp_path, fails_by_exception):
+    """Both situations are the same from the caller's side -- no usable PDBQT -- and with
+    no third fallback left, both must say so instead of writing something undockable."""
     mol = Chem.MolFromSmiles("C")
     from rdkit.Chem import AllChem
     AllChem.EmbedMolecule(mol)
@@ -148,12 +137,16 @@ def test_convert_to_pdbqt_obabel_falls_back_to_manual_on_nonzero_exit(preparer, 
     preparer.save_as_pdb(mol, str(pdb_file))
     pdbqt_file = tmp_path / "test.pdbqt"
 
-    fake_result = Mock(returncode=1, stderr="obabel: conversion error")
-    with patch("services.ligand_preparer.subprocess.run", return_value=fake_result):
-        result = preparer.convert_to_pdbqt_obabel(str(pdb_file), str(pdbqt_file))
+    if fails_by_exception:
+        patched = {"side_effect": FileNotFoundError("obabel")}
+    else:
+        patched = {"return_value": Mock(returncode=1, stderr="obabel: conversion error")}
 
-    assert result["method"] == "manual"
-    assert os.path.exists(pdbqt_file)
+    with patch("services.ligand_preparer.subprocess.run", **patched):
+        with pytest.raises(ValueError, match="no PDBQT converter available"):
+            preparer.convert_to_pdbqt_obabel(str(pdb_file), str(pdbqt_file))
+
+    assert not pdbqt_file.exists(), "a refused conversion left a file behind"
 
 
 def test_prepare_ligand_complete(preparer, fixtures_dir, tmp_path):
@@ -248,7 +241,8 @@ def test_prepare_ligands_with_failure(preparer, tmp_path):
     assert result["successful"] == 1
     assert result["failed"] == 1
     assert len(result["errors"]) == 1
-    assert result["status"] == "ok"  # Partial success
+    # Was "ok" (R0-76): a batch that lost a ligand cannot report plain success.
+    assert result["status"] == "partial"
 
 
 def test_prepare_ligands_all_fail(preparer, tmp_path):
@@ -439,7 +433,15 @@ def _make_mock_meeko(rotatable_bonds=None):
     else:
         mock_setup.rotatable_bonds = []
     mock_meeko.MoleculePreparation.return_value.prepare.return_value = [mock_setup]
-    mock_meeko.PDBQTWriterLegacy.write_string.return_value = "REMARK MEEKO OUTPUT\nATOM...\n"
+    # The real `write_string` returns `(text, success, error)`. The old fake returned a
+    # bare string, which is why R0-2 -- a refused ligand written as a 0-byte 'success'
+    # -- survived its own tests. TORSDOF is in the text because that is where the
+    # torsion count is now read from.
+    mock_meeko.PDBQTWriterLegacy.write_string.return_value = (
+        f"REMARK MEEKO OUTPUT\nATOM...\nTORSDOF {len(mock_setup.rotatable_bonds)}\n",
+        True,
+        "",
+    )
     return mock_meeko
 
 
@@ -475,21 +477,49 @@ def test_convert_to_pdbqt_meeko_reports_rotatable_bonds(preparer, tmp_path):
     assert result["rotatable_bonds"] == 3
 
 
-def test_convert_to_pdbqt_meeko_rotatable_bonds_fallback_on_error(preparer, tmp_path):
-    """If len(setup.rotatable_bonds) raises, rotatable_bonds should default to 0."""
+def test_convert_to_pdbqt_meeko_reports_an_unknown_torsion_count_as_none(preparer, tmp_path):
+    """A PDBQT with no TORSDOF line tells us nothing about the torsion count, so the count
+    is None. It used to be 0, which is indistinguishable from a genuinely rigid ligand."""
     pdb_path = tmp_path / "lig.pdb"
     _minimal_pdb(pdb_path)
     output_path = str(tmp_path / "lig.pdbqt")
 
     mock_meeko = _make_mock_meeko()
-    setup = mock_meeko.MoleculePreparation.return_value.prepare.return_value[0]
-    # Make len() raise — the except Exception: path should catch this and set rotatable_bonds=0
-    setup.rotatable_bonds = property(lambda self: (_ for _ in ()).throw(AttributeError("no bonds")))
+    mock_meeko.PDBQTWriterLegacy.write_string.return_value = (
+        "REMARK MEEKO OUTPUT\nATOM...\n", True, ""
+    )
 
     with patch.dict(sys.modules, {"meeko": mock_meeko}):
         result = preparer.convert_to_pdbqt_meeko(str(pdb_path), output_path)
 
-    assert result["rotatable_bonds"] == 0
+    assert result["rotatable_bonds"] is None
+
+
+@pytest.mark.parametrize(
+    "triple, expected",
+    [
+        (("", False, "atom number 4 has None type"), "atom number 4 has None type"),
+        (("", True, ""), "empty PDBQT"),
+    ],
+    ids=["success-false", "empty-text"],
+)
+def test_convert_to_pdbqt_meeko_refuses_both_failure_shapes(
+    preparer, tmp_path, triple, expected
+):
+    """R0-2: only `[0]` of the triple was read, so a refusal became a 0-byte file reported
+    as prepared. Both shapes are failures now, and neither leaves a file behind."""
+    pdb_path = tmp_path / "lig.pdb"
+    _minimal_pdb(pdb_path)
+    output_path = tmp_path / "lig.pdbqt"
+
+    mock_meeko = _make_mock_meeko()
+    mock_meeko.PDBQTWriterLegacy.write_string.return_value = triple
+
+    with patch.dict(sys.modules, {"meeko": mock_meeko}):
+        with pytest.raises(ValueError, match=expected):
+            preparer.convert_to_pdbqt_meeko(str(pdb_path), str(output_path))
+
+    assert not output_path.exists()
 
 
 def test_convert_to_pdbqt_meeko_falls_back_to_obabel_on_import_error(preparer, tmp_path):
@@ -502,7 +532,9 @@ def test_convert_to_pdbqt_meeko_falls_back_to_obabel_on_import_error(preparer, t
         with patch.object(preparer, "convert_to_pdbqt_obabel", return_value={"method": "obabel"}) as mock_ob:
             result = preparer.convert_to_pdbqt_meeko(str(pdb_path), output_path)
 
-    mock_ob.assert_called_once_with(str(pdb_path), output_path)
+    assert mock_ob.call_args.args == (str(pdb_path), output_path)
+    # The fallback is labelled: the result must be able to say why Meeko did not run.
+    assert "Meeko is not available" in mock_ob.call_args.kwargs["fallback_reason"]
     assert result["method"] == "obabel"
 
 

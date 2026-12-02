@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
 try:
     from rdkit import Chem
-    from rdkit.Chem import AllChem, Descriptors
+    from rdkit.Chem import AllChem
     RDKIT_AVAILABLE = True
 except ImportError:
     RDKIT_AVAILABLE = False
@@ -42,8 +42,77 @@ from common.utils import (
     sanitize_filename
 )
 from common.file_io import atomic_write_json
+from services.ligand_preparer.status import batch_status, empty_request_error
 
 logger = logging.getLogger(__name__)
+
+#: The version of this preparation pipeline. A result with no `preparation_version` key came
+#: from the pipeline before it, and reads as version 1: every affinity produced with that one
+#: is incomparable with these, which is why the Comparison view warns across versions.
+PREPARATION_VERSION = 2
+
+#: What Meeko and Open Babel both compute for a ligand. Vina's scoring function has no
+#: electrostatic term and ignores this column, but a `nan` or a fabricated `0.000` would be a
+#: lie about what was computed, and `ad4`/`vinardo` do read it.
+CHARGE_METHOD = "gasteiger"
+
+#: An already-prepared PDBQT the caller handed in: we did not compute its charges.
+CHARGES_UNKNOWN = "unknown"
+
+NO_CONVERTER_MESSAGE = "no PDBQT converter available"
+
+
+class LigandPreparationError(ValueError):
+    """A step refused the ligand, naming the tool that refused it."""
+
+    def __init__(self, message: str, tool: str):
+        super().__init__(message)
+        self.tool = tool
+
+
+def _tool_versions() -> Dict[str, str]:
+    """The versions of the tools that really ran, for the result's provenance."""
+    versions: Dict[str, str] = {}
+    for module_name, reported_as in (
+        ("rdkit", "rdkit"), ("meeko", "meeko"), ("dimorphite_dl", "dimorphite-dl")
+    ):
+        try:
+            module = __import__(module_name)
+        except ImportError:
+            continue
+        version = getattr(module, "__version__", "") or getattr(module, "VERSION", "")
+        if version:
+            versions[reported_as] = str(version)
+    return versions
+
+
+def _error_entry(ligand: Any, failure: Exception) -> Dict[str, Any]:
+    """One `errors` entry: what failed, why, and which tool refused it.
+
+    `tool` lets a caller tell a chemistry refusal from a missing converter without parsing
+    the message; a failure that names no tool says so rather than guessing one.
+    """
+    return {
+        "ligand": ligand,
+        "error": str(failure),
+        "tool": getattr(failure, "tool", "unknown"),
+    }
+
+
+def _torsdof_of(text: str) -> Optional[int]:
+    """The `TORSDOF` value of a PDBQT body, or None when it carries no such line.
+
+    None means "unknown", never 0: a ligand really has zero rotatable bonds (water, benzene)
+    and a converter that wrote no `TORSDOF` told us nothing. Reporting the second as 0 is the
+    success-shaped default this stage removes.
+    """
+    for line in text.splitlines():
+        if line.startswith("TORSDOF"):
+            try:
+                return int(line.split()[1])
+            except (IndexError, ValueError):
+                return None
+    return None
 
 
 class LigandPreparer:
@@ -85,7 +154,9 @@ class LigandPreparer:
         supplier = Chem.SDMolSupplier(file_path, removeHs=False)
         mols = [mol for mol in supplier if mol is not None]
         if not mols:
-            raise ValueError(f"No valid molecules in {file_path}")
+            # RDKit drops a record it cannot sanitize, so this is also how a chemistry
+            # failure in the input arrives. It stays a typed failure naming the file.
+            raise LigandPreparationError(f"No valid molecules in {file_path}", "rdkit")
         return mols
 
     def read_ligand(self, file_path: str) -> Any:
@@ -115,10 +186,12 @@ class LigandPreparer:
         elif file_ext == '.mol2':
             mol = Chem.MolFromMol2File(file_path, removeHs=False)
         else:
-            raise ValueError(f"Unsupported file format: {file_ext}")
+            raise LigandPreparationError(f"Unsupported file format: {file_ext}", "rdkit")
 
         if mol is None:
-            raise ValueError(f"Failed to read molecule from {file_path}")
+            raise LigandPreparationError(
+                f"Failed to read molecule from {file_path}", "rdkit"
+            )
 
         return mol
     
@@ -132,67 +205,130 @@ class LigandPreparer:
     ) -> Any:
         """
         Prepare molecule for docking.
-        
+
         Args:
             mol: RDKit molecule (Chem.Mol)
-            ph: pH for protonation state
-            add_hydrogens: Add explicit hydrogens
+            ph: pH the protonation state is predicted for
+            add_hydrogens: Add explicit hydrogens (and with them, apply the pH)
             generate_3d: Generate 3D coordinates if missing
             optimize: Optimize 3D structure with MMFF
-            
+
         Returns:
-            Prepared RDKit molecule (Chem.Mol)
+            Prepared RDKit molecule (Chem.Mol) -- always with a conformer
+
+        Raises:
+            LigandPreparationError: the molecule cannot be sanitized, is more than one
+                fragment, or could not be given 3D coordinates.
+            LigandChemistryError: the protonation state at *ph* could not be decided.
         """
-        # Create a copy to avoid modifying original
-        mol = Chem.Mol(mol)
-        
-        # Sanitize molecule
+        prepared, _ = self._prepare_molecule_reported(
+            mol, ph, add_hydrogens, generate_3d, optimize
+        )
+        return prepared
+
+    def _prepare_molecule_reported(
+        self,
+        mol: Any,
+        ph: float,
+        add_hydrogens: bool,
+        generate_3d: bool,
+        optimize: bool,
+    ) -> Tuple[Any, Dict[str, Any]]:
+        """`prepare_molecule`, plus what it had to do to the molecule.
+
+        The report is what the result reports: which repairs were applied, whether the pH
+        really reached this molecule and by what method, and anything the caller should know.
+        """
+        # Imported here, not at module level: this package must stay importable without the
+        # chemistry stack, so `status.py`'s pure rule is testable on the host.
+        from services.ligand_preparer.chemistry import (
+            PH_METHOD,
+            protonate_at_ph,
+            repair_metal_ligated_charges,
+        )
+
+        report: Dict[str, Any] = {
+            "repairs": [], "ph_applied": False, "ph_method": None, "warnings": [],
+        }
+        mol = Chem.Mol(mol)  # never mutate the caller's molecule
+
         try:
             Chem.SanitizeMol(mol)
-        except Exception as e:
-            logger.warning(f"Sanitization warning: {e}")
-        
-        # Add hydrogens at specified pH
+        except Exception as failure:
+            raise LigandPreparationError(
+                f"RDKit cannot sanitize the ligand: {failure}", "rdkit"
+            ) from failure
+
+        mol, repairs = repair_metal_ligated_charges(mol)
+        report["repairs"] = repairs
+        if repairs:
+            try:
+                Chem.SanitizeMol(mol)
+            except Exception as failure:
+                raise LigandPreparationError(
+                    f"the ligand is not valid after the metal-charge repair: {failure}",
+                    "rdkit",
+                ) from failure
+
+        fragments = Chem.GetMolFrags(mol)
+        if len(fragments) > 1:
+            # A salt or a counter-ion pair. Meeko refuses it too ("RDKit molecule has N
+            # fragments. Must have 1."), and there is no single-molecule PDBQT to write.
+            raise LigandPreparationError(
+                f"the ligand is {len(fragments)} fragments. Must have 1: a salt or "
+                "counter-ion pair has no single-molecule PDBQT; split it or give the "
+                "ion-free molecule",
+                "rdkit",
+            )
+
         if add_hydrogens:
-            # Remove existing hydrogens first
-            mol = Chem.RemoveHs(mol)
-            # Add hydrogens back at specified pH
-            # For pH-specific protonation (pH-dependent) use tools like Dimorphite-DL
+            mol, protonation_warnings = protonate_at_ph(mol, ph)
+            report["ph_applied"] = True
+            report["ph_method"] = PH_METHOD
+            report["warnings"].extend(protonation_warnings)
             mol = Chem.AddHs(mol, addCoords=(mol.GetNumConformers() > 0))
-        
-        # Check if 3D coordinates exist
-        needs_3d = mol.GetNumConformers() == 0
-        
-        if needs_3d and generate_3d:
-            # Generate 3D conformer
+        else:
+            report["warnings"].append(
+                f"pH {ph} was not applied: add_hydrogens is false, and a protonation state "
+                "cannot be expressed without placing its hydrogens"
+            )
+
+        if mol.GetNumConformers() == 0 and generate_3d:
             logger.info("Generating 3D coordinates")
             params = AllChem.ETKDGv3()
             params.randomSeed = 42
-            result = AllChem.EmbedMolecule(mol, params)
-            
-            if result != 0:
-                # Fallback to basic embedding
+            if AllChem.EmbedMolecule(mol, params) != 0:
                 logger.warning("ETKDG failed, using basic embedding")
                 AllChem.EmbedMolecule(mol, randomSeed=42, useRandomCoords=True)
-        
-        # Optimize geometry with MMFF force field
+            if mol.GetNumConformers() == 0:
+                # Both attempts failed. Returning the molecule anyway would write a PDB of
+                # nothing and report it as prepared.
+                raise LigandPreparationError(
+                    "RDKit could not generate 3D coordinates for the ligand", "rdkit"
+                )
+
         if optimize and mol.GetNumConformers() > 0:
             try:
                 AllChem.MMFFOptimizeMolecule(mol, maxIters=200)
-            except Exception as e:
-                logger.warning(f"MMFF optimization failed: {e}")
+            except Exception as mmff_failure:
+                logger.warning(f"MMFF optimization failed: {mmff_failure}")
                 try:
                     AllChem.UFFOptimizeMolecule(mol, maxIters=200)
-                except Exception as e2:
-                    logger.warning(f"UFF optimization also failed: {e2}")
-        
-        # Assign partial charges (Gasteiger charges)
+                except Exception as uff_failure:
+                    logger.warning(f"UFF optimization also failed: {uff_failure}")
+                    report["warnings"].append(
+                        f"geometry was not optimised (MMFF: {mmff_failure}; "
+                        f"UFF: {uff_failure}); the input conformer is used as given"
+                    )
+
         try:
             AllChem.ComputeGasteigerCharges(mol)
-        except Exception as e:
-            logger.warning(f"Gasteiger charge calculation failed: {e}")
-        
-        return mol
+        except Exception as failure:
+            # Meeko computes its own charges, so this is not fatal -- but it is not silent.
+            logger.warning(f"Gasteiger charge calculation failed: {failure}")
+            report["warnings"].append(f"RDKit could not compute Gasteiger charges: {failure}")
+
+        return mol, report
     
     def save_as_pdb(self, mol: Any, output_path: str) -> str:
         """
@@ -211,173 +347,175 @@ class LigandPreparer:
     def convert_to_pdbqt_meeko(self, pdb_path: str, output_path: str) -> Dict[str, Any]:
         """
         Convert PDB to PDBQT using Meeko.
-        
+
         Meeko is the modern tool for preparing ligands for AutoDock Vina,
         replacing the old prepare_ligand4.py from MGLTools.
-        
-        Args:
-            pdb_path: Input PDB file
-            output_path: Output PDBQT file
-            
-        Returns:
-            Dictionary with conversion info
-        """
-        try:
-            # Try to use meeko if available
-            from meeko import MoleculePreparation, PDBQTWriterLegacy
-            
-            mol = Chem.MolFromPDBFile(pdb_path, removeHs=False)
-            if mol is None:
-                raise ValueError("Failed to read PDB file")
-            
-            # Ensure explicit hydrogens for Meeko
-            if mol.GetNumAtoms() > 0:
-                try:
-                    # Check if hydrogens are implicit
-                    has_implicit = any(atom.GetTotalNumHs() > atom.GetNumExplicitHs() for atom in mol.GetAtoms())
-                    if has_implicit:
-                        mol = Chem.AddHs(mol, addCoords=True)
-                except Exception:
-                    logger.debug("AddHs failed for molecule; continuing without explicit H")
-            
-            # Mark conformer as 3D to avoid Meeko warning
-            if mol.GetNumConformers() > 0:
-                conf = mol.GetConformer()
-                conf.Set3D(True)
-            
-            # Prepare molecule for docking
-            preparator = MoleculePreparation()
-            mol_setups = preparator.prepare(mol)
-            
-            # Write PDBQT
-            rotatable_bonds = 0
-            for setup in mol_setups:
-                pdbqt_string = PDBQTWriterLegacy.write_string(setup)
-                # write_string returns a tuple (pdbqt_string, is_ok) in some versions
-                if isinstance(pdbqt_string, tuple):
-                    pdbqt_string = pdbqt_string[0]
-                with open(output_path, 'w') as f:
-                    f.write(pdbqt_string)
-                # Get rotatable bonds count
-                try:
-                    rotatable_bonds = len(setup.rotatable_bonds) if hasattr(setup, 'rotatable_bonds') else 0
-                except Exception:
-                    rotatable_bonds = 0
-                break  # Use first setup
-            
-            return {
-                "method": "meeko",
-                "rotatable_bonds": rotatable_bonds
-            }
-        except ImportError:
-            logger.warning("Meeko not available, falling back to OpenBabel")
-            return self.convert_to_pdbqt_obabel(pdb_path, output_path)
-    
-    def convert_to_pdbqt_obabel(self, pdb_path: str, output_path: str) -> Dict[str, Any]:
-        """
-        Convert PDB to PDBQT using OpenBabel.
-        
-        Args:
-            pdb_path: Input PDB file
-            output_path: Output PDBQT file
-            
-        Returns:
-            Dictionary with conversion info
-        """
-        # Try using OpenBabel command line. Both "the binary is missing" and
-        # "the binary ran but failed" are the same underlying situation from
-        # the caller's perspective -- obabel didn't produce a usable
-        # PDBQT -- so both fall back to the manual converter the same way,
-        # rather than one falling back silently and the other raising.
-        try:
-            cmd = [
-                "obabel",
-                pdb_path,
-                "-O", output_path,
-                "-xh",  # Add hydrogens
-                "-p", "7.4"  # pH
-            ]
 
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=30
+        Args:
+            pdb_path: Input PDB file
+            output_path: Output PDBQT file
+
+        Returns:
+            Dictionary with conversion info
+
+        Raises:
+            LigandPreparationError: Meeko refused the molecule, or produced no PDBQT. The
+                output file is not written, so no caller ever sees a 0-byte "prepared"
+                ligand reported as a success.
+        """
+        try:
+            text = self._meeko_pdbqt_text(pdb_path)
+        except ImportError as missing:
+            logger.warning("Meeko is not available (%s); falling back to Open Babel", missing)
+            return self.convert_to_pdbqt_obabel(
+                pdb_path,
+                output_path,
+                fallback_reason=f"Meeko is not available ({missing}), so Open Babel "
+                                "prepared this ligand instead",
             )
 
-            if result.returncode == 0:
-                return {
-                    "method": "openbabel",
-                    "rotatable_bonds": self._count_rotatable_bonds_from_pdbqt(output_path)
-                }
-            else:
-                logger.error(f"OpenBabel failed (exit {result.returncode}): {result.stderr}")
+        self._write_pdbqt(output_path, text, "meeko")
+        return {
+            "method": "meeko",
+            "rotatable_bonds": _torsdof_of(text),
+            "charges": CHARGE_METHOD,
+        }
 
-        except FileNotFoundError:
-            logger.error("OpenBabel not found. Please install: conda install -c conda-forge openbabel")
+    def _meeko_pdbqt_text(self, pdb_path: str) -> str:
+        """The PDBQT Meeko makes of *pdb_path*, or a typed failure.
 
-        # Fallback: create a basic PDBQT from PDB
-        return self.convert_to_pdbqt_manual(pdb_path, output_path)
-    
-    def convert_to_pdbqt_manual(self, pdb_path: str, output_path: str) -> Dict[str, Any]:
+        `PDBQTWriterLegacy.write_string` returns `(text, success, error)`. Reading only
+        `[0]` is how a refused ligand became a 0-byte file reported as prepared (R0-2), so
+        both halves of the answer are honoured here: `success` false **and** empty text are
+        failures, each carrying Meeko's own message.
         """
-        Manual conversion from PDB to PDBQT (basic implementation).
-        
-        This is a simplified fallback when neither Meeko nor OpenBabel is available.
-        For production use, install Meeko.
-        
+        from meeko import MoleculePreparation, PDBQTWriterLegacy
+
+        mol = Chem.MolFromPDBFile(pdb_path, removeHs=False)
+        if mol is None:
+            raise LigandPreparationError(
+                f"RDKit could not read back the prepared PDB {pdb_path}", "rdkit"
+            )
+
+        if mol.GetNumAtoms() > 0:
+            try:
+                has_implicit = any(
+                    atom.GetTotalNumHs() > atom.GetNumExplicitHs() for atom in mol.GetAtoms()
+                )
+                if has_implicit:
+                    mol = Chem.AddHs(mol, addCoords=True)
+            except Exception:
+                logger.debug("AddHs failed for molecule; continuing without explicit H")
+
+        if mol.GetNumConformers() > 0:
+            mol.GetConformer().Set3D(True)  # avoids Meeko's "2D molecule" warning
+
+        preparator = MoleculePreparation()
+        try:
+            setups = preparator.prepare(mol)
+        except Exception as failure:
+            raise LigandPreparationError(f"Meeko refused the ligand: {failure}", "meeko") from failure
+        if not setups:
+            raise LigandPreparationError("Meeko produced no molecule setup", "meeko")
+
+        text, succeeded, message = self._write_string_triple(
+            PDBQTWriterLegacy.write_string(setups[0])
+        )
+        if not succeeded:
+            raise LigandPreparationError(
+                f"Meeko could not write a PDBQT: {message or 'no reason given'}", "meeko"
+            )
+        if not text.strip():
+            raise LigandPreparationError(
+                "Meeko reported success but produced an empty PDBQT"
+                + (f": {message}" if message else ""),
+                "meeko",
+            )
+        return text
+
+    @staticmethod
+    def _write_string_triple(answer: Any) -> Tuple[str, bool, str]:
+        """Meeko's `(text, success, error)`, tolerant of the shorter shapes."""
+        if isinstance(answer, tuple):
+            text = answer[0] if len(answer) > 0 else ""
+            succeeded = bool(answer[1]) if len(answer) > 1 else True
+            message = str(answer[2]) if len(answer) > 2 and answer[2] else ""
+            return str(text or ""), succeeded, message
+        return str(answer or ""), True, ""
+
+    @staticmethod
+    def _write_pdbqt(output_path: str, text: str, tool: str) -> None:
+        """Write a PDBQT, and never leave an empty file behind if it turns out to be one."""
+        with open(output_path, 'w') as handle:
+            handle.write(text)
+        if os.path.getsize(output_path) == 0:
+            os.remove(output_path)
+            raise LigandPreparationError(f"{tool} produced an empty PDBQT", tool)
+
+    def convert_to_pdbqt_obabel(
+        self, pdb_path: str, output_path: str, fallback_reason: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Convert PDB to PDBQT using OpenBabel.
+
+        Open Babel is a labelled fallback for a missing Meeko, not a second-choice
+        converter: it is called without `-p`, because the protonation state was already
+        decided at the requested pH upstream and `-p 7.4` would overwrite it.
+
         Args:
             pdb_path: Input PDB file
             output_path: Output PDBQT file
-            
+            fallback_reason: why Meeko did not run, reported in the result
+
         Returns:
             Dictionary with conversion info
+
+        Raises:
+            LigandPreparationError: Open Babel is missing or refused the file. There is no
+                further fallback: the hand-written writer that used to run here produced a
+                PDBQT with no torsion tree that the docking engine refuses outright
+                ("PDBQT parsing error: Unknown or inappropriate tag found in flex residue
+                or ligand"), so it was reported as prepared and could never be docked.
         """
-        logger.warning("Using manual PDBQT conversion (limited functionality)")
-        
-        mol = Chem.MolFromPDBFile(pdb_path, removeHs=False)
-        if mol is None:
-            raise ValueError("Failed to read PDB")
-        
-        # Get Gasteiger charges
-        AllChem.ComputeGasteigerCharges(mol)
-        
-        # Read PDB and add charge column
-        with open(pdb_path, 'r') as f:
-            pdb_lines = f.readlines()
-        
-        pdbqt_lines = []
-        atom_idx = 0
-        
-        for line in pdb_lines:
-            if line.startswith('ATOM') or line.startswith('HETATM'):
-                if atom_idx < mol.GetNumAtoms():
-                    atom = mol.GetAtomWithIdx(atom_idx)
-                    charge = atom.GetDoubleProp('_GasteigerCharge') if atom.HasProp('_GasteigerCharge') else 0.0
-                    atom_type = atom.GetSymbol()
-                    
-                    # Create PDBQT line (PDB format + charge + atom type)
-                    pdbqt_line = line[:70].ljust(70) + f"{charge:6.3f} {atom_type:>2}\n"
-                    pdbqt_lines.append(pdbqt_line)
-                    atom_idx += 1
-            elif line.startswith('CONECT'):
-                # Skip CONECT records in PDBQT
-                continue
-            else:
-                pdbqt_lines.append(line)
-        
-        # Add TORSDOF (torsional degrees of freedom)
-        num_rotatable = Descriptors.NumRotatableBonds(mol)
-        pdbqt_lines.append(f"TORSDOF {num_rotatable}\n")
-        
-        with open(output_path, 'w') as f:
-            f.writelines(pdbqt_lines)
-        
-        return {
-            "method": "manual",
-            "rotatable_bonds": num_rotatable
+        cmd = ["obabel", pdb_path, "-O", output_path]
+        try:
+            completed = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        except FileNotFoundError as missing:
+            raise LigandPreparationError(
+                f"{NO_CONVERTER_MESSAGE}: Meeko did not run and Open Babel is not "
+                f"installed ({missing})",
+                "openbabel",
+            ) from missing
+
+        if completed.returncode != 0 or not os.path.exists(output_path):
+            logger.error(
+                "OpenBabel failed (exit %s): %s", completed.returncode, completed.stderr
+            )
+            if os.path.exists(output_path):
+                os.remove(output_path)
+            raise LigandPreparationError(
+                f"{NO_CONVERTER_MESSAGE}: Meeko did not run and Open Babel failed "
+                f"(exit {completed.returncode}): {completed.stderr.strip()}",
+                "openbabel",
+            )
+
+        if os.path.getsize(output_path) == 0:
+            os.remove(output_path)
+            raise LigandPreparationError(
+                f"{NO_CONVERTER_MESSAGE}: Open Babel exited 0 but wrote an empty PDBQT",
+                "openbabel",
+            )
+
+        info = {
+            "method": "openbabel",
+            "rotatable_bonds": self._count_rotatable_bonds_from_pdbqt(output_path),
+            "charges": CHARGE_METHOD,
         }
-    
+        if fallback_reason:
+            info["fallback_reason"] = fallback_reason
+        return info
+
+
     _SUPPORTED_POSE_FORMATS = ("sdf", "pdb", "mol2")
 
     def convert_docked_poses(
@@ -549,16 +687,19 @@ class LigandPreparer:
                 )
         return "openbabel"
 
-    def _count_rotatable_bonds_from_pdbqt(self, pdbqt_path: str) -> int:
-        """Extract TORSDOF from PDBQT file."""
+    def _count_rotatable_bonds_from_pdbqt(self, pdbqt_path: str) -> Optional[int]:
+        """The PDBQT's `TORSDOF`, or None when the file does not carry one.
+
+        None, not 0: a ligand with no rotatable bonds really reports `TORSDOF 0`, and a
+        converter that wrote no line at all told us nothing. The caller turns None into a
+        warning rather than a count nobody computed.
+        """
         try:
-            with open(pdbqt_path, 'r') as f:
-                for line in f:
-                    if line.startswith('TORSDOF'):
-                        return int(line.split()[1])
-        except Exception:
-            pass
-        return 0
+            with open(pdbqt_path, 'r') as handle:
+                return _torsdof_of(handle.read())
+        except OSError as failure:
+            logger.warning("Cannot read %s for its TORSDOF: %s", pdbqt_path, failure)
+            return None
     
     def _prepare_mol(
         self,
@@ -584,9 +725,14 @@ class LigandPreparer:
         self._check_output_free(claimed, pdbqt_path, input_path, ligand_id)
 
         logger.info(f"Preparing {ligand_id}")
-        mol = self.prepare_molecule(mol, ph, add_hydrogens, generate_3d, optimize)
+        mol, report = self._prepare_molecule_reported(
+            mol, ph, add_hydrogens, generate_3d, optimize
+        )
 
-        # Save intermediate PDB
+        # Save intermediate PDB. The PDBQT is made from this file rather than from the
+        # molecule directly: RDKit's PDB reader re-perceives bond orders and metal
+        # coordination, which is lossless for ordinary ligands and the only route a
+        # metal-containing one survives.
         pdb_path = os.path.join(output_dir, f"{ligand_id_clean}_prepared.pdb")
         self.save_as_pdb(mol, pdb_path)
 
@@ -596,14 +742,29 @@ class LigandPreparer:
         # Compute checksum
         checksum = compute_file_checksum(pdbqt_path)
 
+        warnings = list(report["warnings"])
+        rotatable_bonds = conversion_info.get("rotatable_bonds")
+        if rotatable_bonds is None:
+            warnings.append(
+                "the converted PDBQT carries no TORSDOF line, so the rotatable-bond count "
+                "is unknown"
+            )
+
         result = {
             "id": ligand_id,
             "input_path": input_path,
             "pdb_path": pdb_path,
             "pdbqt_path": pdbqt_path,
             "checksum": checksum,
-            "rotatable_bonds": conversion_info.get("rotatable_bonds", 0),
+            "rotatable_bonds": rotatable_bonds,
             "conversion_method": conversion_info.get("method", "unknown"),
+            "preparation_version": PREPARATION_VERSION,
+            "charges": conversion_info.get("charges", CHARGE_METHOD),
+            "ph_applied": report["ph_applied"],
+            "ph_method": report["ph_method"],
+            "repairs": report["repairs"],
+            "warnings": warnings,
+            "tool_versions": _tool_versions(),
             "preparation_params": {
                 "ph": ph,
                 "add_hydrogens": add_hydrogens,
@@ -611,6 +772,8 @@ class LigandPreparer:
                 "optimize": optimize
             }
         }
+        if conversion_info.get("fallback_reason"):
+            result["fallback_reason"] = conversion_info["fallback_reason"]
         if extra:
             result.update(extra)
         if claimed is not None:
@@ -677,6 +840,15 @@ class LigandPreparer:
             "checksum": compute_file_checksum(pdbqt_path),
             "rotatable_bonds": self._count_rotatable_bonds_from_pdbqt(pdbqt_path),
             "conversion_method": "provided",
+            "preparation_version": PREPARATION_VERSION,
+            # We did not protonate this file and did not compute its charges, so the result
+            # claims neither.
+            "charges": CHARGES_UNKNOWN,
+            "ph_applied": False,
+            "ph_method": None,
+            "repairs": [],
+            "warnings": [],
+            "tool_versions": _tool_versions(),
             "preparation_params": {},
             "note": "used as-is; pH/hydrogens/3D/optimize not applied",
         }
@@ -794,10 +966,9 @@ class LigandPreparer:
                 logger.error(
                     f"Failed to prepare molecule {index}/{total} from {input_path}: {e}"
                 )
-                errors.append({
-                    "ligand": f"{input_path} (molecule {index}/{total})",
-                    "error": str(e)
-                })
+                errors.append(
+                    _error_entry(f"{input_path} (molecule {index}/{total})", e)
+                )
 
         return results, errors
 
@@ -834,6 +1005,10 @@ class LigandPreparer:
         errors = []
         claimed: Dict[str, str] = {}  # prepared pdbqt_path -> input that wrote it
 
+        if not ligand_paths:
+            # Zero work is not success, and a failure always says why.
+            errors.extend(empty_request_error())
+
         for ligand_path in ligand_paths:
             try:
                 mol_results, mol_errors = self.prepare_ligands_from_file(
@@ -843,10 +1018,7 @@ class LigandPreparer:
                 errors.extend(mol_errors)
             except Exception as e:
                 logger.error(f"Failed to prepare {ligand_path}: {e}")
-                errors.append({
-                    "ligand": ligand_path,
-                    "error": str(e)
-                })
+                errors.append(_error_entry(ligand_path, e))
 
         # Prepare response
         response = {
@@ -856,7 +1028,8 @@ class LigandPreparer:
             "successful": len(prepared_ligands),
             "failed": len(errors),
             "errors": errors,
-            "status": "ok" if prepared_ligands else "failed"
+            "status": batch_status(prepared_ligands, errors, total=len(ligand_paths)),
+            "preparation_version": PREPARATION_VERSION,
         }
         
         # Save metadata

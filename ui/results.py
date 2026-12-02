@@ -66,6 +66,46 @@ def build_comparison_dataframe(comparison: Dict[str, Any]):
     )
 
 
+def _describe_preparation(entry: Any) -> str:
+    """One job's receptor preparation, in words."""
+    entry = entry or {}
+    version = entry.get("version")
+    method = entry.get("method") or "unknown method"
+    charges = entry.get("charges") or "no charges"
+    label = f"version {version}" if version else "before versioning"
+    return f"{label} ({method}, {charges})"
+
+
+def comparison_preparation_warning(comparison: Dict[str, Any]) -> str | None:
+    """The caveat for a comparison whose jobs were not prepared the same way, or None.
+
+    Fixing the receptor changed every affinity the platform produces, so a run from
+    before the fix and one from after it are not comparable even though both are
+    kcal/mol (CF-3). Two runs of the same pipeline give an identical entry and are not
+    warned about, and a comparison built without preparation data at all is left alone --
+    the `.get()` convention this module already uses for `algorithms`.
+
+    Returns plain text: `build_comparison_html` escapes it for the table, and the GUI
+    label escapes it itself, so pre-escaping here would double-encode.
+    """
+    preparation = comparison.get("preparation")
+    if not preparation or len(preparation) < 2:
+        return None
+    first = preparation[0]
+    if all(entry == first for entry in preparation[1:]):
+        return None
+
+    jobs = comparison.get("jobs") or [f"job {index + 1}" for index in range(len(preparation))]
+    described = "; ".join(
+        f"{job} — {_describe_preparation(entry)}"
+        for job, entry in zip(jobs, preparation)
+    )
+    return (
+        "⚠ These runs used different receptor preparations, so their affinities are "
+        f"not comparable: {described}."
+    )
+
+
 def build_comparison_html(comparison: Dict[str, Any]) -> str:
     """Render a ligand x job affinity table as a self-contained HTML string.
 
@@ -114,8 +154,21 @@ def build_comparison_html(comparison: Dict[str, Any]) -> str:
             cells.append(f"<td style='{style}'>{_html.escape(text)}</td>")
         rows.append(f"<tr>{''.join(cells)}</tr>")
 
+    # A cross-preparation caveat belongs above the numbers it qualifies, not beside them.
+    # Amber, explicit on both colours so it reads in either theme (same reason as the
+    # "best" cell below).
+    warning = comparison_preparation_warning(comparison)
+    banner = (
+        "<div style='margin-bottom:8px;padding:6px 10px;border-radius:4px;"
+        "background-color:#fff3cd;color:#664d03;font-size:0.85rem;'>"
+        f"{_html.escape(warning)}</div>"
+        if warning
+        else ""
+    )
+
     return (
         "<div style='overflow-x:auto;'>"
+        f"{banner}"
         "<table style='border-collapse:collapse;width:100%;font-size:0.9rem;'>"
         f"{''.join(rows)}"
         "</table></div>"

@@ -30,7 +30,11 @@ from services.llm_orchestrator.interactive_session import SAVED_RESULTS_DIRNAME
 from services.llm_orchestrator.orchestrator import skipped_ligand_notes
 from ui.core import results_view, run_control, save_results
 from ui.core.sessions import load_workflow_results
-from ui.results import build_comparison_html, make_affinity_chart_figure
+from ui.results import (
+    build_comparison_html,
+    comparison_preparation_warning,
+    make_affinity_chart_figure,
+)
 from ui_nice.controller import PageController
 from ui_nice.mol_viewer import MolViewer
 from ui_nice.widgets import markdown
@@ -572,6 +576,11 @@ class ResultsView:
         self.compare.clear()
         with self.compare:
             if comparison:
+                # Mounted as its own element, not only inside the table HTML, so the
+                # caveat is a thing the page states rather than a detail of a rendering.
+                warning = comparison_preparation_warning(comparison)
+                if warning:
+                    ui.label(warning).classes("text-warning").mark("compare-version-warning")
                 ui.html(build_comparison_html(comparison), sanitize=False).classes("w-full").mark(
                     "compare-table"
                 )

@@ -39,6 +39,31 @@ logger = logging.getLogger(__name__)
 
 CIF_EXTENSIONS = ('.cif', '.mmcif')
 
+#: Version of the receptor preparation pipeline that produced a result. Bumped whenever the
+#: chemistry changes in a way that makes affinities from different versions incomparable; a
+#: result with no `preparation_version` key predates versioning and reads as 1.
+PREPARATION_VERSION = 2
+
+#: `conversion_method` of the trustworthy path and of the labelled fallback.
+METHOD_POLYMER = "meeko_polymer"
+METHOD_MANUAL = "manual_rigid"
+
+
+def batch_status(prepared: List[Dict[str, Any]], errors: List[Any], total: int) -> str:
+    """The batch's ``status``: ``"ok"``, ``"partial"`` or ``"failed"``.
+
+    ``"ok"`` means every requested receptor came through the Meeko ``Polymer`` path. A
+    receptor that fell back to the hand-written writer makes the batch ``"partial"`` just as
+    a failure does: the batch did not deliver the trustworthy receptor it was asked for, and
+    reporting that as ``ok`` is the success-shaped default this stage removes. Zero
+    requested work is ``"failed"``, not success on nothing.
+    """
+    if total <= 0 or not prepared:
+        return "failed"
+    if errors or any(entry.get("conversion_method") != METHOD_POLYMER for entry in prepared):
+        return "partial"
+    return "ok"
+
 
 def cif_to_pdb_text(file_path: str) -> str:
     """PDB-format text for the mmCIF file at *file_path* (via gemmi).

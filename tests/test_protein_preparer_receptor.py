@@ -104,3 +104,66 @@ class TestRunPdb2pqr:
         run_pdb2pqr(tmp_path / "in.pdb", tmp_path / "out.pqr", ph=7.4, drop_water=False)
 
         assert "--drop-water" not in seen["command"]
+
+
+class TestSwallowedSanitizeFailureReachesTheCaller:
+    """R0-76: a structure RDKit cannot sanitize is still usable for a rigid receptor, so
+    reading it does not raise -- but the failure must not vanish either."""
+
+    VALENCE_OVERLOAD = """\
+ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00           N
+ATOM      2  CA  ALA A   1       1.470   0.000   0.000  1.00  0.00           C
+ATOM      3  C   ALA A   1      -1.470   0.000   0.000  1.00  0.00           C
+ATOM      4  O   ALA A   1       0.000   1.470   0.000  1.00  0.00           O
+ATOM      5  CB  ALA A   1       0.000  -1.470   0.000  1.00  0.00           C
+ATOM      6  OXT ALA A   1       0.000   0.000   1.470  1.00  0.00           O
+ATOM      7  OT2 ALA A   1       0.000   0.000  -1.470  1.00  0.00           O
+END
+"""
+
+    def test_the_note_is_recorded_and_names_the_file(self, tmp_path):
+        pytest.importorskip("rdkit")
+        from services.protein_preparer import ProteinPreparer
+
+        broken = tmp_path / "overloaded.pdb"
+        broken.write_text(self.VALENCE_OVERLOAD, encoding="utf-8")
+        preparer = ProteinPreparer()
+
+        preparer.read_protein(str(broken))
+
+        assert preparer.last_read_warnings, "a swallowed sanitize failure left no trace"
+        assert "overloaded.pdb" in preparer.last_read_warnings[0]
+        assert "sanitize" in preparer.last_read_warnings[0].lower()
+
+    def test_a_clean_structure_records_nothing(self, tmp_path):
+        pytest.importorskip("rdkit")
+        from services.protein_preparer import ProteinPreparer
+
+        clean = tmp_path / "clean.pdb"
+        clean.write_text(
+            "ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00           N\nEND\n",
+            encoding="utf-8",
+        )
+        preparer = ProteinPreparer()
+
+        preparer.read_protein(str(clean))
+
+        assert preparer.last_read_warnings == []
+
+    def test_the_notes_are_reset_between_reads(self, tmp_path):
+        pytest.importorskip("rdkit")
+        from services.protein_preparer import ProteinPreparer
+
+        broken = tmp_path / "overloaded.pdb"
+        broken.write_text(self.VALENCE_OVERLOAD, encoding="utf-8")
+        clean = tmp_path / "clean.pdb"
+        clean.write_text(
+            "ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00           N\nEND\n",
+            encoding="utf-8",
+        )
+        preparer = ProteinPreparer()
+
+        preparer.read_protein(str(broken))
+        preparer.read_protein(str(clean))
+
+        assert preparer.last_read_warnings == [], "a stale note leaked into the next read"

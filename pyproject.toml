@@ -23,4 +23,9 @@ also_copy = ["common", "services", "ui", "ui_nice", "installer", "tools", "contr
              "benchmark_gui.py", "benchmark_gui_browser.py", "example_complete_workflow.py",
              "example_prepare_ligand.py", "docker-compose.yml", "Dockerfile.ui", "pytest.ini", "ruff.toml",
              "pyproject.toml", ".importlinter", ".pre-commit-config.yaml", "requirements.txt", "VERSION"]
-pytest_add_cli_args = ["-p", "no:cacheprovider", "--ignore=tests/acceptance"]
+# tools/mutate.sh copies the repo without `.git` (reading it over a Docker Desktop bind mount
+# takes hours), so the tests that shell out to `git ls-files` cannot run in that container and
+# would fail mutmut's baseline run before any mutant is tried. They check repository
+# bookkeeping rather than product code, so excluding them costs no mutation coverage.
+pytest_add_cli_args = ["-p", "no:cacheprovider", "--ignore=tests/acceptance",
+                       "--ignore=tests/test_repo_layout.py"]

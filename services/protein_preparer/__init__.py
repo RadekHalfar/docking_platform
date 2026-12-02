@@ -3,17 +3,27 @@ Protein Preparer Service
 
 This service prepares protein structures for AutoDock Vina docking.
 
-Preparation steps (following AutoDock Vina best practices):
-1. Read protein from a PDB or mmCIF file (mmCIF is converted with gemmi)
-2. Remove water molecules and heteroatoms (optional)
-3. Add hydrogens at specified pH
-4. Assign partial charges (Gasteiger)
-5. Detect and assign AutoDock atom types
-6. Convert to PDBQT format
+Preparation steps:
+1. Read the protein from a PDB or mmCIF file (mmCIF is normalised with gemmi: first model
+   only, chain names shortened)
+2. Protonate at the requested pH with pdb2pqr and PROPKA, which predicts each titratable
+   residue's pKa from its local environment, and which drops waters on request
+3. Build a Meeko `Polymer` against Meeko's residue templates, giving real AutoDock atom
+   types and AMBER partial charges
+4. Write the receptor PDBQT, plus the matching all-hydrogen PDB the 3Dmol viewer and the
+   Docking Box picker read
+
+Steps 2 to 4 live in `receptor.py`. If any of them fails, the receptor falls back to the
+hand-written rigid writer below, and the result says exactly that: `charges: "none"`,
+`ph_applied: false` and a `fallback_reason`. There is no other route to the fallback, and a
+batch containing one reports `status: "partial"` rather than `"ok"`.
+
+Non-standard residues (ligands, cofactors, ions) are always dropped, because pdb2pqr has no
+force-field parameters for them; they are named in `dropped_residues`.
 
 Tool: prepare_proteins
 - Prepares proteins/receptors for docking with AutoDock Vina
-- Outputs PDBQT format with proper charges and atom types
+- Outputs PDBQT, and reports which chemistry really ran rather than which was requested
 """
 from __future__ import annotations
 import os
@@ -132,15 +142,18 @@ def cif_to_pdb_text(file_path: str) -> str:
 
 
 class ProteinPreparer:
-    """
-    Prepares protein structures for AutoDock Vina docking.
-    
-    Features:
-    - Removes water molecules and heteroatoms
-    - Adds hydrogens at specified pH
-    - Assigns Gasteiger partial charges
-    - Converts to PDBQT format with AutoDock atom types
-    - Supports multiple conversion methods (Meeko, OpenBabel, manual)
+    """Prepares protein structures for AutoDock Vina docking.
+
+    `prepare_proteins` is the public entry point. It allocates one output path per input
+    (so two inputs sharing a stem cannot overwrite each other), prepares each receptor
+    through the Meeko `Polymer` path or the labelled fallback, and reports a batch status
+    that is `ok` only when every receptor got the trustworthy path.
+
+    The remaining methods -- `read_protein`, `clean_protein`, `prepare_protein`,
+    `save_as_pdb`, `convert_to_pdbqt_manual` -- are the fallback's RDKit pipeline. They
+    add hydrogens without regard to pH and assign Gasteiger charges that the manual writer
+    does not write, so a receptor they produce carries no usable charges. That is why the
+    fallback reports `charges: "none"`.
     """
     
     def __init__(self, cache_dir: Optional[str] = None):
@@ -157,6 +170,9 @@ class ProteinPreparer:
             raise RuntimeError("RDKit is required but not installed. Install with: pip install rdkit")
 
         self.cache_dir = cache_dir  # write-only: never read anywhere in this class
+        #: Notes from the last `read_protein` that the caller should report (a swallowed
+        #: sanitize failure). Reset on every read.
+        self.last_read_warnings: List[str] = []
         if cache_dir:
             ensure_directory(cache_dir)
     
@@ -201,12 +217,17 @@ class ProteinPreparer:
             for conf_id in extra_models:
                 mol.RemoveConformer(conf_id)
 
-        # Try to sanitize
+        # A structure RDKit cannot sanitize is still usable for a rigid receptor, so this
+        # does not raise -- but it must not vanish either: the note travels with the
+        # molecule so the caller can put it in the result's `warnings` (R0-76).
+        self.last_read_warnings = []
         try:
             Chem.SanitizeMol(mol)
         except Exception as e:
-            logger.warning(f"Sanitization failed: {e}. Continuing with unsanitized molecule.")
-        
+            note = f"RDKit could not sanitize {Path(file_path).name}: {e}"
+            logger.warning("%s. Continuing with the unsanitized molecule.", note)
+            self.last_read_warnings.append(note)
+
         return mol
     
     def clean_protein(
@@ -299,8 +320,12 @@ class ProteinPreparer:
             logger.info(f"Adding hydrogens at pH {ph}")
             mol = Chem.AddHs(mol, addCoords=True)
             
-            # RDKit doesn't support pH-dependent protonation; use OpenBabel or pdb2pqr for that
-            logger.warning("pH-dependent protonation not implemented. Using default protonation.")
+            # RDKit has no pH-dependent protonation. The trustworthy path gets it from
+            # pdb2pqr/PROPKA; reaching here means that path failed, so the receptor is
+            # protonated at RDKit's defaults and the entry reports `ph_applied: false`.
+            logger.warning(
+                "fallback path: pH %s was not applied, RDKit default protonation used", ph
+            )
         
         # Step 3: Assign Gasteiger charges
         logger.info("Assigning Gasteiger partial charges")
@@ -540,8 +565,7 @@ class ProteinPreparer:
         """The hand-written rigid-receptor writer, reporting exactly what it did not do."""
         params = entry["preparation_params"]
         mol = self.read_protein(protein_path)
-        for note in getattr(mol, "__dict__", {}).get("sanitize_warnings", []) or []:
-            warnings.append(note)
+        warnings.extend(getattr(self, "last_read_warnings", []))
         mol = self.prepare_protein(
             mol,
             ph=params["ph"],

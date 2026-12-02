@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: run the acceptance checks in `docs/stages/2/acceptance.md`, then `/accept-stage 2 accepted` or `/accept-stage 2 findings: …`. Stage 1, fix-ci-after-stage1 and fix-moldina-exec-bit accepted 2026-12-02; the `.scratch/stage1-findings` HEM issue waits for Stage 3's design.
+**Next step:** owner: `/plan-stage 3` (A2 — ligand preparation integrity). Stage 2 accepted 2026-12-02: the receptor PDBQT now carries real AutoDock types and AMBER charges and `ph` is really applied, so every affinity produced before it is incomparable with later ones — `preparation_version` and the Comparison banner make that visible. Stage 3's design takes the `.scratch/stage1-findings` HEM issue (RDKit rejects the RCSB ideal SDF), and its real-data example currently claims HEM prepares, which is false.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -172,7 +172,7 @@ adds mutation testing on each stage's changed files.
 | 0 | Legacy: the platform as built before the playbook | DONE (2026-12-01) | [stage](stages/0/stage.md) |
 | R0 | Baseline review: as-is architecture, glossary, level ADR, import-contract ratchet, triaged report | DONE (2026-12-01) | [stage](stages/R0/stage.md) |
 | 1 | T — foundations: tiers, markers, spec-test layout, split base with pinned extras, throwaway-stack harness, ruff, mypy, mutmut, contract tooling, docs tree (tooling) | DONE (2026-12-02) | [stage](stages/1/stage.md) |
-| 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | AWAITING ACCEPTANCE | [stage](stages/2/stage.md) |
+| 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | DONE (2026-12-02) | [stage](stages/2/stage.md) |
 | 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | NOT STARTED | [stage](stages/3/stage.md) |
 | R1 | Review: Stages 1–3 (Tier 2) | NOT STARTED | [stage](stages/R1/stage.md) |
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | NOT STARTED | [stage](stages/4/stage.md) |

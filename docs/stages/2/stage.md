@@ -1,7 +1,8 @@
 # Stage 2 — A1: receptor preparation integrity
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-02)
 Design approved 2026-12-02 (owner, no requested changes)
+Accepted 2026-12-02 (owner, no findings)
 Acceptance amended 2026-12-02: `tests/characterization/2` pinned `status == "ok"` for a
 synthetic fixture that pdb2pqr refuses on every input route, so it took the labelled fallback
 and EC4's rule made the batch `"partial"` — the two frozen sets could not both be satisfied.
@@ -553,7 +554,7 @@ fdf7747 fix(protein-preparer): never let two inputs share one output PDBQT
 Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
-(filled by /accept-stage)
+None: accepted on 2026-12-02 with no findings.
 
 ## Delivered
 Receptor preparation now goes through pdb2pqr/PROPKA and Meeko 0.8's `Polymer` path, so the

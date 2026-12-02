@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/plan-stage 2` (A1 — receptor preparation integrity). Stage 1, fix-ci-after-stage1 and fix-moldina-exec-bit accepted 2026-12-02; the `.scratch/stage1-findings` HEM issue waits for Stage 3's design.
+**Next step:** owner: review the design and acceptance checks, then `/approve-stage 2`. Stage 1, fix-ci-after-stage1 and fix-moldina-exec-bit accepted 2026-12-02; the `.scratch/stage1-findings` HEM issue waits for Stage 3's design.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -63,6 +63,23 @@ first, then state integrity, then the ports and contracts an L3 system owes.
   six lines are deleted by Stages 10 and 20, R0-A2's one line by Stage 11, reaching 0 at Stage 20.
 - 2026-12-01 — Live validation runs as a throwaway compose project with its own output volume,
   never against the owner's running stack (owner).
+- 2026-12-02 — Receptor cofactors (owner, during Stage 2 design): the Meeko `Polymer` path drops
+  every non-standard residue, because pdb2pqr does — measured on 6LU7, whose N3 inhibitor
+  (`PJE`, `02J`, `010`) is dropped entirely, with only water controllable. So `remove_heteroatoms`
+  and `keep_residues` cannot be honoured on the trustworthy path. Stage 2 drops and *reports*: every
+  result lists `dropped_residues`, and a non-empty `keep_residues` warns that it was not honoured.
+  Rejected: falling back to the hand-written writer when `keep_residues` is set (it would return an
+  untrustworthy receptor precisely when the caller asked for more chemistry), and failing the
+  receptor outright (it removes a documented parameter's only behaviour without need).
+  Cofactor-bearing receptors need Meeko residue templates — Future Work.
+- 2026-12-02 — What the receptor fix actually changes (owner, during Stage 2 design): the engine is
+  AutoDock Vina (`moldina --help`: `--scoring arg (=vina)`) and the Vina scoring function has no
+  electrostatic term, so it ignores the PDBQT charge column; charges reach the score only under
+  `--scoring ad4`. The affinity change therefore comes from the atom types (aromatic `A`: 0 → 213 on
+  6LU7; backbone N: `NA` → `N`), not from the charges. Real charges are still produced and still
+  asserted — a zero-filled column is a lie about what was computed, and `ad4`/`vinardo` stay
+  available — but the design, the contract and `docs/API.md` say this plainly, so Stage 5's
+  redocking is not read as evidence about charges.
 
 **Quality attributes** (each checkable, each mapped to a stage or review)
 | ID | Attribute | Target | Proven by |
@@ -155,7 +172,7 @@ adds mutation testing on each stage's changed files.
 | 0 | Legacy: the platform as built before the playbook | DONE (2026-12-01) | [stage](stages/0/stage.md) |
 | R0 | Baseline review: as-is architecture, glossary, level ADR, import-contract ratchet, triaged report | DONE (2026-12-01) | [stage](stages/R0/stage.md) |
 | 1 | T — foundations: tiers, markers, spec-test layout, split base with pinned extras, throwaway-stack harness, ruff, mypy, mutmut, contract tooling, docs tree (tooling) | DONE (2026-12-02) | [stage](stages/1/stage.md) |
-| 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | NOT STARTED | [stage](stages/2/stage.md) |
+| 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | AWAITING APPROVAL | [stage](stages/2/stage.md) |
 | 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | NOT STARTED | [stage](stages/3/stage.md) |
 | R1 | Review: Stages 1–3 (Tier 2) | NOT STARTED | [stage](stages/R1/stage.md) |
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | NOT STARTED | [stage](stages/4/stage.md) |
@@ -228,6 +245,7 @@ rule for every defect stage rather than owned by one stage.
 | R0-87's remainder: the vendored 3Dmol asset lives in `ui/` although only `ui_nice` uses it | No functional impact (Stage 18 records its version and checksum) | Next 3Dmol upgrade | R0 report |
 | R0-92: benchmark baseline row and probe timeouts | Benchmark-only | Next benchmark run | R0 report |
 | Receptor pH beyond PROPKA defaults (alternate protonation states, metal sites, non-standard residues needing Meeko templates) | Stage 2 covers the standard path; exotic sites need case-by-case chemistry judgement | A validation complex fails Stage 5's criterion for a protonation reason | Stages 2, 5 |
+| Cofactor-bearing receptors (HEM, NAD, ATP, metal sites): `remove_heteroatoms=False` and `keep_residues` keep nothing, because pdb2pqr drops every non-standard residue | Keeping them needs Meeko residue templates per cofactor; Stage 2 reports the drop instead of hiding it (owner, 2026-12-02) | A receptor whose function depends on a bound cofactor must be docked, or Stage 5 fails for a dropped-cofactor reason | Stage 2 design; `.scratch/stage1-findings/issues/01-hem-fails-rdkit-sanitization.md` |
 | Multi-user authentication for the GUI, and un-binding the compose ports from 127.0.0.1 with TLS behind a reverse proxy | Needs the owner's deployment decision; Stage 16 closes the credential and Host paths for localhost use | The platform is wanted off localhost | Stage 16; archive (Phase 11) |
 | Settings "Download a model" needs Enter before Download | A workaround passed tests and headless checks but changed nothing in the owner's browser | Next Settings-dialog stage; the fix must be reproduced in the owner's browser, not only headless | archive; `ui_nice/settings_dialog.py::_on_download` |
 | A model download's Cancel waits for Ollama's next stream line | Ollama sends status lines throughout a normal pull | A Cancel is seen to hang | archive; `llm_adapters.py::pull_ollama_model` |

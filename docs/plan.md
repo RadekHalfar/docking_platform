@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/plan-stage 2` (A1 — receptor preparation integrity). Stage 1 accepted 2026-12-02; the `.scratch/stage1-findings` HEM issue waits for Stage 3's design.
+**Next step:** owner: `/approve-fix ci-after-stage1`: CI went red on the first push of Stage 1 (acceptance finding 2026-12-02: ratchet base before the baseline, a host-tier test writes `orchestrator_output/` in the repo, `docker_build.sh` not executable; see `.scratch/stage1-findings/issues/02-ci-red-after-stage1-push.md`). Then `/plan-stage 2`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

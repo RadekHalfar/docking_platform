@@ -1,0 +1,194 @@
+# Contract: ligand-preparer
+
+| Field | Value |
+|---|---|
+| Version | 1.0.0 |
+| Status | active |
+| Producer (owner) | `services/ligand_preparer` |
+| Consumers | `services/llm_orchestrator`, the Results and Comparison views, the pose viewer, the saved-bundle writer |
+| Format | JSON Schema 2020-12 |
+| Machine-readable definition | `contracts/ligand-preparer/ligand-preparer.v1.schema.json` |
+| Examples | `contracts/ligand-preparer/examples/` |
+
+## Purpose
+Turns a **Ligand** structure file into a **Prepared structure** the **Docking engine** can
+read, and tells the caller which chemistry really ran. The orchestrator needs the ligand
+PDBQT path to start docking; the Results and Comparison views need the preparation
+provenance, because affinities produced by different preparation pipelines are not
+comparable — and the **Ligand protonation** this service applies decides which molecule was
+docked at all.
+
+This section covers the `prepare_ligands` and `convert_docked_poses` result fields. Stage 14
+assembles the full tool contract (request shape, the JSON-RPC envelope, error codes) from
+this and its siblings.
+
+## Operations or messages
+| Name | Direction | Request / payload | Response | Errors |
+|---|---|---|---|---|
+| `prepare_ligands` | orchestrator → ligand-preparer | `ligand_paths` (array, required), `output_dir` (string, 
+`./data/prepared`), `ph` (number, 7.4), `add_hydrogens` (bool, true), `generate_3d` (bool, true), `optimize` (bool, true) | the batch object below | per-ligand failures are listed in `errors`; transport errors follow the envelope's JSON-RPC codes |
+| `convert_docked_poses` | orchestrator → ligand-preparer | `pose_results` (array, required), `output_dir` (string, required), `formats` (array of `sdf`/`pdb`/`mol2`) | `{status, converted, errors}` | a pose file that could not be read is listed in `errors` with its `ligand_id` |
+
+### Batch result
+| Field | Type | Meaning |
+|---|---|---|
+| `status` | `"ok"` / `"partial"` / `"failed"` | `ok` only when **every** requested ligand was prepared by Meeko or supplied already prepared. `partial` when any ligand failed **or took the Open Babel fallback**. `failed` when none succeeded, or no paths were given |
+| `prepared_ligands` | array | one entry per prepared molecule |
+| `errors` | array | `{ligand, error, tool}` per ligand that produced nothing |
+| `successful` / `failed` / `total` | integer | counts; `total` is the number of input **paths** |
+| `total_ligands` | integer | molecules prepared; it can exceed `total`, because one multi-molecule SDF expands into one prepared ligand per record |
+| `preparation_version` | integer | the pipeline version this batch ran |
+
+### Per-ligand entry
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | the input file's stem, or the molecule's name when one SDF holds several |
+| `input_path` | string | the structure that was read |
+| `pdbqt_path` | string | the ligand handed to the docking engine: existing, non-empty, and accepted by the engine |
+| `pdb_path` | string | the prepared all-hydrogen PDB the PDBQT was written from; absent when the caller supplied the PDBQT |
+| `conversion_method` | `"meeko"` / `"openbabel"` / `"provided"` | which path ran |
+| `charges` | `"gasteiger"` / `"unknown"` | the partial-charge method really applied; `unknown` means the file came from the caller |
+| `ph_applied` | boolean | whether `ph` really changed the protonation |
+| `ph_method` | `"dimorphite-dl"` / `null` | what applied it |
+| `preparation_version` | integer | see below |
+| `rotatable_bonds` | integer / `null` | the written PDBQT's `TORSDOF`; `null` with a warning when the file carries none |
+| `repairs` | array | chemistry this service changed to make the molecule preparable, one name per repair |
+| `warnings` | array | non-fatal notes: a pH accepted and not applied, an optimisation that did not converge, a missing `TORSDOF` |
+| `fallback_reason` | string | present only on `openbabel`: why Meeko did not run |
+| `tool_versions` | object | the chemistry stack that produced this ligand |
+| `checksum` | string | MD5 of the written PDBQT |
+| `preparation_params` | object | the parameters the caller **asked for** |
+
+## Semantics
+- **Ordering**: `prepared_ligands` follows `ligand_paths`, and a multi-molecule SDF expands
+  in file order. A ligand that produced nothing appears in `errors` instead, so the two
+  arrays together account for every request.
+- **Idempotency and retries**: a retry with the same input, parameters and pinned chemistry
+  stack is safe and overwrites its own output. It is **not** byte-identical: the pipeline
+  runs an MMFF force-field optimisation whose last floating-point digits vary. The atom
+  types, the torsion count and the formal charges are stable; the coordinates are stable to
+  about 1e-3 Å.
+- **Size and rate limits**: a drug-sized ligand takes well under a second; haem with its
+  metal repair about 1.5 s. Batches are prepared sequentially.
+- **Time, ids and units**: `ph` is a pH value, 0–14. Charges are elementary charge units.
+  `checksum` is MD5. `rotatable_bonds` is AutoDock's `TORSDOF`, a count of rotatable
+  torsions, not of rotatable bonds in the RDKit sense.
+
+### What the parameters do, and what they cannot do
+- `ph` is applied by **dimorphite-dl**, which enumerates each ionisable group's protonation
+  state from its pKa and keeps the state the requested pH selects. It really changes the
+  output: ibuprofen's carboxylic acid is neutral at pH 2.0 and an anion at pH 7.4, and
+  haem's two propionic acid groups ionise at physiological pH, which removes two `HD`
+  hydrogens and two torsions. **The molecule that is docked depends on `ph`**, so two runs
+  at different pH values are not comparable.
+- `ph` is applied to the **bonding and charges only**: the heavy-atom coordinates of an input
+  that already carries 3D coordinates are preserved, so a pose can still be compared with
+  the input geometry.
+- `add_hydrogens: false` **suppresses the pH step** — there is nothing to protonate — and the
+  result then reports `ph_applied: false`, `ph_method: null` and a warning saying `ph` was
+  accepted and not applied.
+- A caller-supplied PDBQT is used as-is: `conversion_method: "provided"`, `charges:
+  "unknown"`, `ph_applied: false`. This service did not compute that file's chemistry and
+  does not claim to know it.
+- `repairs` names what was changed. `metal_ligated_charge` neutralises an N, O or S that
+  carries a negative formal charge **and** coordinates one of Fe, Zn, Mg, Mn, Cu, Co, Ni or
+  Ca — the shape RCSB writes for haem and other cofactors, which RDKit's valence model
+  otherwise rejects. The repair is deliberately narrow: a counter-ion salt such as sodium
+  acetate is **not** repaired and fails, because a salt has no single-molecule PDBQT.
+
+### Charges and what they affect
+The docking engine is AutoDock Vina (`--scoring arg (=vina)`), and the Vina scoring function
+has **no electrostatic term**: it reads atom types and distances and ignores the PDBQT charge
+column entirely. Charges reach a score only under `--scoring ad4`. What changes an affinity
+is the **atom types and the torsion tree**, which is why `conversion_method` matters: the
+`openbabel` fallback writes a usable file, and only Meeko assigns AutoDock types and a
+torsion tree from a perceived molecule.
+
+### Preparation version
+`preparation_version` changes when the chemistry changes in a way that makes affinities from
+different versions incomparable. The ligand pipeline is versioned **separately** from the
+receptor's. **Absent means the result predates versioning**: a consumer must treat it as not
+comparable with a versioned result rather than assume they match. The Comparison view warns
+when the runs it is showing were not prepared alike, naming whether the receptor side, the
+ligand side or both differ.
+
+## Errors
+| Code | Meaning | Consumer should |
+|---|---|---|
+| entry in `errors` | that ligand produced nothing; `error` names why and `tool` names which tool refused it | report the ligand as skipped, never substitute a default |
+| `status: "partial"` | some ligand failed, or one took the fallback | keep the results, and label them as not comparable with a fully prepared run |
+| `status: "failed"` | no ligand was produced | stop the workflow; there is nothing to dock |
+| `tool: "request"` | the request itself carried no ligand paths | fix the request; zero work is not success |
+| `rotatable_bonds: null` | the converter wrote no `TORSDOF` | show the count as unknown, never as 0 — a rigid ligand really reports 0 |
+| `charges: "unknown"` | the caller supplied the PDBQT | report the provenance as the caller's, not this service's |
+
+A result that reports success always names an existing, non-empty PDBQT that the docking
+engine accepts. No field is a success-shaped default: what was *asked for* lives in
+`preparation_params`, what was *done* in `conversion_method`, `charges`, `ph_applied`,
+`ph_method` and `repairs`.
+
+## Security
+The tool reads the structure files it is given and writes under `output_dir`, both on the
+shared output volume, which is mounted at a different path per container
+(`common/path_utils` maps between them). It holds no credentials and makes no outbound
+calls. Path confinement of `output_dir` is Stage 17's; authentication of the caller is the
+envelope's, from Stage 13.
+
+## Compatibility policy
+- Additive change (new optional field, new operation): minor version; consumers keep working.
+- Removal, rename or changed meaning: major version, with a deprecation window agreed with
+  every consumer.
+- Adding a value to the `status` enum is a minor version, and consumers must tolerate an
+  unknown one rather than fail: `partial` was added this way.
+- `charges`, `ph_applied`, `ph_method` and `preparation_version` are **required** result
+  fields.
+- Consumers pin a version (`tests/fixtures/contracts/ligand-preparer/PINNED_VERSION`, beside
+  their pinned copies of the examples) and `tools/check_contracts.py` validates those copies
+  against the pinned schema in CI; the producer's examples come from real runs of the
+  pipeline — see `tests/golden/3/REGENERATE.md` for the command.
+
+## Changelog
+| Version | Date | Change | Deprecation window |
+|---|---|---|---|
+| 1.0.0 | 2026-12-02 | Initial version. Adds `charges`, `ph_applied`, `ph_method`, `repairs`, `preparation_version`, `warnings`, `fallback_reason` and `tool_versions`; `rotatable_bonds` may be `null`; `conversion_method` is one of `meeko`, `openbabel`, `provided`; `status` gains `partial`; error entries gain `tool` | — |
+
+## One real example
+`prepare_ligands` on today's RCSB `HEM_ideal.sdf` at the default pH 7.4
+(`contracts/ligand-preparer/examples/prepare_ligands.ok.json`, abridged) — a metal-coordinated
+cofactor, so it exercises `repairs` as well:
+
+```json
+{
+  "status": "ok",
+  "preparation_version": 2,
+  "successful": 1,
+  "failed": 0,
+  "total": 1,
+  "total_ligands": 1,
+  "prepared_ligands": [
+    {
+      "id": "HEM_ideal",
+      "pdbqt_path": "/app/prepared/HEM_ideal.pdbqt",
+      "rotatable_bonds": 8,
+      "conversion_method": "meeko",
+      "charges": "gasteiger",
+      "ph_applied": true,
+      "ph_method": "dimorphite-dl",
+      "preparation_version": 2,
+      "repairs": ["metal_ligated_charge"],
+      "warnings": [],
+      "tool_versions": {
+        "rdkit": "2026.09.1",
+        "meeko": "0.8.0",
+        "dimorphite-dl": "2.1.0"
+      }
+    }
+  ],
+  "errors": []
+}
+```
+
+A batch that lost a ligand is in `prepare_ligands.partial.json`: the same prepared haem beside
+an `errors` entry naming `rdkit` and the reason, with a batch `status` of `partial`. The
+all-failed shape is in `prepare_ligands.failed.json`: an empty `prepared_ligands`, the error
+entry, and `status: "failed"`.

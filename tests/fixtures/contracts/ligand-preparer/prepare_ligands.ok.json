@@ -1,0 +1,37 @@
+{
+  "prepared_ligands": [
+    {
+      "id": "HEM_ideal",
+      "input_path": "/app/downloads/HEM_ideal.sdf",
+      "pdb_path": "/app/prepared/HEM_ideal_prepared.pdb",
+      "pdbqt_path": "/app/prepared/HEM_ideal.pdbqt",
+      "checksum": "5cdba934487048859b2968d48ea9d072",
+      "rotatable_bonds": 8,
+      "conversion_method": "meeko",
+      "preparation_version": 2,
+      "charges": "gasteiger",
+      "ph_applied": true,
+      "ph_method": "dimorphite-dl",
+      "repairs": ["metal_ligated_charge"],
+      "warnings": [],
+      "tool_versions": {
+        "rdkit": "2026.09.1",
+        "meeko": "0.8.0",
+        "dimorphite-dl": "2.1.0"
+      },
+      "preparation_params": {
+        "ph": 7.4,
+        "add_hydrogens": true,
+        "generate_3d": true,
+        "optimize": true
+      }
+    }
+  ],
+  "total": 1,
+  "total_ligands": 1,
+  "successful": 1,
+  "failed": 0,
+  "errors": [],
+  "status": "ok",
+  "preparation_version": 2
+}

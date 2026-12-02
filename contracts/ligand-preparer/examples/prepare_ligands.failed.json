@@ -1,0 +1,16 @@
+{
+  "prepared_ligands": [],
+  "total": 1,
+  "total_ligands": 0,
+  "successful": 0,
+  "failed": 1,
+  "errors": [
+    {
+      "ligand": "/app/downloads/sodium_acetate.sdf",
+      "error": "the ligand is 2 fragments. Must have 1: a salt or counter-ion pair has no single-molecule PDBQT; split it or give the ion-free molecule",
+      "tool": "rdkit"
+    }
+  ],
+  "status": "failed",
+  "preparation_version": 2
+}

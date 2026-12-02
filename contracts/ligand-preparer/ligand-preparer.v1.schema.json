@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docking-platform.local/contracts/ligand-preparer.v1.schema.json",
+  "title": "prepare_ligands result",
+  "description": "The result of the ligand-preparer service's `prepare_ligands` tool: one batch summary plus one entry per prepared ligand, each saying which chemistry really ran. A refused ligand is an error entry and never an entry here, so no consumer has to guess whether a path points at a usable file.",
+  "type": "object",
+  "required": [
+    "status",
+    "prepared_ligands",
+    "errors",
+    "successful",
+    "failed",
+    "total",
+    "total_ligands"
+  ],
+  "properties": {
+    "status": {
+      "description": "`ok` only when every requested ligand was prepared by Meeko, or supplied already prepared. `partial` when any ligand failed or took the Open Babel fallback: the batch did not deliver what it was asked for. `failed` when none succeeded, including an empty request -- zero work is not success.",
+      "enum": ["ok", "partial", "failed"]
+    },
+    "prepared_ligands": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/preparedLigand" }
+    },
+    "errors": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/preparationError" }
+    },
+    "successful": {
+      "description": "Ligands in `prepared_ligands`. A ligand whose conversion was refused is not counted here.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "failed": { "type": "integer", "minimum": 0 },
+    "total": {
+      "description": "Input paths the caller gave.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "total_ligands": {
+      "description": "Molecules prepared. It can exceed `total`, because one multi-molecule SDF expands into one prepared ligand per record.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "preparation_version": { "$ref": "#/$defs/preparationVersion" }
+  },
+  "$defs": {
+    "preparationVersion": {
+      "description": "Version of the ligand preparation pipeline, versioned separately from the receptor's. It changes when the chemistry changes in a way that makes affinities from different versions incomparable. Absent means the result predates versioning, and a reader must not treat it as comparable with a versioned one.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "preparedLigand": {
+      "type": "object",
+      "required": [
+        "id",
+        "input_path",
+        "pdbqt_path",
+        "conversion_method",
+        "charges",
+        "ph_applied",
+        "ph_method",
+        "preparation_version",
+        "checksum"
+      ],
+      "properties": {
+        "id": {
+          "description": "The input file's stem, or the molecule's name when one SDF holds several.",
+          "type": "string"
+        },
+        "input_path": { "type": "string" },
+        "pdbqt_path": {
+          "description": "The ligand PDBQT handed to the docking engine. It is never empty and never a file the engine would refuse: a converter that produced neither is an error entry instead.",
+          "type": "string"
+        },
+        "pdb_path": {
+          "description": "The prepared all-hydrogen PDB the PDBQT was written from. Absent when the caller supplied an already-prepared PDBQT, since no PDB was produced.",
+          "type": "string"
+        },
+        "conversion_method": {
+          "description": "`meeko` is the trustworthy path (AutoDock atom types, Gasteiger charges, a torsion tree). `openbabel` is a labelled fallback, reached only when Meeko is not installed, and it carries `fallback_reason`. `provided` means the caller supplied the PDBQT and it was used as-is.",
+          "enum": ["meeko", "openbabel", "provided"]
+        },
+        "charges": {
+          "description": "The partial-charge method really applied. `gasteiger` is RDKit's. `unknown` means the file came from the caller and this service did not compute its charges. Note the Vina scoring function has no electrostatic term and ignores this column; it is read by `ad4` and by consumers that report provenance.",
+          "enum": ["gasteiger", "unknown"]
+        },
+        "ph_applied": {
+          "description": "Whether the requested `ph` really changed the protonation. False when `add_hydrogens` was false, or when the caller supplied the PDBQT: in both cases `ph` was accepted and not applied, and `warnings` says so.",
+          "type": "boolean"
+        },
+        "ph_method": {
+          "description": "The method that applied the pH, or null when none did.",
+          "type": ["string", "null"],
+          "enum": ["dimorphite-dl", null]
+        },
+        "preparation_version": { "$ref": "#/$defs/preparationVersion" },
+        "rotatable_bonds": {
+          "description": "The written PDBQT's `TORSDOF`. Null when the file carries no such line, with a `warnings` entry naming it: a ligand with no rotatable bonds really reports 0, and a converter that wrote nothing told us nothing, so the two are not the same answer.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "repairs": {
+          "description": "Chemistry this service changed to make the molecule preparable, one name per repair, so a caller can tell a repaired molecule from the input it gave. `metal_ligated_charge` neutralises an N, O or S that carries a negative formal charge and coordinates a metal -- the shape RCSB writes for haem and other cofactors, which RDKit's valence model otherwise rejects.",
+          "type": "array",
+          "items": { "enum": ["metal_ligated_charge"] }
+        },
+        "warnings": {
+          "description": "Non-fatal notes for the caller: a pH that was accepted and not applied, a force-field optimisation that did not converge, a missing `TORSDOF`, charges that could not be computed.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "fallback_reason": {
+          "description": "Present only on `openbabel`: why Meeko did not run.",
+          "type": "string",
+          "minLength": 1
+        },
+        "tool_versions": {
+          "description": "Versions of the chemistry stack that produced this ligand.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "checksum": { "type": "string" },
+        "preparation_params": {
+          "description": "The parameters the caller asked for, echoed back. What was really done is reported by `charges`, `ph_applied`, `ph_method` and `repairs`.",
+          "type": "object",
+          "properties": {
+            "ph": { "type": "number" },
+            "add_hydrogens": { "type": "boolean" },
+            "generate_3d": { "type": "boolean" },
+            "optimize": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "preparationError": {
+      "type": "object",
+      "required": ["error", "tool"],
+      "properties": {
+        "ligand": {
+          "description": "The input path that failed, or null when the request itself carried none.",
+          "type": ["string", "null"]
+        },
+        "error": { "type": "string", "minLength": 1 },
+        "tool": {
+          "description": "Which tool refused the ligand, so a caller knows whether to fix the molecule, the request or the installation.",
+          "enum": ["rdkit", "meeko", "openbabel", "dimorphite-dl", "request", "unknown"]
+        }
+      }
+    }
+  }
+}

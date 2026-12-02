@@ -42,7 +42,12 @@ from common.utils import (
     sanitize_filename
 )
 from common.file_io import atomic_write_json
-from services.ligand_preparer.status import batch_status, empty_request_error
+from services.ligand_preparer.status import (
+    batch_status,
+    empty_request_error,
+    pose_status,
+    skipped_pose_error,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +102,17 @@ def _error_entry(ligand: Any, failure: Exception) -> Dict[str, Any]:
         "error": str(failure),
         "tool": getattr(failure, "tool", "unknown"),
     }
+
+
+def _remove_quietly(path: Optional[str]) -> None:
+    """Delete a temporary file on the way out of a `finally`, without replacing the failure
+    that sent us there with an error about the cleanup."""
+    if not path:
+        return
+    try:
+        os.remove(path)
+    except OSError as failure:
+        logger.warning("Could not remove the temporary file %s: %s", path, failure)
 
 
 def _torsdof_of(text: str) -> Optional[int]:
@@ -561,6 +577,9 @@ class LigandPreparer:
             ligand_id = pose.get("ligand_id")
             pose_path = pose.get("output_path")
             if not pose_path or not os.path.exists(pose_path):
+                # R0-76: this was a bare `continue`, so a job whose poses never reached
+                # the viewer still reported `ok` with an empty `errors` list.
+                errors.append(skipped_pose_error(ligand_id, pose_path))
                 continue
 
             modes = pose.get("modes") or []
@@ -593,7 +612,7 @@ class LigandPreparer:
         return {
             "converted": converted,
             "errors": errors,
-            "status": "ok" if converted else "failed",
+            "status": pose_status(converted, errors),
         }
 
     def _write_poses_meeko(
@@ -629,6 +648,29 @@ class LigandPreparer:
             temp_sdf_fd, sdf_path = tempfile.mkstemp(suffix=".sdf", dir=base_dir)
         pdb_path = output_paths.get("pdb")
 
+        # R0-77: the descriptor and the temporary file were released only on the way out
+        # of the happy path, so a refused MOL2 conversion leaked both. Everything that can
+        # raise after `mkstemp` lives inside this `try`.
+        try:
+            self._write_pose_records(mol, modes, sdf_path, pdb_path)
+            if "mol2" in output_paths:
+                self._sdf_to_mol2(sdf_path, output_paths["mol2"])
+        finally:
+            if temp_sdf_fd is not None:
+                os.close(temp_sdf_fd)
+                _remove_quietly(sdf_path)
+
+        return "meeko"
+
+    def _write_pose_records(
+        self,
+        mol: Any,
+        modes: List[Dict[str, Any]],
+        sdf_path: Optional[str],
+        pdb_path: Optional[str],
+    ) -> None:
+        """Write one record per docked pose to whichever of the two writers was asked for,
+        each pose tagged with its affinity and RMSD from the parsed docking log."""
         sdf_writer = Chem.SDWriter(sdf_path) if sdf_path else None
         pdb_writer = Chem.PDBWriter(pdb_path, flavor=1) if pdb_path else None
         try:
@@ -648,15 +690,6 @@ class LigandPreparer:
                 sdf_writer.close()
             if pdb_writer:
                 pdb_writer.close()
-
-        if "mol2" in output_paths:
-            self._sdf_to_mol2(sdf_path, output_paths["mol2"])
-
-        if temp_sdf_fd is not None:
-            os.close(temp_sdf_fd)
-            os.remove(sdf_path)
-
-        return "meeko"
 
     def _sdf_to_mol2(self, sdf_path: str, mol2_path: str) -> None:
         """Derive MOL2 from an already-written SDF (which carries the

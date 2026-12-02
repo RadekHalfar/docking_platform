@@ -42,3 +42,32 @@ def batch_status(
 def empty_request_error() -> List[Dict[str, Any]]:
     """The reason an empty batch reports, so `failed` never arrives without one."""
     return [{"ligand": None, "error": "no ligand paths were given", "tool": "request"}]
+
+
+def pose_status(
+    converted: Sequence[Dict[str, Any]],
+    errors: Sequence[Dict[str, Any]],
+) -> str:
+    """The same three-way rule for `convert_docked_poses`.
+
+    No `total` and no degraded-method clause, unlike `batch_status`: every skipped pose
+    file now arrives as an error entry, so `errors` already counts the losses, and the
+    Open Babel pose path writes a complete file (it loses the per-pose affinity metadata,
+    which the entry's `conversion_method` discloses, not the bond orders).
+    """
+    if not converted:
+        return "failed"
+    return "partial" if errors else "ok"
+
+
+def skipped_pose_error(ligand_id: Any, pose_path: Any) -> Dict[str, Any]:
+    """The error entry for a pose file `convert_docked_poses` cannot read (R0-76).
+
+    Both shapes used to be a bare `continue`, so a job whose docked poses never reached
+    the viewer reported `ok` with an empty `errors` list.
+    """
+    if not pose_path:
+        reason = "the docking result carries no output_path, so there is no pose file to convert"
+    else:
+        reason = f"the pose file {pose_path} does not exist"
+    return {"ligand_id": ligand_id, "error": reason}

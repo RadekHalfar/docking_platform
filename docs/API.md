@@ -400,11 +400,29 @@ Prepares protein structures for docking by cleaning, adding hydrogens, and conve
 **Preparation Steps:**
 1. Read protein from a PDB or mmCIF file (`.cif`/`.mmcif` is converted to
    PDB with gemmi; a multi-model file keeps its first model)
-2. Remove water molecules (optional)
-3. Remove non-protein heteroatoms (optional)
-4. Add explicit hydrogens at specified pH
-5. Convert to a rigid-receptor PDBQT (AutoDock atom types; charges written as
-   0.000, which Vina-style scoring doesn't use)
+2. Protonate at the requested `ph` with **pdb2pqr** (AMBER force field) and
+   **PROPKA**, which predicts each titratable residue's pKa from its local
+   environment; waters are dropped here when `remove_waters` asks for it
+3. Build a Meeko `Polymer` from the protonated structure against Meeko's
+   residue templates, which assigns the AutoDock atom types
+4. Write the receptor PDBQT with real AutoDock types and real AMBER partial
+   charges, plus the matching all-hydrogen PDB (`pdb_path`) that the 3Dmol
+   viewer and the Docking Box picker read
+
+Non-standard residues (ligands, cofactors, ions) are **always dropped**: pdb2pqr
+has no force-field parameters for them. They are named in `dropped_residues`, and
+a `keep_residues` request that could not be honoured is reported in `warnings`.
+
+If any step fails, the receptor falls back to the hand-written rigid writer, and
+the result says so: `conversion_method: "manual_rigid"`, `charges: "none"`,
+`ph_applied: false` and a `fallback_reason`. A fallback makes the batch
+`status: "partial"`, never `"ok"`.
+
+**What the charges affect:** the engine is AutoDock Vina, whose scoring function
+has no electrostatic term and ignores the PDBQT charge column; charges are read by
+`--scoring ad4`. An affinity changes because of the **atom types** — on 6LU7,
+aromatic carbons typed `A` go from 0 to 213 and backbone amide N stops being
+mistyped as the acceptor `NA`.
 
 **Parameters:**
 
@@ -412,9 +430,9 @@ Prepares protein structures for docking by cleaning, adding hydrogens, and conve
 |------|------|----------|-------------|
 | `protein_paths` | array | Yes | List of paths to protein files: `.pdb`, `.cif` or `.mmcif` |
 | `output_dir` | string | Yes | Directory to save prepared proteins |
-| `ph` | number | No | pH for protonation state (default: 7.4) |
+| `ph` | number | No | pH the receptor is protonated at, applied with pdb2pqr/PROPKA titration (default: 7.4) |
 | `remove_waters` | boolean | No | Remove water molecules (default: true) |
-| `remove_heteroatoms` | boolean | No | Remove all heteroatoms/ligands (default: false) |
+| `remove_heteroatoms` | boolean | No | Remove all heteroatoms/ligands (default: false). Non-standard residues are dropped either way; see above |
 | `keep_residues` | array | No | Residue names to keep when removing heteroatoms (e.g., ['HEM', 'ZN']) |
 | `add_hydrogens` | boolean | No | Add explicit hydrogens (default: true) |
 
@@ -450,10 +468,23 @@ Prepares protein structures for docking by cleaning, adding hydrogens, and conve
         "input_path": "/data/jobs/job_001/raw/6lu7.pdb",
         "pdb_path": "/data/jobs/job_001/prepared/6lu7_prepared.pdb",
         "pdbqt_path": "/data/jobs/job_001/prepared/6lu7.pdbqt",
-        "initial_atoms": 2367,
-        "final_atoms": 4897,
-        "atoms_removed": -2530,
-        "conversion_method": "manual_rigid",
+        "initial_atoms": 2500,
+        "final_atoms": 2918,
+        "atoms_removed": 113,
+        "conversion_method": "meeko_polymer",
+        "charges": "amber",
+        "ph_applied": true,
+        "ph_method": "propka",
+        "preparation_version": 2,
+        "dropped_residues": ["010", "02J", "PJE"],
+        "warnings": [],
+        "tool_versions": {
+          "meeko": "0.8.0",
+          "rdkit": "2026.09.1",
+          "gemmi": "0.7.5",
+          "pdb2pqr": "3.8.0",
+          "propka": "3.5.1"
+        },
         "checksum": "x1y2z3a4b5c6...",
         "preparation_params": {
           "ph": 7.4,
@@ -468,12 +499,22 @@ Prepares protein structures for docking by cleaning, adding hydrogens, and conve
     "successful": 1,
     "failed": 0,
     "errors": [],
-    "status": "ok"
+    "status": "ok",
+    "preparation_version": 2
   }
 }
 ```
 
+The three atom counts have no arithmetic relation: the pipeline removes residues,
+adds hydrogens, then merges the non-polar ones into their carbons, so `final_atoms`
+is not `initial_atoms - atoms_removed`.
+
 **Notes:**
+- `status` is `"ok"` only when every receptor came through the Meeko `Polymer` path;
+  `"partial"` when one failed or fell back; `"failed"` when none succeeded
+- `preparation_version` changes when the chemistry changes in a way that makes
+  affinities from different versions incomparable; a result without it predates
+  versioning. See [contracts/protein-preparer.md](contracts/protein-preparer.md)
 - See [DOCKING_PARAMETERS.md § Stage 3](DOCKING_PARAMETERS.md#stage-3-protein-preparation) for tuning guidance on `ph`/`remove_waters`/`remove_heteroatoms`/`keep_residues`
 - See [PROTEIN_PREPARATION.md](PROTEIN_PREPARATION.md) for the preparation pipeline this tool wraps
 

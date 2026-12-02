@@ -13,10 +13,19 @@ originally defined it.
 The service performs several key steps to prepare proteins:
 
 1. **Read Protein Structure**: Loads protein from a PDB or mmCIF file (the first model only)
-2. **Clean Structure**: Removes water molecules and unwanted heteroatoms
-3. **Add Hydrogens**: Adds missing hydrogen atoms at specified pH
-4. **Convert to PDBQT**: Writes a rigid-receptor PDBQT with AutoDock atom types (charges as 0.000), compatible with both Moldina and AutoDock Vina
+2. **Protonate at the requested pH**: pdb2pqr with PROPKA, which predicts each titratable
+   residue's pKa from its local environment; waters are dropped here on request
+3. **Assign AutoDock types and charges**: Meeko builds a `Polymer` against its residue
+   templates, giving real AutoDock atom types and AMBER partial charges
+4. **Convert to PDBQT**: Writes the rigid-receptor PDBQT, plus the matching all-hydrogen
+   PDB the viewer and the Docking Box picker read, compatible with both Moldina and
+   AutoDock Vina
 5. **Batch Processing**: Handles multiple proteins in one operation
+
+Non-standard residues (ligands, cofactors, ions) are always dropped: pdb2pqr has no
+parameters for them. If any step fails, the receptor falls back to the hand-written rigid
+writer and the result says so -- `conversion_method: "manual_rigid"`, `charges: "none"`,
+`ph_applied: false` -- and the batch reports `status: "partial"` rather than `"ok"`.
 
 ## Why Prepare Proteins?
 
@@ -85,14 +94,17 @@ be written out, stacking every model's atoms in the receptor PDBQT.
 
 Example PDBQT line:
 ```
-ATOM      1  N   ALA A   1      10.123  20.456  30.789  1.00  0.00    +0.000 N
+ATOM      1  N   SER A   1     -32.073   9.085  33.695  1.00  0.00    -0.351 N
 ```
 
 Components:
 - Standard PDB columns (atom name, residue, coordinates)
-- Charge column: `+0.000` (this service writes zero charges for the rigid receptor;
-  other tools may write Gasteiger charges here)
-- Atom type: `N` (AutoDock atom type for docking calculations)
+- Charge column: the atom's AMBER partial charge from pdb2pqr (`-0.351` above). On the
+  hand-written **fallback** path only, this column is written as `+0.000` and carries no
+  information, which the result declares as `charges: "none"`
+- Atom type: `N` (AutoDock atom type for docking calculations). Note `N` is the
+  non-accepting amide nitrogen and `NA` an H-bond-accepting one; aromatic carbons are `A`
+  and aliphatic `C`. These types, not the charges, are what Vina's scoring function reads
 
 ### Why Two Files?
 
@@ -185,18 +197,28 @@ preparation *pipeline*, not a second copy of the parameter definitions.
     "pdb_path": "/path/to/prepared/1crn_prepared.pdb",
     "pdbqt_path": "/path/to/prepared/1crn.pdbqt",
     "initial_atoms": 327,
-    "final_atoms": 642,
-    "atoms_removed": -315,
-    "conversion_method": "manual_rigid",
+    "final_atoms": 318,
+    "atoms_removed": 9,
+    "conversion_method": "meeko_polymer",
+    "charges": "amber",
+    "ph_applied": true,
+    "ph_method": "propka",
+    "preparation_version": 2,
+    "dropped_residues": [],
+    "warnings": [],
     "checksum": "a1b2c3d4e5f6..."
 }
 ```
+
+The three atom counts have no arithmetic relation to each other: the pipeline removes
+residues, adds hydrogens, and then merges the non-polar ones into their carbons.
 
 ### Batch Result
 
 ```json
 {
     "status": "ok",
+    "preparation_version": 2,
     "total": 3,
     "successful": 3,
     "failed": 0,
@@ -211,25 +233,41 @@ preparation *pipeline*, not a second copy of the parameter definitions.
 
 ## Conversion Methods
 
-For protein receptors, the service uses a **manual rigid receptor** conversion method:
+The result's `conversion_method` says which of these produced a given receptor.
 
-### Manual Rigid Receptor (Default)
-- **Purpose**: Creates simple, rigid receptor PDBQT files
-- **Why**: Proteins/receptors are treated as rigid in most docking scenarios
-- **Method**: Parses PDB ATOM lines and converts to PDBQT format
+### Meeko `Polymer` (default)
+- **Purpose**: a receptor whose atom types and charges a Vina-family engine can trust
+- **Method**: `pdb2pqr --ff=AMBER --titration-state-method=propka --with-ph=<ph>` writes a
+  protonated PQR, which `Polymer.from_pqr_string` reads against Meeko's residue templates;
+  `PDBQTWriterLegacy` exports the PDBQT and `Polymer.to_pdb` the matching all-hydrogen PDB
 - **Features**:
-  - Maps elements to AutoDock atom types (H→HD, C→C, N→NA, O→OA, S→SA, etc.)
-  - Assigns zero charges (rigid receptors don't need detailed charge distributions)
-  - Creates simple ATOM-only PDBQT (no ROOT/ENDROOT/TORSDOF markers)
+  - Real AutoDock atom types, including aromatic `A` and the `N`/`NA` distinction
+  - Real AMBER partial charges, per atom
+  - `ph` really applied, by residue-specific pKa prediction
+  - Non-polar hydrogens merged into their carbons, as Vina expects
+- **Strict**: a residue Meeko has no template for is a named failure, not a silent drop
+- **Reports**: `charges: "amber"`, `ph_applied: true`, `ph_method: "propka"`
+
+### Manual Rigid Receptor (labelled fallback)
+- **Purpose**: still return something when the path above cannot run
+- **Method**: Parses PDB ATOM lines and converts to PDBQT format
+- **Limitations**, which the result declares rather than hides:
+  - Maps elements to AutoDock atom types by element alone (H→HD, C→C, N→NA, O→OA, S→SA),
+    so it cannot distinguish an aromatic carbon or an accepting nitrogen
+  - Writes zero charges
+  - `ph` is not applied
+- **Reports**: `charges: "none"`, `ph_applied: false`, `ph_method: null`, a
+  `fallback_reason`, and it makes the batch `status: "partial"`
 - **Compatibility**: Works with Moldina (this platform's engine), AutoDock Vina, and AutoDock
-- **Always available**: No extra dependencies beyond RDKit
 
 ### Alternative: OpenBabel (Not Recommended)
 - **Available but not used**: OpenBabel can convert PDB to PDBQT
 - **Issues**: Creates non-standard PDBQT with UNL residues and formatting problems
-- **Status**: Code exists as fallback but typically redirects to manual method
+- **Status**: Code exists but is not reached by the receptor path
 
-**Note**: Meeko is excellent for **ligand preparation** (flexible molecules with rotatable bonds) but is designed for ligands, not rigid receptors. For ligands, use the Ligand Preparer service which uses Meeko.
+**Note**: Meeko's ligand path (`MoleculePreparation`) handles flexible molecules with
+rotatable bonds and is used by the Ligand Preparer service; the receptor path above uses
+Meeko's separate `Polymer` API, which is built for macromolecules.
 
 ## MCP Server Usage
 

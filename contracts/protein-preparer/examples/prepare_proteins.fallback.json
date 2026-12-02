@@ -1,0 +1,44 @@
+{
+  "status": "partial",
+  "prepared_proteins": [
+    {
+      "id": "mini_protein",
+      "input_path": "/app/orchestrator_output/job_20260102_101500_6lu7/downloads/mini_protein.pdb",
+      "pdb_path": "/app/orchestrator_output/job_20260102_101500_6lu7/prepared/mini_protein_prepared.pdb",
+      "pdbqt_path": "/app/orchestrator_output/job_20260102_101500_6lu7/prepared/mini_protein.pdbqt",
+      "preparation_version": 2,
+      "initial_atoms": 5,
+      "preparation_params": {
+        "ph": 7.4,
+        "add_hydrogens": true,
+        "remove_waters": true,
+        "remove_heteroatoms": false,
+        "keep_residues": []
+      },
+      "tool_versions": {
+        "meeko": "0.8.0",
+        "rdkit": "2026.09.1",
+        "gemmi": "0.7.5",
+        "pdb2pqr": "3.8.0",
+        "propka": "3.5.1"
+      },
+      "conversion_method": "manual_rigid",
+      "charges": "none",
+      "ph_applied": false,
+      "ph_method": null,
+      "dropped_residues": [],
+      "fallback_reason": "pdb2pqr exited 1: RuntimeError",
+      "final_atoms": 17,
+      "atoms_removed": 1,
+      "checksum": "532a3b4c289f44f0492205738137f270",
+      "warnings": [
+        "receptor prepared without charges and without applied pH: pdb2pqr exited 1: RuntimeError"
+      ]
+    }
+  ],
+  "errors": [],
+  "successful": 1,
+  "failed": 0,
+  "total": 1,
+  "preparation_version": 2
+}

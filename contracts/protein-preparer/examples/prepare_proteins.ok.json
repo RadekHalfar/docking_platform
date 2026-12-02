@@ -1,0 +1,45 @@
+{
+  "status": "ok",
+  "prepared_proteins": [
+    {
+      "id": "6LU7",
+      "input_path": "/app/orchestrator_output/job_20260102_101500_6lu7/downloads/6LU7.cif",
+      "pdb_path": "/app/orchestrator_output/job_20260102_101500_6lu7/prepared/6LU7_prepared.pdb",
+      "pdbqt_path": "/app/orchestrator_output/job_20260102_101500_6lu7/prepared/6LU7.pdbqt",
+      "preparation_version": 2,
+      "initial_atoms": 2500,
+      "preparation_params": {
+        "ph": 7.4,
+        "add_hydrogens": true,
+        "remove_waters": true,
+        "remove_heteroatoms": false,
+        "keep_residues": []
+      },
+      "tool_versions": {
+        "meeko": "0.8.0",
+        "rdkit": "2026.09.1",
+        "gemmi": "0.7.5",
+        "pdb2pqr": "3.8.0",
+        "propka": "3.5.1"
+      },
+      "conversion_method": "meeko_polymer",
+      "charges": "amber",
+      "ph_applied": true,
+      "ph_method": "propka",
+      "dropped_residues": [
+        "010",
+        "02J",
+        "PJE"
+      ],
+      "final_atoms": 2918,
+      "atoms_removed": 113,
+      "checksum": "455bf526937f4538f0480e7294bd1a0a",
+      "warnings": []
+    }
+  ],
+  "errors": [],
+  "successful": 1,
+  "failed": 0,
+  "total": 1,
+  "preparation_version": 2
+}

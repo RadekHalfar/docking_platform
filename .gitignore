@@ -54,6 +54,12 @@ cache/
 *.pse
 *.png
 orchestrator_output/*
+
+# Committed test data, which the patterns above would otherwise swallow: the golden sets
+# are inputs and expected outputs that CI must be able to read, and tests/fixtures holds
+# the small structures the suite is built on.
+!tests/golden/**
+!tests/fixtures/**
 !orchestrator_output/.gitkeep
 demo_output/*
 !demo_output/.gitkeep

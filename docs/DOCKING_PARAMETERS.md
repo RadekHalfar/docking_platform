@@ -143,14 +143,29 @@ Complete overview of all parameters used in the molecular docking workflow acros
 | `ph` | number | No | `7.4` | pH for protonation state |
 | `add_hydrogens` | boolean | No | `true` | Add explicit hydrogen atoms |
 | `remove_waters` | boolean | No | `true` | Remove water molecules |
-| `remove_heteroatoms` | boolean | No | `false` | Remove non-protein atoms (ligands, ions, etc.) |
-| `keep_residues` | array | No | `null` | List of residue names to keep (e.g., `['HEM', 'NAD']`) |
+| `remove_heteroatoms` | boolean | No | `false` | Remove non-protein atoms (ligands, ions, etc.). Non-standard residues are dropped either way -- see below |
+| `keep_residues` | array | No | `null` | Residue names to keep (e.g., `['HEM', 'NAD']`). **Not honoured** by the receptor path -- see below |
 
 ### Parameter Details
 
 #### `ph` (pH Value)
-- Same as ligand preparation
-- Should match ligand pH for consistency
+- Applied by **pdb2pqr** with **PROPKA**, which predicts each titratable residue's
+  pKa from its local environment and protonates accordingly -- so this really changes
+  the receptor, unlike the ligand's `ph`, which is a functional-group rule
+- Measurable effect: on 6LU7, His172 of the S1 pocket carries `HE2` at pH 5.0 and
+  not at pH 8.0; the prepared structure holds 2345 hydrogens against 2339
+- Should match the ligand pH for consistency
+- Only the standard path is covered: alternate protonation states, metal sites and
+  non-standard residues needing Meeko templates are out of scope
+- The result reports `ph_applied` and `ph_method`; on the hand-written fallback they
+  are `false` and `null`, because there `ph` is accepted and not applied
+
+#### `remove_heteroatoms` and `keep_residues`
+pdb2pqr has no force-field parameters for a non-standard residue, so **every** ligand,
+cofactor and ion is dropped from the receptor whatever these ask for. The dropped names
+are listed in the result's `dropped_residues`, and a non-empty `keep_residues` adds a
+warning saying it was not honoured. Dropping them is what redocking a native ligand
+needs; keeping a cofactor would need a Meeko residue template for it.
 
 #### `add_hydrogens`
 - **true:** Adds polar hydrogens to protein

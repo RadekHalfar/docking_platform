@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** build stage 2 test-first against the frozen acceptance checks, resuming at the `prepare_proteins` wiring slice; then `/close-stage 2`. Stage 1, fix-ci-after-stage1 and fix-moldina-exec-bit accepted 2026-12-02; the `.scratch/stage1-findings` HEM issue waits for Stage 3's design.
+**Next step:** owner: run the acceptance checks in `docs/stages/2/acceptance.md`, then `/accept-stage 2 accepted` or `/accept-stage 2 findings: …`. Stage 1, fix-ci-after-stage1 and fix-moldina-exec-bit accepted 2026-12-02; the `.scratch/stage1-findings` HEM issue waits for Stage 3's design.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -172,7 +172,7 @@ adds mutation testing on each stage's changed files.
 | 0 | Legacy: the platform as built before the playbook | DONE (2026-12-01) | [stage](stages/0/stage.md) |
 | R0 | Baseline review: as-is architecture, glossary, level ADR, import-contract ratchet, triaged report | DONE (2026-12-01) | [stage](stages/R0/stage.md) |
 | 1 | T — foundations: tiers, markers, spec-test layout, split base with pinned extras, throwaway-stack harness, ruff, mypy, mutmut, contract tooling, docs tree (tooling) | DONE (2026-12-02) | [stage](stages/1/stage.md) |
-| 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | IN PROGRESS | [stage](stages/2/stage.md) |
+| 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | AWAITING ACCEPTANCE | [stage](stages/2/stage.md) |
 | 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | NOT STARTED | [stage](stages/3/stage.md) |
 | R1 | Review: Stages 1–3 (Tier 2) | NOT STARTED | [stage](stages/R1/stage.md) |
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | NOT STARTED | [stage](stages/4/stage.md) |
@@ -233,6 +233,8 @@ rule for every defect stage rather than owned by one stage.
 | Vertical slices inside `services/llm_orchestrator` and `ui/core` (the plan's "L2 inside each part" target; CF-11) | The parts have one use-case family each; slices would add structure that nothing varies across | A third inbound adapter, a second docking engine, or a second use-case family in either part | A1/A2, ADR 0001 |
 | Bump the GitHub actions that target Node.js 20 (`actions/checkout@v4`, `actions/setup-python@v5`, `gitleaks/gitleaks-action@v2`) | Only a deprecation warning: the runners force Node 24 and every job runs | A job fails on the forced runtime, or the next change to `.github/workflows/` | `.scratch/stage1-findings/issues/02-ci-red-after-stage1-push.md` |
 | Mutation testing that attributes `tools/*.py` and `tests/suite_plugin.py` (mutmut 3 reports 923 of their 1181 mutants as "no tests" and counts configure-time guard code as survived although the tests kill it, checked by hand at Stage 1's close) | `tools/mutate.sh` works for importable product modules (proven on `common/http_retry.py`: 63/69, 6 equivalent); these files are development tooling | A stage changes `tools/` or the plugin and needs a mutation score for them: make `tools/` importable and test it in-process, or try another runner | Stage 1 close report; `docs/stages/1/mutation-close.txt` |
+| Mutation testing of the chemistry modules (`services/protein_preparer/__init__.py`, `receptor.py`, and the ligand equivalents) | `tools/mutate.sh` runs in `mcp-docking-base`, which has no RDKit, Meeko, pdb2pqr or PROPKA, so their tests skip and every mutant reads "no tests" rather than killed or survived | A stage needs a mutation score for a preparer: give `mutate.sh` an image argument so it can run in `mcp-protein-preparer`/`mcp-ligand-preparer` | Stage 2 close report |
+| `ui/results.py::make_affinity_chart_figure` has 57 surviving mutants (the whole plotly figure: axis titles, colours, hover text, the height formula) | Nothing asserts the figure's contents, only that one is produced; it is presentation with no decision in it, and this stage did not touch it | The chart gains a decision (a threshold line, a colour that means something), or a rendering bug is reported | Stage 2 close report; `tests/test_ui_results_rendering.py` |
 | The ruff baseline's remaining suppressions | Stage 1 adopts ruff with today's violations suppressed so new ones fail | Each suppression goes when its file is next touched; the count can only shrink (Stage 1's CI check) | `.ruff.toml` baseline |
 | R0 standards items with no defect behind them: f-string logging, trailing whitespace, unused imports, emoji in CLI output, prompt text in logic files, the four over-long modules | Mechanical or stylistic; ruff's baseline covers the mechanical ones | When the file is next touched; the over-long modules shrink as Stages 10, 15 and 20 move code out | R0 report "Standards" |
 | R0-66: job-history cache prunes by string prefix | Low impact (needless re-parses) | Next change to `ui/job_history.py` | R0 report |

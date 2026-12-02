@@ -1,6 +1,6 @@
 # Stage 2 — A1: receptor preparation integrity
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 Design approved 2026-12-02 (owner, no requested changes)
 Acceptance amended 2026-12-02: `tests/characterization/2` pinned `status == "ok"` for a
 synthetic fixture that pdb2pqr refuses on every input route, so it took the labelled fallback
@@ -379,8 +379,194 @@ rcsb-downloader 1.48 GB, moldina-runner 1.50 GB, ui 1.76 GB, base 1.48 GB.
 - Port contract suite: not needed (no new port — see the A4 table)
 - Eval set: not needed (Stage 5 is the measured check)
 
-## Close report
+## Close report (2026-12-02)
+
+**Delivered:** The receptor PDBQT now carries real AutoDock atom types and real AMBER partial
+charges, produced by pdb2pqr/PROPKA protonation at the requested pH followed by Meeko 0.8's
+`Polymer` path; the hand-written writer survives only as a labelled fallback that reports
+`charges: "none"`, `ph_applied: false` and the typed failure that caused it. Every result records
+`preparation_version`, the charge and pH method, and the non-standard residues that were dropped,
+and the Comparison view warns when it is asked to put differently-prepared runs side by side. Two
+inputs sharing a stem can no longer overwrite each other, a batch is `ok` only when every receptor
+got the trustworthy path, and `common/pdb_geometry` derives an element correctly instead of typing
+every blank-element atom as carbon. The stage also wrote the repository's first interchange
+contract and the CI leg that actually runs the receptor checks.
+
+On the real 6LU7 structure the receptor went from 4798 atoms, every charge `+0.000` and a blanket
+typing (`NA` 408, `C` 1534, `HD` 2382, no aromatic carbons at all) to 2918 atoms typed
+`{C: 1300, HD: 529, OA: 449, N: 398, A: 213, SA: 22, NA: 7}` with 121 distinct charges in
+[-0.549, +0.345]. `ph` now really applies: His172 of the S1 pocket carries `HE2` at pH 5.0 and not
+at pH 8.0.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `1743 passed, 101 skipped, 42
+deselected` · spec tests: acceptance **22 passed, 2 skipped** on the host (`tests/acceptance/2`),
+**18 passed** in `mcp-protein-preparer:stage2`, **7 passed** in `mcp-docking-ui:stage2`, **5 passed,
+2 skipped** in the docker tier; characterisation **27 passed** host / **57 passed** chemistry, all
+green before and after · contract tier `python3 tools/check_contracts.py` → `contracts: all valid` ·
+lint `pre-commit run --all-files` → all 6 hooks pass · types `mypy` → **69 errors** against a
+baseline of 71 (reporting only until Stage 15; down 2) · architecture `lint-imports` → `7 kept, 0
+broken`, ratchet unchanged at `ruff_baseline=106 importlinter_ignores=7` · CI legs run as written:
+`mcp-protein-preparer:stage2` **105 passed**, `mcp-docking-ui:stage2` **221 passed**,
+`mcp-ligand-preparer:stage1` **103 passed**.
+
+Spec files since approval: `git diff --name-only stage-2-start..HEAD` lists
+`docs/stages/2/acceptance.md`, `tests/acceptance/2/test_stage2_version_reporting.py` and
+`tests/characterization/2/test_protein_preparer_unchanged.py`; `git log` over those paths shows a
+single commit, `4856c49 test(acceptance): amend stage 2`, the recorded amendment.
+
+**Mutation testing:** `tools/mutate.sh --tag stage1 services/protein_preparer/naming.py
+common/pdb_geometry.py services/llm_orchestrator/job_comparator.py ui/results.py` on 4 of the 8
+changed source files → **378/461 killed (82% of tested mutants)**; 558 mutants, 82 survived, 97 "no
+tests", 1 timeout. Survivors fell from 130 to 82 during the close, and in this stage's own code from
+44 to 4.
+
+Three findings came out of it and are fixed, not just tested around:
+
+- `element_from_atom_name`'s conditional could never change an answer (a one-letter element is
+  indented, so columns 13-14 strip to the same letter an explicit branch would pick). Simplified.
+- `parse_pdb_atom_line`'s length guard before the element slice was dead (a slice past the end of a
+  short line is already empty), and nothing pinned that columns 79-80 — the formal charge, `FE` plus
+  `2+` — must not be read as part of the element. Guard removed, both cases tested.
+- `compare_jobs` assumed every results file has a `results` key, because every fixture had one; a
+  malformed file would have raised `AttributeError` instead of comparing.
+
+Surviving mutants, all recorded:
+
+| Where | Count | Disposition |
+|---|---|---|
+| `ui/results.py::make_affinity_chart_figure` | 57 | Pre-existing, untouched by this stage: the whole plotly figure (axis titles, colours, hover text, the height formula) is unasserted. Future Work row added |
+| `common/pdb_geometry.py::parse_pdb_atom_line` | 11 | Column slices for fields this stage does not touch (`res_name`, `chain`, `res_num`, the coordinate widths), pinned only via the characterisation set's conforming lines |
+| `::compute_protein_center_and_box` | 5 | Pre-existing padding arithmetic, untouched |
+| `job_comparator::compare_jobs`, `::_load_results` | 5 | Pre-existing display-name dedup and the `FileNotFoundError` message |
+| `ui/results.py::comparison_preparation_warning` | 3 | Equivalent: the `len(preparation) < 2` short-circuit and the `or` default for absent job names, each reachable only through a state another assertion already forbids |
+| `common/pdb_geometry.py::element_from_atom_name` | 1 | Equivalent: `ljust(4)` → `ljust(5)`; extra trailing padding cannot change `field[:2]` or `field.strip()[:1]` |
+
+The 97 "no tests" mutants are `ui/results.py`'s plotly and pandas paths, which do not import in the
+base image. The two chemistry modules this stage changed most (`services/protein_preparer/__init__.py`
+and `receptor.py`) could not be scored at all: `tools/mutate.sh` runs in `mcp-docking-base`, which
+has no RDKit, Meeko, pdb2pqr or PROPKA. Future Work row added.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| The chemistry modules cannot be mutation-scored | `services/protein_preparer/__init__.py`, `receptor.py` | `tools/mutate.sh` runs in `mcp-docking-base`; their tests skip, so every mutant reads "no tests" | Defer: give `mutate.sh` an image argument when a stage needs the score | Future Work |
+| 57 surviving mutants in the affinity chart | `ui/results.py::make_affinity_chart_figure` | mutation run above | Leave: presentation with no decision in it, and this stage did not touch it | Future Work |
+| Byte-exact golden determinism is unverified across CPU architectures | `tests/golden/2/6LU7.receptor.pdbqt` | Verified identical across repeated runs in this image on this host only | Leave: the acceptance checks assert invariants as well as bytes, and `REGENERATE.md` says to check line endings and versions before suspecting chemistry | Stage file, Risks |
+
+No defect was left unfixed, so the issue tracker has no new entry.
+
+**3. Docs updated:** `docs/API.md` (the Preparation Steps promise, the `ph` row, the response
+example), `docs/DOCKING_PARAMETERS.md` (the receptor `ph` block, which deferred to the ligand
+section, plus a new block on `remove_heteroatoms`/`keep_residues`), `docs/PROTEIN_PREPARATION.md`
+(pipeline, the example PDBQT line, the return shapes, Conversion Methods),
+`docs/contracts/protein-preparer.md` (new) · pre-existing drift fixed: the module and class
+docstrings of `services/protein_preparer/__init__.py` still described the Gasteiger pipeline and
+"multiple conversion methods (Meeko, OpenBabel, manual)", and the pH log line still said protonation
+was "not implemented" without saying only the fallback reaches it · GLOSSARY: **Receptor preparation
+method**, **Preparation version**.
+
+**4. Acceptance run sheet** (every row run by the agent first; the owner repeats them):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| Step 0 | `./docker_build.sh --tag stage2` builds without touching `:latest` | Built all five images twice (once more after the `.dockerignore` fix). `:latest` untouched |
+| Step 1 | The receptor and characterisation checks green with 0 skipped | `105 passed` in `mcp-protein-preparer:stage2` with `--fail-on-skip` |
+| Step 2 | A result naming `conversion_method: "meeko_polymer"`, `charges: "amber"`, `ph_applied: true`, `ph_method: "propka"`, `preparation_version: 2` | All five exactly as expected, plus `dropped_residues: ["010","02J","PJE"]`, `initial_atoms: 2500`, `final_atoms: 2918`, `atoms_removed: 113`, `warnings: []`. Full output under item 5 |
+| Step 3 | The new type histogram, unlike the pre-stage one | New: `C 1300, HD 529, OA 449, N 398, A 213, SA 22, NA 7`. Pre-stage, from the owner's own old job folder: `HD 2382, C 1534, OA 452, NA 408, SA 22` — no `A` at all, and `N` only ever as `NA` |
+| Step 4 | The GUI banner green; the host tier green with a clean `git status` | GUI tier `221 passed`; host `1743 passed, 101 skipped`; `git status --porcelain` shows only the owner's own two untracked files (`before.txt`, `docs/docking_platform.lnk`), which this stage never touched |
+| Step 5 | The image budget holds | `5 passed, 2 skipped`. **Failed on the first attempt** and was fixed, not excused — see below |
+| Step 6 | Moldina can really read the new receptor | `tests/test_docker_integration.py -m docker` → `1 passed` against a throwaway stack: real services prepared 6LU7 and docked against the new PDBQT |
+
+Step 5 is the one worth your attention. It failed first time: `mcp-rcsb-downloader`,
+`mcp-moldina-runner` and `mcp-docking-ui` had each grown 48-77 KB, against a criterion of "do not
+grow at all". The cause was not this stage's code. `.dockerignore`'s `__pycache__/` pattern matches
+only the build-context root, so `common/__pycache__` and `services/*/__pycache__` were being copied
+into every image — 36 `.pyc` files in `mcp-rcsb-downloader` — which also made image size depend on
+whether the tests had been run before the build. Adding `**/__pycache__/` fixed it, and all four
+images are now **smaller** than their `:stage1` baselines: rcsb-downloader −80 KB, moldina-runner
+−100 KB, ui −59 KB, protein-preparer −58 KB (1 948 145 103 bytes against a 1 960 000 000 ceiling).
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/2` → `22 passed, 2 skipped, 5
+deselected` (host); all tiers listed under item 1 · acceptance files unchanged since approval:
+amended on 2026-12-02, one commit, recorded above.
+
+**5. Real-data example:** `prepare_proteins` on the real 6LU7 mmCIF at pH 7.4 in
+`mcp-protein-preparer:stage2`:
+
+```
+batch status: ok | preparation_version: 2
+{
+ "id": "6LU7",
+ "input_path": "/workspace/tests/golden/2/6LU7.cif",
+ "pdb_path": "/tmp/out/6LU7_prepared.pdb",
+ "pdbqt_path": "/tmp/out/6LU7.pdbqt",
+ "preparation_version": 2,
+ "initial_atoms": 2500,
+ "preparation_params": {"ph": 7.4, "add_hydrogens": true, "remove_waters": true,
+                        "remove_heteroatoms": false, "keep_residues": []},
+ "tool_versions": {"meeko": "0.8.0", "rdkit": "2026.09.1", "gemmi": "0.7.5",
+                   "pdb2pqr": "3.8.0", "propka": "3.5.1"},
+ "conversion_method": "meeko_polymer",
+ "charges": "amber",
+ "ph_applied": true,
+ "ph_method": "propka",
+ "dropped_residues": ["010", "02J", "PJE"],
+ "final_atoms": 2918,
+ "atoms_removed": 113,
+ "checksum": "455bf526937f4538f0480e7294bd1a0a",
+ "warnings": []
+}
+ATOM      1  C   SER A   1     -30.857   8.000  35.536  1.00  0.00    +0.276 C
+ATOM      2  O   SER A   1     -30.047   8.926  35.507  1.00  0.00    -0.272 OA
+ATOM      3  CA  SER A   1     -32.156   8.073  34.741  1.00  0.00    +0.291 C
+```
+
+The charge column varies per atom, which it never did before, and the three dropped residues are the
+N3 inhibitor — which is what redocking 6LU7 in Stage 5 requires.
+
+**6. Secrets scan:** `gitleaks git --log-opts="stage-2-start..HEAD"` (in
+`zricethezav/gitleaks:latest`, since gitleaks is not on this host's PATH) → **12 commits scanned, no
+leaks found**; the pre-commit `Detect hardcoded secrets` hook also passed on every commit and on
+`--all-files`. The pattern grep over the whole stage diff returns **0** matches for `sk-`, `ghp_`,
+`glpat-`, `AKIA`, `BEGIN .* PRIVATE KEY` or `Authorization:`; every `key`/`token` hit is prose or
+code (`sort_keys`, a dict key, the mmCIF's `_struct_keywords`). `.gitignore` still covers `.env`,
+and the two new committed-data exceptions are scoped to `tests/golden/**` and `tests/fixtures/**`.
+
+**7. Commits in this stage:**
+```
+6327331 fix: ship no bytecode in images; close the gaps mutation testing found
+63d97fc fix(protein-preparer): a swallowed sanitize failure reaches the caller
+63e0e6b feat: contract, docs and CI legs for the receptor pipeline
+2a79b00 test(protein-preparer): assert the batch status the new rule produces
+6fbd9dd feat(protein-preparer)!: real atom types, real charges and an applied pH
+679e945 docs(plan): approve stage 2
+4856c49 test(acceptance): amend stage 2
+f85f2d6 feat: record the preparation version in bundles and declare the tool's result
+30ce50b feat(ui): warn when a comparison mixes receptor preparations
+4cf8cea feat(comparator): carry each job's receptor preparation into a comparison
+7bbd415 feat(protein-preparer): the pdb2pqr + Meeko Polymer receptor path
+61aa52e fix(pdb-geometry): derive the element from the atom name correctly
+06b3ecd fix(protein-preparer): a failed or fallback receptor is never status ok
+fdf7747 fix(protein-preparer): never let two inputs share one output PDBQT
+```
+Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
+(filled by /accept-stage)
 
 ## Delivered
+Receptor preparation now goes through pdb2pqr/PROPKA and Meeko 0.8's `Polymer` path, so the
+PDBQT carries real AutoDock atom types and real AMBER partial charges and `ph` is really
+applied. The hand-written writer remained as a labelled fallback that reports `charges:
+"none"`, `ph_applied: false` and the typed failure that caused it, and a batch containing one
+reports `partial` rather than `ok`. Every result and every saved bundle records
+`preparation_version`, and the Comparison view warns rather than silently placing
+differently-prepared runs side by side. Output paths are allocated up front, so two inputs
+sharing a stem no longer overwrite each other; `common/pdb_geometry` derives an element from
+the atom-name alignment instead of typing every blank-element atom as carbon; and a swallowed
+sanitize failure now reaches the caller. The stage added no dependency -- Stage 1 had already
+pinned the chemistry stack -- and wrote the repository's first interchange contract plus the
+CI leg that runs the receptor checks in the only image that can.
+
+Closes R0-1, R0-3, R0-9, R0-54 and the protein part of R0-76.

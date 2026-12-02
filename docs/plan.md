@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/plan-stage 3` (A2 — ligand preparation integrity). Stage 2 accepted 2026-12-02: the receptor PDBQT now carries real AutoDock types and AMBER charges and `ph` is really applied, so every affinity produced before it is incomparable with later ones — `preparation_version` and the Comparison banner make that visible. Stage 3's design takes the `.scratch/stage1-findings` HEM issue (RDKit rejects the RCSB ideal SDF), and its real-data example currently claims HEM prepares, which is false.
+**Next step:** owner: review the design and acceptance checks of stage 3 (A2 — ligand preparation integrity), then `/approve-stage 3`. Two owner decisions were taken during the design: metal-coordinated ligands are supported (HEM prepares and docks after a narrow charge repair), and ligand `ph` is applied to the molecular graph with the input's coordinates kept.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -80,6 +80,32 @@ first, then state integrity, then the ports and contracts an L3 system owes.
   asserted — a zero-filled column is a lie about what was computed, and `ad4`/`vinardo` stay
   available — but the design, the contract and `docs/API.md` say this plainly, so Stage 5's
   redocking is not read as evidence about charges.
+
+- 2026-12-02 — Metal-coordinated ligands are supported (owner, during Stage 3 design): today's RCSB
+  `HEM_ideal.sdf` puts `M CHG -1` on the two Fe-coordinated pyrrole nitrogens, which makes RDKit's
+  valence model reject them during Gasteiger charging, after which Meeko 0.8 raises a bare
+  `UnboundLocalError`. Setting the formal charge to 0 on an N/O/S that carries a negative charge and
+  coordinates one of Fe, Zn, Mg, Mn, Cu, Co, Ni or Ca makes HEM prepare (types
+  `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}`, `TORSDOF 10`) and the real Moldina binary docks that PDBQT
+  (exit 0, best −5.388 kcal/mol). Every applied repair is named in the result's `repairs` list, and
+  the repair is narrow enough that counter-ion salts such as sodium acetate still fail. Rejected:
+  a typed "unsupported: metal-coordinated ligand" error with the capability deferred (it would leave
+  a common cofactor undockable although the fix is measured and works), and gating the repair behind
+  a new parameter (a second code path, off by default, for something that works).
+- 2026-12-02 — Ligand `ph` keeps the input's coordinates (owner, during Stage 3 design):
+  Dimorphite-DL 2.1.0 is SMILES-in/SMILES-out, so the protonation is computed on the molecular graph
+  at `precision=0.0` (one deterministic state per pH) and written back onto the input molecule
+  through a charge-stripped canonical ordering, which maps every atom exactly. A ligand handed in at
+  its crystal pose therefore keeps that geometry. Rejected: rebuilding 3D from the protonated SMILES
+  (it would discard every input's coordinates, a new integrity problem in a stage that exists to
+  close them), and failing on an ambiguous site (common ligands would fail at physiological pH).
+  Ligand `ph` is a functional-group and pKa-table rule, weaker evidence than the receptor's PROPKA
+  titration, and the docs, the contract and every result say so.
+- 2026-12-02 — The hand-written ligand PDBQT writer is deleted, not labelled (agent, during Stage 3
+  design, under the owner's "trustworthy, not merely labelled" rule): the real Moldina binary
+  refuses its output outright (`PDBQT parsing error: Unknown or inappropriate tag found in flex
+  residue or ligand`), so there is no degraded-but-usable result to label. Open Babel stays as a
+  labelled fallback that forces the batch to `partial`.
 
 **Quality attributes** (each checkable, each mapped to a stage or review)
 | ID | Attribute | Target | Proven by |
@@ -173,7 +199,7 @@ adds mutation testing on each stage's changed files.
 | R0 | Baseline review: as-is architecture, glossary, level ADR, import-contract ratchet, triaged report | DONE (2026-12-01) | [stage](stages/R0/stage.md) |
 | 1 | T — foundations: tiers, markers, spec-test layout, split base with pinned extras, throwaway-stack harness, ruff, mypy, mutmut, contract tooling, docs tree (tooling) | DONE (2026-12-02) | [stage](stages/1/stage.md) |
 | 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | DONE (2026-12-02) | [stage](stages/2/stage.md) |
-| 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | NOT STARTED | [stage](stages/3/stage.md) |
+| 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | AWAITING APPROVAL | [stage](stages/3/stage.md) |
 | R1 | Review: Stages 1–3 (Tier 2) | NOT STARTED | [stage](stages/R1/stage.md) |
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | NOT STARTED | [stage](stages/4/stage.md) |
 | 5 | A4 — redocking validation harness: three known complexes, ≤ 2.0 Å, affinity baseline (defect) | NOT STARTED | [stage](stages/5/stage.md) |

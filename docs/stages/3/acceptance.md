@@ -1,0 +1,246 @@
+# Stage 3 — acceptance checks
+
+Written by the acceptance-author subagent before implementation; frozen when the owner
+approves the stage. Changes only through `/amend-acceptance 3`.
+
+Executable checks live in `tests/acceptance/3/` (all marked `acceptance`; the image-budget
+ones also carry `docker` and the real dock `image`). Five tiers, because the ligand pipeline
+lives in one image, the Comparison view in another, and the real binary in neither:
+
+- host tier (the default run): `python3 -m pytest tests/acceptance/3 -p no:cacheprovider`
+- chemistry tier — the pipeline itself, needs RDKit, Meeko, dimorphite-dl and Open Babel, so
+  the **ligand**-preparer image, after `./docker_build.sh --tag <tag>`:
+  `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace mcp-ligand-preparer:<tag> python -m pytest tests/acceptance/3/test_stage3_ligand_chemistry.py tests/acceptance/3/test_stage3_pose_conversion.py tests/characterization/3 -p no:cacheprovider --fail-on-skip`
+  (≈30 s. Named file by file because the image carries no `jsonschema`, so the host-tier
+  contract module in the same folder cannot import there)
+- GUI tier — the Comparison banner:
+  `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace mcp-docking-ui:<tag> python -m pytest -c ui_nice/pytest.ini tests/acceptance/3/test_stage3_comparison_warning.py -p no:cacheprovider --fail-on-skip`
+- real-dock tier — that the binary reads the prepared metal ligand:
+  `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace -e MOLDINA_PATH=/workspace/Moldina/moldina mcp-ligand-preparer:<tag> python -m pytest tests/acceptance/3/test_stage3_real_dock.py -m image -p no:cacheprovider`
+- docker tier — the image budget:
+  `DOCKING_IMAGE_TAG=<tag> python3 -m pytest tests/acceptance/3 -m docker -p no:cacheprovider`
+
+CI additions the stage has to make for these to run there — themselves checked, by A28: the
+existing `chemistry` leg (already `mcp-ligand-preparer`, already a named file list) gains
+this stage's two chemistry modules and `tests/characterization/3`, and the `gui-tier` job's
+file list gains `test_stage3_comparison_warning.py`. The docker and real-dock tiers run at
+close on the owner's host (plan deviation 2; the `real-docking` CI job covers the binary
+separately).
+
+The converters are made to fail from **outside** the service — `sys.modules`, `PATH`, a
+stand-in `obabel` binary, Meeko's own `write_string` — so no check depends on where the stage
+puts its new code (`chemistry.py`, `status.py` or `__init__.py`).
+
+File names below are relative to `tests/acceptance/3/`; `C` =
+`test_stage3_ligand_chemistry.py`, `P` = `test_stage3_pose_conversion.py`,
+`V` = `test_stage3_version_reporting.py`, `D` = `test_stage3_docs_and_contract.py`,
+`G` = `test_stage3_comparison_warning.py`, `I` = `test_stage3_images.py`,
+`R` = `test_stage3_real_dock.py`.
+
+| # | Exit criterion / quality attribute | Check | Expected result |
+|---|---|---|---|
+| A1 | EC1 "Sodium acetate (the verified R0-2 case) fails with a named reason from whichever tool refused it, and no 0-byte PDBQT is written and no failed ligand is counted in `successful`" | `C::test_sodium_acetate_is_a_named_failure_not_a_zero_byte_success` | `prepared_ligands == []`, `successful: 0`, `failed: 1`, `status: "failed"`; the error names the file, carries `tool` in `{"rdkit", "meeko"}` and a reason holding `"2 fragments"` or one of Meeko's measured messages; no 0-byte `*.pdbqt` in the output folder. Today: `{"successful": 1, "failed": 0, "errors": [], "status": "ok"}` with a 0-byte `sodium_acetate.pdbqt` |
+| A2 | EC7's narrowness from the other side: "the repair is deliberately narrow -- it does **not** touch alkali counter-ions, so sodium acetate still fails" | `C::test_the_salt_is_not_quietly_repaired` | the one-ligand batch is `failed`; the metal repair must not be widened until this salt passes |
+| A3 | EC2 "a `(text, success, error)` triple whose `success` is false **or** whose text is empty is a failure whichever way it presents, reported with `tool: "meeko"` and Meeko's own message" | `C::test_a_write_string_triple_is_a_failure_whichever_way_it_presents[success-false-with-a-message, empty-text-claiming-success]` | with Meeko's real `PDBQTWriterLegacy.write_string` returning `("", False, <the measured sodium-acetate text>)` and `("", True, "")`: nothing prepared, `status: "failed"`, the error carries `tool: "meeko"` and (first case) Meeko's message; no 0-byte file left behind |
+| A4 | EC3 "With Meeko absent and Open Babel failing, the tool raises 'no PDBQT converter available'" | `C::test_no_pdbqt_converter_available_is_a_refusal` | Meeko unimportable **and** `PATH` empty: `status: "failed"`, the reason says `no PDBQT converter available`, and no `*.pdbqt` is written at all. Today: `ok` with `conversion_method: "manual"` and a 992-byte hand-written file |
+| A5 | EC3 "The hand-written writer is **deleted** as a converter" | `C::test_the_hand_written_writer_is_gone` | no `convert_to_pdbqt_manual` attribute on the preparer, and no entry anywhere reports `conversion_method: "manual"` |
+| A6 | EC3 "it never writes a file its own validator rejects" | `C::test_every_reported_success_passes_the_services_own_ligand_validator` | every PDBQT produced for benzene, HEM and ibuprofen is non-empty and, handed back as an already-prepared ligand, is accepted by the service's own `ROOT`/`TORSDOF`/atoms check (`errors == []`) |
+| A7 | EC4 "A failed MOL2 conversion leaves no `tmp*.sdf` in the output folder and no leaked descriptor (checked by file listing and a descriptor count in the test)" (R0-77) | `P::test_a_failed_mol2_conversion_leaves_no_temporary_file_or_descriptor`, `P::test_a_requested_format_that_succeeds_still_leaves_no_temporary_file` | `formats=("mol2",)` with a stand-in `obabel` exiting 1: no `*.sdf` and no `tmp*` in the output folder, `/proc/self/fd` count unchanged, the ligand reported in `errors`. The succeeding conversion leaves only `ethanol_poses.mol2` and no descriptor either. Today: `tmp*.sdf` remains and the descriptor count rises by one |
+| A8 | EC5 the status rule: "`ok` means every ligand was prepared by Meeko" / "some failed ... `partial`, with every failure named in `errors`" / "every ligand failed ... `failed`" / "an empty `ligand_paths` ... a *result*, `status: "failed"` with the reason in `errors`, not a raised exception" / "A ligand supplied as an already-prepared `.pdbqt` keeps the batch `ok`" / "a ligand that fell through to the Open Babel fallback forces `partial`" | `C::test_a_batch_where_every_ligand_came_through_meeko_is_ok`, `C::test_a_batch_with_one_failure_is_partial_and_names_it`, `C::test_a_batch_where_every_ligand_failed_is_failed`, `C::test_an_empty_batch_is_a_failed_result_with_a_reason`, `C::test_a_provided_pdbqt_keeps_the_batch_ok`, `C::test_an_open_babel_fallback_forces_partial` | benzene + water → `ok`, both `meeko`; benzene + the salt → `partial`, `successful: 1`, `failed: 1`, the salt named; two failing inputs → `failed`; `[]` → `failed` with a non-empty `errors` and no exception; benzene + a provided PDBQT → `ok` with `conversion_method: "provided"` and its note; Meeko absent with a working `obabel` → `partial`, `conversion_method: "openbabel"`, a non-empty fallback reason |
+| A9 | EC6 "`ph` changes the ligand's protonation and reports `ph_applied: true` with `ph_method: "dimorphite-dl"` ... at pH 2.0 the carboxyl stays neutral and at pH 7.4 it is `[O-]` -- one fewer hydrogen and net formal charge 0 against -1" | `C::test_ph_changes_the_ligands_protonation_and_the_result_names_the_method[ph-2.0, ph-7.4]`, `C::test_the_two_ph_values_really_differ` | ibuprofen (`CC(C)Cc1ccc(cc1)C(C)C(=O)O`): `ph_applied: true`, `ph_method: "dimorphite-dl"`, `charges: "gasteiger"`; prepared-PDB hydrogens 18 / 17, net formal charge 0 / −1, anionic oxygens 0 / 1, PDBQT `HD` 1 / 0; and the pair really differs (one hydrogen apart, different net charge, different PDBQT) |
+| A10 | EC6 "On ATP four phosphate oxygens carry `[O-]` at pH 7.4 against one at pH 2.0; the observable is that count, **not** the net formal charge" | `C::test_atp_carries_four_anionic_phosphate_oxygens_at_physiological_ph[ph-2.0, ph-7.4]` | ATP: 1 anionic oxygen and 16 hydrogens at pH 2.0, 4 and 12 at pH 7.4, `ph_applied: true` both times |
+| A11 | EC6 "The heavy atoms keep the input's coordinates: **exactly** with `optimize=False` ... and within the MMFF relaxation with the default `optimize=True` (measured max 0.68 Å ... against max 9.08 Å for a fresh embedding)" | `C::test_the_heavy_atoms_keep_the_inputs_coordinates_exactly_without_optimisation`, `C::test_the_heavy_atoms_are_relaxed_not_regenerated_with_the_default_optimise` | against the input SDF the test itself wrote: max heavy-atom shift ≤ 0.001 Å with `optimize=False`, ≤ 2.0 Å with the default — a bound a re-embedding (9.08 Å) cannot meet |
+| A12 | EC6 "A ligand with no titratable site (benzene) is unchanged and still reports `ph_applied: true`" | `C::test_a_ligand_with_nothing_to_titrate_is_unchanged_and_still_reports_ph_applied` | benzene at pH 2.0 and 7.4: same hydrogen count, same atom-type histogram, net formal charge 0, and `ph_applied: true` with the method named both times |
+| A13 | EC6 "When the protonation step cannot run, the result reports `ph_applied: false` with `ph_method: null` and a reason, and claims no method it did not use" | `C::test_a_protonation_that_cannot_run_claims_no_method`, `C::test_a_provided_pdbqt_claims_neither_a_ph_method_nor_charges_it_did_not_compute` | `add_hydrogens=False` → `ph_applied: false`, `ph_method: null`, a non-empty reason; a `provided` PDBQT → the same plus `charges` not `"gasteiger"` |
+| A14 | EC7 "today's RCSB `HEM_ideal.sdf` prepares, its PDBQT types the iron `Fe`, and the result records `repairs: ["metal_ligated_charge"]` ... atom types `{C: 34, N: 4, Fe: 1, OA: 4, HD: 2}` and `TORSDOF 10`" | `C::test_the_metal_coordinated_ligand_prepares_with_its_iron_typed` | batch `ok`; the PDBQT's type histogram is exactly the measured one, `TORSDOF 10`, `rotatable_bonds: 10`, `repairs: ["metal_ligated_charge"]`, `conversion_method: "meeko"` |
+| A15 | EC7's named negative assertion: "the bare `UnboundLocalError: cannot access local variable 'charges'` reaching the caller as a ligand error" | `C::test_no_bare_unbound_local_error_reaches_the_caller` | no error text for HEM holds `UnboundLocalError` or `cannot access local variable`. Today that is exactly the error the caller gets |
+| A16 | EC7 "Every applied repair is named in `repairs`; nothing is repaired silently" (design) | `C::test_nothing_is_repaired_silently` | benzene reports `repairs: []`, so a non-empty list means a repair really ran |
+| A17 | EC7 "The real Moldina binary docks that file without a `PDBQT parsing error`: exit 0, at least one pose, a finite negative affinity" — "the two affinities measured during design are evidence, **not** a threshold" | `R::test_the_real_binary_docks_the_prepared_metal_ligand`, `R::test_the_iron_survives_into_the_docked_poses` | at EC7's recorded box (centre (−10, 12, 68), 20×20×20, exhaustiveness 1): `status: "ok"`, `successful: 1`, `errors: []`, ≥ 1 pose, a finite negative `best_affinity`, and no `PDBQT parsing error` in any `*.log`. The docked pose file holds `MODEL` records and at least one `Fe` atom. (Measured by the author: 4 poses, best −5.318, no parse error) |
+| A18 | EC8 "a sanitization failure is a typed failure from `read_ligand` ... it must stay a typed failure and not regress into a default" | `C::test_a_sanitization_failure_stays_a_typed_failure_from_read_ligand` | an overvalent-nitrogen SDF: `read_ligand` raises `ValueError` naming the file, and the batch is `failed` with the input named in `errors` and nothing prepared |
+| A19 | EC8 "a failed 3D embedding is checked on `prepare_molecule`, the only interface where a molecule can arrive without a conformer, and must never return a coordinateless molecule" | `C::test_a_failed_embedding_never_returns_a_coordinateless_molecule` | with RDKit's own `EmbedMolecule` returning −1 for every attempt, `prepare_molecule` either raises with a reason or returns a molecule that has a conformer. Today it returns a molecule with none |
+| A20 | EC8 "a missing `TORSDOF` gives `rotatable_bonds: null` with a `warnings` entry naming it, never a silent `0` -- while a real `TORSDOF 0` (water, benzene) stays `0`" | `C::test_a_missing_torsdof_is_null_with_a_warning_never_a_silent_zero`, `C::test_a_real_torsdof_zero_stays_zero[water, benzene]` | a stand-in `obabel` exiting 0 with a `TORSDOF`-less PDBQT: the batch is not `ok`, and either the ligand is a named failure or its entry has `rotatable_bonds: None` with a warning naming `TORSDOF`. Water and benzene keep `rotatable_bonds: 0` against a real `TORSDOF 0`. Today the stand-in's output is reported as `ok` with `rotatable_bonds: 0` |
+| A21 | EC8 "A pose file that `convert_docked_poses` skips is named in its `errors` (R0-76), and that tool gains the same `partial` status" | `P::test_a_skipped_pose_file_is_named_in_errors`, `P::test_convert_docked_poses_reports_partial_when_only_some_poses_converted`, `P::test_a_fully_converted_batch_is_still_ok_and_keeps_its_entry_shape` | a `None` `output_path` and an absent file are both named in `errors` with a reason and the result is `failed`; one real pose plus one missing → `partial` with the converted one listed; an all-converted run stays `ok` with its `converted` entry shape unchanged (`ui/core/results_view.py:95-151` reads it). Today both skips vanish and `errors == []` |
+| A22 | EC9 "Every `prepare_ligands` result records `preparation_version`, the charge method and the pH method" | `C::test_every_result_records_the_version_and_the_methods_that_really_ran`, `C::test_the_result_names_the_versions_of_the_tools_that_ran`, `C::test_the_metadata_file_carries_the_same_batch_result` | batch and every entry carry `preparation_version: 2`; each entry carries `charges: "gasteiger"`, `ph_applied: true`, `ph_method: "dimorphite-dl"`, a `warnings` list and `tool_versions` naming rdkit, meeko and dimorphite-dl at the installed = pinned versions; `preparation_meta.json` in the output folder holds the same status and version |
+| A23 | EC9 "the Comparison view warns when rows differ in **ligand** preparation as well as receptor preparation" — the data side | `V::test_compare_jobs_distinguishes_runs_that_differ_only_in_ligand_preparation`, `V::test_compare_jobs_still_distinguishes_a_receptor_only_difference`, `V::test_compare_jobs_of_two_runs_of_this_pipeline_is_uniform`, `V::test_compare_jobs_tolerates_a_job_with_no_prepare_ligands_step`, `V::test_compare_jobs_reads_the_step_result_not_the_runs_timestamp` | two jobs with the **same** receptor side and different ligand sides give different `preparation` entries, naming `dimorphite-dl` and version 2; a receptor-only difference still differs; two runs of this pipeline are equal; a results file with no `prepare_ligands` step still compares and the affinity table is unaffected; the version is read from the step, not the run (the merged-`workflow_results.json` trap) |
+| A24 | EC9 "the Comparison view warns ..." — the rendered banner and the GUI | `G::test_the_banner_warns_when_only_the_ligand_preparation_differs`, `G::test_the_banner_still_warns_when_only_the_receptor_preparation_differs`, `G::test_a_comparison_that_is_not_mixed_shows_no_warning[both-this-pipeline, both-pre-stage, no-preparation-steps]`, `G::test_a_hand_built_comparison_without_preparation_data_still_renders`, `G::test_the_banner_escapes_what_it_shows`, `G::test_the_ligand_preparation_warning_is_visible_in_the_gui`, `G::test_no_warning_is_mounted_for_a_uniform_comparison` | a ligand-only difference produces a warning whose text names the **ligand** and HTML that says "preparation" and warns; a receptor-only difference still names the receptor; uniform, both-pre-stage, no-step and hand-built comparisons contain none of "warn/⚠/not comparable/differ(ent)" and still render the table; a `<script>` in a method name is escaped; in the running GUI `compare-version-warning` is mounted, visible and mentions the ligand beside `compare-table`, and absent for a uniform comparison |
+| A25 | EC10 "The mutable default `formats: list = None` is gone (`Optional[List[str]] = None` with the tuple built inside)" | `V::test_the_mcp_handler_has_no_mutable_default`, `V::test_the_handler_still_accepts_no_formats_and_a_subset`, `V::test_the_mcp_tools_declare_what_they_return` | `server.py` no longer matches `formats: list = None` and does match `formats: Optional[List[str]] = None`; the registered handler passes no `formats` when none was asked for and `("pdb",)` when one was; both tools are registered with a `returns=` map naming `preparation_version`, `charges`, `ph_applied`, `ph_method` and `repairs` |
+| A26 | EC11 "Characterisation tests over the rest of `ligand_preparer` stay green" | `V::test_the_characterisation_set_for_this_stage_exists`; Manual: the chemistry run below | `tests/characterization/3/` holds modules naming `ligand_preparer` and `convert_docked_poses`; the chemistry run is green — 36 tests, measured against today's code at `stage-3-start` |
+| A26b | The spec tests are the owner's contract, "frozen at approval, changed only after the owner types `/amend-acceptance`" | `V::test_only_an_amendment_may_change_the_spec_tests_while_the_stage_builds` | once `stage-3-start` is tagged: every commit in `stage-3-start..HEAD` touching `tests/acceptance/3`, `tests/characterization/3` or this file has a subject matching `test(acceptance)!?:`, and `git status --porcelain` over those paths is empty. The whole range is checked, so a `fix:` cannot hide under a later amendment |
+| A27 | EC12 image budget (CF-5): "`mcp-ligand-preparer` is no larger than **1 958 000 000** bytes ... and its `pip freeze` is unchanged against `:stage2`"; the other four "do not grow at all" | `I::test_the_ligand_preparer_stays_under_its_stated_ceiling`, `I::test_the_ligand_preparer_adds_no_dependency`, `I::test_the_four_other_images_do_not_grow_at_all[mcp-docking-ui, mcp-moldina-runner, mcp-protein-preparer, mcp-rcsb-downloader]` (docker) | `docker image inspect --format {{.Size}}` ≤ 1 958 000 000 (baseline 1 946 135 390); `pip freeze` adds no package and changes no version against `:stage2`; each of the four others ≤ its `:stage2` size (1 948 145 103 / 1 484 442 951 / 1 503 442 361 / 1 759 000 231). All six pass today with `DOCKING_IMAGE_TAG=stage2`, which is how the recorded sizes were verified |
+| A27b | EC1/EC2/EC7's "pinned versions" (CF-12) | `V::test_the_pinned_versions_are_the_ones_these_checks_assume` | `requirements/ligand-preparer.txt` (the hashed lock the image installs) and `requirements/*.in` pin rdkit 2026.9.1, meeko 0.8.0, gemmi 0.7.5 and dimorphite-dl 2.1.0 — the stack every measured number above came from |
+| A28 | EC13 "The result-field section of `docs/contracts/ligand-preparer.md` is written in this stage (`preparation_version`, `charges`, `ph_applied`, `ph_method`, `repairs`, the `partial` status) with one real example" (CF-6) | `D::test_the_contract_page_documents_the_result_fields_with_a_real_example`, `D::test_the_machine_readable_contract_names_the_new_result_fields`, `D::test_the_producer_examples_cover_ok_partial_and_failure`, `D::test_the_contract_checker_passes_on_this_repository` | the page names all six, names `dimorphite-dl`, `provided` and `openbabel`, never offers `manual`, holds no template placeholder, and carries a parseable JSON example with `"preparation_version": 2`, `dimorphite-dl` and a `pdbqt_path`; `contracts/ligand-preparer/ligand-preparer.v1.schema.json` is a valid Draft 2020-12 schema naming the same fields; the producer examples cover `ok`, `partial` and `failed` and all validate; `python3 tools/check_contracts.py` exits 0 |
+| A29 | EC14 "`docs/API.md`, `docs/DOCKING_PARAMETERS.md` and `docs/LIGAND_PREPARATION.md` describe what ligand `ph` now does and name its method, and the claim Stage 2 left in `docs/DOCKING_PARAMETERS.md:154` ... is corrected" | `D::test_api_doc_says_what_ligand_ph_does_and_shows_the_new_result`, `D::test_docking_parameters_names_the_ligand_method_and_corrects_the_stage_two_claim`, `D::test_the_ligand_preparation_doc_describes_the_pipeline_as_it_now_is`, `D::test_no_document_still_sends_the_reader_elsewhere_for_ph` | API.md's `prepare_ligands` section names dimorphite, says what `ph` does, shows `preparation_version`, `ph_applied`, `ph_method`, `charges` and `repairs`, and no longer offers "manual conversion"; DOCKING_PARAMETERS.md names dimorphite in its ligand `ph` block and within 400 characters of every "unlike the ligand's `ph`" sentence; LIGAND_PREPARATION.md names dimorphite, has a metal section, lists `meeko`/`openbabel`/`provided`, and drops "Current implementation uses standard protonation"; the three measured pre-stage sentences are gone from all of them |
+| A30 | Q6 "a check that never runs in CI is not a check" — the CI legs this stage must extend | `D::test_the_chemistry_ci_leg_runs_this_stages_chemistry_checks`, `D::test_the_gui_tier_job_runs_this_stages_comparison_warning_check`, `D::test_the_spec_tests_of_this_stage_are_runnable_as_one_set`, `D::test_the_golden_folder_of_this_stage_is_kept_at_lf`, `V::test_the_real_input_of_the_metal_check_is_committed` | the `chemistry` job names both chemistry modules and `tests/characterization/3` with `--fail-on-skip`, and does **not** name the host-tier contract module; the `gui-tier` job names this stage's GUI module with `--fail-on-skip`; every acceptance module carries the `acceptance` marker; `git ls-files --eol` shows no `w/crlf` for the stage's inputs; `tests/golden/3/HEM_ideal.sdf` and `tests/fixtures/sodium_acetate.sdf` are tracked by git (`cache/` is ignored, so CI could not otherwise run A14) |
+| A31 | Q1 Scientific integrity: "No tool reports success for output its own validator would reject; a parameter that is not applied says so in the result" | A1, A3–A6, A8, A9–A13, A18–A21 | as above |
+| A32 | CF-3 "a silent comparison across preparation versions is a new scientific defect introduced by the fix" | A22–A24, and `V::test_the_glossary_defines_the_stages_two_new_terms` (GLOSSARY defines **Ligand preparation method**, **Ligand protonation** and **Preparation version**, and names dimorphite) | as above |
+| A33 | CF-5 image budget, CF-12 pinned versions | A27, A27b | as above |
+| A34 | Q6 "The default `pytest` invocation opens no socket and writes no repo state" | `C::test_the_run_writes_nothing_outside_the_output_directory`; Manual: the host run below | preparing a ligand adds no file beside its input; `python3 -m pytest -p no:cacheprovider` ends with no "test-suite guards" section and `git status --porcelain` unchanged. Every check here writes only under `tmp_path` |
+| A35 | The stage's Real-data example: "the salt now fails ... and HEM prepares ... The same batch reports `partial`, not `ok`" | `C::test_the_real_data_example_of_the_stage` | one batch of the salt and `HEM_ideal.sdf`: `partial`, `successful: 1`, `failed: 1`, HEM's entry carrying `repairs: ["metal_ligated_charge"]`, an `Fe` type and `TORSDOF 10`, the salt named in `errors`, and no 0-byte PDBQT anywhere |
+| A36 | G3, so the owner can read promise and check side by side | `D::test_the_stage_file_records_the_measured_targets_the_checks_use` | the stage file holds every load-bearing number these checks assert (the HEM histogram, `TORSDOF 10`, `metal_ligated_charge`, `dimorphite-dl`, `2 fragments`, the image ceiling) and names the contract page |
+
+## Real-data run (performed by the owner)
+
+```
+# 0. Build the stage's images (never touching :latest)
+./docker_build.sh --tag stage3
+
+# 1. The pipeline, on the real inputs, in the image that owns it
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace \
+  -e PYTHONPATH=/workspace mcp-ligand-preparer:stage3 python -m pytest \
+  tests/acceptance/3/test_stage3_ligand_chemistry.py \
+  tests/acceptance/3/test_stage3_pose_conversion.py tests/characterization/3 \
+  -p no:cacheprovider --fail-on-skip
+
+# 2. The real-data example by hand: the salt and HEM in one batch
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace \
+  -e PYTHONPATH=/workspace mcp-ligand-preparer:stage3 python -c "
+import json
+from services.ligand_preparer import LigandPreparer
+r = LigandPreparer().prepare_ligands(
+    ['/workspace/tests/fixtures/sodium_acetate.sdf',
+     '/workspace/tests/golden/3/HEM_ideal.sdf'], '/tmp/out')
+print(json.dumps({k: v for k, v in r.items() if k != 'prepared_ligands'}, indent=1))
+print(json.dumps(r['prepared_ligands'], indent=1))
+import glob, os
+print([(os.path.basename(p), os.path.getsize(p)) for p in sorted(glob.glob('/tmp/out/*'))])
+print(open('/tmp/out/HEM_ideal.pdbqt').read()[:400])
+"
+
+# 3. Ibuprofen at two pH values, by hand
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace \
+  -e PYTHONPATH=/workspace mcp-ligand-preparer:stage3 python -c "
+from rdkit import Chem
+from rdkit.Chem import AllChem
+from services.ligand_preparer import LigandPreparer
+m = Chem.AddHs(Chem.MolFromSmiles('CC(C)Cc1ccc(cc1)C(C)C(=O)O'))
+p = AllChem.ETKDGv3(); p.randomSeed = 0xC0FFEE; AllChem.EmbedMolecule(m, p)
+AllChem.MMFFOptimizeMolecule(m); Chem.MolToMolFile(m, '/tmp/ibuprofen.sdf')
+for ph in (2.0, 7.4):
+    e = LigandPreparer().prepare_ligands(['/tmp/ibuprofen.sdf'], f'/tmp/p{ph}', ph=ph)['prepared_ligands'][0]
+    back = Chem.MolFromPDBFile(e['pdb_path'], removeHs=False)
+    print(ph, e['ph_applied'], e['ph_method'], 'H:', sum(1 for a in back.GetAtoms() if a.GetSymbol()=='H'),
+          'charge:', Chem.GetFormalCharge(back), 'TORSDOF:', e['rotatable_bonds'])
+"
+
+# 4. The GUI banner and the host tier
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace \
+  -e PYTHONPATH=/workspace mcp-docking-ui:stage3 python -m pytest -c ui_nice/pytest.ini \
+  tests/acceptance/3/test_stage3_comparison_warning.py -p no:cacheprovider --fail-on-skip
+python3 -m pytest -p no:cacheprovider
+git status --porcelain
+
+# 5. The image budget
+DOCKING_IMAGE_TAG=stage3 python3 -m pytest tests/acceptance/3 -m docker -p no:cacheprovider
+
+# 6. That the real binary reads the prepared metal ligand
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace \
+  -e PYTHONPATH=/workspace -e MOLDINA_PATH=/workspace/Moldina/moldina \
+  mcp-ligand-preparer:stage3 python -m pytest tests/acceptance/3/test_stage3_real_dock.py \
+  -m image -p no:cacheprovider
+```
+
+Expected: step 1 green with 0 skipped. Step 2 prints `status: "partial"`, `successful: 1`,
+`failed: 1`, an error naming `sodium_acetate` with its tool and reason, **no**
+`sodium_acetate.pdbqt` (or a non-empty one), and a HEM entry with
+`repairs: ["metal_ligated_charge"]`, `rotatable_bonds: 10`, `charges: "gasteiger"`,
+`ph_applied: true`, `ph_method: "dimorphite-dl"`, `preparation_version: 2`; the printed PDBQT
+head shows `ROOT`, a charge column that changes per atom, and an `Fe` type. Step 3 prints
+`2.0 True dimorphite-dl H: 18 charge: 0 TORSDOF: 5` and
+`7.4 True dimorphite-dl H: 17 charge: -1 TORSDOF: 4`. Step 4 green, the host run with no
+guard section and `git status` unchanged. Step 5 green. Step 6 green: exit 0, at least one
+pose and no `PDBQT parsing error` (the author measured 4 poses, best −5.318 kcal/mol, at the
+box EC7 records).
+
+## Negative and edge cases
+
+- A 0-byte "prepared" PDBQT, `successful: 1` for a ligand that failed, and
+  `conversion_method: "meeko"` on a file Meeko refused: today's shape, each of which fails
+  A1/A3/A35.
+- A `write_string` triple whose `success` is false, and one whose text is empty while
+  `success` is true → both failures (A3). A fix that only checks `success` fails the second.
+- No Meeko and no Open Babel → a refusal, never the hand-written writer (A4, A5); no entry
+  may report `conversion_method: "manual"` again.
+- A PDBQT the service itself would reject as a ligand (no `ROOT`/`TORSDOF`) may never be
+  reported as a success (A6).
+- 2 ligands with 1 failing → `partial`; all failing → `failed`; `ligand_paths=[]` → `failed`
+  **with** a reason and no exception; a `provided` PDBQT → still `ok`; an Open Babel
+  fallback → `partial` (A8).
+- A `TORSDOF`-less converter output → `rotatable_bonds: null` with a warning, while water's
+  and benzene's real `TORSDOF 0` stays `0` (A20). A fix that maps every 0 to `null` fails.
+- A ligand with no titratable site → unchanged but `ph_applied: true` (A12); a ligand whose
+  protonation could not run → `ph_applied: false`, `ph_method: null`, a reason (A13).
+- ATP at pH 2.0 has net formal charge **0** (dimorphite protonates adenine N1), so the
+  observable is the anionic-oxygen count, not the net charge (A10).
+- An alkali counter-ion is **not** a metal-ligated charge: sodium acetate still fails after
+  the repair exists (A2).
+- A ligand needing no repair → `repairs: []` (A16).
+- A pose entry with no `output_path` and one whose file is absent → both named in `errors`
+  (A21); a mixed run → `partial`; an all-converted run → still `ok` with its old entry
+  shape, because the Results view reads it.
+- A failed MOL2 conversion → no `tmp*.sdf`, no leaked descriptor; a successful one → the same
+  (A7), so the cleanup cannot live only on the error path.
+- A comparison of two runs of this pipeline, of two pre-stage runs, of runs with no
+  preparation step, and a hand-built comparison dict with no `preparation` key → no banner
+  and no exception (A24).
+- A `method` string from a job folder containing `<script>` → escaped (A24).
+- A pin moved without re-measuring → A27b fails naming the package.
+- An input committed with CRLF → A30's `git ls-files --eol` check rather than a confusing
+  chemistry failure.
+
+## Not covered
+
+- **Whether the affinities are right.** This stage proves the ligand is prepared honestly and
+  that the binary reads it; that the numbers are right is Stage 5's redocking. EC7's two
+  affinities are evidence, not thresholds, and A17 pins neither (the author measured 4 poses
+  and −5.318 at EC7's box, against the 7 poses and −5.388 recorded there — the pose count and
+  the last digits move with the binary's search, which is exactly why they are not asserted).
+- **Whether dimorphite-dl's pKa rules are the right chemistry.** A9–A13 prove the requested
+  pH reaches the molecule and changes it in the measured way; they say nothing about the
+  prediction being correct. The stage's own risk row says ligand `ph` is weaker evidence than
+  the receptor's PROPKA titration.
+- **Whether the metal repair is the right chemistry for every metal.** A14 covers HEM's iron;
+  metals outside the eight-element list are out of scope by the stage's Scope, and a ligand
+  the list does not cover is only required to fail with a named reason (A1's rule), not to
+  prepare.
+- **An ensemble of protonation states.** `precision=0.0` is a design decision; these checks
+  assert one deterministic state per pH, not that the chosen state is the best one.
+- **Determinism beyond this host and image.** The pH and HEM numbers were measured on x86-64
+  with the pinned stack. A different CPU could shift the MMFF geometry; the invariants
+  (hydrogen counts, formal charges, atom types, `TORSDOF`) are what these checks assert, and
+  no byte-exact golden file is used — deliberately, because this pipeline runs an MMFF
+  optimisation.
+- **A sanitization failure *inside* `prepare_molecule`.** `SDMolSupplier` drops unsanitizable
+  records, so no file input can reach that branch; A18 checks the reachable interface
+  (`read_ligand`), as EC8 now states.
+- **A failed embedding through `prepare_ligands`.** Every file input carries a conformer, so
+  A19 works at `prepare_molecule` — the only interface where the branch is reachable.
+- **Open Babel's real "exit 0, wrote nothing" case.** The real binary writes a file for the
+  inputs it accepts, so A20 and the characterisation set use a stand-in `obabel`; what the
+  real binary does for a malformed pose is pinned only as "it must not be reported as
+  converted".
+- **The MCP transport.** A25 reads the `returns=` map and drives the registered handler in
+  process; that the running service reports it over JSON-RPC is `tests/test_mcp_contract.py`.
+- **The consumer pin.** EC13 asks for the page; `tests/fixtures/contracts/ligand-preparer/`
+  would be this repository's first consumer pin, and A28 only requires
+  `tools/check_contracts.py` to pass over whatever is committed.
+- **Runtime budget.** The chemistry set takes ≈30 s and the real dock ≈1 min at
+  exhaustiveness 1; neither is asserted.
+- **The docker and real-dock tiers do not run in CI** (plan deviation 2); they run at close on
+  the owner's host. A30 checks that the other three tiers do have a CI leg.
+- **The image ceiling is a ceiling, not a measurement of what the stage added.** A27 fails
+  past 1 958 000 000 bytes; ~11.9 MB of code growth below it passes silently.
+
+## Gaps in the stage design
+
+None open. Five of the six the author raised at planning are answered in the stage file
+(2026-12-02) and these checks point at the answers: EC1's demand for Meeko's message
+(contradicted by the design's own one-fragment check), EC6's coordinate claim at the default
+`optimize=True`, EC7's affinity as a threshold without a box, EC8's unreachable interfaces,
+and EC6's ATP net-charge observable. The sixth — whether an empty batch raises — was resolved
+against the author's reading: Stage 2 does not raise (`services/protein_preparer/__init__.py:608-609`),
+so A8 requires `status: "failed"` with the reason in `errors`.
+
+One residual inconsistency, in prose only: the stage's **Real-data example** still says the
+salt "fails with Meeko's own message" and that ibuprofen "differs in hydrogen count and net
+formal charge". EC1 and EC6 are the checked statements (whichever tool refused it; the
+anionic-oxygen count for ATP, the net charge for ibuprofen), and A35 follows the criteria.

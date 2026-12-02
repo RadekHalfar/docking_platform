@@ -28,3 +28,19 @@ def test_shell_scripts_are_committed_executable():
     assert staged, "the repo has shell scripts"
     not_executable = [line.split("\t")[1] for line in staged if not line.startswith("100755")]
     assert not_executable == []
+
+
+def test_committed_binaries_are_executable():
+    """The real-docking CI job runs Moldina/moldina from the checkout; a 100644 ELF binary
+    fails with `Permission denied`."""
+    staged = subprocess.run(
+        ["git", "ls-files", "-s"], cwd=REPO, capture_output=True, text=True, check=True,
+    ).stdout.splitlines()
+    binaries = {}
+    for line in staged:
+        meta, path = line.split("\t", 1)
+        with open(REPO / path, "rb") as handle:
+            if handle.read(4) == b"\x7fELF":
+                binaries[path] = meta.split()[0]
+    assert "Moldina/moldina" in binaries, "the docking binary is committed"
+    assert {path: mode for path, mode in binaries.items() if mode != "100755"} == {}

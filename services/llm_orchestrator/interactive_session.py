@@ -1,6 +1,7 @@
 """Interactive workflow session helpers."""
 from __future__ import annotations
 
+import json
 import logging
 import re
 import shutil
@@ -216,6 +217,32 @@ def save_results_bundle(
     }
 
 
+def _preparation_version_of(job_dir: Path) -> Optional[int]:
+    """The receptor preparation version recorded in a job's results, or None.
+
+    None means the job was prepared before the pipeline carried a version, and a reader
+    must treat its affinities as incomparable with a newer bundle's rather than assume
+    they match (CF-3). A missing or unreadable results file reads the same way: saving a
+    bundle is not the moment to fail over bookkeeping.
+    """
+    results_file = job_dir / "workflow_results.json"
+    try:
+        data = json.loads(results_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    step = data.get("results", {}).get("prepare_protein") or {}
+    if not isinstance(step, dict):
+        return None
+    version = step.get("preparation_version")
+    if version is None:
+        proteins = step.get("prepared_proteins") or []
+        if proteins and isinstance(proteins[0], dict):
+            version = proteins[0].get("preparation_version")
+    return version
+
+
 def _write_bundle_contents(
     job_dir: Path,
     bundle_dir: Path,
@@ -287,6 +314,10 @@ def _write_bundle_contents(
         "scope": scope,
         "artifacts": included,
         "parameters": parameters,
+        # Which receptor pipeline produced the affinities in this bundle. Absent for a
+        # bundle saved from a run made before the receptor fix, which is the point: a
+        # reader warns rather than comparing it silently with a newer one (CF-3).
+        "preparation_version": _preparation_version_of(job_dir),
     }
     atomic_write_json(bundle_dir / "metadata.json", metadata)
     return included

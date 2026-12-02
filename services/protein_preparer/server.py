@@ -56,12 +56,28 @@ class ProteinPreparerServer(MCPServer):
             parameters=build_tool_parameters([
                 ("protein_paths", "array", "List of paths to protein files to prepare (.pdb, or .cif/.mmcif, converted with gemmi)", True),
                 ("output_dir", "string", "Directory where prepared PDBQT files will be saved", True),
-                ("ph", "number", "pH for protonation state (default: 7.4)"),
+                ("ph", "number", "pH the receptor is protonated at, applied with pdb2pqr/PROPKA (default: 7.4)"),
                 ("add_hydrogens", "boolean", "Add explicit hydrogens (default: true)"),
                 ("remove_waters", "boolean", "Remove water molecules (default: true)"),
-                ("remove_heteroatoms", "boolean", "Remove all heteroatoms/ligands (default: false)"),
-                ("keep_residues", "array", "List of residue names to keep even if heteroatoms (e.g., ['HEM', 'NAD'])"),
+                ("remove_heteroatoms", "boolean", "Remove all heteroatoms/ligands (default: false). Non-standard residues are dropped either way: the receptor path has no parameters for them, and the result lists them in dropped_residues"),
+                ("keep_residues", "array", "Residue names to keep (e.g., ['HEM', 'NAD']). Not honoured by the receptor path, which drops every non-standard residue; the result warns when a request could not be kept"),
             ]),
+            returns={
+                "status": "string",
+                "prepared_proteins": "array",
+                "errors": "array",
+                "successful": "number",
+                "failed": "number",
+                "total": "number",
+                "preparation_version": "number",
+                "charges": "string",
+                "ph_applied": "boolean",
+                "ph_method": "string",
+                "conversion_method": "string",
+                "dropped_residues": "array",
+                "warnings": "array",
+                "tool_versions": "object",
+            },
         )
 
 

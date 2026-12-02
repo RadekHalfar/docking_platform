@@ -333,3 +333,60 @@ def test_bundle_directories_are_writable_by_every_uid(job_dir, umask_022):
     dirs = [bundle, *(d for d in bundle.rglob("*") if d.is_dir())]
     assert len(dirs) >= 3  # the bundle, docking_results/, visualization/
     assert all(d.stat().st_mode & 0o777 == 0o777 for d in dirs)
+
+
+class TestBundleRecordsThePreparationVersion:
+    """CF-3: a bundle saved before the receptor fix and one saved after it must be
+    distinguishable, or they would sit side by side with nothing to tell them apart."""
+
+    @staticmethod
+    def _job(tmp_path, *, version):
+        job_dir = tmp_path / "job_x"
+        (job_dir / "docking_results").mkdir(parents=True)
+        (job_dir / "docking_results" / "ATP_docked.pdbqt").write_text("ATOM 1\n")
+        entry = {"id": "6LU7", "conversion_method": "meeko_polymer"}
+        block = {"status": "ok", "prepared_proteins": [entry]}
+        if version is not None:
+            entry["preparation_version"] = version
+            block["preparation_version"] = version
+        else:
+            entry["conversion_method"] = "manual_rigid"
+        (job_dir / "workflow_results.json").write_text(
+            json.dumps({"status": "completed", "results": {"prepare_protein": block}})
+        )
+        return job_dir
+
+    def _metadata(self, job_dir, name):
+        result = save_results_bundle(job_dir, name, "all", 1, {"protein_id": "6lu7"})
+        assert result["success"] is True, result
+        return json.loads((Path(result["bundle_path"]) / "metadata.json").read_text())
+
+    def test_a_post_fix_job_records_its_version(self, tmp_path):
+        metadata = self._metadata(self._job(tmp_path, version=2), "after")
+
+        assert metadata["preparation_version"] == 2
+
+    def test_a_pre_fix_job_claims_no_version_it_did_not_have(self, tmp_path):
+        metadata = self._metadata(self._job(tmp_path, version=None), "before")
+
+        assert metadata.get("preparation_version") is None
+
+    def test_a_job_with_no_results_file_does_not_crash_the_save(self, tmp_path):
+        job_dir = tmp_path / "bare"
+        (job_dir / "docking_results").mkdir(parents=True)
+        (job_dir / "docking_results" / "ATP_docked.pdbqt").write_text("ATOM 1\n")
+
+        metadata = self._metadata(job_dir, "bare")
+
+        assert metadata.get("preparation_version") is None
+        assert metadata["name"] == "bare"
+
+    def test_an_unreadable_results_file_does_not_crash_the_save(self, tmp_path):
+        job_dir = tmp_path / "broken"
+        (job_dir / "docking_results").mkdir(parents=True)
+        (job_dir / "docking_results" / "ATP_docked.pdbqt").write_text("ATOM 1\n")
+        (job_dir / "workflow_results.json").write_text("{not json")
+
+        metadata = self._metadata(job_dir, "broken")
+
+        assert metadata.get("preparation_version") is None

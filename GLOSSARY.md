@@ -25,6 +25,19 @@ The four-character RCSB identifier of a **Receptor** structure.
 A **Receptor** or **Ligand** converted to PDBQT (hydrogens, atom types, torsions) so the
 **Docking engine** can read it.
 
+**Receptor preparation method**:
+How a **Receptor**'s **Prepared structure** was produced: *Meeko Polymer* (pdb2pqr/PROPKA
+protonation at the requested pH, then Meeko's residue templates for AutoDock atom types and
+partial charges) or *manual rigid* (the hand-written writer, which reports no charges and is
+only a labelled fallback). Every preparation result names the one that really ran.
+_Avoid_: conversion method (in prose; it is the result field's name)
+
+**Preparation version**:
+The version of the receptor preparation pipeline that produced a result. It changes when the
+chemistry changes in a way that makes **Affinity** values from different versions
+incomparable, so the Comparison view can warn instead of putting them side by side. A result
+with no preparation version predates versioning.
+
 ## Docking
 
 **Docking box**:

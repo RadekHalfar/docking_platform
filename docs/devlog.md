@@ -14,6 +14,29 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 - Commits: <short SHAs>
 -->
 
+### 2026-12-02 — fix-moldina-exec-bit: the Moldina binary runs from a checkout
+- Status: AWAITING ACCEPTANCE
+- Trigger: CI `Tests` run 46837939886 on `82f1599`, the push of fix-ci-after-stage1. Only the
+  real-docking job failed: both cases raised `PermissionError: [Errno 13] Permission denied:
+  '/workspace/Moldina/moldina'`.
+- Root cause and fix: `Moldina/moldina` was committed as 100644 from Windows. The live stack
+  never hit this, because the moldina image installs its own copy of the binary. The real-docking
+  job, though, runs the binary from the checked-out repo. The fix commits it as 100755.
+  fix-ci-after-stage1's mode test covered only `*.sh`, so a new test checks every committed ELF
+  binary. Two other files have a shebang but stay 100644, because nothing executes them in place:
+  `.playbook/pre-push` is a template the playbook copies into `.git/hooks/`, and
+  `docker_build.ps1` runs through PowerShell.
+- Files: `Moldina/moldina` (mode only), `tests/test_repo_layout.py`
+- Regression test: `tests/test_repo_layout.py::test_committed_binaries_are_executable`. It failed
+  before the fix with `{'Moldina/moldina': '100644'}`.
+- Verified by:
+  - The CI scenario run locally: `git archive <ref>` extracted in `mcp-ligand-preparer:stage1`,
+    then `pytest tests/test_real_docking.py -m image`. Before the fix: `-rw-r--r--`, 2 failed.
+    After it: `-rwxr-xr-x`, 2 passed.
+  - A fresh clone: `python3 -m pytest -q` gave `1594 passed, 95 skipped, 37 deselected`.
+  - `pre-commit run --all-files`: every hook passed. gitleaks over the fix's commits: no leaks.
+- Commits: `82bebdd`
+
 ### 2026-12-02 — fix-ci-after-stage1: CI green on the first push of Stage 1
 - Status: Accepted 2026-12-02
 - Trigger: `/accept-stage 1` pushed `993e97c`. In `ci` run 46827343168 the ratchet failed

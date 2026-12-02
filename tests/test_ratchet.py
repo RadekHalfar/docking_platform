@@ -86,6 +86,19 @@ class TestCheck:
         (repo / "ruff.toml").write_text(RUFF.replace('"F841"]', '"F841", "E711"]'), encoding="utf-8")
         assert _run(repo, "check", "--base", "HEAD").returncode == 0
 
+    def test_a_base_without_the_file_has_no_baseline_to_grow(self, tmp_path):
+        """The push that introduces ruff.toml compares against a base that has none."""
+        _git(tmp_path, "init", "-q")
+        (tmp_path / ".importlinter").write_text(LINTER, encoding="utf-8")
+        _git(tmp_path, "add", "-A")
+        _git(tmp_path, "commit", "-q", "-m", "before the baseline")
+        (tmp_path / "ruff.toml").write_text(RUFF, encoding="utf-8")
+        _git(tmp_path, "add", "-A")
+        _git(tmp_path, "commit", "-q", "-m", "introduce the baseline")
+        out = _run(tmp_path, "check", "--base", "HEAD~1")
+        assert out.returncode == 0, out.stdout + out.stderr
+        assert "ruff_baseline: no ruff.toml at the base -> 2" in out.stdout
+
     def test_an_unknown_base_is_an_error(self, repo):
         assert _run(repo, "check", "--base", "nope").returncode == 2
 

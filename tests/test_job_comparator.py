@@ -175,3 +175,94 @@ class TestCompareJobs:
         comparison = compare_jobs([str(job_a), str(job_b)])
 
         assert comparison["algorithms"] == ["vina", "moldina"]
+
+
+class TestPreparationOfEachJob:
+    """CF-3: the receptor fix makes every earlier affinity incomparable, so a comparison
+    has to carry which preparation pipeline produced each job's receptor."""
+
+    @staticmethod
+    def _write(job_dir, *, version, method, charges="amber", affinity=-8.0):
+        job_dir.mkdir(parents=True, exist_ok=True)
+        entry = {"id": "6LU7", "conversion_method": method}
+        block = {"status": "ok", "prepared_proteins": [entry]}
+        if version is not None:
+            entry.update(
+                preparation_version=version, charges=charges, ph_applied=True,
+                ph_method="propka",
+            )
+            block["preparation_version"] = version
+        (job_dir / "workflow_results.json").write_text(
+            json.dumps(
+                {
+                    "status": "completed",
+                    "results": {
+                        "dock": {"results": [{"ligand_id": "ATP", "best_affinity": affinity}]},
+                        "prepare_protein": block,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        return str(job_dir)
+
+    def test_each_job_gets_one_preparation_entry_aligned_with_jobs(self, tmp_path):
+        new = self._write(tmp_path / "new", version=2, method="meeko_polymer")
+        old = self._write(tmp_path / "old", version=None, method="manual_rigid", affinity=-7.0)
+
+        comparison = compare_jobs([new, old])
+
+        assert len(comparison["preparation"]) == len(comparison["jobs"]) == 2
+        assert comparison["preparation"][0] == {
+            "version": 2, "method": "meeko_polymer", "charges": "amber",
+        }
+
+    def test_a_pre_stage_run_claims_no_version_it_did_not_have(self, tmp_path):
+        old = self._write(tmp_path / "old", version=None, method="manual_rigid")
+
+        preparation = compare_jobs([old])["preparation"][0]
+
+        assert preparation["version"] is None
+        assert preparation["method"] == "manual_rigid"
+        assert preparation["charges"] is None
+
+    def test_two_runs_of_the_same_pipeline_compare_equal(self, tmp_path):
+        first = self._write(tmp_path / "a", version=2, method="meeko_polymer")
+        second = self._write(tmp_path / "b", version=2, method="meeko_polymer", affinity=-7.5)
+
+        preparation = compare_jobs([first, second])["preparation"]
+
+        assert preparation[0] == preparation[1]
+
+    def test_a_fallback_run_is_distinguishable_from_a_polymer_run(self, tmp_path):
+        """Both are version 2, but one has no real charges, so they are not comparable."""
+        polymer = self._write(tmp_path / "p", version=2, method="meeko_polymer")
+        fallback = self._write(
+            tmp_path / "f", version=2, method="manual_rigid", charges="none", affinity=-7.0
+        )
+
+        preparation = compare_jobs([polymer, fallback])["preparation"]
+
+        assert preparation[0] != preparation[1]
+
+    def test_a_results_file_with_no_prepare_protein_step_still_compares(self, tmp_path):
+        job_dir = tmp_path / "nostep"
+        job_dir.mkdir()
+        (job_dir / "workflow_results.json").write_text(
+            json.dumps(
+                {
+                    "status": "completed",
+                    "results": {
+                        "dock": {"results": [{"ligand_id": "ATP", "best_affinity": -6.0}]}
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        comparison = compare_jobs([str(job_dir)])
+
+        assert comparison["preparation"] == [
+            {"version": None, "method": None, "charges": None}
+        ]
+        assert comparison["affinities"] == [[-6.0]]

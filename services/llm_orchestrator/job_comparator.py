@@ -46,6 +46,28 @@ def _affinities(data: Dict[str, Any]) -> Dict[str, Optional[float]]:
     return affinities
 
 
+def _preparation_of(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Which receptor preparation produced this job's results.
+
+    The receptor fix changed every affinity the platform produces, so two runs prepared
+    by different pipelines are not comparable and the Comparison view has to be able to
+    say so. Read from the step result rather than the run's timestamp, because
+    `workflow_results.json` merges steps across runs and can hold a `prepare_protein`
+    block older than its `dock` block.
+
+    Every lookup tolerates absence: a run from before the fix has no `preparation_version`
+    key, and a results file need not hold a `prepare_protein` step at all.
+    """
+    step = data.get("results", {}).get("prepare_protein") or {}
+    proteins = step.get("prepared_proteins") or []
+    first = proteins[0] if proteins else {}
+    return {
+        "version": step.get("preparation_version", first.get("preparation_version")),
+        "method": first.get("conversion_method"),
+        "charges": first.get("charges"),
+    }
+
+
 def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
     """
     Compare binding affinities across multiple completed job runs.
@@ -58,6 +80,9 @@ def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
                    shared by several jobs gets each one's directory
                    basename appended, so every column is distinct),
           "algorithms": docking_algorithm per job, aligned with "jobs",
+          "preparation": {version, method, charges} per job, aligned with
+                   "jobs"; a run from before the receptor fix reads as
+                   version None, so a cross-version comparison is visible,
           "affinities": list-of-lists [ligand_idx][job_idx] = float|None,
           "best_per_ligand": {ligand_id: (job_name, affinity)}
         }
@@ -75,6 +100,7 @@ def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
         f"{name} ({Path(d).name})" if name in shared else name for name, d in zip(job_names, job_dirs)
     ]
     algorithms = [docking_algorithm_of(data.get("results", {}).get("dock")) for data in per_job_data]
+    preparation = [_preparation_of(data) for data in per_job_data]
     per_job_affinities = [_affinities(data) for data in per_job_data]
 
     ligands = sorted({ligand_id for affinities in per_job_affinities for ligand_id in affinities})
@@ -95,6 +121,7 @@ def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
         "ligands": ligands,
         "jobs": job_names,
         "algorithms": algorithms,
+        "preparation": preparation,
         "affinities": affinity_table,
         "best_per_ligand": best_per_ligand,
     }

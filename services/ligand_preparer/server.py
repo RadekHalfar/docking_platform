@@ -4,6 +4,8 @@ Ligand Preparer MCP Server
 Exposes prepare_ligands tool via JSON-RPC.
 """
 import logging
+from typing import List, Optional
+
 from common.mcp_base import MCPServer
 from common.mcp_bootstrap import build_service_arg_parser, resolve_cache_dir, resolve_port
 from common.mcp_tooling import build_tool_parameters, register_mcp_tool
@@ -62,22 +64,38 @@ class LigandPreparerServer(MCPServer):
                 ("optimize", "boolean", "Optimize 3D structure with force field (default: true)"),
             ]),
             returns={
+                "status": "string",
                 "prepared_ligands": "array",
-                "total": "number",
-                "total_ligands": "number",
+                "errors": "array",
                 "successful": "number",
                 "failed": "number",
-                "errors": "array",
-                "status": "string"
+                "total": "number",
+                "total_ligands": "number",
+                "preparation_version": "number",
+                # Per prepared ligand, listed flat as the receptor tool lists its own.
+                "charges": "string",
+                "ph_applied": "boolean",
+                "ph_method": "string",
+                "repairs": "array",
+                "conversion_method": "string",
+                "rotatable_bonds": "number",
+                "fallback_reason": "string",
+                "warnings": "array",
+                "tool_versions": "object",
             },
         )
 
         def convert_docked_poses_handler(
             pose_results: list,
             output_dir: str,
-            formats: list = None,
+            formats: Optional[List[str]] = None,
         ) -> dict:
-            """Handler for convert_docked_poses tool."""
+            """Handler for convert_docked_poses tool.
+
+            `formats` is annotated Optional and the tuple is built here, inside the call:
+            a `list = None` default is a type error that a caller passing no formats would
+            only meet at runtime.
+            """
             kwargs = {}
             if formats:
                 kwargs["formats"] = tuple(formats)
@@ -103,9 +121,17 @@ class LigandPreparerServer(MCPServer):
                 ("formats", "array", "Output formats to write: any of 'sdf', 'pdb', 'mol2' (default: all three; PDBQT is never generated here since it's already the native docked-pose file)"),
             ]),
             returns={
+                # `partial` joins `ok` and `failed`: some ligand's poses were lost, and
+                # every lost pose file is named in `errors` with its reason.
+                "status": "string",
                 "converted": "array",
                 "errors": "array",
-                "status": "string"
+                # Per converted ligand.
+                "conversion_method": "string",
+                "num_poses": "number",
+                "sdf_path": "string",
+                "pdb_path": "string",
+                "mol2_path": "string",
             },
         )
 

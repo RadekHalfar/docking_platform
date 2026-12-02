@@ -1,6 +1,6 @@
 # Stage 3 — A2: ligand preparation integrity
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 Design approved 2026-12-02 (owner, no requested changes; the two forks the design put to the
 owner were answered during it — metal-coordinated ligands are supported, and ligand `ph` keeps
 the input's coordinates)
@@ -16,6 +16,7 @@ pH-2.0 case, so the metal check is a pH check as well. Nothing was weakened: 39 
 A14 parametrised over both pH values, two added), and the amended set passes against the three
 slices built so far (chemistry tier 77 passed / 3 failed, the 3 being the unbuilt pose-conversion
 slice). The error was in this design's own text, not in the checks.
+Amendment approved 2026-12-02 (owner, no requested changes); the frozen set is the amended one.
 
 Kind: **defect** · Module: M1 · Closes: R0-2, R0-27, R0-76 (ligand part), R0-77
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`), the R0 standards item

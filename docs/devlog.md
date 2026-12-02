@@ -15,7 +15,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 -->
 
 ### 2026-12-02 — fix-moldina-exec-bit: the Moldina binary runs from a checkout
-- Status: AWAITING ACCEPTANCE
+- Status: Accepted 2026-12-02
 - Trigger: CI `Tests` run 46837939886 on `82f1599`, the push of fix-ci-after-stage1. Only the
   real-docking job failed: both cases raised `PermissionError: [Errno 13] Permission denied:
   '/workspace/Moldina/moldina'`.

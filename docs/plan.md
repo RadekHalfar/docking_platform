@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: check fix-moldina-exec-bit (docs/devlog.md), then `/accept-stage fix-moldina-exec-bit accepted` (push, CI check) or findings. Then `/plan-stage 2` (A1 — receptor preparation integrity).
+**Next step:** owner: `/plan-stage 2` (A1 — receptor preparation integrity). Stage 1, fix-ci-after-stage1 and fix-moldina-exec-bit accepted 2026-12-02; the `.scratch/stage1-findings` HEM issue waits for Stage 3's design.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

@@ -1,6 +1,12 @@
 # Stage 3 — A2: ligand preparation integrity
 
-Status: DESIGNING
+Status: IN PROGRESS
+Design approved 2026-12-02 (owner, no requested changes; the two forks the design put to the
+owner were answered during it — metal-coordinated ligands are supported, and ligand `ph` keeps
+the input's coordinates)
+Spec tests written and committed 2026-12-02: 36 checks (A1-A36) across five tiers;
+characterisation 36 passed against the pre-stage code, host-tier acceptance 15 failed / 10
+passed, which is the work this stage does.
 
 Kind: **defect** · Module: M1 · Closes: R0-2, R0-27, R0-76 (ligand part), R0-77
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`), the R0 standards item

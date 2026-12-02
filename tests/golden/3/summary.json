@@ -1,0 +1,43 @@
+{
+  "default_ph_7.4": {
+    "atom_types": {
+      "C": 34,
+      "Fe": 1,
+      "N": 4,
+      "OA": 4
+    },
+    "atoms": 43,
+    "charges": "gasteiger",
+    "conversion_method": "meeko",
+    "ph_applied": true,
+    "ph_method": "dimorphite-dl",
+    "preparation_version": 2,
+    "repairs": [
+      "metal_ligated_charge"
+    ],
+    "rotatable_bonds": 8,
+    "torsdof": 8,
+    "warnings": []
+  },
+  "ph_2.0": {
+    "atom_types": {
+      "C": 34,
+      "Fe": 1,
+      "HD": 2,
+      "N": 4,
+      "OA": 4
+    },
+    "atoms": 45,
+    "charges": "gasteiger",
+    "conversion_method": "meeko",
+    "ph_applied": true,
+    "ph_method": "dimorphite-dl",
+    "preparation_version": 2,
+    "repairs": [
+      "metal_ligated_charge"
+    ],
+    "rotatable_bonds": 10,
+    "torsdof": 10,
+    "warnings": []
+  }
+}

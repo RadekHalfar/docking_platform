@@ -7,3 +7,7 @@
 # they must stay at LF even though this repo is cloned with core.autocrlf=true. Scoped to the
 # golden set on purpose: tests/fixtures keeps whatever line endings it has today.
 tests/golden/** text eol=lf
+
+# The salt that the refusal checks read is compared by RDKit's SDF parser inside the same
+# container, so it needs the same guarantee even though it lives outside the golden set.
+tests/fixtures/sodium_acetate.sdf text eol=lf

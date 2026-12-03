@@ -133,7 +133,7 @@ exceeded (see `services/moldina_runner/__init__.py`). A very large batch (hundre
 ligands — e.g. an entire multi-molecule SDF screen, see
 [Multi-Molecule SDF Files](LIGAND_PREPARATION.md#multi-molecule-sdf-files)) can therefore
 take hours, and the whole `dock` step is one long-running MCP call. The runner writes
-`docking_progress.json` as ligands finish, so the GUI shows live per-ligand progress, but
+`docking_progress_<run_id>.json` as ligands finish, so the GUI shows live per-ligand progress, but
 the results themselves arrive when the call completes (or is stopped).
 
 ### Optional parallel docking

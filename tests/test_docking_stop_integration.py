@@ -11,8 +11,9 @@ stack's orchestrator_output volume with the services. Outside that container
 (DOCKING_HARNESS_INSIDE unset) the test skips.
 
 Drives the same path the GUI's Stop button does: an OrchestratorBridge
-runs the real workflow; once docking_progress.json shows a ligand in
-progress, bridge.request_stop() is called and the run must end as
+runs the real workflow; once the current run's progress file (found through
+current_docking_run.json) shows a ligand in progress, bridge.request_stop()
+writes that run's stop flag and the run must end as
 "cancelled" quickly, with the dock step reporting ``stopped`` -- instead of
 docking every remaining ligand first. The job directory is removed
 afterwards, pass or fail.
@@ -26,6 +27,7 @@ import uuid
 import pytest
 import requests
 
+from common.docking_stop import current_run_file
 from services.llm_orchestrator.orchestrator import WorkflowOrchestrator
 from ui.orchestrator_bridge import OrchestratorBridge
 
@@ -64,7 +66,7 @@ def test_stop_during_docking_halts_within_seconds(live_stack):
     output_base = WorkflowOrchestrator().output_base
     job_id = f"job_stoptest_{uuid.uuid4().hex[:8]}"
     job_dir = output_base / job_id
-    progress_file = job_dir / "docking_results" / "docking_progress.json"
+    docking_dir = job_dir / "docking_results"
     workflow = {
         "services": ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"],
         "parameters": {
@@ -82,7 +84,7 @@ def test_stop_during_docking_halts_within_seconds(live_stack):
 
         deadline = time.monotonic() + WAIT_FOR_DOCKING_S
         while time.monotonic() < deadline and bridge.is_running():
-            progress = _read_progress(progress_file)
+            progress = _read_progress(current_run_file(docking_dir, "progress"))
             if progress and progress.get("in_progress"):
                 break
             time.sleep(1)
@@ -106,6 +108,8 @@ def test_stop_during_docking_halts_within_seconds(live_stack):
         assert dock["stopped"] is True
         assert dock["skipped"] >= 1
         assert "visualize" not in result["results"]
+        progress_file = current_run_file(docking_dir, "progress")
+        assert progress_file.name == f"docking_progress_{dock['run_id']}.json"
         assert _read_progress(progress_file)["status"] == "stopped"
         assert latency < MAX_STOP_LATENCY_S
     finally:

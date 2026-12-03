@@ -30,7 +30,7 @@ below, and it doesn't match every row.
 
 `run_docking` takes `docking_algorithm`: `"moldina"` (default) or `"vina"`.
 Both run the committed `moldina` binary, in the same container, with the
-same `center.txt` (center/size only) and the same shared flags. The only
+same `center_<run_id>.txt` (center/size only) and the same shared flags. The only
 difference is on the command line (`_build_docking_command()` in
 `services/moldina_runner/__init__.py`):
 
@@ -78,9 +78,9 @@ limited to 10 CPUs):
   ([DOCKING_PARAMETERS.md](DOCKING_PARAMETERS.md#docking_algorithm---search-algorithm)).
 
 Both modes write the same `<ligand>_out.pdbqt` and
-`<ligand>_moldina_output.log`. The result dict and `parameters.txt` record
-`docking_algorithm`. `parameters.txt` lists `population`/`search_alg_PSO` only
-for PSO runs.
+`<ligand>_moldina_output.log`. The result dict and `parameters_<run_id>.txt`
+record `docking_algorithm`. `parameters_<run_id>.txt` lists
+`population`/`search_alg_PSO` only for PSO runs.
 
 ## Installation
 
@@ -151,7 +151,8 @@ results = runner.run_moldina_docking(
 
 # Results structure
 {
-    "status": "ok",          # "stopped" when a stop was requested mid-run
+    "status": "ok",          # "partial" when some ligand failed; "stopped" after a stop request
+    "run_id": "3f9c0a1b2c4d",  # the Docking run id naming the per-run files
     "docking_algorithm": "moldina",  # which search produced these results
     "stopped": False,        # True when the run was stopped (see below)
     "skipped": 0,            # ligands never docked because of the stop
@@ -160,9 +161,11 @@ results = runner.run_moldina_docking(
     "total": 2,
     "successful": 2,
     "failed": 0,             # ligands whose Moldina run failed (not stopped ones)
-    "errors": [],            # one message per failed ligand
-    "config_file": "docking_results/center.txt",
-    "parameters_file": "docking_results/parameters.txt",
+    "errors": [],            # one "<ligand_id>: <reason>" per failed ligand
+    "failed_ligands": [],    # one {"ligand_id", "ligand_path", "error"} per failed ligand
+    "config_file": "docking_results/center_3f9c0a1b2c4d.txt",
+    "parameters_file": "docking_results/parameters_3f9c0a1b2c4d.txt",
+    "progress_file": "docking_results/docking_progress_3f9c0a1b2c4d.json",
     "output_dir": "docking_results",
     "results": [
         {
@@ -190,20 +193,24 @@ results = runner.run_moldina_docking(
 
 ### Stopping a run
 
-A batch can be stopped while it runs by creating a `STOP_REQUESTED` file in
-its `output_dir` (`common/docking_stop.py` — the GUI's **Stop** button does
-this through `OrchestratorBridge.request_stop()`). The runner checks for it
+A batch can be stopped while it runs by creating its own stop flag,
+`STOP_REQUESTED_<run_id>`, in its `output_dir` (`common/docking_stop.py` — the
+GUI's **Stop** button does this through `OrchestratorBridge.request_stop()`,
+which finds the run through `current_docking_run.json`). The runner checks for it
 before each ligand and every 0.5 s while a ligand is docking:
 
 - no further ligands start;
 - a running Moldina process is terminated (SIGTERM, then SIGKILL after 5 s)
   and its ligand counts as `skipped`, not `failed`;
 - the response has `"status": "stopped"`, `"stopped": true`, and
-  `docking_progress.json` ends with `"status": "stopped"`. A stopped run
-  never raises "failed for all ligands", even if nothing was docked.
+  `docking_progress_<run_id>.json` ends with `"status": "stopped"`. A stopped
+  run never raises "failed for all ligands", even if nothing was docked.
 
-The runner only reads the flag; the orchestrator removes a stale one right
-before each dock step, so a later run isn't stopped by an old request. On
+Nobody deletes a flag: every run has a new run id, so a flag left by an
+earlier run never stops a later one. A `run_docking` call that hits the
+server's tool timeout stops its own run, and so does the orchestrator when its
+own call fails, so an abandoned run frees its slot. While a run is live in an
+`output_dir`, a second call into it is refused. On
 Windows/WSL (dev mode) terminating `wsl.exe` may not stop the Linux-side
 process; the Docker deployment runs Moldina directly and isn't affected.
 
@@ -317,10 +324,17 @@ The runner doesn't pass Moldina a `--log` file, so there is no
 
 Once per run, in the output directory:
 
-3. **center.txt** - The box center and size passed to Moldina
-4. **parameters.txt** - The search parameters used (algorithm, population,
-   exhaustiveness, cpu, modes, energy range)
-5. **docking_progress.json** - Live per-ligand progress (read by the GUI)
+3. **center_<run_id>.txt** - The box center and size passed to Moldina
+4. **parameters_<run_id>.txt** - The search parameters used (run id, algorithm,
+   population, exhaustiveness, cpu, modes, energy range)
+5. **docking_progress_<run_id>.json** - Live per-ligand progress (read by the
+   GUI); it always ends `completed`, `failed` or `stopped`
+6. **current_docking_run.json** - Written by the orchestrator before each
+   call: which run id is current in this folder
+
+Job folders from before run ids have the fixed names `center.txt`,
+`parameters.txt`, `docking_progress.json` and `STOP_REQUESTED`; the readers
+fall back to them.
 
 ### Log File Format
 

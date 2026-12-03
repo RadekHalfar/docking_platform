@@ -87,6 +87,14 @@ The search the **Docking engine** runs: *Moldina* (particle swarm optimisation) 
 **Docking engine**:
 The Moldina program, which runs either **Docking algorithm**.
 
+**Docking run id**:
+The identifier of one docking run (one `run_docking` call) within a job's docking folder.
+Every per-run file carries it in its name — the **Docking box** file `center_<id>.txt`,
+`parameters_<id>.txt`, the progress file `docking_progress_<id>.json` and the stop flag
+`STOP_REQUESTED_<id>` — so two runs into one folder never share them. The orchestrator mints
+it and points `current_docking_run.json` at it before the call.
+_Avoid_: job id (a job holds many runs), session id
+
 **Pose**:
 One placement of a **Ligand** in the **Docking box** produced by a docking run, with its
 **Affinity**.

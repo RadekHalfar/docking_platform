@@ -1,0 +1,127 @@
+# Contract: rcsb-downloader
+
+| Field | Value |
+|---|---|
+| Version | 1.0.0 |
+| Status | draft (result fields; Stage 14 assembles the full tool contract) |
+| Producer (owner) | `services/rcsb_downloader` |
+| Consumers | `services/llm_orchestrator` (`download_structures`), the CLI's ligand search in `nlp_orchestrator.py` (`search_ligands`) |
+| Format | JSON (the tool results) and the downloaded structure files |
+| Machine-readable definition | none yet — Stage 14 writes `contracts/rcsb-downloader/` |
+| Examples | the real example below; Stage 14 moves it to `contracts/rcsb-downloader/examples/` |
+
+## Purpose
+Fetches a **Receptor** structure by **PDB ID** and **Ligand** structures by RCSB chemical
+component id (or by name) from the RCSB, so the preparers have whole files to work on. The
+orchestrator needs each requested ligand's file or the reason it has none, and needs to know
+when a name was turned into a component id on its behalf.
+
+This page covers the `download_structures` and `search_ligands` result fields and the rule
+for what counts as a downloaded file. Stage 14 assembles the full tool contract.
+
+## Operations or messages
+| Name | Direction | Request / payload | Response | Errors |
+|---|---|---|---|---|
+| `download_structures` | orchestrator → rcsb-downloader | `protein_id`, `ligand_ids`, `enable_name_resolution` (bool, false), `formats` (`{"protein": "pdb"\|"cif", "ligand": "sdf"\|"mol"}`), `save_dir` | the result object below | an invalid or unusable protein fails the call (`-32000`); a ligand that cannot be downloaded is listed in `failed_ligands` |
+| `search_ligands` | CLI → rcsb-downloader | `name` (required), `max_results` (number, 10) | `{query, candidates: [{component_id, name, score}]}` | a search API failure fails the call; a non-numeric `max_results` too |
+
+### `download_structures` result
+| Field | Type | Meaning |
+|---|---|---|
+| `protein_path` | string / null | the saved receptor file, null when no `protein_id` was given |
+| `ligand_paths` | array of string | one saved file per downloaded ligand, in request order |
+| `sources`, `checksums` | object | the URL and MD5 of the protein and of each ligand |
+| `failed_ligands` | array | one `{ligand_id, error}` per ligand that could not be downloaded; always present |
+| `name_resolutions` | array | one `{query, component_id, via}` per ligand name resolved through the RCSB search; always present, `[]` when none |
+| `status` | `"ok"` | the call completed; per-ligand failures are in `failed_ligands` |
+
+`via` is `"search"` for a name that does not look like a component id and was resolved
+before downloading, and `"search_after_not_found"` for an id-shaped token (1–4
+alphanumerics) that RCSB did not have, which is then searched as a name — `"urea"` is not
+the component `UREA`, so it downloads `URE`. Both need `enable_name_resolution: true`. With
+it off, a not-found ligand's error ends `; name resolution is off (enable_name_resolution
+or search_ligands)`. A search with no hit leaves the ligand failed as not found; the
+service never invents a component id.
+
+### `search_ligands`
+`max_results` is coerced once, before the cache is consulted: `int(float(x))` clamped to
+1–50, `None` meaning 10, and anything non-numeric is an error. An identical call is
+answered from the in-memory cache with the same candidates.
+
+### What counts as a downloaded file
+A body is saved only when it is a whole file of the requested format; otherwise the
+download fails (`InvalidStructureBody`) and nothing is written:
+
+| Body | Rule |
+|---|---|
+| any | not empty, and not an HTML page (RCSB answers a missing file with a 404 HTML page) |
+| SDF / MOL | has an `M  END` line |
+| PDB | has an `ATOM` or `HETATM` record and its last non-empty line is the `END` record |
+| mmCIF | starts with `data_` and its last non-empty line is `#` |
+
+The mmCIF ending is the wwPDB archive's convention (true of every file measured), not a
+format guarantee; a false refusal is a visible failure, never a silent one.
+
+Files are written to a temporary file in the target folder and moved into place with
+`os.replace`, readable by other users, so no reader sees a partial file and an interrupted
+write leaves nothing behind. The same holds for the cache copy. A cached file that fails
+the rule is not served and is replaced by a fresh download.
+
+## Semantics
+- **Ordering**: `ligand_paths`, `sources.ligands` and `checksums.ligands` follow
+  `ligand_ids`, skipping failed ligands.
+- **Idempotency and retries**: a repeat call is safe; it is served from the file cache when
+  the cached file passes the rule, and overwrites the files in `save_dir` atomically.
+- **Size and rate limits**: one HTTPS request per uncached file, 30 s timeout each.
+- **Time, ids and units**: component ids are upper-cased; `checksum` is MD5 of the saved
+  file.
+
+## Errors
+| Code | Meaning | Consumer should |
+|---|---|---|
+| entry in `failed_ligands` | that ligand has no file; `error` says why (`Ligand X not found on RCSB`, a network failure, or an unusable body) | report the ligand as skipped |
+| entry in `name_resolutions` | the service chose this component for a name | show the user which component was docked for their name |
+| `-32000 Tool execution failed: Invalid PDB ID ...` / `Failed to download ...` / `... is not usable: ...` | the protein could not be downloaded | stop the workflow |
+
+## Security
+The tool makes outbound HTTPS calls to `files.rcsb.org` and `search.rcsb.org` only, with a
+component id restricted to alphanumerics in the URL. It writes under `save_dir` and its
+cache folder. It holds no credentials. Path confinement of `save_dir` is Stage 17's;
+authentication of the caller is the envelope's, from Stage 13.
+
+## Compatibility policy
+- Additive change (new optional field, new operation): minor version; consumers keep working.
+- Removal, rename or changed meaning: major version, with a deprecation window agreed with
+  every consumer.
+- `failed_ligands` and `name_resolutions` are **required** result fields.
+- Stage 14 adds the schema and pinned consumer copies (`tests/fixtures/contracts/`), checked
+  by `tools/check_contracts.py`.
+
+## Changelog
+| Version | Date | Change | Deprecation window |
+|---|---|---|---|
+| 1.0.0 | 2026-12-03 | Result fields written. Adds `name_resolutions`; an empty, HTML or truncated body is a download failure and is never cached; `max_results` is coerced before the cache | — |
+
+## One real example
+`download_structures(ligand_ids=["urea"], enable_name_resolution=true)` against the live
+RCSB on 2026-12-03 (paths shortened):
+
+```json
+{
+  "protein_path": null,
+  "ligand_paths": ["/tmp/downloads/URE.sdf"],
+  "sources": {
+    "protein": null,
+    "ligands": ["https://files.rcsb.org/ligands/view/URE_ideal.sdf"]
+  },
+  "checksums": {
+    "protein": null,
+    "ligands": ["b913307d115054fbf125aaec66b68761"]
+  },
+  "failed_ligands": [],
+  "name_resolutions": [
+    {"query": "urea", "component_id": "URE", "via": "search_after_not_found"}
+  ],
+  "status": "ok"
+}
+```

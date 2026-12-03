@@ -725,9 +725,9 @@ orchestrator_output/
     │   ├── ATP_out.pdbqt
     │   ├── HEM_out.pdbqt
     │   ├── ATP_moldina_output.log, HEM_moldina_output.log
-    │   ├── center.txt
-    │   ├── parameters.txt
-    │   └── docking_progress.json
+    │   ├── center_<run_id>.txt, parameters_<run_id>.txt
+    │   ├── docking_progress_<run_id>.json
+    │   └── current_docking_run.json
     ├── visualization/
     │   ├── ATP_poses.sdf
     │   ├── ATP_poses.pdb

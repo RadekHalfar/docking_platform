@@ -68,7 +68,7 @@ Downloads protein structures and ligand molecules from RCSB PDB.
 |------|------|----------|-------------|
 | `protein_id` | string | No | PDB identifier (4 characters, e.g., '1ABC'). Omit to skip the protein download (e.g. with a local protein file) |
 | `ligand_ids` | array | No | List of ligand identifiers or names (e.g., ['ATP', 'HEM', 'aspirin']) |
-| `enable_name_resolution` | boolean | No | Resolve ligand names to chem_comp IDs via RCSB search (default: false; the interactive flow uses `search_ligands` plus a user choice instead) |
+| `enable_name_resolution` | boolean | No | Resolve ligand names to chem_comp IDs via RCSB search, including an ID-shaped name RCSB does not have, such as "urea" (default: false; the interactive flow uses `search_ligands` plus a user choice instead) |
 | `formats` | object | No | File formats: `{"protein": "pdb"\|"cif", "ligand": "sdf"\|"mol"}` |
 | `save_dir` | string | No | Directory to save files (default: "./data") |
 
@@ -116,6 +116,7 @@ Downloads protein structures and ligand molecules from RCSB PDB.
       "ligands": ["g7h8i9j0k1l2...", "m3n4o5p6q7r8..."]
     },
     "failed_ligands": [],
+    "name_resolutions": [],
     "status": "ok"
   }
 }
@@ -138,6 +139,24 @@ downloaded doesn't: it is left out of `ligand_paths` and listed in
 `failed_ligands` with the reason, e.g.
 `{"ligand_id": "ATPP", "error": "Ligand ATPP not found on RCSB"}`.
 `failed_ligands` is always present (empty when every ligand was downloaded).
+With name resolution off, a not-found ligand's error adds
+`; name resolution is off (enable_name_resolution or search_ligands)`.
+
+`name_resolutions` is always present too: one
+`{"query", "component_id", "via"}` per ligand name resolved through the RCSB
+search, where `via` is `"search"` for a name resolved before downloading and
+`"search_after_not_found"` for an ID-shaped token RCSB did not have, which is
+then searched as a name (only with `enable_name_resolution`). For example,
+`"urea"` is not the component `UREA`, so it is downloaded as `URE`:
+`{"query": "urea", "component_id": "URE", "via": "search_after_not_found"}`.
+
+A body that is not a whole structure file is a download failure and is never
+saved or cached: an empty body, an HTML page, an SDF without its `M  END` line, a
+PDB without coordinates or its final `END` record, or an mmCIF that does not
+start with `data_` or end with `#`. Files are written through a temporary
+file, so a reader never sees a partial one, and a cached file that fails the
+same check is downloaded again. See
+[contracts/rcsb-downloader.md](contracts/rcsb-downloader.md).
 
 ### Tool: search_ligands
 
@@ -152,9 +171,10 @@ the GUI doesn't call it).
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `name` | string | Yes | Ligand search text (e.g., 'adenosine') |
-| `max_results` | number | No | Maximum number of candidates (default: 10) |
+| `max_results` | number | No | Maximum number of candidates, 1–50 (default: 10). A float or numeric string is truncated to an integer; anything else is an error |
 
-No match gives an empty `candidates` list.
+No match gives an empty `candidates` list. An identical call is answered from
+the service's in-memory cache with the same candidates.
 
 **Response Example:**
 ```json
@@ -574,7 +594,7 @@ is not `initial_atoms - atoms_removed`.
 Performs molecular docking with the Moldina binary via WSL on Windows or natively on Linux, using either Moldina's PSO search (`docking_algorithm="moldina"`, default) or the binary's AutoDock Vina Monte Carlo search (`docking_algorithm="vina"`) — see [MOLDINA_DOCKING.md § Vina mode](MOLDINA_DOCKING.md#vina-mode).
 
 **Docking Process:**
-1. Write the search box to `center.txt` and the run's settings to `parameters.txt`
+1. Write the search box to `center_<run_id>.txt` and the run's settings to `parameters_<run_id>.txt`
 2. Run one Moldina process per ligand (PSO mode adds `--population N --search_alg_PSO`; Vina mode omits both)
 3. Parse docking results and affinities
 4. Return sorted results (best affinity first)
@@ -596,6 +616,7 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
 | `energy_range` | number | No | Max energy difference for modes in kcal/mol (default: 100.0) |
 | `parallel` | boolean | No | Dock up to `max_workers` ligands concurrently (default: false) |
 | `max_workers` | integer | No | Concurrent ligands when `parallel` is true (default: 1); clamped to the ligand count and to the container's CPU budget divided by `cpu` in Vina mode (PSO uses 1 CPU per ligand); the count actually used is returned as `workers` |
+| `run_id` | string | No | The **Docking run id** that names this run's per-run files; 1–64 of `A-Z a-z 0-9 _ -`, generated when omitted. The orchestrator passes its own, so it can stop the run |
 
 **Request Example:**
 ```json
@@ -633,6 +654,7 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
   "result": {
     "status": "ok",
     "stopped": false,
+    "run_id": "3f9c0a1b2c4d",
     "docking_algorithm": "moldina",
     "workers": 1,
     "skipped": 0,
@@ -641,8 +663,10 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
     "successful": 2,
     "failed": 0,
     "errors": [],
-    "config_file": "/data/jobs/job_001/docking/center.txt",
-    "parameters_file": "/data/jobs/job_001/docking/parameters.txt",
+    "failed_ligands": [],
+    "config_file": "/data/jobs/job_001/docking/center_3f9c0a1b2c4d.txt",
+    "parameters_file": "/data/jobs/job_001/docking/parameters_3f9c0a1b2c4d.txt",
+    "progress_file": "/data/jobs/job_001/docking/docking_progress_3f9c0a1b2c4d.json",
     "output_dir": "/data/jobs/job_001/docking",
     "results": [
       {
@@ -697,11 +721,41 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
 - Each ligand's Moldina stdout/stderr is in `<ligand_id>_moldina_output.log`
   in `output_dir`. `log_path` names a `<ligand_id>_out.log` only if one
   exists, and the runner doesn't ask Moldina to write one, so it is `null`
-- `errors` holds one message per ligand whose Moldina run failed
-- A run can be stopped mid-batch by creating `STOP_REQUESTED` in `output_dir`:
-  no further ligands start, running Moldina processes are killed, and the
-  response has `"status": "stopped"`, `"stopped": true` and `skipped` =
-  ligands never docked (see `docs/MOLDINA_DOCKING.md` → "Stopping a run")
+- `status` is `"ok"` when every ligand docked, `"partial"` when some ligand
+  failed (the rest are in `results`), and `"stopped"` after a stop request.
+  When every ligand fails, the call fails with each ligand's error listed.
+- A ligand fails, without stopping the others, when Moldina cannot be run
+  (e.g. a missing binary), its log cannot be written, Moldina exits non-zero,
+  or it exits 0 but produces no poses (`no poses produced (<reason>)`: no mode
+  table in its output, no output file, or an empty one). `errors` holds one
+  `"<ligand_id>: <reason>"` per failure and `failed_ligands` one
+  `{"ligand_id", "ligand_path", "error"}`.
+- Two ligand paths with the same file stem (from two folders, or one path
+  twice) are refused before anything is written, because their pose and log
+  files would share names.
+- One run at a time per `output_dir`: a second call into a folder whose run is
+  still live is refused, naming the live run id.
+- Per-run files carry the run id: `center_<run_id>.txt` (the Docking box),
+  `parameters_<run_id>.txt`, `docking_progress_<run_id>.json` and the stop flag
+  `STOP_REQUESTED_<run_id>`. The orchestrator writes
+  `current_docking_run.json` (`{"run_id", "started_at"}`) before each call;
+  the GUI and `benchmark_docking.py` find the current run through it, and read
+  the fixed names (`docking_progress.json`, `center.txt`) in job folders from
+  before run ids.
+- `docking_progress_<run_id>.json` is
+  `{"run_id", "total", "completed", "failed", "status", "in_progress", "error"?}`;
+  `status` is `running` while docking and always ends `completed` (at least
+  one ligand docked), `failed` (none docked, or the run raised; `error` says
+  why) or `stopped`. Folders from before run ids may say `done`.
+- A run is stopped mid-batch by creating `STOP_REQUESTED_<run_id>` in
+  `output_dir` (`common/docking_stop.request_docking_stop`): no further
+  ligands start, running Moldina processes are killed, and the response has
+  `"status": "stopped"`, `"stopped": true` and `skipped` = ligands never
+  docked (see `docs/MOLDINA_DOCKING.md` → "Stopping a run"). A call that hits
+  the server's tool timeout stops its own run this way (the `-32003` message
+  ends `; stop requested`), and so does the orchestrator when its own
+  `run_docking` call fails. See
+  [contracts/moldina-runner.md](contracts/moldina-runner.md)
 - `workers` is how many ligands were docked at a time after the server's
   clamp; `benchmark_docking.py` labels its rows with it.
 - Population size should be ≥ 5; recommended: 100 × rotatable_bonds

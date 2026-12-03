@@ -274,7 +274,7 @@ needs; keeping a cofactor would need a Meeko residue template for it.
   else is rejected — by the workflow parser's clarification prompt, and by
   `run_docking` itself with a `ValueError`.
 - **What changes:** both modes run the same committed `moldina` binary with
-  the same `center.txt`. `"moldina"` adds `--population N --search_alg_PSO`
+  the same `center_<run_id>.txt`. `"moldina"` adds `--population N --search_alg_PSO`
   (Particle Swarm Optimization); `"vina"` omits both, so the binary runs
   AutoDock Vina's own Monte Carlo search. See
   [MOLDINA_DOCKING.md § Vina mode](MOLDINA_DOCKING.md#vina-mode) for exactly
@@ -283,7 +283,7 @@ needs; keeping a cofactor would need a Meeko residue template for it.
   `cpu` are Vina-only: measured on the committed binary, PSO's run time and
   search are unaffected by them (see the same section).
 - **Recorded:** in the dock result (`docking_algorithm` key) and in
-  `parameters.txt`. Changing it reruns dock and visualize only.
+  `parameters_<run_id>.txt`. Changing it reruns dock and visualize only.
 - **GUI:** the **Docking algorithm** selector at the top of the Advanced
   expander ("Moldina (PSO)" / "Vina (Monte Carlo)"); "use vina" / "switch to
   PSO" in chat moves it too. Switching resets "Max parallel workers" to the

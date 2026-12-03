@@ -3,7 +3,7 @@
   "project": "Molecular Docking Platform",
   "goal": "Turn a plain request — \"dock ATP into 6LU7\" — into a finished docking run with poses you can view, download and compare, from a web page on your own computer. Nothing to install but Docker, no scripting, and every number the platform reports has to be one you could defend in a paper.",
   "nowHappening": "The platform already runs end to end. The current work is a staged rebuild of the parts whose output could not be trusted: first the chemistry (protein and ligand preparation, the docking runner), then the saved state and history, then the internal contracts, security and packaging.",
-  "nextStep": "Review R1 (the independent check of stages 1-3) is done. Next: design Stage 4, which makes every docking run end in a clear finished-or-failed state.",
+  "nextStep": "Stage 4 is built and waiting for the owner's acceptance test: every docking run now ends finished, failed or stopped, one bad ligand no longer stops the batch, each run has its own files, and bad RCSB downloads are never cached.",
   "groups": [
     {
       "id": "chem",
@@ -141,14 +141,15 @@
       "id": "4",
       "group": "chem",
       "title": "A docking run always ends in a clear state",
-      "status": "todo",
+      "status": "progress",
       "plain": "Today a docking run can be left showing 'running' forever if something goes wrong mid-way, one failed ligand can abort the whole batch, and two runs in the same output folder can mix up their docking boxes. A truncated or wrong download from RCSB can also become a permanent cached file that silently poisons every later run. This stage makes every run end as finished or failed, keeps the other ligands going when one fails, gives each run its own files, and never caches a bad download.",
-      "testSummary": "You will be able to break one ligand in a batch and still get the others docked, with the progress clearly marked failed rather than stuck at 'running'.",
+      "testSummary": "Break one ligand in a batch and the others still dock; the run's progress file says completed (with one failure), never stuck at 'running'.",
       "steps": [
-        "Start a two-ligand run where one ligand cannot be docked.",
+        "Start a two-ligand run where one ligand cannot be docked (for example, a ligand file Moldina rejects).",
         "The run finishes with one docked pose and one named per-ligand failure, visible in the Session Log.",
-        "`docking_results\\docking_progress.json` in the job folder ends as `failed` or `completed` — never `running`.",
-        "Searching for a ligand by name (e.g. `urea`) resolves to the right component instead of failing."
+        "In the job folder, `docking_results\\current_docking_run.json` names the run, and `docking_results\\docking_progress_<run id>.json` ends as `completed` (or `failed` if nothing docked) — never `running`.",
+        "Press Stop during a longer run: it halts within seconds, and the next run in the same session is not stopped by the old request.",
+        "Name lookups: `download_structures` with name resolution switched on turns `urea` into `URE`. The workflow itself keeps name resolution off and asks you to pick from a search instead, so this is checked by the stage's automatic tests rather than from the GUI."
       ]
     },
     {
@@ -414,7 +415,9 @@
       "status": "todo",
       "plain": "Independent check of the docking runner, the validation benchmark and the file-integrity work.",
       "testSummary": "The result is a findings report in docs/reviews/.",
-      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+      "steps": [
+        "Read the report in `docs/reviews/` once this review has run."
+      ]
     },
     {
       "id": "R3",
@@ -423,7 +426,9 @@
       "status": "todo",
       "plain": "Independent check of the input handling, the web form guards and the CLI gates.",
       "testSummary": "The result is a findings report in docs/reviews/.",
-      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+      "steps": [
+        "Read the report in `docs/reviews/` once this review has run."
+      ]
     },
     {
       "id": "R4",
@@ -432,7 +437,9 @@
       "status": "todo",
       "plain": "Independent check of the run record, the shared session module and the AI interface.",
       "testSummary": "The result is a findings report in docs/reviews/.",
-      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+      "steps": [
+        "Read the report in `docs/reviews/` once this review has run."
+      ]
     },
     {
       "id": "X1",
@@ -441,7 +448,9 @@
       "status": "todo",
       "plain": "Once the contracts are written down, a reviewer checks both the service that produces each message and the code that consumes it against the documented shape — the check that keeps separately deployed parts from drifting.",
       "testSummary": "The result is a findings report in docs/reviews/.",
-      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+      "steps": [
+        "Read the report in `docs/reviews/` once this review has run."
+      ]
     },
     {
       "id": "R5",
@@ -450,7 +459,9 @@
       "status": "todo",
       "plain": "Independent check of the AI-boundary validation, the service interface and the contracts, re-checking the compatibility review's findings.",
       "testSummary": "The result is a findings report in docs/reviews/.",
-      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+      "steps": [
+        "Read the report in `docs/reviews/` once this review has run."
+      ]
     },
     {
       "id": "R6",
@@ -459,7 +470,9 @@
       "status": "todo",
       "plain": "Independent check of the workflow runner, the credential handling and the path confinement.",
       "testSummary": "The result is a findings report in docs/reviews/.",
-      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+      "steps": [
+        "Read the report in `docs/reviews/` once this review has run."
+      ]
     },
     {
       "id": "R7",
@@ -468,7 +481,9 @@
       "status": "todo",
       "plain": "Independent check of the image pinning, the installer and the documentation pass.",
       "testSummary": "The result is a findings report in docs/reviews/.",
-      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+      "steps": [
+        "Read the report in `docs/reviews/` once this review has run."
+      ]
     },
     {
       "id": "R8",
@@ -477,7 +492,9 @@
       "status": "todo",
       "plain": "Independent check of the final clean-up stages.",
       "testSummary": "The result is a findings report in docs/reviews/.",
-      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+      "steps": [
+        "Read the report in `docs/reviews/` once this review has run."
+      ]
     },
     {
       "id": "R9",
@@ -486,7 +503,9 @@
       "status": "todo",
       "plain": "The final gate for the part that runs workflows and keeps your sessions: a deep review that has to pass before that part is considered done.",
       "testSummary": "The result is a findings report in docs/reviews/.",
-      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+      "steps": [
+        "Read the report in `docs/reviews/` once this review has run."
+      ]
     },
     {
       "id": "R10",
@@ -495,7 +514,9 @@
       "status": "todo",
       "plain": "The final gate for the two front ends, including a hand review of the one large file the architecture tool cannot check.",
       "testSummary": "The result is a findings report in docs/reviews/.",
-      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+      "steps": [
+        "Read the report in `docs/reviews/` once this review has run."
+      ]
     },
     {
       "id": "R11",
@@ -504,7 +525,9 @@
       "status": "todo",
       "plain": "The final gate for download, protein preparation, ligand preparation and docking — including a re-check that the scientific output is still what stage 5 measured.",
       "testSummary": "The result is a findings report in docs/reviews/.",
-      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+      "steps": [
+        "Read the report in `docs/reviews/` once this review has run."
+      ]
     },
     {
       "id": "R12",
@@ -513,7 +536,9 @@
       "status": "todo",
       "plain": "The final gate for the installer, the build scripts, the example scripts, the CI setup and the documentation tree.",
       "testSummary": "The result is a findings report in docs/reviews/.",
-      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+      "steps": [
+        "Read the report in `docs/reviews/` once this review has run."
+      ]
     }
   ]
 }

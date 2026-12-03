@@ -1,6 +1,6 @@
 # Stage 4 — A3: docking runner and RCSB result integrity
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Design approved 2026-12-03 (owner, no changes requested).
 Acceptance amended 2026-12-03: the characterisation stop-flag check writes and docks under a run id (`charstop`) instead of the legacy flag, which the design no longer honours; the RCSB good-body check gained the `assert` Stage 1's assertion-free guard requires (Build notes, items 1 and 2).
@@ -390,8 +390,111 @@ to 2 s and a snapshot only counts as terminal once written; regression tests in
    `tests/acceptance/1/...::test_no_test_in_the_suite_is_assertion_free` fails. Proposed
    change: `assert validate_structure_body(GOOD_BODIES[file_format], file_format) is None`.
 
-## Close report
+## Close report (2026-12-03)
+
+**Delivered:** Every docking run now ends its progress file `completed`, `failed` or
+`stopped`: a missing binary or an unwritable log fails that ligand by name instead of
+aborting the batch, an exit 0 with no mode table or no non-empty output PDBQT is "no poses
+produced", and any other exception ends the run `failed`. Per-run files carry a Docking run id
+that the orchestrator mints and records in `current_docking_run.json` before the call, so two
+runs never share a Docking box or a stop flag; the GUI, the Stop button and
+`benchmark_docking.py` read through that pointer and still read old job folders.
+`moldina-runner` refuses duplicate ligand stems and a second live run per folder, and a call
+that times out (server or client side) stops the run it started. RCSB downloads and cache
+entries are validated and written atomically, `max_results` agrees fresh and cached, and
+"urea" resolves to `URE`. Both tool contracts got their result-field sections with a real
+example.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `2065 passed, 117 skipped, 56 deselected` · spec tests: `python3 -m pytest tests/acceptance/4 tests/characterization/4` → `130 passed, 4 deselected` (acceptance 88 host + characterisation 42); image tier in `mcp-moldina-runner:stage4` (A38, A39) → `2 passed`; live RCSB `-m integration` (A40) → `2 passed`; Docker tier A41 `DOCKING_IMAGE_TAG=stage4 python3 -m pytest tests/test_docking_stop_integration.py -m docker` → `1 passed` · GUI tier (`mcp-docking-ui:r1close`, repo mounted) → `215 passed` · real dock `tests/test_real_docking.py -m image` in `mcp-ligand-preparer:stage4` → `2 passed` · lint `pre-commit run --all-files` → 6 hooks passed · architecture `lint-imports` (pre-commit hook) → kept · contracts `tools/check_contracts.py` → all valid · ratchet `check --base stage-4-start` → ruff 106 → 106, import-linter ignores 7 → 7 · `tools/ci_guard.py` → clean · types: mypy 2.4.1 in `python:3.12-slim` → 71 errors at `stage-4-start` and 71 at HEAD (none added; the recorded baseline of 69 is stale, issue 03).
+Spec files changed since approval only by the recorded amendment of 2026-12-03 (two lines, `0b5dd4a`).
+
+**Mutation testing:** `tools/mutate.sh --tag stage4 common/docking_stop.py common/mcp_base.py services/moldina_runner/__init__.py services/rcsb_downloader/__init__.py` → first run 1521/2216 killed (68.6%); after the new unit tests (`1eac3f9`) 1613/2216 killed (72.8%), 576 survived, 26 no tests, 1 timeout. Two more survivor groups (`search_ligands` ignoring `max_results`; swapped box axes) are killed by tests added after the second run and not re-measured. The `mutate.sh` baseline first failed on `tests/test_build_status_page.py::test_the_built_page_is_ignored_by_git`, which calls git in the `.git`-less copy; it is now deselected in `pyproject.toml`.
+Survivors, by kind (classified from the run log; not each argued one by one):
+- **Killed only by the frozen acceptance tests**, which mutmut does not run (`pytest_add_cli_args` ignores `tests/acceptance`): result-dict keys, error texts and reason strings (about 180, e.g. `"name_resolutions"` → `"XXname_resolutionsXX"`, the `DockingRunInProgressError` text).
+- **WSL / host detection** (97: `_find_moldina_executable`, `_check_wsl`, `_run_wsl_command`, cgroup reading): Windows-dev-only paths with no Linux test.
+- **Log messages** (42).
+- **Equivalent here**: `mkstemp` prefix/suffix/`dir`, `encoding="UTF-8"`, `unlink(missing_ok=False)` on an existing file, `>=` vs `>` on a monotonic deadline, the 512 → 513 HTML sniff window, `chmod(0o645)` vs `0o644` on the pointer.
+- **Other** (about 250, mostly pre-existing code: default argument values, the stdout parsers' loop flags, `_handle_tool_call`'s error paths). Recorded as one Future Work row.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| `formats.ligand = "mol"` can never download (`HEM_ideal.mol` is a 404) | `services/rcsb_downloader/__init__.py::download_ligand` | curl against files.rcsb.org, 2026-12-03 | drop `mol` or convert from SDF; a contract change | `.scratch/stage4-findings/issues/01-ligand-mol-format-always-404.md` |
+| Five-character component ids (`A1I98`) are rejected | `RCSBDownloader._is_probable_chem_comp_id` | RCSB search for "urea" returns them | accept 1–5 alphanumerics | `.scratch/stage4-findings/issues/02-five-character-component-ids-rejected.md` |
+| The recorded mypy baseline (69) is below the real count (71), already before this stage | `pyproject.toml` `[tool.stage-baselines]` | mypy 2.4.1 at `stage-4-start` and HEAD | find the commit, fix or re-baseline before Stage 15 | `.scratch/stage4-findings/issues/03-mypy-baseline-drift.md` |
+| 576 surviving mutants, ~180 of them only because mutmut skips `tests/acceptance` | `pyproject.toml` `[tool.mutmut]` | the run above | let mutation runs include the stage's acceptance folder, then work the rest | Future Work row (added) |
+| `write_current_run` has no retry for a Windows `PermissionError` on `os.replace` (the progress write has one) | `common/docking_stop.py::write_current_run` | by reading; the GUI that reads the pointer runs in a Linux container | leave until the pointer is read on a Windows host | Future Work row (added) |
+| The amended characterisation test's docstring still says "no run id" | `tests/characterization/4/test_moldina_runner_unchanged.py` | the acceptance-author's amendment report | fix at the next amendment of Stage 4's spec files | Future Work row (added) |
+| mutmut 3.9 warns that `paths_to_mutate` and `tests_dir` are deprecated | `pyproject.toml` `[tool.mutmut]` | every mutation run | rename at the next mutation-tooling change | Future Work row (added) |
+| A killed `moldina-runner` container leaves a progress file at `running` | `services/moldina_runner` | design risk | heartbeat or pid in the snapshot | Future Work row (from the design) |
+
+The design's Files list named `CHANGELOG.md`; the repository has none, so nothing was written there.
+The "urea" fallback runs only with `enable_name_resolution: true`, and the orchestrator always
+passes `false` (the workflow asks the user to pick from `search_ligands` instead), so a GUI or
+CLI user does not reach it; it is exercised by A30/A40 and by direct tool callers. This is the
+approved design (EC8), noted so the owner's acceptance test does not look for it in the GUI.
+
+**3. Docs updated:** `docs/contracts/moldina-runner.md` (new), `docs/contracts/rcsb-downloader.md` (new), `docs/API.md`, `docs/MOLDINA_DOCKING.md`, `docs/BATCH_DOCKING.md`, `docs/DOCKING_PARAMETERS.md`, `docs/LLM_ORCHESTRATION.md`, docstrings in `common/docking_stop.py`, `ui/orchestrator_bridge.py`, `ui/core/results_view.py`, `benchmark_docking.py` · pre-existing drift fixed: `common/mcp_base.py`'s executor comment (said only subprocess timeouts bound a timed-out handler) · GLOSSARY: **Docking run id**. A sweep for `STOP_REQUESTED`, `center.txt`, `parameters.txt`, `docking_progress.json`, `clear_docking_stop`, `STOP_FLAG_NAME` and the `done` state finds only the documented fixed-name fallbacks.
+
+**4. Acceptance run sheet** (rows A1–A37 are executable host checks; the agent ran all of them, `130 passed`; the rows below need images, the network or a stack):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A38 | one ligand really docks (at least one pose, a finite negative affinity, a `MODEL` in its output PDBQT), the blocked one is named in `failed_ligands`, result `partial`, progress `completed` with `failed: 1`, `center_<run_id>.txt` present | passed in `mcp-moldina-runner:stage4`; the same run by hand: `lig_a` best −3.317 kcal/mol (2 modes), `lig_b` "cannot write log: [Errno 21] Is a directory", progress `completed`, `failed: 1` |
+| A39 | the call raises naming both ligands; the progress file ends `failed`, never `running` | passed in `mcp-moldina-runner:stage4` |
+| A40 | `download_structures(ligand_ids=["urea"], enable_name_resolution=true)` returns `URE.sdf` with the `search_after_not_found` resolution; today's real `HEM_ideal.sdf` validates, caches, and is served from the cache on the second call | passed against the live RCSB; output in item 5 |
+| A41 | the GUI's Stop still halts a live multi-container dock within `MAX_STOP_LATENCY_S` (20 s), with the run-id-suffixed flag and progress file; this is the builder's own test, updated for the new names (design, Files) | passed in a throwaway `stage4` stack (whole test 25 s; the inner test asserts latency < 20 s and that the pointed `docking_progress_<run_id>.json` ends `stopped`) |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/4 tests/characterization/4 -p no:cacheprovider` → `130 passed, 4 deselected` · acceptance files unchanged since approval: amended on 2026-12-03 (`0b5dd4a`), re-approved the same day.
+
+**5. Real-data example:** in `mcp-moldina-runner` with the real binary, Vina mode, exhaustiveness 1, against `tests/golden/2/6LU7.receptor.pdbqt`, two benzene ligands, `lig_b`'s log path blocked (abridged; full result in `docs/contracts/moldina-runner.md`):
+```
+"status": "partial", "run_id": "3f9c0a1b2c4d", "total": 2, "successful": 1, "failed": 1,
+"failed_ligands": [{"ligand_id": "lig_b", "error": "cannot write log: [Errno 21] Is a directory: '.../lig_b_moldina_output.log'"}],
+"results": [{"ligand_id": "lig_a", "best_affinity": -3.317, "num_modes_found": 2, ...}],
+"config_file": ".../center_3f9c0a1b2c4d.txt", "progress_file": ".../docking_progress_3f9c0a1b2c4d.json"
+PROGRESS {"run_id": "3f9c0a1b2c4d", "total": 2, "completed": 2, "failed": 1, "status": "completed", "in_progress": []}
+```
+With `MOLDINA_PATH=/nonexistent` (A39) the call raises naming `lig_a` and `lig_b`, and the progress file ends `failed`. Against the live RCSB:
+```
+download_structures(ligand_ids=["urea"], enable_name_resolution=True)
+-> ligand_paths [".../URE.sdf"], failed_ligands [],
+   name_resolutions [{"query": "urea", "component_id": "URE", "via": "search_after_not_found"}], status "ok"
+```
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-4-start..HEAD"` (8.18) → no leaks found · `git diff stage-4-start..HEAD | grep -nE 'key|token|secret|...'` → only identifiers (`live_key`, `_LIVE_RUNS[key]`) and prose · `.gitignore` unchanged.
+
+**7. Commits in this stage:**
+```
+20b0d72 test: cover max_results slicing and the box file's axes
+1eac3f9 test: kill stage 4 mutation survivors; run mutmut without .git
+019095d docs(plan): approve stage 4
+0b5dd4a test(acceptance): amend stage 4
+983617c docs(plan): stage 4 build notes and two proposed spec-test amendments
+0519e98 docs(contracts): moldina-runner and rcsb-downloader result fields
+7a67e31 fix(rcsb-downloader): validated, atomic downloads and cache entries
+f01e5a3 fix(moldina-runner): terminal progress, per-run files and one live run
+(plus this close commit, docs(plan): close stage 4)
+```
+Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
 
 ## Delivered
+- `moldina-runner`: terminal progress states (`completed` / `failed` / `stopped`), per-ligand
+  failures (`failed_ligands`, `status: "partial"`), "no poses produced", duplicate-stem refusal,
+  one live run per `output_dir`, `run_id` and run-id-suffixed per-run files, `stop_live_run`,
+  and a progress write that survives a reader holding the file on Windows.
+- `common/mcp_base`: an `on_timeout` hook per tool; `moldina-runner` uses it to stop the run a
+  timed-out call started.
+- `common/docking_stop`: the one place that names per-run files, the run pointer and the stop
+  flags, with the fixed-name fallback for old job folders.
+- The orchestrator mints the run id, writes the pointer before the call and stops its run when
+  the call fails; the GUI progress view, the Stop button and `benchmark_docking.py` read through
+  the pointer.
+- `rcsb-downloader`: body validation, atomic and readable downloads and cache entries, a bad
+  cache entry replaced, `max_results` coerced once, the 404-then-search fallback and
+  `name_resolutions`.
+- Contracts `docs/contracts/moldina-runner.md` and `rcsb-downloader.md` with real examples;
+  `docs/API.md` and the docking guides updated; GLOSSARY **Docking run id**.

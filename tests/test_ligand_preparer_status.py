@@ -110,3 +110,30 @@ def test_a_nameless_ligand_still_produces_an_error_entry():
     error = skipped_pose_error(None, "/jobs/7/out.pdbqt")
     assert "ligand_id" in error
     assert str(error["error"]).strip()
+
+
+# ---------------------------------------------------------------------------
+# Survivors the stage-close mutation run found
+# ---------------------------------------------------------------------------
+
+def test_one_ligand_asked_for_and_one_prepared_is_ok():
+    """The commonest batch of all, and no test covered it: two mutants of the `total <= 0`
+    guard (`total <= 1`, `total < 0`) survived because every case either had an empty
+    `prepared` or more than one ligand."""
+    assert batch_status([meeko("ATP")], [], total=1) == "ok"
+
+
+def test_a_prepared_entry_cannot_make_a_zero_ligand_request_succeed():
+    """`total <= 0` is a guard on the *request*, not on the result: nobody asked for work,
+    so no entry can turn it into success. The mutant `total < 0` returns `ok` here."""
+    assert batch_status([meeko("ATP")], [], total=0) == "failed"
+
+
+def test_the_no_output_path_reason_says_which_field_is_missing():
+    """The message is what a caller reads to find the cause, so it is pinned: a mutant that
+    replaced the whole string survived a looser assertion on it."""
+    error = skipped_pose_error("no_path", None)
+
+    assert error["error"] == (
+        "the docking result carries no output_path, so there is no pose file to convert"
+    )

@@ -421,3 +421,68 @@ class TestAResultsFileMissingItsResultsKey:
         assert comparison["ligands"] == ["ATP"]
         assert comparison["affinities"] == [[None, -8.0]]
         assert comparison["preparation"][1]["version"] == 2
+
+
+class TestTheLigandSideOfAPreparationEntry:
+    """Survivors the stage-close mutation run found: ten mutants of the ligand lookup
+    (`ph_method` hard-wired to None, the step and entry keys misspelled or case-changed)
+    lived through this file, because nothing here read the ligand side's own fields. The
+    frozen acceptance checks did catch them; these are the unit-level equivalents."""
+
+    def _ligand_side(self, tmp_path, step):
+        job = tmp_path / "job"
+        job.mkdir(exist_ok=True)
+        (job / "workflow_results.json").write_text(
+            json.dumps({"status": "completed", "results": {"prepare_ligands": step}}),
+            encoding="utf-8",
+        )
+        return compare_jobs([str(job)])["preparation"][0]["ligand"]
+
+    def test_the_ligand_side_reads_the_prepare_ligands_step(self, tmp_path):
+        side = self._ligand_side(tmp_path, {
+            "preparation_version": 2,
+            "prepared_ligands": [{
+                "conversion_method": "meeko", "charges": "gasteiger",
+                "ph_method": "dimorphite-dl",
+            }],
+        })
+
+        assert side == {
+            "version": 2, "method": "meeko", "charges": "gasteiger",
+            "ph_method": "dimorphite-dl",
+        }
+
+    def test_the_ligand_sides_ph_method_is_read_and_not_assumed(self, tmp_path):
+        """The pH method is the field this stage added, and the one that decides whether two
+        runs docked the same molecule, so a hard-wired None must fail here."""
+        side = self._ligand_side(tmp_path, {
+            "prepared_ligands": [{"ph_method": "dimorphite-dl"}],
+        })
+
+        assert side["ph_method"] == "dimorphite-dl"
+
+    def test_a_pre_stage_ligand_step_claims_no_ph_method_it_did_not_have(self, tmp_path):
+        side = self._ligand_side(tmp_path, {
+            "prepared_ligands": [{"conversion_method": "meeko"}],
+        })
+
+        assert side == {
+            "version": None, "method": "meeko", "charges": None, "ph_method": None,
+        }
+
+    def test_the_receptor_side_reports_no_ph_method_key_at_all(self, tmp_path):
+        """The receptor's identity keeps the three keys it has always had: the receptor path
+        applies no pH this comparison reads, and Stage 2's frozen checks build entries with
+        exactly those three."""
+        job = tmp_path / "job"
+        job.mkdir()
+        (job / "workflow_results.json").write_text(
+            json.dumps({"status": "completed", "results": {"prepare_protein": {
+                "prepared_proteins": [{"conversion_method": "meeko_polymer",
+                                       "ph_method": "propka"}],
+            }}}),
+            encoding="utf-8",
+        )
+        entry = compare_jobs([str(job)])["preparation"][0]
+
+        assert set(entry) == {"version", "method", "charges", "ligand"}

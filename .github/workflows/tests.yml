@@ -3,8 +3,12 @@ name: Tests
 # The host tier on Linux and Windows, and the image tiers (GUI, chemistry, real dock) in images
 # built here. Plain `pytest` selects no opt-in tier (integration, validation, docker, image) and
 # fails on any socket connect, docker process or new file in the repository.
+#
+# Branch pushes and pull requests only: a tag points at a commit this workflow has already run
+# on its branch, so running it again on the tag would only duplicate the answer.
 on:
   push:
+    branches: ['**']
   pull_request:
 
 jobs:

@@ -1,7 +1,13 @@
 # Architecture contracts, lint, types, the lint ratchet, contracts, the CI guard, the secrets
 # scan and the accepted-push backstop. The test suite runs in tests.yml.
 name: ci
-on: [push, pull_request]
+#
+# Branch pushes and pull requests only: a tag points at a commit these checks have already run
+# on its branch, so running them again on the tag would only duplicate the answer.
+on:
+  push:
+    branches: ['**']
+  pull_request:
 jobs:
   architecture:
     runs-on: ubuntu-latest

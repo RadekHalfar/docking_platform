@@ -486,3 +486,18 @@ class TestTheLigandSideOfAPreparationEntry:
         entry = compare_jobs([str(job)])["preparation"][0]
 
         assert set(entry) == {"version", "method", "charges", "ligand"}
+
+
+def test_a_preparation_step_that_is_not_a_mapping_reads_as_unknown(tmp_path):
+    """A results file is read from the shared volume and may be malformed: a step that is
+    not a dict describes nothing, so both sides read as unknown rather than raising."""
+    from services.llm_orchestrator.job_comparator import preparation_of_job
+
+    (tmp_path / "workflow_results.json").write_text(
+        json.dumps({"results": {"prepare_protein": ["x"], "prepare_ligands": "y"}})
+    )
+
+    preparation = preparation_of_job(tmp_path)
+
+    assert preparation["version"] is None and preparation["method"] is None
+    assert preparation["ligand"]["version"] is None

@@ -1,0 +1,519 @@
+{
+  "updated": "2026-12-03",
+  "project": "Molecular Docking Platform",
+  "goal": "Turn a plain request — \"dock ATP into 6LU7\" — into a finished docking run with poses you can view, download and compare, from a web page on your own computer. Nothing to install but Docker, no scripting, and every number the platform reports has to be one you could defend in a paper.",
+  "nowHappening": "The platform already runs end to end. The current work is a staged rebuild of the parts whose output could not be trusted: first the chemistry (protein and ligand preparation, the docking runner), then the saved state and history, then the internal contracts, security and packaging.",
+  "nextStep": "Review R1 (the independent check of stages 1-3) is done. Next: design Stage 4, which makes every docking run end in a clear finished-or-failed state.",
+  "groups": [
+    {
+      "id": "chem",
+      "name": "Trustworthy chemistry",
+      "blurb": "Make the numbers defensible: correct protein and ligand preparation, a docking runner that never reports success for nothing, and a benchmark that re-docks three known complexes and measures the error in angstroms."
+    },
+    {
+      "id": "state",
+      "name": "Nothing lost, nothing mislabelled",
+      "blurb": "Your sessions, revisions and saved results must survive crashes, two browser tabs and damaged files — and a set of poses must never be filed under parameters that did not produce it."
+    },
+    {
+      "id": "struct",
+      "name": "One brain for both front ends",
+      "blurb": "The chat CLI and the web GUI must answer the same question the same way, and the AI layer and the tool services get proper, documented interfaces."
+    },
+    {
+      "id": "sec",
+      "name": "Security and packaging",
+      "blurb": "Your API key must never reach the browser, no caller may write outside its own job folder, and every image must be reproducible and lean."
+    },
+    {
+      "id": "final",
+      "name": "Final clean-up",
+      "blurb": "Remove the last duplicated logic: one place that understands chat commands, one pose-table parser, one way to reach the RCSB database."
+    },
+    {
+      "id": "review",
+      "name": "Reviews",
+      "blurb": "Independent checks. A reviewer re-verifies the finished stages against the real code, not against their own close reports. Nothing new is built in a review; findings go back into the stage that owns them."
+    }
+  ],
+  "stages": [
+    {
+      "id": "0",
+      "group": "chem",
+      "title": "The platform as first built",
+      "status": "done",
+      "date": "2026-12-01",
+      "plain": "Everything that exists today: download structures from the RCSB databank, prepare the protein and the ligands, dock with Moldina (fast PSO search or the classic Vina search), view the poses in the browser in 3D, download them as PDBQT/PDB/SDF/MOL2, keep sessions with revision history, undo, saved result bundles and session comparison. Optionally drive it all by chat, with a local or cloud AI model.",
+      "testSummary": "Open http://localhost:3000, dock ATP into 6LU7, and read the affinity chart on the Results tab.",
+      "steps": [
+        "Start Docker Desktop, open a terminal in the project folder and run `docker compose up -d`. Wait about 30 seconds, then run `docker compose ps` — every line should say `Up` and then `(healthy)`.",
+        "Open http://localhost:3000 in your browser. You should see three tabs: Setup, Results, Sessions.",
+        "On the Setup tab under Input & Parameters, choose **RCSB IDs**. Protein ID: `6lu7`. Ligand IDs: `ATP`.",
+        "Fill in the Docking Box: Center -10.8 / 12.5 / 68.9, Size 22 / 22 / 22.",
+        "Type a session name, e.g. `6lu7 ATP test`, and click **Run Docking**. A progress card appears (\"N / M ligands docked\") with a Stop button.",
+        "After about a minute the Results tab opens by itself: a bar chart of binding affinities in kcal/mol (more negative = stronger predicted binding), a 3D viewer with the protein as cartoon and the pose as sticks, and a Ligands table.",
+        "Pick a Download format (pdb, sdf, mol2 or pdbqt) and download the poses. The same files are on disk under `orchestrator_output\\job_<date>_<time>_<code>\\docking_results\\`.",
+        "Open the Sessions tab: your run is listed and can be loaded, renamed, compared with another run, or rolled back to an earlier revision."
+      ],
+      "notes": "This stage is the starting point, not new work. The reviews found 10 serious problems in it; the stages below fix them one at a time."
+    },
+    {
+      "id": "R0",
+      "group": "review",
+      "title": "Baseline review: what state is the platform in?",
+      "status": "done",
+      "date": "2026-12-01",
+      "plain": "A full read of the existing code before touching it: what the architecture really is, what the vocabulary means, and a triaged list of every defect found. This produced the order of all the work below — correctness of the scientific output first.",
+      "testSummary": "Nothing to click: the result is a written report.",
+      "steps": [
+        "Read `docs/reviews/R0-baseline-2026-12-01.md` — the findings, each with an id (R0-1, R0-2, …) that later stages refer to.",
+        "Read `docs/plan.md` — the plan built from those findings, with the order agreed with you."
+      ]
+    },
+    {
+      "id": "1",
+      "group": "chem",
+      "title": "Make the test suite mean something",
+      "status": "done",
+      "date": "2026-12-02",
+      "plain": "Before fixing chemistry, make the safety net real. The test suite used to pass even with every known defect present, and some tests quietly sent work to whatever platform happened to be running on your machine. Now the normal test run cannot open a network connection at all, cannot start Docker, and fails if it leaves a stray file in the project. Tests that need real services spin up their own throwaway copy of the platform and tear it down afterwards. Also: each service image now installs only what it actually uses, with exact pinned versions.",
+      "testSummary": "Run the test suite while your own platform is running — it stays green and your running platform is untouched.",
+      "steps": [
+        "Leave your normal platform running (`docker compose ps` shows the `mcp-*` containers up).",
+        "Note the container IDs and uptimes from `docker compose ps`, and look at the modification times in your `orchestrator_output` folder.",
+        "Run the test suite: `docker compose --profile dev run --rm --no-deps script-runner python -m pytest -p no:cacheprovider`. It should finish green.",
+        "Run `docker compose ps` again: the same container IDs, uptimes still counting up — the tests did not restart anything of yours. `orchestrator_output` has no new or changed files.",
+        "Optional, to see the throwaway platform: `python3 tools/stack_harness.py up --tag latest` prints a project name like `dockingtest-ab12cd`; `python3 tools/stack_harness.py health --project <that name>` reports all four tool services healthy; `python3 tools/stack_harness.py down --project <that name>` removes it, leaving no container, network or volume behind."
+      ],
+      "notes": "Infrastructure stage: nothing about docking behaves differently."
+    },
+    {
+      "id": "2",
+      "group": "chem",
+      "title": "Prepare the protein properly",
+      "status": "done",
+      "date": "2026-12-02",
+      "plain": "The prepared protein used to be written by hand: every atom got a crude guessed type and a charge of exactly zero, and the pH you set was accepted and then ignored. Now the protein goes through Meeko's real receptor path, and the pH is really applied using pdb2pqr/PROPKA, which decides each side chain's protonation from its actual surroundings. Every result now also records which preparation version produced it, so old and new runs can never be compared in silence — the comparison table warns you.",
+      "testSummary": "Dock anything into 6LU7 and look at the prepared receptor file: the charge column now varies per atom instead of being all zeros. Compare an old session with a new one and a warning appears.",
+      "steps": [
+        "Run a docking as in Stage 0 (6LU7 + ATP) and wait for it to finish.",
+        "Open the job folder on disk: `orchestrator_output\\job_<date>_<time>_<code>\\prepared\\`, and open the receptor `.pdbqt` file in a text editor.",
+        "Look at the second-to-last column (the partial charge). It should hold many different values, roughly between -0.55 and +0.35 — not `+0.000` on every line. In a run from before this stage, every one of those values is `0.000`.",
+        "Look at the last column (the atom type). You should see aromatic carbons typed `A` (about 213 of them on 6LU7) and backbone nitrogens typed `N`. Before this stage there were no `A` atoms at all and backbone nitrogens were wrongly typed `NA`.",
+        "In the web GUI, open the Session Log (Results tab) or `workflow_results.json` in the job folder: the protein preparation now names its method (Meeko Polymer with PROPKA) and a preparation version.",
+        "Now the comparison warning: on the Sessions tab, tick one session you ran **before** this stage and one you ran after, then click **Compare selected sessions**. Above the comparison table a warning appears: \"⚠ These runs used different receptor preparations, so their affinities are not comparable\", naming each run's preparation. Two runs from after the stage show no warning.",
+        "Optional: set a different pH under Advanced and run again — the result records the pH method, and the prepared receptor really differs."
+      ],
+      "notes": "Because of this fix, every affinity number produced before 2026-12-02 is not comparable with a newer one. That is exactly what the comparison warning is for."
+    },
+    {
+      "id": "3",
+      "group": "chem",
+      "title": "Prepare the ligands honestly",
+      "status": "done",
+      "date": "2026-12-03",
+      "plain": "The ligand preparer used to report success for ligands it had not actually prepared — in the worst case writing an empty file and docking nothing, while the run looked fine. Now a ligand that cannot be prepared fails with a named reason, and the batch reports `partial` rather than `ok`. The pH you set is applied to the ligands too (through Dimorphite-DL) while keeping their input geometry. Metal-containing ligands such as haem (HEM) now prepare and dock instead of crashing with an unreadable library error.",
+      "testSummary": "Dock HEM — it now works. Dock a salt-like ligand in the same batch — it fails by name and the batch says 'partial' instead of pretending everything worked.",
+      "steps": [
+        "In the GUI, Setup tab, RCSB IDs: Protein `6lu7`, Ligands `HEM, ATP`. Box center -10.8 / 12.5 / 68.9, size 22 / 22 / 22. Run Docking.",
+        "HEM should dock. Before this stage it failed with a bare `UnboundLocalError` from a third-party library and no usable explanation.",
+        "Open the prepared HEM `.pdbqt` in the job folder: the iron atom is typed `Fe`, and the file ends with a `TORSDOF 8` line (its rotatable-bond count is intact, not flattened).",
+        "Check the honesty flags: in the job folder's `workflow_results.json`, the HEM entry lists `repairs: [\"metal_ligated_charge\"]` — the platform tells you it had to repair the input charge annotation RCSB ships.",
+        "Now the failure path. Upload a ligand the chemistry toolkit genuinely refuses (a counter-ion salt such as sodium acetate, `tests/fixtures/sodium_acetate.sdf` in this repo) together with one good ligand, using **Local Files**, and run.",
+        "The good ligand docks; the salt is reported as failed with the reason the tool gave, and the overall ligand-preparation status is `partial`, not `ok`. Before this stage the same input produced a 0-byte \"prepared\" file and a result that said everything succeeded.",
+        "Optional pH check: dock ibuprofen at pH 2.0 and again at pH 7.4 (Advanced → pH). The two prepared files differ in hydrogen count and net charge, while the heavy-atom coordinates stay identical."
+      ]
+    },
+    {
+      "id": "R1",
+      "group": "review",
+      "title": "Review of stages 1-3",
+      "status": "done",
+      "date": "2026-12-03",
+      "plain": "An independent reviewer re-checked the foundations and both preparation stages against the real code: are the chemistry fixes real, is the test suite now evidence, and did the preparation version land everywhere a result is written. Verdict: the stages delivered what they promised on the main paths, with no serious finding. Ten medium findings remain, mostly honesty gaps on side paths (for example: asking for 'no hydrogens' on the protein is silently ignored; a saved bundle records only the receptor's version, not the ligands'). Some were fixed before the review closed; the rest are scheduled into later stages (6b, 10 and 18) or listed as future work.",
+      "testSummary": "Nothing to click: the result is the report in docs/reviews/, and the fixes it triggers show up in later runs.",
+      "steps": [
+        "Read `docs/reviews/R1-2026-12-03.md`: the Summary section first, then Triage, which says for each finding whether it is fixed now, scheduled, or deliberately left.",
+        "The mechanical evidence is recorded there too: all test tiers green on freshly built images (host 1809 checks, GUI 214, chemistry 106, a real docking run), and the known lint/architecture debt did not grow."
+      ]
+    },
+    {
+      "id": "4",
+      "group": "chem",
+      "title": "A docking run always ends in a clear state",
+      "status": "todo",
+      "plain": "Today a docking run can be left showing 'running' forever if something goes wrong mid-way, one failed ligand can abort the whole batch, and two runs in the same output folder can mix up their docking boxes. A truncated or wrong download from RCSB can also become a permanent cached file that silently poisons every later run. This stage makes every run end as finished or failed, keeps the other ligands going when one fails, gives each run its own files, and never caches a bad download.",
+      "testSummary": "You will be able to break one ligand in a batch and still get the others docked, with the progress clearly marked failed rather than stuck at 'running'.",
+      "steps": [
+        "Start a two-ligand run where one ligand cannot be docked.",
+        "The run finishes with one docked pose and one named per-ligand failure, visible in the Session Log.",
+        "`docking_results\\docking_progress.json` in the job folder ends as `failed` or `completed` — never `running`.",
+        "Searching for a ligand by name (e.g. `urea`) resolves to the right component instead of failing."
+      ]
+    },
+    {
+      "id": "5",
+      "group": "chem",
+      "title": "Prove the scores are right: re-dock three known complexes",
+      "status": "todo",
+      "plain": "The real proof that the chemistry fixes worked: take three protein-ligand complexes whose true, experimentally measured binding pose is known (6LU7, 1HSG, 3PTB), throw the ligand away, re-dock it, and measure how far the computed best pose is from the crystal pose. The requirement is under 2.0 angstrom. The measured affinities are then recorded as a baseline, so a later change that drifts the numbers is noticed. If a complex honestly misses the threshold, the work stops for your decision — the threshold is never relaxed to make the stage pass.",
+      "testSummary": "One command re-docks three known complexes and prints, per complex, how far the predicted pose is from the experimentally known one.",
+      "steps": [
+        "Run `python3 -m pytest -m validation`. It brings up its own throwaway platform (your own stays untouched) and docks all three complexes.",
+        "Read the printed table: RMSD in angstrom and affinity in kcal/mol per complex. All three RMSDs must be ≤ 2.0 Å.",
+        "The committed baseline file and a short note in `docs/benchmarks/` say how long the run should take on this machine and what the expected numbers are, so you can re-run it any time and compare."
+      ],
+      "notes": "This is the stage that answers \"can I trust these affinities?\" with a number instead of an opinion."
+    },
+    {
+      "id": "6",
+      "group": "state",
+      "title": "Never lose revision history",
+      "status": "todo",
+      "plain": "The session history (every parameter checkpoint you can undo to) is stored as files. Today a crash or two simultaneous writes can corrupt them, and the platform cannot tell a damaged file from a missing one — so it may quietly start over and overwrite your history. This stage makes the difference explicit and the writes genuinely safe.",
+      "testSummary": "You will be able to damage a session file on purpose: the platform reports a corrupt session instead of overwriting it, and restoring the file brings all revisions back.",
+      "steps": [
+        "Take a session with three revisions and truncate its `workflow_manifest.json` with a text editor.",
+        "Open that session in the GUI and in the CLI: both report a corrupt manifest and change nothing.",
+        "Restore the file: all three revisions are listed again, intact."
+      ]
+    },
+    {
+      "id": "6b",
+      "group": "state",
+      "title": "Bad input and bad config fail early",
+      "status": "todo",
+      "plain": "Uploading a ligand and a protein with the same name must not let one overwrite the other on the way in; a mistake in the platform's configuration must fail at startup with a clear message instead of once per call; and one damaged session file must not stop the whole Sessions list from rendering.",
+      "testSummary": "You will be able to mix a local file, a downloaded structure and a protein with the same name in one run, and all three arrive distinctly.",
+      "steps": [
+        "Run a workflow mixing a local `ATP.sdf` upload, a downloaded ATP, and a protein file named `ATP.pdb`.",
+        "All three are kept apart and the run docks the ligands you asked for.",
+        "Damage the results file of one session on disk, then open the Sessions tab: the list still renders, with that one session marked as damaged."
+      ]
+    },
+    {
+      "id": "7",
+      "group": "state",
+      "title": "What the form shows is what runs",
+      "status": "todo",
+      "plain": "In the web form today, switching from an uploaded file to an RCSB ID can leave the old source in effect, a cleared field can keep its previous value, a second run can start on top of a running one, and a failed run can end invisibly. This stage makes the form's visible state the authoritative one.",
+      "testSummary": "You will be able to switch input mode, clear a field and press Run — the run is refused naming the empty field, and once filled it docks what the form shows, not what you uploaded earlier.",
+      "steps": [
+        "Upload a protein, then switch to RCSB IDs and enter `6lu7`.",
+        "Clear the docking box centre and press Run Docking: it is refused, naming the empty field.",
+        "Fill the box and run: the run uses 6LU7, not the earlier upload, and the result summary matches the parameters on screen.",
+        "While it runs, Run Docking stays disabled with a tooltip explaining why."
+      ]
+    },
+    {
+      "id": "8",
+      "group": "state",
+      "title": "The chat CLI cannot save results that never ran",
+      "status": "todo",
+      "plain": "In the command-line interface you can today save a result bundle under parameters that were never actually docked, be left pointing at the wrong job after a failure, or be prompted forever for a file it has already rejected. This stage closes those gates — and makes the GUI and the CLI answer identically.",
+      "testSummary": "You will be able to change a parameter, start a rerun, stop it and type 'save results' — the CLI refuses and tells you the run's status.",
+      "steps": [
+        "In the CLI, open a session, change a parameter and start a rerun, then stop it.",
+        "Type `save results`: refused, with the run's status given as the reason.",
+        "Type `show history`: the pending parameter change is still listed as pending.",
+        "Do the same sequence in the GUI: same answer."
+      ]
+    },
+    {
+      "id": "9",
+      "group": "struct",
+      "title": "Record which parameters produced which poses",
+      "status": "todo",
+      "plain": "\"Which parameters produced these poses?\" is currently worked out after the fact by guessing which parameters matter, in two different places in the code. This stage stores the answer per run instead: each completed run records the exact revision it used.",
+      "testSummary": "Behaviour should be unchanged. You will be able to load an old session and a new one and see the same revisions and the same answer about pending changes.",
+      "steps": [
+        "Load a session created before this stage and one created after: both list the same revisions as before.",
+        "In the new one, right after a completed run, the platform reports no pending changes, so Rerun offers nothing to redo."
+      ],
+      "notes": "Internal change: nothing you do should look different. That is the point — and is what the tests check."
+    },
+    {
+      "id": "10",
+      "group": "struct",
+      "title": "One set of session rules for chat and web",
+      "status": "todo",
+      "plain": "The rules for what a rerun redoes, when results may be saved, and how parameters persist exist twice today: once for the chat CLI and once for the web GUI. They have already drifted apart, so the same command can give different answers. This stage puts them in one place both front ends call.",
+      "testSummary": "You will be able to type the same five commands in the chat and click the same five things in the GUI and get the same outcome and the same files on disk.",
+      "steps": [
+        "In the CLI: `new` → `set box` → `rerun` → stop → `save results`.",
+        "In the GUI: the same five actions by clicking, on a second job.",
+        "Compare the outcomes and the files written in both job folders: identical."
+      ]
+    },
+    {
+      "id": "11",
+      "group": "struct",
+      "title": "A proper interface for the AI layer",
+      "status": "todo",
+      "plain": "The optional AI assistant (a local Ollama model or a cloud provider) is reached through code scattered with direct HTTP calls, so a network failure surfaces as a stack trace. This stage gives it one interface with typed errors and a test double, so adding a provider becomes a small, verified change — and a failure becomes a clear message plus the non-AI fallback.",
+      "testSummary": "You will be able to point the platform at a dead AI endpoint: the chat answers with its fixed-command fallback instead of a stack trace.",
+      "steps": [
+        "With the local Ollama model running, send a chat request: it is parsed as today.",
+        "Point the LLM endpoint at a closed port and send the same request: the chat replies with a clear message and the deterministic fallback, no traceback."
+      ]
+    },
+    {
+      "id": "12",
+      "group": "struct",
+      "title": "Treat AI output as untrusted",
+      "status": "todo",
+      "plain": "What a language model returns is guesswork, and today an empty value, a string where a list belongs, or an invented parameter name can travel straight into a docking workflow. This stage checks the shape of the model's answer once, at the boundary, and rejects anything malformed with a message naming the field.",
+      "testSummary": "You will be able to send a chat request that makes the model answer badly: it is rejected naming the field, and fixed commands still work.",
+      "steps": [
+        "Send a request that has previously produced an empty `parameters` value: it is rejected with a message naming the field, not accepted into the form.",
+        "Type `dock HEM into 6LU7 with box 10 10 10`: still parsed correctly."
+      ]
+    },
+    {
+      "id": "13",
+      "group": "struct",
+      "title": "Service interface, error codes and a shared secret",
+      "status": "todo",
+      "plain": "The four tool services (download, protein prep, ligand prep, docking) are reached by direct calls patched in dozens of places in the tests, they answer malformed requests with codes other than the ones documented, and they accept work from any caller on the machine. This stage gives them one interface with a test double, correct error codes, and a required shared secret.",
+      "testSummary": "You will be able to send a broken request to a service and get the documented error code, and run a whole workflow offline against the test double.",
+      "steps": [
+        "Against a throwaway platform, send a truncated JSON body with `curl`: the reply is error -32700, as the API docs promise.",
+        "Send a valid request: it still runs.",
+        "A full workflow runs against the real services, and the same workflow runs offline against the in-memory double."
+      ]
+    },
+    {
+      "id": "14",
+      "group": "struct",
+      "title": "Write down the contracts",
+      "status": "todo",
+      "plain": "Six tools, the message envelope between them, the job-folder layout on disk and the saved result bundle are all interfaces that several parts depend on, and none of them is written down. This stage documents each with a schema, real examples, and a rule for how it may change — which is what makes separately deployed parts safe to modify.",
+      "testSummary": "You will be able to run a real workflow and have every file it produces validated automatically against the documented shapes.",
+      "steps": [
+        "Run a real workflow in a throwaway platform.",
+        "Every file in the job folder validates against the documented job-folder schemas, and a saved bundle validates against the bundle schema.",
+        "Run `python3 tools/check_contracts.py`: each tool's real reply validates against its own contract."
+      ]
+    },
+    {
+      "id": "15",
+      "group": "struct",
+      "title": "One loop for the workflow steps",
+      "status": "todo",
+      "plain": "The five workflow steps (download, prepare protein, prepare ligands, dock, visualize) are currently driven by one 550-line method where the Stop check, the checkpoint and the results merge are written out again for each step — so a sixth step could easily skip the Stop check. This stage replaces it with a step table and one loop. From here on, strict type checking also becomes a blocking requirement rather than a report.",
+      "testSummary": "Behaviour should be unchanged: a full run plus a partial redock still produce a complete, valid job folder with both runs' results.",
+      "steps": [
+        "Run a 6LU7 workflow with 8 ligands, then redock two of them.",
+        "Both runs' results are present in the job folder and it still validates against the documented layout.",
+        "Stop a run mid-way: it stops at the next step boundary, as before."
+      ]
+    },
+    {
+      "id": "16",
+      "group": "sec",
+      "title": "Your API key stays out of the browser",
+      "status": "todo",
+      "plain": "If you configure a cloud AI provider, its key is stored on your machine — and today it can reach the browser page and the logs. This stage makes the Settings page show only 'configured', keeps the key out of command lines and logs, and closes a browser-based attack route to the platform's local ports.",
+      "testSummary": "You will be able to open the browser's developer tools on the Settings page and find no trace of your key.",
+      "steps": [
+        "Configure an API key, open Settings and then the browser's developer tools.",
+        "The page says \"configured\" and the key appears nowhere in the page source or the network traffic.",
+        "A request arriving with a foreign `Host` header is refused by every service port and by the GUI."
+      ]
+    },
+    {
+      "id": "17",
+      "group": "sec",
+      "title": "Nothing writes outside its own job folder",
+      "status": "todo",
+      "plain": "A caller that can reach a tool service can currently ask it to write into a different job's folder, and a filename coming from an upload, a download or the AI layer can point somewhere it should not. This stage confines every write to the job folder the call was given.",
+      "testSummary": "You will be able to craft a request pointing at another job's folder: it is refused and that folder is untouched, while normal runs are unaffected.",
+      "steps": [
+        "Against a throwaway platform, send a tool call whose output folder points at another job: refused, and that folder is unchanged.",
+        "Run a normal workflow with a folder of 8 ligand files: it still runs."
+      ]
+    },
+    {
+      "id": "18",
+      "group": "sec",
+      "title": "Reproducible, lean images",
+      "status": "todo",
+      "plain": "A rebuild today can quietly pick up different versions of the underlying software, and the runtime images carry test tooling and compilers they never use. This stage pins every base image and dependency by exact digest and strips what is not needed to run.",
+      "testSummary": "You will be able to rebuild everything from a clean copy of the project and get the same images, with the chemistry tests and a real docking run still passing.",
+      "steps": [
+        "Build every image from a clean checkout with `./docker_build.sh`.",
+        "Run the chemistry tests and one real docking run against a throwaway platform: both pass.",
+        "The runtime images contain no test tooling."
+      ]
+    },
+    {
+      "id": "19",
+      "group": "sec",
+      "title": "The installer and build scripts actually work",
+      "status": "todo",
+      "plain": "A first run should work on the three platforms the installer claims to support, and the build and example scripts should fail loudly when the thing they ran failed instead of printing success.",
+      "testSummary": "You will be able to follow the installer on a clean machine and either get a working platform or a clear message about what is missing.",
+      "steps": [
+        "Run `docker_build.sh --service ui` from a clean checkout: it builds the base image, then the UI image, and prints a summary.",
+        "Run the installer on a clean Linux machine: if your user is not in the docker group it says so, instead of hanging until a timeout.",
+        "The Windows launcher it produces opens the platform when run."
+      ]
+    },
+    {
+      "id": "19b",
+      "group": "sec",
+      "title": "The documentation matches the platform",
+      "status": "todo",
+      "plain": "Every guide must describe the platform as it is after all the fixes above — several currently describe the old protein preparation. Every open to-do left in a code comment moves to its proper place: the issue list or the plan's future work.",
+      "testSummary": "You will be able to follow the getting-started guide literally, on a clean copy, and have everything work as written.",
+      "steps": [
+        "Follow `docs/GETTING_STARTED.md` and `README.md` from a clean checkout, doing exactly what they say.",
+        "The platform comes up, every documented command runs, and every documented setting really takes effect."
+      ]
+    },
+    {
+      "id": "20",
+      "group": "final",
+      "title": "One place that understands chat commands",
+      "status": "todo",
+      "plain": "What a chat message means (`run`, `undo 3`, `show history`, `save as x`) is decided in more than one place, so the chat CLI and the web chat can disagree. This stage puts that decision in one module — which also clears the last of the architecture exceptions recorded at the start of the project.",
+      "testSummary": "You will be able to type the same ten chat messages in the CLI and in the web chat and get the same interpretation in both.",
+      "steps": [
+        "Type the same ten messages — including `review`, `show me the parameters`, `dock HEM into 6LU7`, `undo`, `save as x` — in the CLI chat and in the GUI chat.",
+        "Each produces the same interpretation and the same kind of reply in both."
+      ]
+    },
+    {
+      "id": "21",
+      "group": "final",
+      "title": "One reader for the docking output table",
+      "status": "todo",
+      "plain": "Moldina prints its poses and their affinities as a text table, and several near-copies of the code read it, each with slightly different rules about what a row means. This stage leaves one reader with fixed reference files.",
+      "testSummary": "Your existing docking log files will parse to exactly the same affinities as before, compared row by row.",
+      "steps": [
+        "Take your existing `*_moldina_output.log` files from a real batch.",
+        "They parse to the same affinities as before the change, row for row."
+      ]
+    },
+    {
+      "id": "22",
+      "group": "final",
+      "title": "A test double for the RCSB databank",
+      "status": "todo",
+      "plain": "Searching and downloading from the RCSB databank is the last external dependency reached by direct network calls inside the code, so its behaviour can only be tested online. This stage gives it one interface with an offline stand-in.",
+      "testSummary": "Searching and downloading will behave exactly as today, and the same calls will also run offline from recorded data with the network blocked.",
+      "steps": [
+        "Search for `urea` and download `6LU7` through the real connection: the results are what they are today.",
+        "The same calls run against the recorded stand-in with network access blocked by the test."
+      ]
+    },
+    {
+      "id": "R2",
+      "group": "review",
+      "title": "Review of stages 4-6",
+      "status": "todo",
+      "plain": "Independent check of the docking runner, the validation benchmark and the file-integrity work.",
+      "testSummary": "The result is a findings report in docs/reviews/.",
+      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+    },
+    {
+      "id": "R3",
+      "group": "review",
+      "title": "Review of stages 6b-8",
+      "status": "todo",
+      "plain": "Independent check of the input handling, the web form guards and the CLI gates.",
+      "testSummary": "The result is a findings report in docs/reviews/.",
+      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+    },
+    {
+      "id": "R4",
+      "group": "review",
+      "title": "Review of stages 9-11",
+      "status": "todo",
+      "plain": "Independent check of the run record, the shared session module and the AI interface.",
+      "testSummary": "The result is a findings report in docs/reviews/.",
+      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+    },
+    {
+      "id": "X1",
+      "group": "review",
+      "title": "Compatibility review: both sides of every contract",
+      "status": "todo",
+      "plain": "Once the contracts are written down, a reviewer checks both the service that produces each message and the code that consumes it against the documented shape — the check that keeps separately deployed parts from drifting.",
+      "testSummary": "The result is a findings report in docs/reviews/.",
+      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+    },
+    {
+      "id": "R5",
+      "group": "review",
+      "title": "Review of stages 12-14",
+      "status": "todo",
+      "plain": "Independent check of the AI-boundary validation, the service interface and the contracts, re-checking the compatibility review's findings.",
+      "testSummary": "The result is a findings report in docs/reviews/.",
+      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+    },
+    {
+      "id": "R6",
+      "group": "review",
+      "title": "Review of stages 15-17",
+      "status": "todo",
+      "plain": "Independent check of the workflow runner, the credential handling and the path confinement.",
+      "testSummary": "The result is a findings report in docs/reviews/.",
+      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+    },
+    {
+      "id": "R7",
+      "group": "review",
+      "title": "Review of stages 18-19b",
+      "status": "todo",
+      "plain": "Independent check of the image pinning, the installer and the documentation pass.",
+      "testSummary": "The result is a findings report in docs/reviews/.",
+      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+    },
+    {
+      "id": "R8",
+      "group": "review",
+      "title": "Review of stages 20-22",
+      "status": "todo",
+      "plain": "Independent check of the final clean-up stages.",
+      "testSummary": "The result is a findings report in docs/reviews/.",
+      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+    },
+    {
+      "id": "R9",
+      "group": "review",
+      "title": "Acceptance review: orchestrator and state",
+      "status": "todo",
+      "plain": "The final gate for the part that runs workflows and keeps your sessions: a deep review that has to pass before that part is considered done.",
+      "testSummary": "The result is a findings report in docs/reviews/.",
+      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+    },
+    {
+      "id": "R10",
+      "group": "review",
+      "title": "Acceptance review: web GUI and chat CLI",
+      "status": "todo",
+      "plain": "The final gate for the two front ends, including a hand review of the one large file the architecture tool cannot check.",
+      "testSummary": "The result is a findings report in docs/reviews/.",
+      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+    },
+    {
+      "id": "R11",
+      "group": "review",
+      "title": "Acceptance review: the four tool services",
+      "status": "todo",
+      "plain": "The final gate for download, protein preparation, ligand preparation and docking — including a re-check that the scientific output is still what stage 5 measured.",
+      "testSummary": "The result is a findings report in docs/reviews/.",
+      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+    },
+    {
+      "id": "R12",
+      "group": "review",
+      "title": "Acceptance review: installer, build and tooling",
+      "status": "todo",
+      "plain": "The final gate for the installer, the build scripts, the example scripts, the CI setup and the documentation tree.",
+      "testSummary": "The result is a findings report in docs/reviews/.",
+      "steps": ["Read the report in `docs/reviews/` once this review has run."]
+    }
+  ]
+}

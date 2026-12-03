@@ -27,6 +27,7 @@
 - A live compose stack (containers `mcp-*`) usually runs on this machine. Never stop, recreate or send work to it from tests or reviews; tests that need services use a throwaway stack (`-m docker`).
 - The shared output volume is mounted at different paths per container (`/app/orchestrator_output`, `/workspace/orchestrator_output`); `common/path_utils` maps between them.
 - `nlp_orchestrator.py` is a top-level module, so import-linter cannot check it; review its imports by hand.
+- Status page (`docs/status/`, plain-language progress report for non-developers): after you update `status.json` and run `python3 tools/build_status_page.py`, commit the `docs/status/` changes right away (`docs(status): <what changed>`), so the working tree is clean for the next `/plan-stage`. `status.html` is ignored; don't commit it. The commit is docs-only, so it needs no open work item.
 
 ## Agent skills
 

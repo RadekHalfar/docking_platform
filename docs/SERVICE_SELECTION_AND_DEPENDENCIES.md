@@ -120,8 +120,13 @@ User: "Show results of docking"
       "input_path": "/app/downloads/ATP.sdf",
       "pdb_path": "/app/prepared/ATP_prepared.pdb",
       "pdbqt_path": "/app/prepared/ATP.pdbqt",
-      "rotatable_bonds": 5,
-      "conversion_method": "meeko",
+      "rotatable_bonds": 5,              // the written PDBQT's TORSDOF; null if it has none
+      "conversion_method": "meeko",      // or "openbabel" (labelled fallback), "provided"
+      "preparation_version": 2,
+      "charges": "gasteiger",            // or "unknown" for a caller-supplied PDBQT
+      "ph_applied": true,                // false when add_hydrogens is false
+      "ph_method": "dimorphite-dl",      // null when no method ran
+      "repairs": [],                     // e.g. ["metal_ligated_charge"] for a cofactor
       ...
     },
     ...
@@ -130,8 +135,9 @@ User: "Show results of docking"
   "total_ligands": 2,
   "successful": 2,
   "failed": 0,
-  "errors": [],
-  "status": "ok"
+  "errors": [],                          // {ligand, error, tool} per refused ligand
+  "status": "ok",                        // "partial" if any ligand failed or fell back
+  "preparation_version": 2
 }
 ```
 
@@ -283,8 +289,8 @@ parse per ligand, restoring proper bond orders.
       "mol2_path": "/app/visualization/ATP_poses.mol2"
     }
   ],
-  "errors": [],
-  "status": "ok"
+  "errors": [],                          // {ligand_id, error} per pose file it could not read
+  "status": "ok"                         // "partial" when some ligand's poses were lost
 }
 ```
 

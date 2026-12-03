@@ -12,10 +12,10 @@ Tool: download_structures
 import os
 import re
 import logging
-import shutil
+import tempfile
 import requests
 from pathlib import Path
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Tuple
 from common.utils import (
     ensure_directory, compute_file_checksum,
     validate_pdb_id, sanitize_filename
@@ -23,6 +23,82 @@ from common.utils import (
 from common.file_io import atomic_write_json
 
 logger = logging.getLogger(__name__)
+
+NAME_RESOLUTION_OFF_HINT = "; name resolution is off (enable_name_resolution or search_ligands)"
+
+
+class InvalidStructureBody(RuntimeError):
+    """A downloaded or cached body is not a whole structure file."""
+
+
+class LigandNotFound(RuntimeError):
+    """RCSB has no ideal-coordinates file for this component id (HTTP 404)."""
+
+
+def validate_structure_body(content: bytes, file_format: str) -> None:
+    """Raise InvalidStructureBody unless *content* is a whole *file_format* file.
+
+    The checks are what tell RCSB's real files from its 404 page and from a
+    body cut short: an SDF/MOL ends its record with ``M  END``; a PDB has
+    coordinates and ends with an ``END`` record; an mmCIF starts with
+    ``data_`` and its last non-empty line is ``#`` (true of every wwPDB
+    archive file; a convention, not a format guarantee).
+    """
+    if not content or not content.strip():
+        raise InvalidStructureBody("empty body")
+    head = content.lstrip()[:512].lower()
+    if head.startswith(b"<") or b"<html" in head:
+        raise InvalidStructureBody("html: the server sent a web page, not a structure file")
+    lines = [line.strip() for line in content.splitlines()]
+    non_empty = [line for line in lines if line]
+    fmt = file_format.lower()
+    if fmt in ("sdf", "mol"):
+        if b"M  END" not in lines:
+            raise InvalidStructureBody("truncated: no 'M  END' line")
+    elif fmt == "pdb":
+        if not any(line.startswith((b"ATOM", b"HETATM")) for line in non_empty):
+            raise InvalidStructureBody("truncated: no ATOM or HETATM record")
+        if non_empty[-1] != b"END":
+            raise InvalidStructureBody("truncated: no final END record")
+    elif fmt == "cif":
+        if not content.lstrip().startswith(b"data_"):
+            raise InvalidStructureBody("not an mmCIF file: it does not start with 'data_'")
+        if non_empty[-1] != b"#":
+            raise InvalidStructureBody("truncated: the last line is not '#'")
+    else:
+        raise ValueError(f"Unsupported format: {file_format}")
+
+
+def _write_atomically(path: str, content: bytes) -> None:
+    """Write *content* to *path* via a temporary file and ``os.replace``.
+
+    A reader sees the old file or the whole new one, never a partial one, and
+    a failed write leaves no temporary file behind. The file is made
+    readable by others: the preparers read it from other containers.
+    """
+    directory, name = os.path.split(os.path.abspath(path))
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=f".{name}.", suffix=".part")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def _coerce_max_results(value: Any) -> int:
+    """``max_results`` as an int in 1..50; None means 10."""
+    if value is None:
+        return 10
+    if isinstance(value, bool):
+        raise ValueError(f"max_results must be a number, got {value!r}")
+    try:
+        number = int(float(value))
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"max_results must be a number, got {value!r}") from None
+    return max(1, min(number, 50))
 
 
 class RCSBDownloader:
@@ -63,15 +139,15 @@ class RCSBDownloader:
 
         Returns a ranked list of candidates with component IDs and scores.
         """
+        rows = _coerce_max_results(max_results)
         query = (name or "").strip()
         if not query:
             return []
 
         cache_key = query.lower()
         if cache_key in self._ligand_name_cache:
-            return self._ligand_name_cache[cache_key][:max_results]
+            return self._ligand_name_cache[cache_key][:rows]
 
-        rows = max(1, min(int(max_results or 10), 50))
         # Only text_chem service is valid for return_type "chem_comp".
         # text service + chem_comp return type is rejected with 400 by RCSB.
         # mol_definition is the documented return_type for CCD searches.
@@ -141,6 +217,17 @@ class RCSBDownloader:
         self._ligand_name_cache[cache_key] = candidates
         return candidates[:rows]
 
+    def _search_top_hit(self, query: str) -> Optional[str]:
+        """The search's top component id for *query*, or None (also on a search failure)."""
+        try:
+            candidates = self.search_ligands(query, max_results=1)
+        except RuntimeError as exc:
+            logger.warning(f"Ligand name search failed for '{query}': {exc}")
+            return None
+        if not candidates:
+            return None
+        return candidates[0].get("component_id", "").strip().upper() or None
+
     def resolve_ligand_name(self, ligand_name: str) -> Optional[str]:
         """Resolve a ligand name to the top-ranked RCSB chemical component ID."""
         token = (ligand_name or "").strip()
@@ -155,14 +242,29 @@ class RCSBDownloader:
         cid = candidates[0].get("component_id", "").strip().upper()
         return cid or None
     
-    def _cache_hit(self, filename: str, dest_path: str, source_url: str) -> Optional[Dict[str, Any]]:
-        """Return a cached-result dict if *filename* exists in the cache, else None."""
+    def _cache_hit(
+        self, filename: str, file_format: str, dest_path: str, source_url: str
+    ) -> Optional[Dict[str, Any]]:
+        """A cached-result dict if *filename* is cached and whole, else None.
+
+        A cached file that fails ``validate_structure_body`` is a miss: it is
+        not served, and the fresh download replaces it.
+        """
         if not self.cache_dir:
             return None
         cache_path = os.path.join(self.cache_dir, filename)
-        if not os.path.exists(cache_path):
+        try:
+            with open(cache_path, "rb") as handle:
+                content = handle.read()
+        except FileNotFoundError:
             return None
-        shutil.copy(cache_path, dest_path)
+        try:
+            validate_structure_body(content, file_format)
+        except InvalidStructureBody as exc:
+            logger.warning(f"Ignoring cached {cache_path} ({exc}); downloading it again")
+            return None
+        self._save(dest_path, content)
+        logger.info(f"Using cached file: {cache_path}")
         return {
             "file_path": dest_path,
             "checksum": compute_file_checksum(dest_path),
@@ -170,10 +272,44 @@ class RCSBDownloader:
             "cached": True,
         }
 
-    def _cache_save(self, file_path: str, filename: str) -> None:
-        """Copy *file_path* into the cache directory under *filename*."""
-        if self.cache_dir:
-            shutil.copy(file_path, os.path.join(self.cache_dir, filename))
+    def _cache_save(self, content: bytes, filename: str) -> None:
+        """Put a validated body in the cache; a failure only costs a later re-download."""
+        if not self.cache_dir:
+            return
+        try:
+            _write_atomically(os.path.join(self.cache_dir, filename), content)
+        except OSError as exc:
+            logger.warning(f"Could not cache {filename}: {exc}")
+
+    @staticmethod
+    def _save(file_path: str, content: bytes) -> None:
+        """Write a validated body to its destination, as a typed failure on OSError."""
+        try:
+            _write_atomically(file_path, content)
+        except OSError as exc:
+            raise RuntimeError(f"Failed to save {file_path}: {exc}") from exc
+
+    def _fetch(self, url: str, file_format: str, what: str, not_found: Optional[str] = None) -> bytes:
+        """GET *url* and return its validated body.
+
+        Raises LigandNotFound(*not_found*) on a 404 when *not_found* is given,
+        RuntimeError on any other HTTP or network failure, and
+        InvalidStructureBody when the body is not a whole file.
+        """
+        try:
+            response = requests.get(url, timeout=30)
+            response.raise_for_status()
+        except requests.RequestException as e:
+            status = getattr(getattr(e, "response", None), "status_code", None)
+            if status == 404 and not_found is not None:
+                raise LigandNotFound(not_found) from e
+            raise RuntimeError(f"Failed to download {what}: {str(e)}") from e
+        content = response.content
+        try:
+            validate_structure_body(content, file_format)
+        except InvalidStructureBody as exc:
+            raise InvalidStructureBody(f"Downloaded {what} from {url} is not usable: {exc}") from None
+        return content
 
     def download_protein(
         self,
@@ -217,23 +353,14 @@ class RCSBDownloader:
         filename = f"{pdb_id_upper}.{file_format}"
         file_path = os.path.join(save_dir, filename)
         
-        # Check cache
-        cached = self._cache_hit(filename, file_path, url)
+        cached = self._cache_hit(filename, file_format, file_path, url)
         if cached:
-            logger.info(f"Using cached file: {os.path.join(self.cache_dir, filename)}")
             return cached
 
-        # Download file
         logger.info(f"Downloading {url}")
-        try:
-            response = requests.get(url, timeout=30)
-            response.raise_for_status()
-        except requests.RequestException as e:
-            raise RuntimeError(f"Failed to download {pdb_id}: {str(e)}")
-
-        with open(file_path, 'wb') as f:
-            f.write(response.content)
-        self._cache_save(file_path, filename)
+        content = self._fetch(url, file_format, pdb_id)
+        self._save(file_path, content)
+        self._cache_save(content, filename)
 
         checksum = compute_file_checksum(file_path)
         logger.info(f"Downloaded {pdb_id} to {file_path}")
@@ -243,7 +370,7 @@ class RCSBDownloader:
             "source_url": url,
             "cached": False,
         }
-    
+
     def download_ligand(
         self,
         ligand_id: str,
@@ -290,25 +417,17 @@ class RCSBDownloader:
         filename = f"{ligand_id_clean}.{file_format}"
         file_path = os.path.join(save_dir, filename)
         
-        # Check cache
-        cached = self._cache_hit(filename, file_path, url)
+        cached = self._cache_hit(filename, file_format, file_path, url)
         if cached:
-            logger.info(f"Using cached ligand: {os.path.join(self.cache_dir, filename)}")
             return cached
 
-        # Download file
         logger.info(f"Downloading ligand {url}")
-        try:
-            response = requests.get(url, timeout=30)
-            response.raise_for_status()
-        except requests.RequestException as e:
-            if getattr(getattr(e, "response", None), "status_code", None) == 404:
-                raise RuntimeError(f"Ligand {ligand_id_upper} not found on RCSB")
-            raise RuntimeError(f"Failed to download ligand {ligand_id}: {str(e)}")
-
-        with open(file_path, 'wb') as f:
-            f.write(response.content)
-        self._cache_save(file_path, filename)
+        content = self._fetch(
+            url, file_format, f"ligand {ligand_id}",
+            not_found=f"Ligand {ligand_id_upper} not found on RCSB",
+        )
+        self._save(file_path, content)
+        self._cache_save(content, filename)
 
         checksum = compute_file_checksum(file_path)
         logger.info(f"Downloaded ligand {ligand_id} to {file_path}")
@@ -318,7 +437,7 @@ class RCSBDownloader:
             "source_url": url,
             "cached": False,
         }
-    
+
     def download_structures(
         self,
         protein_id: Optional[str] = None,
@@ -343,7 +462,12 @@ class RCSBDownloader:
         Returns:
             Dictionary with protein_path, ligand_paths, metadata, and
             failed_ligands: one {"ligand_id", "error"} per ligand that could
-            not be downloaded (left out of ligand_paths; empty when none).
+            not be downloaded (left out of ligand_paths; empty when none),
+            and name_resolutions: one {"query", "component_id", "via"} per
+            ligand name resolved through the RCSB search -- ``via`` is
+            ``"search"`` for a name resolved up front and
+            ``"search_after_not_found"`` for an id-shaped token such as
+            "urea" that RCSB did not have (only with name resolution on).
         """
         ligand_ids = ligand_ids or []
         formats = formats or {}
@@ -351,13 +475,17 @@ class RCSBDownloader:
         protein_format = formats.get("protein", "pdb")
         ligand_format = formats.get("ligand", "sdf")
 
-        resolved_ligands: List[str] = []
+        name_resolutions: List[Dict[str, str]] = []
+        # (what the caller asked for, the component id to download, whether
+        # it may still be resolved by name after a 404)
+        to_download: List[Tuple[str, str, bool]] = []
         for ligand_id in ligand_ids:
             token = str(ligand_id).strip()
             if not token:
                 continue
 
-            if enable_name_resolution and not self._is_probable_chem_comp_id(token):
+            id_shaped = self._is_probable_chem_comp_id(token)
+            if enable_name_resolution and not id_shaped:
                 try:
                     resolved = self.resolve_ligand_name(token)
                 except RuntimeError as exc:
@@ -365,13 +493,14 @@ class RCSBDownloader:
                     resolved = None
                 if resolved:
                     logger.info(f"Resolved ligand '{token}' to component ID '{resolved}'")
-                    resolved_ligands.append(resolved)
+                    name_resolutions.append({"query": token, "component_id": resolved, "via": "search"})
+                    to_download.append((token, resolved, False))
                 else:
                     logger.warning(f"Could not resolve ligand name '{token}', using literal token")
-                    resolved_ligands.append(token)
+                    to_download.append((token, token, False))
             else:
-                resolved_ligands.append(token.upper() if self._is_probable_chem_comp_id(token) else token)
-        
+                to_download.append((token, token.upper() if id_shaped else token, id_shaped))
+
         # Download protein (skipped when no protein_id is supplied)
         protein_result = None
         if protein_id:
@@ -382,16 +511,36 @@ class RCSBDownloader:
         # Download ligands
         ligand_results = []
         failed_ligands: List[Dict[str, str]] = []
-        for ligand_id in resolved_ligands:
+        for query, ligand_id, may_resolve in to_download:
             try:
-                ligand_result = self.download_ligand(
-                    ligand_id, save_dir, ligand_format
-                )
-                ligand_results.append(ligand_result)
+                ligand_results.append(self.download_ligand(ligand_id, save_dir, ligand_format))
+                continue
+            except LigandNotFound as e:
+                error: Exception = e
+                if not enable_name_resolution:
+                    logger.error(f"Failed to download ligand {ligand_id}: {e}")
+                    failed_ligands.append({"ligand_id": ligand_id, "error": str(e) + NAME_RESOLUTION_OFF_HINT})
+                    continue
             except (requests.RequestException, RuntimeError, ValueError) as e:
                 logger.error(f"Failed to download ligand {ligand_id}: {e}")
                 failed_ligands.append({"ligand_id": ligand_id, "error": str(e)})
-                # Continue with other ligands
+                continue
+
+            # RCSB has no component with this id-shaped token ("urea" is not
+            # UREA): try it as a name.
+            resolved = self._search_top_hit(query) if may_resolve else None
+            if resolved and resolved != ligand_id:
+                try:
+                    ligand_results.append(self.download_ligand(resolved, save_dir, ligand_format))
+                    logger.info(f"'{query}' is not a component id; resolved it by name to '{resolved}'")
+                    name_resolutions.append(
+                        {"query": query, "component_id": resolved, "via": "search_after_not_found"}
+                    )
+                    continue
+                except (requests.RequestException, RuntimeError, ValueError) as e:
+                    error = e
+            logger.error(f"Failed to download ligand {ligand_id}: {error}")
+            failed_ligands.append({"ligand_id": ligand_id, "error": str(error)})
 
         # Prepare response
         result = {
@@ -406,6 +555,7 @@ class RCSBDownloader:
                 "ligands": [lr["checksum"] for lr in ligand_results]
             },
             "failed_ligands": failed_ligands,
+            "name_resolutions": name_resolutions,
             "status": "ok"
         }
 

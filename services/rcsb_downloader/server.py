@@ -75,6 +75,8 @@ class RCSBDownloaderServer(MCPServer):
                 "ligand_paths": "array",
                 "sources": "object",
                 "checksums": "object",
+                "failed_ligands": "array",
+                "name_resolutions": "array",
                 "status": "string"
             },
         )

@@ -19,7 +19,7 @@ def downloader(tmp_path):
 @pytest.fixture
 def sample_pdb_content():
     """Sample PDB file content."""
-    return b"HEADER    TEST PROTEIN\nATOM      1  CA  ALA A   1"
+    return b"HEADER    TEST PROTEIN\nATOM      1  CA  ALA A   1\nEND\n"
 
 
 @pytest.fixture
@@ -464,9 +464,10 @@ def test_download_structures_with_every_ligand_failing_returns_no_ligands(downlo
     assert result["status"] == "ok"
     assert result["ligand_paths"] == []
     assert result["protein_path"] is None
+    hint = "; name resolution is off (enable_name_resolution or search_ligands)"
     assert result["failed_ligands"] == [
-        {"ligand_id": "ATP", "error": "Ligand ATP not found on RCSB"},
-        {"ligand_id": "HEM", "error": "Ligand HEM not found on RCSB"},
+        {"ligand_id": "ATP", "error": "Ligand ATP not found on RCSB" + hint},
+        {"ligand_id": "HEM", "error": "Ligand HEM not found on RCSB" + hint},
     ]
     assert sorted(p.name for p in save_dir.iterdir()) == ["ligands_download_meta.json"]
 
@@ -497,3 +498,46 @@ def test_download_structures_reports_no_failed_ligands_when_all_succeed(
     assert result["failed_ligands"] == []
     saved = json.loads((tmp_path / "ok" / "ligands_download_meta.json").read_text())
     assert saved["failed_ligands"] == []
+
+
+def test_downloaded_and_cached_files_are_readable_by_other_users(downloader, tmp_path, sample_sdf_content):
+    """The preparers read these files from other containers, as other users."""
+    import stat
+    import sys
+
+    response = Mock(content=sample_sdf_content, raise_for_status=Mock())
+    with patch("services.rcsb_downloader.requests.get", return_value=response):
+        result = downloader.download_ligand("ATP", str(tmp_path / "out"), "sdf")
+
+    if sys.platform != "win32":
+        for path in (result["file_path"], tmp_path / "cache" / "ATP.sdf"):
+            assert stat.S_IMODE(os.stat(path).st_mode) & 0o044 == 0o044, path
+
+
+def test_a_failed_write_removes_its_temporary_file(tmp_path):
+    from services.rcsb_downloader import _write_atomically
+
+    target = tmp_path / "x.sdf"
+    with patch("services.rcsb_downloader.os.replace", side_effect=OSError("disk gone")):
+        with pytest.raises(OSError):
+            _write_atomically(str(target), b"data")
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_write_atomically_replaces_an_existing_file(tmp_path):
+    from services.rcsb_downloader import _write_atomically
+
+    target = tmp_path / "x.sdf"
+    target.write_bytes(b"old")
+    _write_atomically(str(target), b"new")
+
+    assert target.read_bytes() == b"new"
+    assert [p.name for p in tmp_path.iterdir()] == ["x.sdf"]
+
+
+def test_the_not_found_hint_is_only_added_for_a_missing_ligand(downloader, tmp_path):
+    with patch("services.rcsb_downloader.requests.get", return_value=_http_error_response(503)):
+        result = downloader.download_structures(ligand_ids=["ATP"], save_dir=str(tmp_path))
+
+    assert "name resolution" not in result["failed_ligands"][0]["error"]

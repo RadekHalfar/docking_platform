@@ -14,6 +14,36 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 - Commits: <short SHAs>
 -->
 
+### 2026-12-03 — fix-ci-tag-trigger: the test and check workflows run on branch pushes only
+- Status: AWAITING ACCEPTANCE
+- Trigger: the `/accept-stage 3` CI check. `git push --follow-tags` produced six runs, not two,
+  and one was red: `Tests` 47081640046 on `stage-3-start`, failing `test (ubuntu-latest)` and
+  `test (windows-latest)`. `main` and `stage-3-done` were green on both workflows.
+- Root cause and fix: `tests.yml` and `ci.yml` triggered on an unfiltered `on: push:`, which
+  includes tag pushes, so each of the three refs a `--follow-tags` push sends started a run of
+  each workflow. The run for `stage-<id>-start` is red by design: that tag points at the commit
+  where the frozen acceptance checks are committed and none of the stage's code is built, and the
+  host tier auto-collects `tests/acceptance/<id>/`. Every accepted stage therefore left a
+  permanently failing entry in the Actions list, at a commit nobody will ever fix. The fix
+  restricts both workflows to `branches: ['**']`. Nothing is lost: the commit a stage tag points
+  at is always also on the branch, where both workflows have already run it. The alternative,
+  documenting the noise, was rejected because the one thing CI must do is answer "is this green?"
+  unambiguously. `build-installer.yml` keeps its `v*` tag trigger, which releases the installer
+  executables, and ci.yml's accepted-push backstop was already gated to the default branch's ref,
+  so neither changes.
+- Files: `.github/workflows/tests.yml`, `.github/workflows/ci.yml`,
+  `tests/test_workflow_triggers.py`,
+  `.scratch/ci-hygiene/issues/01-stage-start-tag-push-is-always-red.md`
+- Regression test: `tests/test_workflow_triggers.py`. Before the change it failed on exactly the
+  two unfiltered triggers (`test_the_push_trigger_names_branches[tests.yml]` and `[ci.yml]`) while
+  its pull-request and installer-tag checks already passed; all 7 pass after it.
+- Verified by: `python3 -m pytest -q -p no:cacheprovider` — 1809 passed, 111 skipped, 52
+  deselected. `python3 tools/ci_guard.py` — clean. pre-commit's gitleaks, ruff and import-linter
+  passed on the commit. No behaviour of the platform changed, so there is no real-data check; the
+  trigger change itself is observable at the next `/accept-stage`, which should produce two runs
+  rather than six.
+- Commits: 838082a
+
 ### 2026-12-02 — fix-moldina-exec-bit: the Moldina binary runs from a checkout
 - Status: Accepted 2026-12-02
 - Trigger: CI `Tests` run 46837939886 on `82f1599`, the push of fix-ci-after-stage1. Only the

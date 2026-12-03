@@ -1,6 +1,7 @@
 # Stage R1 - Review: Stages 1-3 (Tier 2)
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-03)
+Accepted 2026-12-03 (owner, `/accept-stage R1 accepted`, no findings)
 
 Tier: 2 - Covers: Stages 1, 2, 3 - Target range: `stage-1-start` to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.
@@ -134,3 +135,4 @@ receptor path's unreported `add_hydrogens`, dropped cofactors and fallback drops
 schema rejecting a real result; and the docs that still described the pre-Stage-2 receptor. Two Stage 3 spec tests
 were amended and re-approved. The deferred rows went to Stages 6b, 10 and 18 and to Future Work, each with a revisit
 comment at its code.
+Accepted 2026-12-03.

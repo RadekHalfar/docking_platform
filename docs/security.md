@@ -15,7 +15,8 @@ deployment (Future Work: multi-user authentication).
 
 ## Untrusted input
 - Uploaded ligand and protein files, RCSB downloads and LLM output enter through the GUI, the CLI
-  and the orchestrator; RDKit, gemmi and Meeko parse them inside the preparer containers.
+  and the orchestrator; RDKit, gemmi, Meeko and dimorphite-dl parse them in process, and
+  pdb2pqr/PROPKA and Open Babel as subprocesses, inside the preparer containers.
 - LLM-extracted ids, upload names and error text reach markdown unescaped (SEC-05).
 - MCP tool arguments carry file paths that are not confined to the caller's job folder (SEC-02).
 

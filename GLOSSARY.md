@@ -54,6 +54,26 @@ that produced a result. It changes when the chemistry changes in a way that make
 instead of putting them side by side. A result with no preparation version predates
 versioning.
 
+**Fallback**:
+The labelled second path a preparation takes when its trustworthy one cannot run: *manual
+rigid* for a **Receptor**, *Open Babel* for a **Ligand**. A fallback result names itself in its
+preparation method, says why in `fallback_reason`, and makes its batch *partial*.
+_Avoid_: alternative method, backup
+
+**Partial**:
+The outcome of a preparation batch that delivered less than it was asked for: some items
+failed, or some took a **Fallback**. Between *ok* (everything came through the trustworthy
+path) and *failed* (nothing did, or nothing was asked for).
+
+**Dropped residues**:
+The non-standard residues -- ligands, cofactors, metal ions -- that **Receptor** preparation
+removed, named in the result and in a warning when the caller did not ask for their removal.
+
+**Repair**:
+A change the ligand preparer makes to a **Ligand** so it can be prepared at all, named in the
+result's `repairs` (today `metal_ligated_charge`: neutralising the formal charge of an atom
+coordinating a metal).
+
 ## Docking
 
 **Docking box**:
@@ -163,3 +183,17 @@ A compose project of its own (`dockingtest-<id>`) that a test or a person starts
 platform's images, with its own ports and volumes, and removes afterwards; it never shares
 containers, ports or job folders with a running stack. Built by `tools/stack_harness.py`.
 _Avoid_: test stack, live stack (for this)
+
+**Host tier**:
+The tests a plain `python3 -m pytest` runs: hermetic, with no socket, no `docker` process and
+no new file in the repository allowed.
+
+**Opt-in tier**:
+Tests that run only when `-m` selects them: `integration` (live services), `validation`
+(redocking), `docker` (a **Throwaway stack** or built images) and `image` (inside a service
+image).
+
+**Spec test**:
+A test that defines "done" for a stage, written by the independent acceptance author and
+frozen when the owner approves the stage: *acceptance* tests check the exit criteria,
+*characterisation* tests pin behaviour a stage must not change.

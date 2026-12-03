@@ -165,26 +165,23 @@ If you prefer local execution, core APIs remain available at localhost ports 800
 ### Image Hierarchy
 
 ```
-mcp-docking-base:latest
-    ├─ Python 3.12
-    ├─ RDKit, Meeko, OpenBabel
-    ├─ NumPy, SciPy
-    └─ Common dependencies
+mcp-docking-base:latest          docker/base.Dockerfile, requirements/base.txt
+    ├─ Python 3.12 (python:3.12-slim)
+    └─ shared core: flask, waitress, pydantic, requests, pyyaml, pytest
         │
-        ├── mcp-rcsb-downloader:latest
-        │   └─ requests, RCSB API client
+        ├── mcp-rcsb-downloader:latest     no extras
         │
-        ├── mcp-ligand-preparer:latest
-        │   └─ RDKit, Meeko
+        ├── mcp-ligand-preparer:latest     requirements/ligand-preparer.txt
+        │   └─ RDKit, Meeko, gemmi, SciPy, NumPy, Open Babel, dimorphite-dl
         │
-        ├── mcp-protein-preparer:latest
-        │   └─ RDKit
+        ├── mcp-protein-preparer:latest    requirements/protein-preparer.txt
+        │   └─ RDKit, Meeko, gemmi, SciPy, NumPy, Open Babel, pdb2pqr, PROPKA
         │
-        ├── mcp-moldina-runner:latest
-        │   └─ Moldina/Vina binary
+        ├── mcp-moldina-runner:latest      no extras
+        │   └─ Moldina binary
         │
-        └── mcp-docking-ui:latest
-            └─ NiceGUI web GUI + 3Dmol.js viewer
+        └── mcp-docking-ui:latest          Dockerfile.ui, requirements/ui.txt
+            └─ NiceGUI, plotly, pandas + 3Dmol.js viewer
 ```
 
 ---
@@ -693,7 +690,12 @@ run, since the commit a tag points at has already been tested on its branch):
 - **`gui-tier`**: builds the base and `ui` images and runs the
   [GUI tests](#gui-tests) in the `ui` image with `--fail-on-skip`;
 - **`chemistry`**: builds the base and `ligand-preparer` images and runs the
-  preparer and contract tests there with `--fail-on-skip`;
+  preparer, ligand-chemistry and contract tests there, with Stage 3's chemistry spec tests,
+  with `--fail-on-skip`;
+- **`receptor-chemistry`**: builds the base and `protein-preparer` images (the only image
+  with pdb2pqr and PROPKA) and runs the receptor tests and Stage 2's receptor spec tests
+  there with `--fail-on-skip`. Locally:
+  `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace mcp-protein-preparer:latest python -m pytest tests/acceptance/2/test_stage2_receptor_chemistry.py tests/characterization/2 tests/test_protein_preparer.py -p no:cacheprovider --fail-on-skip`;
 - **`real-docking`**: builds the base and `ligand-preparer` images and runs
   [`tests/test_real_docking.py`](#real-docking-tests) there.
 

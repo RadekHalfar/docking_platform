@@ -111,64 +111,12 @@ Only use local installation for development or when Docker is unavailable.
 
 ### Prerequisites
 
-- **Python 3.10+ (NOT Python 2.7!)**; the Docker images and CI use 3.12
-- **Conda** (Anaconda or Miniconda) - Required for chemistry packages
+- **Python 3.12** (the suite stops on anything older; Python 2.7 will not work)
 - **Git** (optional, for cloning repository)
 
 ## Installation Methods
 
-### Method 1: Conda Environment (Recommended)
-
-Use conda for reliable chemistry package installation (RDKit, OpenBabel, Meeko).
-
-```bash
-# 1. Create conda environment
-conda create -n docking-platform python=3.12
-conda activate docking-platform
-
-# 2. Navigate to project directory (the cloned repo root)
-cd docking_platform
-
-# 3. Install Python dependencies
-pip install -r requirements.txt
-
-# 4. Install chemistry packages via conda
-conda install -c conda-forge rdkit openbabel meeko
-```
-
-### Method 2: pip Installation (No Conda)
-
-Use this when you only need basic services or already manage Python dependencies globally.
-
-```bash
-# 1. Verify Python version
-python3 --version  # Should show 3.10 or higher
-
-# 2. Navigate to project directory (the cloned repo root)
-cd docking_platform
-
-# 3. Install Python dependencies
-pip install -r requirements.txt
-
-# 4. Install chemistry packages (if available on your platform)
-pip install rdkit meeko
-```
-
-### Method 3: Minimal Installation (Core Services Only)
-
-Install only core dependencies without chemistry packages.
-
-```bash
-# 1. Navigate to project directory (the cloned repo root)
-cd docking_platform
-
-# 2. Install core dependencies
-pip install requests flask waitress pytest pytest-cov pytest-mock pydantic jsonschema pyyaml
-```
-
-**Note:** Ligand Preparer service will not work without RDKit.
-
-### Method 4: Docker Installation (Recommended)
+### Method 1: Docker (Recommended)
 
 All services and dependencies are pre-packaged in Docker images.
 
@@ -176,12 +124,34 @@ All services and dependencies are pre-packaged in Docker images.
 docker compose up -d
 ```
 
+### Method 2: A Python 3.12 virtual environment with the hashed locks
+
+Every dependency is pinned with hashes in `requirements/*.txt` (compiled from `.in` by
+`tools/lock_requirements.sh`), the same files the images install. See
+[install.md](install.md) for the full list.
+
+```bash
+# 1. Create and activate a Python 3.12 environment (from the repository root)
+python3.12 -m venv .venv
+. .venv/bin/activate            # Windows: .venv\Scripts\activate
+
+# 2. The shared core and the development tooling
+pip install --require-hashes -r requirements.txt
+
+# 3. The chemistry stack of the service you work on
+pip install --require-hashes -r requirements/ligand-preparer.txt    # RDKit, Meeko, dimorphite-dl
+pip install --require-hashes -r requirements/protein-preparer.txt   # adds pdb2pqr, PROPKA
+```
+
+**Note:** Without step 3 the preparers do not work; their tests skip on the host and run in
+the service images instead.
+
 ## Verifying Installation
 
 ### Check Python Version
 ```bash
-python --version
-# Should be 3.10 or higher
+python3 --version
+# Should be 3.12
 ```
 
 ### Check RDKit Installation
@@ -301,24 +271,10 @@ curl -X POST http://localhost:8001/mcp \
 
 ## Troubleshooting
 
-### Issue: "RDKit not found"
-**Solution:** Install via pip (or conda):
+### Issue: "RDKit not found" or "Meeko not found"
+**Solution:** Install the service's pinned chemistry stack:
 ```bash
-# Using pip:
-pip install rdkit
-
-# Or using conda:
-conda install -c conda-forge rdkit
-```
-
-### Issue: "Meeko not found"
-**Solution:** Install via pip (or conda):
-```bash
-# Using pip:
-pip install meeko
-
-# Or using conda:
-conda install -c conda-forge meeko
+pip install --require-hashes -r requirements/ligand-preparer.txt
 ```
 
 ### Issue: "ModuleNotFoundError: No module named 'common'"
@@ -348,7 +304,7 @@ pip install pytest pytest-cov pytest-mock
 ```
 
 ### Issue: Tests fail with "RDKit not installed"
-**Solution:** This is expected if RDKit is not installed. Tests that require RDKit are automatically skipped. To run all tests, install RDKit via conda.
+**Solution:** This is expected if RDKit is not installed. Tests that require RDKit are automatically skipped. The chemistry tests run in the service images (CLAUDE.md, "Chemistry tier"), or install `requirements/ligand-preparer.txt`.
 
 ## Environment Configuration
 

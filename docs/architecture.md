@@ -23,6 +23,7 @@ flowchart LR
   rcsb -- HTTPS --> pdb[(RCSB PDB API)]
   mold -- subprocess --> bin[[Moldina binary]]
   lig -- subprocess --> obabel[[Open Babel, optional]]
+  prot -- subprocess --> pqr[[pdb2pqr + PROPKA]]
   orch -. shared volume .- out[(OUTPUT_BASE<br/>job folders)]
   lig -. shared volume .- out
   prot -. shared volume .- out
@@ -39,8 +40,8 @@ inside the GUI process or the CLI process.
 |---|---|---|---|
 | `common/` | Shared kernel: MCP server base and client, JSON file I/O and locks, path mapping, PDB geometry, docking algorithm names, config | — | stdlib, flask, waitress, pydantic, requests, urllib3 |
 | `services/rcsb_downloader/` | Tools `search_ligands`, `download_structures` | `server.py` (MCP) | `common`; requests |
-| `services/ligand_preparer/` | Tools `prepare_ligands`, `convert_docked_poses` | `server.py` (MCP) | `common`; rdkit, meeko; obabel (subprocess) |
-| `services/protein_preparer/` | Tool `prepare_proteins` | `server.py` (MCP) | `common`; rdkit, gemmi |
+| `services/ligand_preparer/` | Tools `prepare_ligands`, `convert_docked_poses` | `server.py` (MCP) | `common`; rdkit, meeko, dimorphite-dl; obabel (subprocess) |
+| `services/protein_preparer/` | Tool `prepare_proteins` | `server.py` (MCP) | `common`; rdkit, gemmi, meeko; pdb2pqr with propka (subprocess) |
 | `services/moldina_runner/` | Tool `run_docking` (Moldina PSO or Vina search) | `server.py` (MCP) | `common`; Moldina binary (subprocess) |
 | `services/llm_orchestrator/` | Request parsing (LLM and rules), Workflow execution, Sessions, Revisions, Reruns, Comparison, Job clean-up | — (library) | `common`; requests |
 | `ui/` | Framework-free GUI core (`ui/core/`), the bridge that runs the orchestrator in a thread, Job history, settings, result charts | — (library) | `common`, `services.llm_orchestrator`; pandas, plotly, yaml |
@@ -50,7 +51,7 @@ inside the GUI process or the CLI process.
 | Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common` |
 | `tools/` | Development tooling: the **Throwaway stack** harness, lint ratchet, contract checker, CI guard, requirement locks, mutation runner (not part of any image) | CLI | stdlib, jsonschema, pyyaml; docker CLI |
 
-Module-level import graph (from an AST scan of every tracked `.py` file, 2026-12-01; no cycles):
+Module-level import graph (from an AST scan of every tracked `.py` file, 2026-12-01, re-checked 2026-12-03; no cycles):
 
 ```mermaid
 flowchart TD
@@ -82,8 +83,8 @@ reaches them only over MCP (`common/mcp_client.call_mcp_tool`).
 | LLM providers (Ollama, OpenAI, Anthropic, OpenAI-compatible) | `services/llm_orchestrator/llm_adapters.py` | True external | `BaseLLMClient` (`llm_base.py`), 5 adapters, built by `llm_factory.create_llm_client`. No in-memory fake, no contract suite, untyped errors |
 | RCSB PDB API | `services/rcsb_downloader/__init__.py` | True external | none: `requests` called directly; tests mock `requests` |
 | Tool services (MCP over HTTP) | orchestrator via `common/mcp_client.py` | Remote but owned | none: module function `call_mcp_tool`; tests stub it, `tests/test_mcp_contract.py` checks the request shape |
-| Moldina binary, Open Babel | `moldina_runner`, `ligand_preparer` | Local executable (in-image) | none; called through `subprocess` |
-| RDKit, Meeko, gemmi | preparers | In-process | none (correct per A4) |
+| Moldina binary, Open Babel, pdb2pqr | `moldina_runner`, `ligand_preparer`, `protein_preparer` | Local executable (in-image) | none; called through `subprocess` |
+| RDKit, Meeko, gemmi, dimorphite-dl, PROPKA (through pdb2pqr) | preparers | In-process | none (correct per A4) |
 | Shared output volume, job folders | all parts | Local-substitutable | none; tests use temp dirs (correct per A4) |
 
 ## Ports

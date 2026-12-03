@@ -154,11 +154,10 @@ docker compose --profile dev run --rm script-runner python nlp_orchestrator.py "
 **See [docs/INSTALLATION.md](docs/INSTALLATION.md) for detailed instructions.**
 
 ```bash
-# Python 3.10+ required (not Python 2.7!); the Docker images use 3.12
-conda create -n docking-platform python=3.12
-conda activate docking-platform
-conda install -c conda-forge rdkit openbabel meeko
-pip install -r requirements.txt
+# Python 3.12 required (not Python 2.7!); every dependency is pinned with hashes
+python3.12 -m venv .venv && . .venv/bin/activate
+pip install --require-hashes -r requirements.txt
+pip install --require-hashes -r requirements/ligand-preparer.txt   # chemistry stack
 
 # Start core API services individually (ports 8001-8004)
 python3 -m services.rcsb_downloader.server
@@ -470,9 +469,9 @@ A plain `python3 -m pytest` runs none of them.
 - See [docs/DOCKER_DEPLOYMENT.md](docs/DOCKER_DEPLOYMENT.md#production-deployment) for details and what's required before any shared/remote deployment
 
 ### Python Version
-- **Use `python3` command** (Python 3.10+; Docker and CI use 3.12) when `python` points to an incompatible interpreter
+- **Use `python3` command** (Python 3.12, as Docker and CI use) when `python` points to an incompatible interpreter
 - System `python` may be Python 2.7 (not compatible)
-- Check: `python3 --version` should show 3.10+
+- Check: `python3 --version` should show 3.12
 
 ### Windows Users
 - Use PowerShell (not CMD)

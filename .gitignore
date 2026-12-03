@@ -94,3 +94,6 @@ workplan_creation_guide.md
 *.pem
 *.key
 .claude/settings.local.json
+
+# Built by tools/build_status_page.py from docs/status/status.json
+docs/status/status.html

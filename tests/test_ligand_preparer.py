@@ -149,6 +149,27 @@ def test_a_failing_or_missing_obabel_is_a_typed_failure(preparer, tmp_path, fail
     assert not pdbqt_file.exists(), "a refused conversion left a file behind"
 
 
+def test_a_hung_obabel_is_a_typed_failure_that_leaves_no_partial_file(preparer, tmp_path):
+    """A timeout is the third way Open Babel can fail. It must name the tool like the other
+    two, and remove whatever part of the PDBQT Open Babel wrote before it was stopped."""
+    import subprocess
+
+    pdb_file = tmp_path / "test.pdb"
+    pdb_file.write_text("HETATM    1  C   LIG A   1       0.000   0.000   0.000  1.00  0.00  C\n")
+    pdbqt_file = tmp_path / "test.pdbqt"
+
+    def hang(cmd, **_kwargs):
+        pdbqt_file.write_text("ROOT\n")  # what a stopped obabel leaves
+        raise subprocess.TimeoutExpired(cmd, 30)
+
+    with patch("services.ligand_preparer.subprocess.run", side_effect=hang):
+        with pytest.raises(ValueError, match="no PDBQT converter available") as raised:
+            preparer.convert_to_pdbqt_obabel(str(pdb_file), str(pdbqt_file))
+
+    assert getattr(raised.value, "tool", None) == "openbabel"
+    assert not pdbqt_file.exists(), "a timed-out conversion left a partial file behind"
+
+
 def test_prepare_ligand_complete(preparer, fixtures_dir, tmp_path):
     """Test complete ligand preparation workflow."""
     sdf_file = fixtures_dir / "benzene.sdf"
@@ -463,6 +484,23 @@ def test_convert_to_pdbqt_meeko_success(preparer, tmp_path):
     assert result["method"] == "meeko"
     assert result["rotatable_bonds"] == 0
     assert os.path.exists(output_path)
+
+
+def test_a_failed_hydrogen_completion_is_reported_not_swallowed(preparer, tmp_path):
+    """A read-back PDB with implicit hydrogens gets them made explicit before Meeko. When
+    that fails, the PDBQT is still written -- but the result must say its hydrogens may be
+    incomplete, rather than logging it at debug level only."""
+    pdb_path = tmp_path / "lig.pdb"
+    pdb_path.write_text(
+        "HETATM    1  C   LIG A   1       0.000   0.000   0.000  1.00  0.00           C\nEND\n"
+    )
+    output_path = str(tmp_path / "lig.pdbqt")
+
+    with patch.dict(sys.modules, {"meeko": _make_mock_meeko(rotatable_bonds=[])}), \
+            patch("services.ligand_preparer.Chem.AddHs", side_effect=RuntimeError("valence")):
+        result = preparer.convert_to_pdbqt_meeko(str(pdb_path), output_path)
+
+    assert any("hydrogen" in w and "valence" in w for w in result.get("warnings", []))
 
 
 def test_convert_to_pdbqt_meeko_reports_rotatable_bonds(preparer, tmp_path):

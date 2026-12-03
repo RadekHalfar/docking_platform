@@ -379,8 +379,9 @@ class LigandPreparer:
                 output file is not written, so no caller ever sees a 0-byte "prepared"
                 ligand reported as a success.
         """
+        warnings: List[str] = []
         try:
-            text = self._meeko_pdbqt_text(pdb_path)
+            text = self._meeko_pdbqt_text(pdb_path, warnings)
         except ImportError as missing:
             logger.warning("Meeko is not available (%s); falling back to Open Babel", missing)
             return self.convert_to_pdbqt_obabel(
@@ -395,9 +396,10 @@ class LigandPreparer:
             "method": "meeko",
             "rotatable_bonds": _torsdof_of(text),
             "charges": CHARGE_METHOD,
+            "warnings": warnings,
         }
 
-    def _meeko_pdbqt_text(self, pdb_path: str) -> str:
+    def _meeko_pdbqt_text(self, pdb_path: str, warnings: List[str]) -> str:
         """The PDBQT Meeko makes of *pdb_path*, or a typed failure.
 
         `PDBQTWriterLegacy.write_string` returns `(text, success, error)`. Reading only
@@ -420,8 +422,14 @@ class LigandPreparer:
                 )
                 if has_implicit:
                     mol = Chem.AddHs(mol, addCoords=True)
-            except Exception:
-                logger.debug("AddHs failed for molecule; continuing without explicit H")
+            except Exception as failure:
+                # Not fatal: Meeko can still type the heavy atoms. But the PDBQT may lack
+                # polar hydrogens, so the result says so.
+                logger.warning("AddHs failed for %s: %s", pdb_path, failure)
+                warnings.append(
+                    f"implicit hydrogens could not be made explicit before Meeko ran "
+                    f"({failure}), so the PDBQT may lack polar hydrogens"
+                )
 
         if mol.GetNumConformers() > 0:
             mol.GetConformer().Set3D(True)  # avoids Meeko's "2D molecule" warning
@@ -502,6 +510,13 @@ class LigandPreparer:
                 f"installed ({missing})",
                 "openbabel",
             ) from missing
+        except subprocess.TimeoutExpired as hung:
+            _remove_quietly(output_path)
+            raise LigandPreparationError(
+                f"{NO_CONVERTER_MESSAGE}: Meeko did not run and Open Babel did not finish "
+                f"within {hung.timeout} s",
+                "openbabel",
+            ) from hung
 
         if completed.returncode != 0 or not os.path.exists(output_path):
             logger.error(
@@ -775,7 +790,7 @@ class LigandPreparer:
         # Compute checksum
         checksum = compute_file_checksum(pdbqt_path)
 
-        warnings = list(report["warnings"])
+        warnings = list(report["warnings"]) + list(conversion_info.get("warnings", []))
         rotatable_bonds = conversion_info.get("rotatable_bonds")
         if rotatable_bonds is None:
             warnings.append(

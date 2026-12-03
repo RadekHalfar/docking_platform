@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: triage the R1 findings (`docs/reviews/R1-2026-12-03.md`); then I fix the ones triaged as fixed, test-first, and close with `/close-stage R1`.
+**Next step:** owner: `/amend-acceptance 3` for R1-33 (two Stage 3 image checks measure to `HEAD`, so the host tier is red since R1-6; proposal: bound them at `stage-3-done`) and, if wanted, R1-18; then `/review-stage R1 tier2` to resume the remaining fixes (report: `docs/reviews/R1-2026-12-03.md` § Triage).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

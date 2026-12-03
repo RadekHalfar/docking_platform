@@ -130,11 +130,11 @@ envelope's, from Stage 13.
 - Adding a value to the `status` enum is a minor version, and consumers must tolerate an
   unknown one rather than fail: `partial` was added this way.
 - `charges`, `ph_applied` and `preparation_version` are **required** result fields.
-- Consumers pin a version (`tests/fixtures/contracts/protein-preparer/PINNED_VERSION`, beside
-  their pinned copies of the examples) and `tools/check_contracts.py` validates those copies
-  against the pinned schema in CI; the producer's examples are generated from real runs by
-  `contracts/protein-preparer/examples/` — see `tests/golden/2/REGENERATE.md` for the
-  equivalent command.
+- No consumer pins a copy of this contract yet (there is no
+  `tests/fixtures/contracts/protein-preparer/`); when one does, it pins a version in
+  `PINNED_VERSION` beside its copies, and `tools/check_contracts.py` validates them against
+  that schema in CI. The producer's examples come from real runs; `tests/golden/2/REGENERATE.md`
+  records the command that reproduces the receptor behind them.
 
 ## Changelog
 | Version | Date | Change | Deprecation window |

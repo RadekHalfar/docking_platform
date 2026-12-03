@@ -25,9 +25,8 @@ this and its siblings.
 ## Operations or messages
 | Name | Direction | Request / payload | Response | Errors |
 |---|---|---|---|---|
-| `prepare_ligands` | orchestrator → ligand-preparer | `ligand_paths` (array, required), `output_dir` (string, 
-`./data/prepared`), `ph` (number, 7.4), `add_hydrogens` (bool, true), `generate_3d` (bool, true), `optimize` (bool, true) | the batch object below | per-ligand failures are listed in `errors`; transport errors follow the envelope's JSON-RPC codes |
-| `convert_docked_poses` | orchestrator → ligand-preparer | `pose_results` (array, required), `output_dir` (string, required), `formats` (array of `sdf`/`pdb`/`mol2`) | `{status, converted, errors}` | a pose file that could not be read is listed in `errors` with its `ligand_id` |
+| `prepare_ligands` | orchestrator → ligand-preparer | `ligand_paths` (array, required), `output_dir` (string, `./data/prepared`), `ph` (number, 7.4), `add_hydrogens` (bool, true), `generate_3d` (bool, true), `optimize` (bool, true) | the batch object below | per-ligand failures are listed in `errors`; transport errors follow the envelope's JSON-RPC codes |
+| `convert_docked_poses` | orchestrator → ligand-preparer | `pose_results` (array, required), `output_dir` (string, required), `formats` (array of `sdf`/`pdb`/`mol2`) | `{status, converted, errors}`; each `converted` entry is `{ligand_id, num_poses, conversion_method, <format>_path...}`, one `<format>_path` per requested format that was written | a pose file that could not be read is listed in `errors` with its `ligand_id`; no schema yet (Stage 14 assembles it) |
 
 ### Batch result
 | Field | Type | Meaning |
@@ -35,7 +34,7 @@ this and its siblings.
 | `status` | `"ok"` / `"partial"` / `"failed"` | `ok` only when **every** requested ligand was prepared by Meeko or supplied already prepared. `partial` when any ligand failed **or took the Open Babel fallback**. `failed` when none succeeded, or no paths were given |
 | `prepared_ligands` | array | one entry per prepared molecule |
 | `errors` | array | `{ligand, error, tool}` per ligand that produced nothing |
-| `successful` / `failed` / `total` | integer | counts; `total` is the number of input **paths** |
+| `successful` / `failed` / `total` | integer | independent counts, not parts of one sum: `total` is the number of input **paths**, `successful` the prepared molecules (as `total_ligands`), and `failed` the entries in `errors`, one per molecule that failed. A multi-molecule SDF can therefore give `successful + failed > total`, and an empty request gives `total: 0, failed: 1` |
 | `total_ligands` | integer | molecules prepared; it can exceed `total`, because one multi-molecule SDF expands into one prepared ligand per record |
 | `preparation_version` | integer | the pipeline version this batch ran |
 
@@ -57,7 +56,9 @@ this and its siblings.
 | `fallback_reason` | string | present only on `openbabel`: why Meeko did not run |
 | `tool_versions` | object | the chemistry stack that produced this ligand |
 | `checksum` | string | MD5 of the written PDBQT |
-| `preparation_params` | object | the parameters the caller **asked for** |
+| `preparation_params` | object | the parameters the caller **asked for** (empty for `provided`) |
+| `note` | string | present only on `provided`: the file was used as-is |
+| `source_file` / `molecule_index` / `molecule_count` / `sdf_title` | string / integer / integer / string or null | present only when one SDF held several molecules: which file, which record of how many, and its title |
 
 ## Semantics
 - **Ordering**: `prepared_ligands` follows `ligand_paths`, and a multi-molecule SDF expands

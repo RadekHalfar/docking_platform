@@ -15,7 +15,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 -->
 
 ### 2026-12-03 — fix-ci-tag-trigger: the test and check workflows run on branch pushes only
-- Status: AWAITING ACCEPTANCE
+- Status: Accepted 2026-12-03
 - Trigger: the `/accept-stage 3` CI check. `git push --follow-tags` produced six runs, not two,
   and one was red: `Tests` 47081640046 on `stage-3-start`, failing `test (ubuntu-latest)` and
   `test (windows-latest)`. `main` and `stage-3-done` were green on both workflows.

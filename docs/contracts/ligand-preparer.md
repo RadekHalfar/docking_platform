@@ -45,7 +45,7 @@ this and its siblings.
 | `id` | string | the input file's stem, or the molecule's name when one SDF holds several |
 | `input_path` | string | the structure that was read |
 | `pdbqt_path` | string | the ligand handed to the docking engine: existing, non-empty, and accepted by the engine |
-| `pdb_path` | string | the prepared all-hydrogen PDB the PDBQT was written from; absent when the caller supplied the PDBQT |
+| `pdb_path` | string or null | the prepared all-hydrogen PDB the PDBQT was written from; `null` when the caller supplied the PDBQT |
 | `conversion_method` | `"meeko"` / `"openbabel"` / `"provided"` | which path ran |
 | `charges` | `"gasteiger"` / `"unknown"` | the partial-charge method really applied; `unknown` means the file came from the caller |
 | `ph_applied` | boolean | whether `ph` really changed the protonation |

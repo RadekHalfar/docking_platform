@@ -1,0 +1,33 @@
+{
+  "prepared_ligands": [
+    {
+      "id": "benzene",
+      "input_path": "/app/uploads/benzene.pdbqt",
+      "pdb_path": null,
+      "pdbqt_path": "/app/prepared/benzene.pdbqt",
+      "checksum": "975f3b66ead8d6af46ba452d7efce59d",
+      "rotatable_bonds": 0,
+      "conversion_method": "provided",
+      "preparation_version": 2,
+      "charges": "unknown",
+      "ph_applied": false,
+      "ph_method": null,
+      "repairs": [],
+      "warnings": [],
+      "tool_versions": {
+        "rdkit": "2026.09.1",
+        "meeko": "0.8.0",
+        "dimorphite-dl": "2.1.0"
+      },
+      "preparation_params": {},
+      "note": "used as-is; pH/hydrogens/3D/optimize not applied"
+    }
+  ],
+  "total": 1,
+  "total_ligands": 1,
+  "successful": 1,
+  "failed": 0,
+  "errors": [],
+  "status": "ok",
+  "preparation_version": 2
+}

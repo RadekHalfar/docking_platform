@@ -11,7 +11,8 @@
     "successful",
     "failed",
     "total",
-    "total_ligands"
+    "total_ligands",
+    "preparation_version"
   ],
   "properties": {
     "status": {
@@ -74,8 +75,8 @@
           "type": "string"
         },
         "pdb_path": {
-          "description": "The prepared all-hydrogen PDB the PDBQT was written from. Absent when the caller supplied an already-prepared PDBQT, since no PDB was produced.",
-          "type": "string"
+          "description": "The prepared all-hydrogen PDB the PDBQT was written from. `null` when the caller supplied an already-prepared PDBQT, since no PDB was produced.",
+          "type": ["string", "null"]
         },
         "conversion_method": {
           "description": "`meeko` is the trustworthy path (AutoDock atom types, Gasteiger charges, a torsion tree). `openbabel` is a labelled fallback, reached only when Meeko is not installed, and it carries `fallback_reason`. `provided` means the caller supplied the PDBQT and it was used as-is.",
@@ -86,7 +87,7 @@
           "enum": ["gasteiger", "unknown"]
         },
         "ph_applied": {
-          "description": "Whether the requested `ph` really changed the protonation. False when `add_hydrogens` was false, or when the caller supplied the PDBQT: in both cases `ph` was accepted and not applied, and `warnings` says so.",
+          "description": "Whether the requested `ph` really changed the protonation. False when `add_hydrogens` was false, or when the caller supplied the PDBQT: in both cases `ph` was accepted and not applied. With `add_hydrogens` false, `warnings` says so; for a supplied PDBQT, `conversion_method: provided` and `note` say so.",
           "type": "boolean"
         },
         "ph_method": {

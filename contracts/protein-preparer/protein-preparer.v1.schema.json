@@ -10,7 +10,8 @@
     "errors",
     "successful",
     "failed",
-    "total"
+    "total",
+    "preparation_version"
   ],
   "properties": {
     "status": {

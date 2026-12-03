@@ -1,6 +1,6 @@
 # Stage 3 — A2: ligand preparation integrity
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 Design approved 2026-12-02 (owner, no requested changes; the two forks the design put to the
 owner were answered during it — metal-coordinated ligands are supported, and ligand `ph` keeps
 the input's coordinates)
@@ -477,8 +477,201 @@ four images must not grow at all.
 - Port contract suite: not needed
 - Eval set: not needed
 
-## Close report
+## Close report (2026-12-03)
+
+**Delivered:** `prepare_ligands` stopped reporting refusals as successes. Meeko's
+`(text, success, error)` triple is honoured, so a refused ligand fails with Meeko's own
+message instead of being written as a 0-byte PDBQT and counted in `successful`; the
+hand-written writer was deleted, because the real Moldina binary refuses its output outright;
+and Open Babel is a labelled fallback that no longer re-protonates at a hard-coded pH. The
+ligand `ph` is now really applied, by dimorphite-dl, to the bonding and charges only, so a
+3D input keeps its heavy-atom coordinates — and metal-coordinated cofactors prepare, haem
+included, with each repair named in `repairs`. Every result carries its provenance
+(`preparation_version`, `charges`, `ph_applied`, `ph_method`, `repairs`, `warnings`,
+`tool_versions`), a batch that lost a ligand reports `partial`, and `convert_docked_poses`
+names the pose files it cannot read instead of dropping them silently. The Comparison view
+warns on a ligand-preparation difference as it already did for the receptor, naming the side.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `1802 passed, 111 skipped,
+52 deselected` · spec tests: acceptance 29 passed host-tier + 5 chemistry + 8 GUI + 10 docker
++ 2 real-dock, characterisation 36 passed, contract `tools/check_contracts.py` clean (schema,
+3 producer examples, 2 consumer copies) · chemistry tier (`mcp-ligand-preparer:stage3`) 198
+passed · GUI tier (`mcp-docking-ui:stage3`) 230 passed · lint `pre-commit run --all-files` all
+6 hooks passed · architecture `lint-imports` 7 contracts kept, 0 broken (119 files, 496
+dependencies) · ratchet unchanged, 106 → 106 ruff baseline and 7 → 7 import-linter ignores ·
+`tools/ci_guard.py` clean. **Types: not run** — mypy is not installed on this host; it is
+reporting-only until Stage 15 and the CI `types` job covers it.
+
+Spec files unchanged since approval except the two recorded amendments:
+`git log stage-3-start..HEAD -- tests/acceptance/3 tests/characterization/3
+docs/stages/3/acceptance.md` lists only `674f8be` and `f06330f`, both `test(acceptance):`.
+
+**Mutation testing:** `tools/mutate.sh --tag stage3` on the 4 host-testable of the 6 changed
+source files → **777 mutants, 312 killed, 79 survived, 386 with no covering test** — 40% of all
+mutants killed, or 80% of the 391 that any test reaches. The run
+is host-tier-only with `tests/acceptance/` excluded, which shapes the result:
+
+- **17 survivors killed by new tests** (`68ef58d`, `18b209a`), each verified dead by applying
+  its mutation to a copy of the module: `batch_status`'s `total <= 0` guard (no test prepared
+  a single ligand with `total=1`, the commonest batch there is); `skipped_pose_error`'s
+  no-`output_path` message, which survived wholesale replacement because the assertion only
+  looked for "no" and "path"; ten mutants of the ligand-side lookup in `job_comparator`
+  (`ph_method` hard-wired to `None`, step and entry keys misspelled or case-changed), all ten
+  of which the **frozen acceptance checks already caught** — verified by applying the
+  mutation and watching `test_job_comparator.py` stay green while A-level
+  `test_compare_jobs_distinguishes_runs_that_differ_only_in_ligand_preparation` fails, so
+  these added unit coverage of defended behaviour rather than fixing a defect;
+  `_ligand_side`'s `isinstance` guard and three mutants of the unnamed-`jobs` fallback in
+  `ui/results.py`, one of which (`range(None)`) would have raised `TypeError` in production.
+- **5 left, message text only, in pre-existing code**: `_load_results`'s
+  `FileNotFoundError` string and four case/text mutants of `compare_jobs`' `ValueError("At
+  least one job directory is required")`. The exception type and the raise are preserved;
+  only the prose differs. Pinning exception wording was judged not worth a test.
+- **57 left in `make_affinity_chart_figure`** (`ui/results.py`), a pre-existing Plotly
+  function this stage did not touch: it needs plotly, which lives only in the UI image, so
+  the host-tier mutation run reaches none of it. Same cause as the 386 "no covering test"
+  mutants. Recorded as Future Work, not fixed here.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| Image contents depend on who checked the repo out: no eol policy on the paths images copy, and the working tree is itself mixed (21 of 55 text files CRLF, 34 LF). A fresh Windows checkout builds every image 1–3 kB larger | `.gitattributes`; `common/**`, `requirements/*.txt`, `services/**` | Built all six images from a `git worktree` at `stage-2-done`: each 1–3 kB larger than a main-tree build of the same commit, every difference localised by `docker history` to the `COPY` layers. `requirements/base.txt`: 0 CR bytes in the working tree, 768 in the worktree | Defer to its own `/approve-fix`: normalising re-renders 21 files outside this stage's scope **and changes the bytes of every image**, so EC12's recorded baselines move with it and the fix needs a rebuild of all six as verification | `.scratch/image-reproducibility/issues/01-image-input-line-endings.md` |
+| Mutation testing cannot reach chemistry-, GUI- or plotly-dependent code: `tools/mutate.sh` runs the host tier only, so `chemistry.py`, the RDKit half of `ligand_preparer/__init__.py` and `ui/results.py`'s chart code are unmeasured (386 "no covering test" mutants, 57 surviving in one chart function) | `tools/mutate.sh`; `services/ligand_preparer/chemistry.py`, `ui/results.py` | The full run above: 386 of 777 mutants have no covering test, and `make_affinity_chart_figure` alone accounts for 57 survivors | Defer: a per-image mutation run (mutmut inside `mcp-ligand-preparer` / `mcp-docking-ui` against that tier's tests) is a tooling stage, not a defect | `docs/plan.md` Future Work (Stage 2's two existing rows updated in place, not duplicated) |
+| `CLAUDE.md` gives the whole-stage secrets command as `gitleaks git --log-opts=…`, but the binary pre-commit pins only accepts `gitleaks detect --log-opts=…` | `CLAUDE.md`, Commands → Secrets scan | `gitleaks git` → `Error: unknown command "git" for "gitleaks"`; `gitleaks detect` ran and scanned 14 commits | Leave to the owner: CI may run a newer gitleaks (≥ 8.19) where `git` is correct, so the right fix is a version note rather than a replacement | `docs/plan.md` Future Work |
+| `before.txt` and `docs/docking_platform.lnk` are untracked in the working tree and are not this stage's | repository root, `docs/` | `git status --porcelain` throughout the stage | Owner's call: commit or ignore them. Left untouched — they are not mine to delete | this row |
+
+**3. Docs updated:** `docs/API.md` (what ligand `ph` does and its method; the provenance
+fields in the response example; its error example reported `status: "ok"` with one ligand
+failed, the very defect this stage removes, now `partial` with the error's `tool`),
+`docs/DOCKING_PARAMETERS.md` (the ligand `ph` method and its measured effect; the Stage 2
+claim that the ligand's `ph` "is a functional-group rule", written while it was applied by
+nothing, corrected to name both methods), `docs/LIGAND_PREPARATION.md` (the pipeline as it now
+is: the metal repair and the pH as steps 2 and 3, Open Babel without `-p`, the hand-written
+writer described as what it was rather than offered as a third method, and the three "use
+specialised tools for pH" passages removed), `docs/contracts/ligand-preparer.md` (**new**),
+`contracts/ligand-preparer/` (**new**: schema + 3 real producer examples),
+`tests/golden/3/REGENERATE.md` (**new**). Pre-existing drift fixed:
+`docs/SERVICE_SELECTION_AND_DEPENDENCIES.md` showed both tools' outputs abbreviated with `...`
+and none of the new fields. GLOSSARY: **Ligand preparation method** and **Ligand protonation**
+added; **Preparation version** now says the two pipelines are versioned separately.
+
+**4. Acceptance run sheet** (rows from `acceptance.md`, run by the agent first; the owner
+repeats them):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| 0 | Build the stage's images, never touching `:latest` | `./docker_build.sh --tag stage3` → all six images built; `:latest` untouched |
+| 1 | green with 0 skipped | `198 passed` in `mcp-ligand-preparer:stage3` with `--fail-on-skip` |
+| 2 | `status: "partial"`, `successful: 1`, `failed: 1`, an error naming `sodium_acetate` with its tool and reason, **no** `sodium_acetate.pdbqt` (or a non-empty one), and a HEM entry with `repairs: ["metal_ligated_charge"]`, `rotatable_bonds: 8`, `charges: "gasteiger"`, `ph_applied: true`, `ph_method: "dimorphite-dl"`, `preparation_version: 2`; the printed PDBQT head shows `ROOT`, a charge column that changes per atom, and an `Fe` type | All of it. `status: "partial"`, 1/1, error `tool: "rdkit"` with the 2-fragments reason; the output folder holds only `HEM_ideal.pdbqt` (4206 B), `HEM_ideal_prepared.pdb` (6867 B) and `preparation_meta.json` — **no file at all** for the refused salt; HEM entry exactly as expected; PDBQT has `ROOT`, `TORSDOF 8`, `FE1` typed `Fe`, and 17 distinct charge values (+0.008 … −0.550) |
+| 3 | `2.0 True dimorphite-dl H: 18 charge: 0 TORSDOF: 5` and `7.4 True dimorphite-dl H: 17 charge: -1 TORSDOF: 4` | Both lines reproduced character for character |
+| 4 | green, the host run with no guard section and `git status` unchanged | GUI `230 passed`; host `1802 passed, 111 skipped` with no guard section; `git status --porcelain` shows only the two pre-existing untracked files named in §2 |
+| 5 | green | `10 passed, 4 skipped` at `DOCKING_IMAGE_TAG=stage3` |
+| 6 | green: exit 0, at least one pose and no `PDBQT parsing error` | `2 passed` in `mcp-ligand-preparer:stage3` with the repo's Moldina binary |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/3 tests/characterization/3`
+→ `29 passed, 6 skipped` (host tier; the skips are the chemistry/GUI modules that run in their
+own images) · acceptance files unchanged since approval: **amended on 2026-12-02** (the
+metal-ligand pH targets) **and 2026-12-03** (EC12's image baselines), both recorded above and
+in `acceptance.md`.
+
+**5. Real-data example:** `prepare_ligands` on sodium acetate and today's RCSB `HEM_ideal.sdf`
+in one batch, in `mcp-ligand-preparer:stage3`:
+
+```
+{ "total": 2, "total_ligands": 1, "successful": 1, "failed": 1,
+  "errors": [ { "ligand": "/workspace/tests/fixtures/sodium_acetate.sdf",
+                "error": "the ligand is 2 fragments. Must have 1: a salt or counter-ion
+                          pair has no single-molecule PDBQT; split it or give the
+                          ion-free molecule",
+                "tool": "rdkit" } ],
+  "status": "partial", "preparation_version": 2 }
+[ { "id": "HEM_ideal", "pdbqt_path": "/tmp/out/HEM_ideal.pdbqt",
+    "checksum": "5cdba934487048859b2968d48ea9d072", "rotatable_bonds": 8,
+    "conversion_method": "meeko", "preparation_version": 2, "charges": "gasteiger",
+    "ph_applied": true, "ph_method": "dimorphite-dl",
+    "repairs": [ "metal_ligated_charge" ], "warnings": [],
+    "tool_versions": { "rdkit": "2026.09.1", "meeko": "0.8.0",
+                       "dimorphite-dl": "2.1.0" },
+    "preparation_params": { "ph": 7.4, "add_hydrogens": true,
+                            "generate_3d": true, "optimize": true } } ]
+FILES [('HEM_ideal.pdbqt', 4206), ('HEM_ideal_prepared.pdb', 6867),
+       ('preparation_meta.json', 1212)]
+REMARK SMILES C=CC1=C(C)C2=CC3=[N+]4C(=CC5=[N+]6C(=CC7=[N+]8C(=CC1=[N+]2[Fe@SP3]486)
+              C(C)=C7C=C)C(C)=C5CCC(=O)[O-])C(CCC(=O)[O-])=C3C
+ATOM      1  C1  UNL     1      -2.247   0.162   0.792  1.00  0.00    +0.158 C
+TORSDOF 8
+```
+
+Both propionates are `[O-]` and the iron is `[Fe@SP3]`: the pH really ran, and the metal
+survived it. The ionised haem docks — exit 0, no `PDBQT parsing error`.
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-3-start..HEAD"` (the pinned binary
+rejects the `git` subcommand — see §2) → **14 commits scanned, no leaks found**. The pattern
+sweep `git diff stage-3-start..HEAD | grep -nE 'key|token|secret|password|BEGIN .*PRIVATE
+KEY|Authorization:|sk-|ghp_|glpat-|AKIA'` returned 20 hits, every one the English word "key"
+(`sort_keys`, `keyword`, "the receptor's keys"). `.gitignore` covers `.env`, `.env.*`,
+`*.key` and `.claude/settings.local.json`.
+
+**7. Commits in this stage:**
+```
+18b209a test: kill thirteen more mutants the close run found
+68ef58d test(ui): kill the four mutants the close run found
+c791f20 docs: the ligand result fields in the service reference
+c36a7fc docs(plan): approve stage 3
+5b43730 docs(issues): image contents depend on who checked the repo out
+f06330f test(acceptance): amend stage 3
+1bd299b test(golden): the measured ligand targets, at both pinned pH values
+30aeb83 docs: the ligand pipeline as it now is, and its CI legs
+3e22d98 docs(contracts): the ligand-preparer result contract, v1
+71d5a46 feat(ui): the Comparison view warns on a ligand-preparation difference
+fb5d4d2 fix(ligand-preparer)!: the MCP tools declare the fields they now return
+c2e5dc4 fix(ligand-preparer): a skipped pose file is reported, and its temp file removed
+a8aeaf2 docs(plan): approve stage 3
+674f8be test(acceptance): amend stage 3
+7b440b2 fix(ligand-preparer)!: a refused ligand fails instead of being written as 0 bytes
+2f7aa14 feat(ligand-preparer): the metal-charge repair and the pH protonation
+0cc2c99 feat(ligand-preparer): a pure batch-status rule that cannot call 9-of-10-failed ok
+```
+Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
 
 ## Delivered
+The ligand pipeline reports what it really did. A refused ligand fails with the refusing
+tool's own message instead of being written as a 0-byte PDBQT and counted as prepared; the
+hand-written PDBQT writer was deleted, because the real docking binary refuses its output
+with `PDBQT parsing error: Unknown or inappropriate tag found in flex residue or ligand`
+while the service called it a success. Open Babel remains as a labelled fallback carrying its
+reason, with its hard-coded `-p 7.4` removed so it can no longer overwrite the protonation
+that was already decided. With neither converter available a ligand fails, because there is
+no third converter.
+
+The `ph` parameter, previously applied by nothing at all, is applied by dimorphite-dl to the
+bonding and formal charges only: a 3D input keeps its heavy-atom coordinates, so a pose stays
+comparable with its input geometry. Ibuprofen at pH 2.0 and pH 7.4 differs in hydrogen count
+and net formal charge; haem's two propionic acid groups ionise at physiological pH, which is
+why its `TORSDOF` is 8 there and 10 at pH 2.0. `add_hydrogens: false` suppresses the step and
+the result then says `ph_applied: false` with a reason, claiming no method it did not use.
+
+Metal-coordinated cofactors prepare. A negatively charged N, O or S that coordinates one of
+Fe, Zn, Mg, Mn, Cu, Co, Ni or Ca is neutralised — the shape RCSB writes for haem, which
+RDKit's valence model rejects and which made Meeko 0.8 raise a bare `UnboundLocalError` — and
+every repair is named in `repairs`. The rule is narrow enough that a counter-ion salt still
+fails, since a salt has no single-molecule PDBQT.
+
+Every result now carries its provenance: `preparation_version`, `charges`, `ph_applied`,
+`ph_method`, `repairs`, `warnings`, `tool_versions`, and `fallback_reason` when a fallback
+ran. `rotatable_bonds` is `null` with a warning when the written PDBQT carries no `TORSDOF`,
+never a silent `0`, while a genuinely rigid ligand's real `TORSDOF 0` stays `0`. A batch that
+lost a ligand or took the fallback reports `partial`; an empty request reports `failed` with a
+reason rather than an exception. `convert_docked_poses` gained the same status rule, names
+every pose file it cannot read, and no longer leaks the descriptor or leaves a `tmp*.sdf`
+behind when a MOL2 conversion is refused.
+
+The Comparison view warns when runs differ in ligand preparation as it already did for the
+receptor, naming which side differs, because this stage changed ligand protonation and two
+runs at different pH values docked different molecules. The service's MCP tools declare the
+fields they return, the result contract exists as a schema with three real producer examples,
+and the three documents that described a pipeline with no applied pH describe the one that
+now runs.

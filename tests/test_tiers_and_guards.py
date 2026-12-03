@@ -141,6 +141,50 @@ class TestSocketGuard:
         """)
         assert inner.runpytest_inprocess("-m", "integration").ret == 0
 
+    @pytest.mark.parametrize(
+        "markexpr", ["not integration", "not docker and not image", "not (validation or slow)"]
+    )
+    def test_a_tier_named_only_to_exclude_it_keeps_the_guard_on(self, inner, markexpr):
+        inner.makepyfile(test_probe="""
+            import socket
+
+            def test_swallows():
+                s = socket.socket()
+                try:
+                    s.connect(("127.0.0.1", 9))
+                except Exception:
+                    pass
+                finally:
+                    s.close()
+        """)
+        result = inner.runpytest_inprocess("-m", markexpr)
+        assert result.ret != 0
+        result.stdout.fnmatch_lines(["*test_probe.py::test_swallows*127.0.0.1*"])
+
+
+class TestSelectedTiers:
+    """Which opt-in tiers a ``-m`` expression really selects, not which names it mentions."""
+
+    @pytest.mark.parametrize(
+        "markexpr, expected",
+        [
+            ("", set()),
+            ("not integration", set()),
+            ("not docker and not image", set()),
+            ("slow", set()),
+            ("integration", {"integration"}),
+            ("docker or image", {"docker", "image"}),
+            ("docker and not slow", {"docker"}),
+            ("docker and slow", {"docker"}),
+            ("(integration or validation) and not docker", {"integration", "validation"}),
+            ("slow or not validation", {"validation"}),
+        ],
+    )
+    def test_selected_tiers_of_an_expression(self, markexpr, expected):
+        from tests.suite_plugin import tiers_selected_by
+
+        assert tiers_selected_by(markexpr) == expected
+
 
 class TestDockerGuard:
     def test_a_docker_process_is_refused_and_fails_the_session(self, inner):

@@ -1,8 +1,9 @@
 """The suite's own pytest hooks, imported by ``tests/conftest.py``.
 
 Opt-in tiers: a test marked ``integration``, ``validation``, ``docker`` or ``image`` is
-deselected unless that marker's name occurs in the ``-m`` expression, so a plain run, and any
-``-m`` that does not name a tier, selects only the hermetic host tier.
+deselected unless the ``-m`` expression selects that tier (``tiers_selected_by``), so a plain
+run, any ``-m`` that does not name a tier, and one that names a tier only to exclude it
+(``-m "not integration"``) select only the hermetic host tier.
 
 Guards, active only when no opt-in tier is selected: a socket connect, a ``docker`` process and a
 new file anywhere in the repository (ignored folders included) are each recorded and fail the
@@ -16,6 +17,7 @@ missing package cannot turn a tier green).
 
 from __future__ import annotations
 
+import itertools
 import os
 import re
 import shlex
@@ -26,6 +28,7 @@ import threading
 from pathlib import Path
 
 import pytest
+from _pytest.mark.expression import Expression  # the parser pytest itself evaluates -m with
 
 OPT_IN_TIERS = ("integration", "validation", "docker", "image")
 REPO = Path(__file__).resolve().parents[1]
@@ -73,8 +76,32 @@ def named_tiers(markexpr: str) -> set[str]:
     return set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", markexpr or "")) & set(OPT_IN_TIERS)
 
 
+def tiers_selected_by(markexpr: str) -> set[str]:
+    """The opt-in tiers a ``-m`` expression can select: a tier counts when the expression names
+    it and a test carrying that tier's marker (and no other tier's) matches for some choice of
+    the expression's other markers. ``-m "not integration"`` names a tier but selects none."""
+    named = named_tiers(markexpr)
+    if not named:
+        return set()
+    expression = Expression.compile(markexpr)
+    others = sorted(set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", markexpr))
+                    - set(OPT_IN_TIERS) - {"and", "or", "not", "True", "False", "None"})
+    def matches(present: frozenset[str]) -> bool:
+        return expression.evaluate(lambda name, /, **_kwargs: name in present)
+
+    return {
+        tier
+        for tier in named
+        if any(
+            matches(frozenset({tier} | {name for name, on in zip(others, values, strict=True)
+                                        if on}))
+            for values in itertools.product((False, True), repeat=len(others))
+        )
+    }
+
+
 def selected_tiers(config: pytest.Config) -> set[str]:
-    return named_tiers(config.getoption("markexpr", ""))
+    return tiers_selected_by(config.getoption("markexpr", ""))
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:

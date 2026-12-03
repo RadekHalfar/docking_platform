@@ -42,7 +42,8 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
   passed on the commit. No behaviour of the platform changed, so there is no real-data check; the
   trigger change itself is observable at the next `/accept-stage`, which should produce two runs
   rather than six.
-- Commits: 838082a
+- Commits: 838082a (fix and regression test), 9396180 (devlog, issue file), e1655ba (the trigger
+  description in `docs/DOCKER_DEPLOYMENT.md`)
 
 ### 2026-12-02 — fix-moldina-exec-bit: the Moldina binary runs from a checkout
 - Status: Accepted 2026-12-02

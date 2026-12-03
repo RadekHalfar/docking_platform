@@ -65,10 +65,11 @@ mol, notes = protonate_at_ph(mol, ph)
 - It changes the molecule that gets docked. Ibuprofen's carboxylic acid is neutral at pH 2.0
   and an anion at pH 7.4; haem's two propionic acid groups ionise at physiological pH, which
   removes two `HD` hydrogens and drops `TORSDOF` from 10 to 8
-- **Coordinates are preserved.** The pH is applied through a SMILES round trip that changes
-  bonding and formal charges only, and the result is mapped back onto the original atoms, so
-  the heavy-atom geometry of a 3D input is unchanged and a pose stays comparable with its
-  input
+- **The pH step keeps the coordinates.** The pH is applied through a SMILES round trip that
+  changes bonding and formal charges only, and the result is mapped back onto the original
+  atoms, so the step itself leaves the heavy-atom geometry of a 3D input unchanged. With
+  `optimize: true` (the default), MMFF (or UFF) then minimises the geometry, which moves the
+  atoms; pass `optimize: false` to keep the input geometry for comparing a pose with it
 - Skipped when `add_hydrogens` is false, since there is nothing to protonate. The result then
   reports `ph_applied: false`, `ph_method: null` and a warning saying so, rather than
   claiming a method that did not run
@@ -291,9 +292,10 @@ TORSDOF 8
 - Consider target protein environment, and keep the ligand and receptor pH the same
 - The requested pH is applied by **dimorphite-dl** (see Step 3). Pass the `ph` parameter
   rather than pre-protonating the input: the pipeline records which method ran and whether
-  it ran, and a comparison across two pH values is flagged as not comparable
+  it ran
 - Two runs at different pH values docked different molecules, so their affinities may not be
-  read side by side
+  read side by side. The Comparison view does not flag this yet: it compares the pH
+  *method*, not the pH value
 
 ### 2. Tautomers
 - One tautomer per ligand is prepared: dimorphite-dl is asked for the single state the
@@ -413,44 +415,24 @@ for e in errors:
 
 ## Tools Required
 
-### Essential
-- **RDKit**: Molecule processing and preparation
-- **Python 3.10+**: Runtime environment (the Docker images use 3.12)
+### Required
+- **Python 3.12**: the suite and the images use it
+- **RDKit**: molecule processing and preparation
+- **Meeko**: PDBQT conversion (replaces MGLTools)
+- **Dimorphite-DL**: protonation at `ph`; every preparation imports it, so without it every
+  ligand fails
 
-### Recommended
-- **Meeko**: Modern PDBQT conversion (replaces MGLTools)
-- **OpenBabel**: Alternative conversion tool
+### Fallback
+- **Open Babel**: the labelled fallback when Meeko is not installed
 
 ### Optional
-- **Dimorphite-DL**: pH-specific protonation
 - **PyMOL**: Visual validation
-- **Open Babel GUI**: Interactive molecule editing
 
 ## Installation Commands
 
-### Option 1: Using pip
+The ligand-preparer image installs everything from the hashed locks. Outside it, install the
+same pinned set, as [install.md](install.md) shows:
 
 ```bash
-# Install chemistry packages
-pip install rdkit meeko
-
-# For OpenBabel (conda recommended):
-conda install -c conda-forge openbabel
-
-# Install other dependencies
-pip install -r requirements.txt
-```
-
-### Option 2: Using conda
-
-```bash
-# Create conda environment
-conda create -n docking python=3.12
-conda activate docking
-
-# Install chemistry packages
-conda install -c conda-forge rdkit openbabel meeko
-
-# Install other dependencies
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt -r requirements/ligand-preparer.txt
 ```

@@ -180,29 +180,21 @@ Complete overview of all parameters used in the molecular docking workflow acros
 #### `remove_heteroatoms` and `keep_residues`
 pdb2pqr has no force-field parameters for a non-standard residue, so **every** ligand,
 cofactor and ion is dropped from the receptor whatever these ask for. The dropped names
-are listed in the result's `dropped_residues`, and a non-empty `keep_residues` adds a
-warning saying it was not honoured. Dropping them is what redocking a native ligand
+are listed in the result's `dropped_residues` and named in a warning: a non-empty
+`keep_residues` says it was not honoured, and otherwise, unless `remove_heteroatoms` is
+true, the warning says which cofactors or ions the receptor lost. Dropping them is what redocking a native ligand
 needs; keeping a cofactor would need a Meeko residue template for it.
 
 #### `add_hydrogens`
-- **true:** Adds polar hydrogens to protein
-- **false:** Uses existing hydrogens
-- **Impact:** Critical for protein-ligand hydrogen bonds
+- **true (default):** the receptor carries all its hydrogens, placed by pdb2pqr at `ph`
+- **false:** not honoured on the trustworthy path, which always protonates at `ph`; the
+  result carries a warning saying so. Only the hand-written fallback keeps the input's
+  hydrogens as they are
 
 #### `remove_waters`
 - **true:** Removes crystallographic waters (recommended)
 - **false:** Keeps all water molecules
 - **Impact:** Waters can interfere with docking; remove unless specifically relevant
-
-#### `remove_heteroatoms`
-- **true:** Removes all non-protein atoms (cofactors, metals, etc.)
-- **false:** Keeps heteroatoms
-- **Warning:** May remove important cofactors
-
-#### `keep_residues`
-- Whitelist of residues to preserve when `remove_heteroatoms=true`
-- Example: `['HEM', 'NAD', 'FE']` to keep heme, NAD, and iron
-- **Use case:** Preserve cofactors while removing unwanted molecules
 
 ### Example
 

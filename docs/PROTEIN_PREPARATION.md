@@ -51,7 +51,7 @@ Docking (Moldina/Vina) requires:
 - **mmCIF**: `.cif` or `.mmcif` files (RCSB's primary format, and the only
   one for structures too large for PDB)
   - Converted to PDB text with gemmi (`cif_to_pdb_text()`), then read the
-    same way as a `.pdb`, so waters, heteroatoms and `keep_residues` work
+    same way as a `.pdb`, so waters and heteroatoms are handled
     identically. On 6LU7 the two formats give the same molecule (2,500
     atoms, 113 heteroatoms, 84 waters).
   - Chain names longer than one character (large complexes) are shortened
@@ -157,17 +157,19 @@ for protein in result['prepared_proteins']:
     print(f"  {protein['id']}: {protein['pdbqt_path']}")
 ```
 
-### Keeping Specific Residues
+### Cofactors, ions and ligands are dropped
+
+pdb2pqr has no force-field parameters for a non-standard residue, so the receptor path drops
+every one of them -- ligands, cofactors (HEM, NAD, FAD) and metal ions (ZN, MG) alike --
+whatever `remove_heteroatoms` and `keep_residues` ask. The result names them in
+`dropped_residues` and in a warning. Dropping them is what redocking a native ligand needs;
+a receptor whose binding site depends on a cofactor or metal cannot be prepared with it yet
+(keeping one needs a Meeko residue template per cofactor).
 
 ```python
-# Keep important cofactors/ligands while removing waters
-result = preparer.prepare_protein_file(
-    protein_path="protein_with_heme.pdb",
-    output_path="prepared.pdbqt",
-    remove_waters=True,
-    remove_heteroatoms=True,
-    keep_residues=['HEM', 'NAD', 'FAD']  # Keep heme and cofactors
-)
+result = preparer.prepare_protein_file("enzyme.pdb", "enzyme.pdbqt")
+print(result["dropped_residues"])   # e.g. ['HEM', 'ZN']
+print(result["warnings"])           # names what the receptor lost
 ```
 
 ## Parameters
@@ -288,7 +290,7 @@ python -m services.protein_preparer.server --port 8003
     "add_hydrogens": true,
     "remove_waters": true,
     "remove_heteroatoms": false,
-    "keep_residues": ["HEM", "NAD"]
+    "keep_residues": []
 }
 ```
 
@@ -308,39 +310,21 @@ python -m services.protein_preparer.server --port 8003
 
 ### 1. Basic Receptor Preparation
 ```python
-# Standard preparation for docking
+# Standard preparation for docking: waters removed, protonated at pH 7.4
 result = preparer.prepare_protein_file(
     protein_path="receptor.pdb",
     output_path="receptor.pdbqt",
-    remove_waters=True,
-    remove_heteroatoms=False  # Keep cofactors
 )
+assert result["conversion_method"] == "meeko_polymer", result.get("fallback_reason")
 ```
 
-### 2. Clean Protein Only
+### 2. A Different pH
 ```python
-# Remove everything except protein
-result = preparer.prepare_protein_file(
-    protein_path="complex.pdb",
-    output_path="clean_protein.pdbqt",
-    remove_waters=True,
-    remove_heteroatoms=True  # Remove all non-protein
-)
+# PROPKA predicts each titratable residue's state at this pH
+result = preparer.prepare_protein_file("receptor.pdb", "receptor_ph5.pdbqt", ph=5.0)
 ```
 
-### 3. Protein with Cofactor
-```python
-# Keep essential cofactors
-result = preparer.prepare_protein_file(
-    protein_path="enzyme.pdb",
-    output_path="enzyme_prepared.pdbqt",
-    remove_waters=True,
-    remove_heteroatoms=True,
-    keep_residues=['HEM', 'NAD', 'FAD', 'MG']
-)
-```
-
-### 4. High-Throughput Preparation
+### 3. High-Throughput Preparation
 ```python
 import glob
 
@@ -354,7 +338,7 @@ result = preparer.prepare_proteins(
     remove_waters=True
 )
 
-print(f"Prepared {result['successful']} proteins")
+print(f"Prepared {result['successful']} proteins, status {result['status']}")
 ```
 
 ## Troubleshooting
@@ -375,64 +359,59 @@ print(f"Prepared {result['successful']} proteins")
 **Problem**: Protein only had water/heteroatoms that were removed
 **Solution**: Check `remove_heteroatoms` setting. Verify input is actually a protein, not a ligand.
 
-### Issue: "Hydrogens not added"
-**Problem**: `add_hydrogens=False` was set
-**Solution**: Set `add_hydrogens=True` (default). Docking requires all hydrogens.
+### Issue: `add_hydrogens=False` had no effect
+**Problem**: The receptor path protonates at `ph` with pdb2pqr whatever `add_hydrogens` says
+**What you see**: a warning saying `add_hydrogens=false was not honoured`
 
 ### Issue: Conversion method "manual_rigid" used
-**Info**: This is the default and recommended method for rigid receptors
-**No action needed**: The manual rigid converter creates clean, compatible PDBQT files
+**Problem**: The trustworthy path (pdb2pqr + Meeko `Polymer`) failed, and the labelled
+fallback ran instead: element-only atom types, zero charges, no applied pH
+**What to do**: read `fallback_reason`. The batch is `partial`, and affinities against
+this receptor are indicative only. Common causes are a residue Meeko has no template for,
+or a structure pdb2pqr refuses (missing backbone atoms, an unusual residue name)
 
 ## Best Practices
 
 1. **Always remove waters** unless specifically needed
-2. **Keep cofactors** that are part of binding site
-3. **Use pH 7.4** for physiological conditions
+2. **Check `dropped_residues`**: a cofactor or ion in the binding site is not in the receptor
+3. **Use pH 7.4** for physiological conditions, or the pH the experiment ran at
 4. **Verify output** visually in PyMOL before docking
-5. **Use manual_rigid** method for receptors (automatic default)
+5. **Check `conversion_method`**: `meeko_polymer` is the trustworthy path; `manual_rigid` is
+   the labelled fallback (see Troubleshooting)
 6. **Batch process** multiple proteins for efficiency
 
 ## Technical Details
 
-### Hydrogen Addition
-- Uses RDKit's `AddHs()` function
-- Adds hydrogens at specified pH (default 7.4)
-- Note: pH-specific protonation is approximate
+### Protonation and charges (`meeko_polymer`)
+- pdb2pqr with the AMBER force field protonates the structure; PROPKA predicts each
+  titratable residue's pKa from its local environment at the requested `ph`
+- Each atom carries its AMBER partial charge (`charges: "amber"`)
+- Meeko's `Polymer` assigns AutoDock atom types against its residue templates (aromatic `A`,
+  the `N`/`NA` distinction) and merges non-polar hydrogens into their carbons
 
-### Charge Assignment (Rigid Receptors)
-- Zero charges assigned to all atoms
-- Rigid receptors don't require detailed charge distributions
-- Docking calculations use receptor as static grid
-
-### Atom Type Assignment
-- AutoDock atom type mapping
-- Based on element: H→HD, C→C, N→NA, O→OA, S→SA, etc.
-- Necessary for grid calculations and force field
+### The fallback (`manual_rigid`)
+- RDKit reads the structure and adds hydrogens without regard to pH
+- Atom types are mapped by element alone (H→HD, C→C, N→NA, O→OA, S→SA)
+- Every charge is zero (`charges: "none"`), and `ph_applied` is false
+- With `remove_heteroatoms=true` it removes every `HETATM` residue not in `keep_residues`, and
+  `dropped_residues` names them; with the default it keeps them
 
 ### Water Removal
-- Identifies HOH residues
-- Removes all water molecules by default
-- Can be kept if needed for binding site
-
-### Heteroatom Handling
-- Heteroatoms = non-protein atoms (ligands, ions, etc.)
-- `keep_residues` allows selective retention
-- Common kept residues: HEM, NAD, FAD, MG, ZN
+- Residues `HOH`, `WAT`, `H2O` and `DOD` are water
+- Removed by default (pdb2pqr's `--drop-water`); kept with `remove_waters=false`
 
 ## Dependencies
 
-Required:
-- `rdkit` (2023.9.1+) - Core chemistry operations for structure manipulation
-- `gemmi` (0.6.0+) - Reads mmCIF input (already required by Meeko)
+The protein-preparer image installs them from the hashed lock
+`requirements/protein-preparer.txt` (on top of `requirements/base.txt`):
+- `pdb2pqr` and `propka` -- protonation at `ph`, AMBER charges
+- `meeko` -- the receptor `Polymer`, its atom types and the PDBQT writer
+- `rdkit` -- the fallback writer's structure handling
+- `gemmi` -- reads mmCIF input
 
-Optional:
-- `openbabel-wheel` (3.1.1+) - Alternative conversion (not recommended for rigid receptors)
-
-**Note**: For ligand preparation (flexible molecules with rotatable bonds), use the Ligand Preparer service which requires `meeko`.
-
-Install all:
+Install them outside the image with the locks, as [install.md](install.md) shows:
 ```bash
-pip install rdkit openbabel-wheel
+pip install --require-hashes -r requirements/base.txt -r requirements/protein-preparer.txt
 ```
 
 ## See Also

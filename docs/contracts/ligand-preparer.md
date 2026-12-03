@@ -81,9 +81,9 @@ this and its siblings.
   haem's two propionic acid groups ionise at physiological pH, which removes two `HD`
   hydrogens and two torsions. **The molecule that is docked depends on `ph`**, so two runs
   at different pH values are not comparable.
-- `ph` is applied to the **bonding and charges only**: the heavy-atom coordinates of an input
-  that already carries 3D coordinates are preserved, so a pose can still be compared with
-  the input geometry.
+- `ph` is applied to the **bonding and charges only**: the pH step keeps the heavy-atom
+  coordinates of a 3D input. With `optimize: true` (the default) the geometry is then
+  minimised, which moves the atoms; `optimize: false` keeps the input geometry.
 - `add_hydrogens: false` **suppresses the pH step** — there is nothing to protonate — and the
   result then reports `ph_applied: false`, `ph_method: null` and a warning saying `ph` was
   accepted and not applied.

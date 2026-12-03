@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** agent: build Stage 4 test-first, slice 1 (terminal progress and per-ligand errors) first; then `/close-stage 4`.
+**Next step:** owner: decide the two Stage 4 spec-test amendments proposed in `docs/stages/4/stage.md` (Build notes) and type `/amend-acceptance 4`; then the agent finishes with `/close-stage 4` (Docker-tier stop test on a `stage4` image build, mutation run).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

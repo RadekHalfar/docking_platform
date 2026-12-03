@@ -361,6 +361,33 @@ None.
 - Port contract suite: not needed (no new port)
 - Eval set: not needed
 
+## Build notes (2026-12-03)
+Built in three commits: `f01e5a3` (runner, per-run files, orchestrator, readers), `7a67e31`
+(RCSB), `0519e98` (contracts and docs). Host suite: 2015 passed, 2 failed (below). GUI tier
+(`mcp-docking-ui:r1close`, repo mounted): 215 passed. Image tier (`mcp-moldina-runner:r1close`,
+real binary): 2 passed. Live RCSB tier: 2 passed.
+
+Found while building and fixed in this stage: on Windows, `os.replace` onto a progress file
+that a reader holds open raises `PermissionError`, and the terminal snapshot was silently
+lost (the timeout acceptance check failed about 2 runs in 3). The write now retries for up
+to 2 s and a snapshot only counts as terminal once written; regression tests in
+`tests/test_moldina_runner.py::TestProgressWrite`.
+
+**Two frozen spec tests need `/amend-acceptance 4` (G2; proposed, not applied):**
+1. `tests/characterization/4/test_moldina_runner_unchanged.py::test_a_stop_flag_present_before_the_run_leaves_every_ligand_skipped`
+   writes `request_docking_stop(out)` with no run id and no pointer, which is the legacy
+   `STOP_REQUESTED`, then docks without a `run_id`. Under the approved design a run polls only
+   its own `STOP_REQUESTED_<run_id>`. Honouring the legacy flag would bring back the
+   stale-flag defect that EC5 and the acceptance check
+   `test_a_stop_flag_written_for_one_run_never_stops_another` forbid: an old job folder's
+   leftover flag would stop every new run. Proposed change: dock with `run_id="charstop"`
+   and write `request_docking_stop(out, "charstop")`. The behaviour it pins (the stopped
+   result's shape) is unchanged.
+2. `tests/acceptance/4/test_stage4_rcsb_integrity.py::test_validate_structure_body_accepts_todays_real_rcsb_bodies`
+   calls the function without an `assert`, so Stage 1's frozen guard
+   `tests/acceptance/1/...::test_no_test_in_the_suite_is_assertion_free` fails. Proposed
+   change: `assert validate_structure_body(GOOD_BODIES[file_format], file_format) is None`.
+
 ## Close report
 
 ## Acceptance findings

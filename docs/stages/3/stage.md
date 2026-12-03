@@ -1,6 +1,7 @@
 # Stage 3 — A2: ligand preparation integrity
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-03)
+Accepted 2026-12-03 (owner, `/accept-stage 3 accepted`, no findings)
 Design approved 2026-12-02 (owner, no requested changes; the two forks the design put to the
 owner were answered during it — metal-coordinated ligands are supported, and ligand `ph` keeps
 the input's coordinates)

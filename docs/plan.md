@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: run the acceptance checks in `docs/stages/3/acceptance.md`, then `/accept-stage 3 accepted` or `/accept-stage 3 findings: …`. The agent ran every row of the run sheet first; its observations are in the stage file's close report.
+**Next step:** owner: `/plan-stage R1` (Review: Stages 1-3, Tier 2). Stage 3 was accepted on 2026-12-03; the scientific-output stages A1 and A2 are both done, so the review of Stages 1-3 is next in the plan's order.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -201,7 +201,7 @@ adds mutation testing on each stage's changed files.
 | R0 | Baseline review: as-is architecture, glossary, level ADR, import-contract ratchet, triaged report | DONE (2026-12-01) | [stage](stages/R0/stage.md) |
 | 1 | T — foundations: tiers, markers, spec-test layout, split base with pinned extras, throwaway-stack harness, ruff, mypy, mutmut, contract tooling, docs tree (tooling) | DONE (2026-12-02) | [stage](stages/1/stage.md) |
 | 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | DONE (2026-12-02) | [stage](stages/2/stage.md) |
-| 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | AWAITING ACCEPTANCE | [stage](stages/3/stage.md) |
+| 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | DONE (2026-12-03) | [stage](stages/3/stage.md) |
 | R1 | Review: Stages 1–3 (Tier 2) | NOT STARTED | [stage](stages/R1/stage.md) |
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | NOT STARTED | [stage](stages/4/stage.md) |
 | 5 | A4 — redocking validation harness: three known complexes, ≤ 2.0 Å, affinity baseline (defect) | NOT STARTED | [stage](stages/5/stage.md) |

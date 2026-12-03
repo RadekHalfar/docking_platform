@@ -1,6 +1,8 @@
 # Stage 4 — A3: docking runner and RCSB result integrity
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
+
+Design approved 2026-12-03 (owner, no changes requested).
 
 Kind: **defect** · Module: M1 (with the consumers of the renamed per-run files in M2, M3 and
 M4, see Files) · Closes: R0-23, R0-24, R0-25, R0-26, R0-28, R0-29, R0-30

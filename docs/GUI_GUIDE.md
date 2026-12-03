@@ -331,7 +331,9 @@ bundle**. The bundle is written to
 
 ```
 orchestrator_output/job_<id>/saved_results/<name>/
-  metadata.json        ← name, scope, revision, timestamp, parameters
+  metadata.json        ← name, scope, revision, timestamp, parameters, and the receptor
+                         and ligand preparation that produced the affinities
+                         (`preparation_version`, `preparation`)
   docking_results/     ← docking or all
   visualization/       ← visualization or all
   docking_box.json     ← the box from the session's parameters
@@ -621,6 +623,11 @@ strongest predicted binder per ligand (most negative kcal/mol) is
 highlighted green — rendered as a plain HTML table so the highlight stays
 readable in both light and dark theme. When two of the sessions share a
 name, each column header gets its job ID in brackets, so they stay apart.
+
+When the sessions were prepared differently -- a different receptor or ligand
+preparation version or method -- a warning above the table names the side
+that differs: their affinities are not comparable even though both are
+kcal/mol. The CLI's `compare` command does not show this warning yet.
 
 ## Performance
 

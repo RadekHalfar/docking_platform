@@ -1,6 +1,6 @@
 # Stage 3 — A2: ligand preparation integrity
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 Design approved 2026-12-02 (owner, no requested changes; the two forks the design put to the
 owner were answered during it — metal-coordinated ligands are supported, and ligand `ph` keeps
 the input's coordinates)
@@ -31,7 +31,8 @@ last two parsed out of the Dockerfiles, and host-tier, so they run in CI too. No
 `after <= before` stands, the owner's 1 958 000 000 ceiling is untouched, and one byte of real
 growth still fails. Verified: 10 docker-tier checks pass, and the four images' own layers are
 byte-identical across `:stage2` and `:stage3`.
-Acceptance amendment approved 2026-12-03 (owner); the frozen set is the twice-amended one.
+Second acceptance amendment approved 2026-12-03 (owner, no requested changes); the frozen set is
+the twice-amended one, and every slice of the stage is already built against it.
 
 Kind: **defect** · Module: M1 · Closes: R0-2, R0-27, R0-76 (ligand part), R0-77
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`), the R0 standards item

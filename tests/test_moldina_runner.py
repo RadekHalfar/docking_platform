@@ -1590,3 +1590,21 @@ class TestRunGuards:
         assert _missing_poses_reason({"modes": [{"mode": 1}], "output_path": str(out)}) is None
         out.write_text("")
         assert _missing_poses_reason({"modes": [{"mode": 1}], "output_path": str(out)}) == "empty output file"
+
+
+def test_the_box_file_keeps_each_axis(temp_dir, mock_platform_linux, mock_subprocess):
+    with patch.object(MoldinaRunner, '_find_moldina_executable', return_value='/usr/bin/Moldina'):
+        runner = MoldinaRunner(cache_dir=temp_dir)
+    ligand = os.path.join(temp_dir, "lig.pdbqt")
+    Path(ligand).touch()
+    mock_subprocess.run.return_value = Mock(returncode=0, stdout='', stderr='')
+
+    result = runner.run_moldina_docking(
+        receptor_path=ligand, ligand_paths=[ligand], output_dir=os.path.join(temp_dir, "out"),
+        center=(1.5, -2.5, 3.25), box_size=(20.0, 22.0, 24.0), run_id="axes",
+    )
+
+    assert Path(result["config_file"]).read_text() == (
+        "center_x = 1.5\ncenter_y = -2.5\ncenter_z = 3.25\n"
+        "size_x = 20.0\nsize_y = 22.0\nsize_z = 24.0\n"
+    )

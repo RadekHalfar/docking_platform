@@ -657,3 +657,14 @@ def test_a_404_without_a_response_object_is_a_plain_failure(downloader, tmp_path
     with patch("services.rcsb_downloader.requests.get", side_effect=requests.ConnectionError("down")):
         with pytest.raises(RuntimeError, match="Failed to download ligand ATP: down"):
             downloader.download_ligand("ATP", str(tmp_path), "sdf")
+
+
+def test_search_ligands_returns_at_most_max_results_fresh_and_cached(downloader):
+    hits = {"result_set": [{"identifier": f"L{i}", "score": 1 - i / 10} for i in range(8)]}
+    response = Mock(status_code=200, content=b"{}", raise_for_status=Mock(), json=Mock(return_value=hits))
+    with patch("services.rcsb_downloader.requests.post", return_value=response):
+        fresh = downloader.search_ligands("x", max_results=3)
+        cached = downloader.search_ligands("x", max_results=3)
+
+    assert [c["component_id"] for c in fresh] == ["L0", "L1", "L2"]
+    assert cached == fresh

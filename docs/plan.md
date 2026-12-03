@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/plan-stage 4` (A3 — docking runner and RCSB result integrity). R1 was accepted on 2026-12-03; its deferred findings live in Stages 6b, 10, 18 and Future Work.
+**Next step:** owner: `/plan-stage 4` (A3 — docking runner and RCSB result integrity). R1 was accepted on 2026-12-03; its deferred findings live in Stages 6b, 10, 18 and Future Work. fix-status-page (the status-page builder) was accepted on 2026-12-03.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

@@ -15,7 +15,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 -->
 
 ### 2026-12-03 — fix-status-page: commit the status-page builder and ignore its output
-- Status: AWAITING ACCEPTANCE
+- Status: Accepted 2026-12-03
 - Trigger: `/plan-stage 4` stopped on a dirty working tree: the owner's uncommitted status-page work (`tools/build_status_page.py`, a `.gitignore` line for the built `status.html`). The docs part went in as `079e80c`; the playbook hook counts the script and `.gitignore` as code, so they needed this fix.
 - Root cause and fix: the status-page builder and its ignore rule were never committed, and nothing said to commit status updates. Committed both with tests; `CLAUDE.md` and `docs/status/README.md` (in `079e80c`) now say to commit every status update straight away.
 - Files: `tools/build_status_page.py`, `.gitignore`, `tests/test_build_status_page.py`

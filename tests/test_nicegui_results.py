@@ -677,3 +677,26 @@ async def test_comparison_table_is_shown(user: User, page):
     table = element(user, "compare-table")
     assert "-8.20" in table.content and "Vina (Monte Carlo)" in table.content
     assert "#90ee90" in table.content
+
+
+async def test_a_cross_preparation_caveat_is_shown_once_not_twice(user: User, page):
+    """The page mounts the caveat as its own marked label; the table below it must not
+    repeat it as a banner, or the user reads the same warning twice."""
+    comparison = {
+        "jobs": ["job_a", "job_b"],
+        "ligands": ["ATP"],
+        "affinities": [[-7.1, -8.2]],
+        "best_per_ligand": {"ATP": ("job_b", -8.2)},
+        "algorithms": ["vina", "vina"],
+        "preparation": [
+            {"version": 2, "method": "meeko_polymer", "charges": "amber"},
+            {"version": None, "method": "manual_rigid", "charges": None},
+        ],
+    }
+    await user.open("/")
+    page.state.comparison = comparison
+    page.results.sync()
+
+    assert element(user, "compare-version-warning").visible
+    table = element(user, "compare-table")
+    assert "preparation" not in table.content.lower()

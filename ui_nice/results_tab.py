@@ -576,14 +576,14 @@ class ResultsView:
         self.compare.clear()
         with self.compare:
             if comparison:
-                # Mounted as its own element, not only inside the table HTML, so the
+                # Mounted as its own element rather than inside the table HTML, so the
                 # caveat is a thing the page states rather than a detail of a rendering.
                 warning = comparison_preparation_warning(comparison)
                 if warning:
                     ui.label(warning).classes("text-warning").mark("compare-version-warning")
-                ui.html(build_comparison_html(comparison), sanitize=False).classes("w-full").mark(
-                    "compare-table"
-                )
+                ui.html(
+                    build_comparison_html(comparison, with_warning=False), sanitize=False
+                ).classes("w-full").mark("compare-table")
                 ui.label(COMPARE_CAPTION).classes("text-caption")
             else:
                 ui.label(COMPARE_HINT).classes("text-grey-7").mark("compare-hint")

@@ -139,8 +139,12 @@ def comparison_preparation_warning(comparison: Dict[str, Any]) -> str | None:
     )
 
 
-def build_comparison_html(comparison: Dict[str, Any]) -> str:
+def build_comparison_html(comparison: Dict[str, Any], *, with_warning: bool = True) -> str:
     """Render a ligand x job affinity table as a self-contained HTML string.
+
+    With ``with_warning`` (the default) a cross-preparation caveat is a banner above the
+    table, so the HTML stands on its own. A page that mounts the caveat as its own element
+    passes ``False``, so the user does not read the same warning twice.
 
     Built as raw HTML/inline-CSS (the GUI shows it with ``ui.html``) rather
     than a styled grid: a canvas-drawn dataframe grid can render
@@ -190,7 +194,7 @@ def build_comparison_html(comparison: Dict[str, Any]) -> str:
     # A cross-preparation caveat belongs above the numbers it qualifies, not beside them.
     # Amber, explicit on both colours so it reads in either theme (same reason as the
     # "best" cell below).
-    warning = comparison_preparation_warning(comparison)
+    warning = comparison_preparation_warning(comparison) if with_warning else None
     banner = (
         "<div style='margin-bottom:8px;padding:6px 10px;border-radius:4px;"
         "background-color:#fff3cd;color:#664d03;font-size:0.85rem;'>"

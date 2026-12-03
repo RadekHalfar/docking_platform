@@ -247,10 +247,10 @@ def test_a_stop_flag_present_before_the_run_leaves_every_ligand_skipped(tmp_path
     ligands = make_ligands(tmp_path / "ligands", "lig_a", "lig_b")
     out = tmp_path / "docking_results"
     out.mkdir()
-    assert request_docking_stop(out) is True
+    assert request_docking_stop(out, "charstop") is True
 
     with fake_moldina(FakeMoldina()) as fake:
-        result = dock(runner, ligands, out)
+        result = dock(runner, ligands, out, run_id="charstop")
 
     assert result["status"] == "stopped"
     assert result["stopped"] is True

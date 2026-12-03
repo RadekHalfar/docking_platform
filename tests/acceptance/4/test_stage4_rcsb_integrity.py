@@ -105,7 +105,7 @@ def test_validate_structure_body_accepts_todays_real_rcsb_bodies(file_format):
     pass. A rule that rejected a good body would break every download."""
     from services.rcsb_downloader import validate_structure_body
 
-    validate_structure_body(GOOD_BODIES[file_format], file_format)
+    assert validate_structure_body(GOOD_BODIES[file_format], file_format) is None
 
 
 @pytest.mark.parametrize("case", ["empty_sdf", "html_sdf", "truncated_sdf"])

@@ -336,3 +336,62 @@ def test_register_mcp_tool_helper_registers_tool(test_server):
     valid, error = test_server.tools["passthrough"].validate_arguments({"value": "x"})
     assert valid is True
     assert error is None
+
+
+def _slow_tool_call(test_server, test_client, on_timeout):
+    import threading
+
+    release = threading.Event()
+
+    def slow_handler(token: str) -> dict:
+        release.wait(5)
+        return {"status": "ok"}
+
+    test_server.register_tool(MCPTool(
+        name="slow_hooked", description="blocks", parameters=[], handler=slow_handler,
+        on_timeout=on_timeout,
+    ))
+    test_server.tool_timeout_seconds = 0.2
+    request_data = {"jsonrpc": "2.0", "id": "t", "method": "tool_call",
+                    "params": {"name": "slow_hooked", "arguments": {"token": "abc"}}}
+    try:
+        response = test_client.post('/mcp', data=json.dumps(request_data), content_type='application/json')
+    finally:
+        release.set()
+    return json.loads(response.data)
+
+
+def test_on_timeout_hook_gets_the_arguments_and_marks_the_reply(test_server, test_client):
+    seen = []
+    data = _slow_tool_call(test_server, test_client, lambda args: seen.append(args))
+
+    assert seen == [{"token": "abc"}]
+    assert data["error"]["code"] == JSONRPCErrorCodes.TIMEOUT_ERROR
+    assert data["error"]["message"].endswith("; stop requested")
+
+
+def test_on_timeout_hook_returning_false_leaves_the_reply_unmarked(test_server, test_client):
+    data = _slow_tool_call(test_server, test_client, lambda args: False)
+
+    assert data["error"]["code"] == JSONRPCErrorCodes.TIMEOUT_ERROR
+    assert "stop requested" not in data["error"]["message"]
+
+
+def test_a_failing_on_timeout_hook_does_not_change_the_reply(test_server, test_client):
+    def broken(args):
+        raise RuntimeError("hook broke")
+
+    data = _slow_tool_call(test_server, test_client, broken)
+
+    assert data["error"]["code"] == JSONRPCErrorCodes.TIMEOUT_ERROR
+    assert "timed out" in data["error"]["message"]
+    assert "stop requested" not in data["error"]["message"]
+
+
+def test_register_mcp_tool_passes_on_timeout(test_server):
+    def hook(args):
+        return None
+
+    tool = register_mcp_tool(test_server, name="hooked", description="d", handler=lambda: {},
+                             parameters=[], on_timeout=hook)
+    assert tool.on_timeout is hook

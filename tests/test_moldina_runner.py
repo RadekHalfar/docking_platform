@@ -17,6 +17,7 @@ import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import subprocess as real_subprocess
 from unittest.mock import Mock, patch, MagicMock, mock_open
 
 from services.moldina_runner import (
@@ -32,6 +33,13 @@ pytestmark = pytest.mark.skipif(
     platform.system() == "Windows" and os.environ.get("CI") == "true",
     reason="WSL not available in CI environment"
 )
+
+
+def _only(output_dir, pattern):
+    """The one per-run file matching *pattern* in *output_dir*."""
+    matches = sorted(Path(output_dir).glob(pattern))
+    assert len(matches) == 1, (pattern, sorted(p.name for p in Path(output_dir).iterdir()))
+    return str(matches[0])
 
 
 @pytest.fixture
@@ -61,6 +69,35 @@ class _FinishedProc:
         pass
 
 
+MODE_TABLE = (
+    "mode |   affinity | dist from best mode\n"
+    "     | (kcal/mol) | rmsd l.b.| rmsd u.b.\n"
+    "-----+------------+----------+----------\n"
+    "   1       -6.100          0          0\n"
+    "   2       -5.100      12.27      13.64\n"
+)
+POSE_PDBQT = "MODEL 1\nREMARK VINA RESULT:    -6.100      0.000      0.000\nENDMDL\n"
+
+
+def _as_docked(cmd, run_result):
+    """A run result for a Moldina call that really docked.
+
+    Most tests here fake Moldina as "exit 0" without caring about its output.
+    A run only counts as docked when it printed a mode table and wrote a
+    non-empty output PDBQT, so an exit-0 result without a table gets both
+    (the table is appended to whatever stdout the test chose). Tests about
+    runs that produce no poses build their Popen stand-in directly.
+    """
+    stdout = run_result.stdout if isinstance(run_result.stdout, str) else ""
+    if run_result.returncode != 0 or "mode |" in stdout or "--out" not in cmd:
+        return run_result
+    out = cmd[cmd.index("--out") + 1]
+    if Path(out).exists():
+        return run_result  # the test wrote its own output
+    Path(out).write_text(POSE_PDBQT)
+    return Mock(returncode=0, stdout=(stdout + "\n" + MODE_TABLE), stderr=run_result.stderr)
+
+
 @pytest.fixture
 def mock_subprocess():
     """Mock subprocess for WSL commands.
@@ -68,10 +105,13 @@ def mock_subprocess():
     Docking runs Moldina through subprocess.Popen (so a stop request can
     kill it, see _run_cancellable); Popen calls are routed through
     ``mock_sub.run`` so tests keep configuring and asserting on ``.run``
-    exactly as for the WSL/availability checks that still use it.
+    exactly as for the WSL/availability checks that still use it. An exit-0
+    docking result is completed into a real docking (``_as_docked``).
     """
     with patch('services.moldina_runner.subprocess') as mock_sub:
-        mock_sub.Popen.side_effect = lambda cmd, **kwargs: _FinishedProc(mock_sub.run(cmd))
+        mock_sub.Popen.side_effect = lambda cmd, **kwargs: _FinishedProc(_as_docked(cmd, mock_sub.run(cmd)))
+        mock_sub.TimeoutExpired = real_subprocess.TimeoutExpired
+        mock_sub.SubprocessError = real_subprocess.SubprocessError
         yield mock_sub
 
 
@@ -223,7 +263,7 @@ class TestMoldinaExecution:
         )
         
         # Check center/box config file
-        center_path = os.path.join(output_dir, "center.txt")
+        center_path = _only(output_dir, "center_*.txt")
         assert os.path.exists(center_path)
         with open(center_path, 'r') as f:
             center_content = f.read()
@@ -231,7 +271,7 @@ class TestMoldinaExecution:
         assert 'size_x = 20' in center_content
 
         # Check parameters summary file
-        params_path = os.path.join(output_dir, "parameters.txt")
+        params_path = _only(output_dir, "parameters_*.txt")
         assert os.path.exists(params_path)
         with open(params_path, 'r') as f:
             params_content = f.read()
@@ -274,7 +314,7 @@ class TestMoldinaExecution:
         assert moldina_cmd[moldina_cmd.index('--num_modes') + 1] == '1'
         assert moldina_cmd[moldina_cmd.index('--energy_range') + 1] == '0.1'
 
-        params_content = Path(output_dir, "parameters.txt").read_text()
+        params_content = Path(_only(output_dir, "parameters_*.txt")).read_text()
         assert "population = 5" in params_content
         assert "exhaustiveness = 64" in params_content
 
@@ -377,7 +417,7 @@ class TestMoldinaExecution:
 class TestAffinitySort:
     """run_moldina_docking ranks its results (M3 fix: None-safe comparison)."""
 
-    def test_best_score_first_zero_after_negative_no_score_last(self, temp_dir, mock_platform_linux, mock_subprocess):
+    def test_best_score_first_zero_after_negative_and_no_table_is_a_failure(self, temp_dir, mock_platform_linux, mock_subprocess):
         with patch.object(MoldinaRunner, '_find_moldina_executable', return_value='/usr/bin/Moldina'):
             runner = MoldinaRunner(cache_dir=temp_dir)
         receptor = os.path.join(temp_dir, "receptor.pdbqt")
@@ -409,8 +449,9 @@ class TestAffinitySort:
             box_size=(20, 20, 20),
         )
 
-        assert [r["ligand_id"] for r in results["results"]] == ["strong", "weak", "zero", "none"]
-        assert results["results"][-1]["best_affinity"] is None
+        assert [r["ligand_id"] for r in results["results"]] == ["strong", "weak", "zero"]
+        assert results["status"] == "partial"
+        assert results["errors"] == ["none: no poses produced (no mode table in Moldina's output)"]
 
 
 # Recorded from the real binary ("AutoDock Vina aea4fd5-mod", 2026-11-06). Each
@@ -641,7 +682,7 @@ class TestMoldinaRunnerIntegration:
             box_size=(20, 20, 20)
         )
 
-        assert results["status"] == "ok"
+        assert results["status"] == "partial"
         assert results["total"] == 2
         assert results["successful"] == 1
         assert results["failed"] == 1
@@ -890,7 +931,7 @@ class TestMoldinaRunnerParallel:
                 max_workers=2,
             )
 
-        assert results["status"] == "ok"
+        assert results["status"] == "partial"
         assert results["successful"] == 1
         assert results["failed"] == 1
         assert results["results"][0]["ligand_id"] == "good"
@@ -968,7 +1009,7 @@ class TestMoldinaRunnerParallel:
         both_started = threading.Event()
         seen_lock = threading.Lock()
         seen = set()
-        progress_path = os.path.join(output_dir, "docking_progress.json")
+        progress_path = os.path.join(output_dir, "docking_progress_overlap.json")
         in_progress_snapshot = []
 
         def mock_moldina_run(cmd, *args, **kwargs):
@@ -999,6 +1040,7 @@ class TestMoldinaRunnerParallel:
                 box_size=(20, 20, 20),
                 parallel=True,
                 max_workers=2,
+                run_id="overlap",
             )
 
         assert both_started.is_set(), "both ligands should have started concurrently"
@@ -1007,7 +1049,7 @@ class TestMoldinaRunnerParallel:
 
     def test_docking_progress_schema_has_in_progress_list(self, runner, temp_dir, mock_subprocess):
         """docking_progress.json uses the list-based in_progress schema for both
-        sequential and parallel runs, ending in a 'done' status with an empty list."""
+        sequential and parallel runs, ending in a 'completed' status with an empty list."""
         receptor = os.path.join(temp_dir, "receptor.pdbqt")
         ligand = os.path.join(temp_dir, "ligand.pdbqt")
         output_dir = os.path.join(temp_dir, "output")
@@ -1029,10 +1071,10 @@ class TestMoldinaRunnerParallel:
             box_size=(20, 20, 20),
         )
 
-        with open(os.path.join(output_dir, "docking_progress.json")) as f:
+        with open(_only(output_dir, "docking_progress_*.json")) as f:
             payload = json.load(f)
 
-        assert payload["status"] == "done"
+        assert payload["status"] == "completed"
         assert payload["total"] == 1
         assert payload["completed"] == 1
         assert payload["in_progress"] == []
@@ -1045,19 +1087,22 @@ class TestMoldinaRunnerParallel:
 # is replaced), so _run_cancellable's poll/terminate path really runs.
 # ---------------------------------------------------------------------------
 
-import subprocess as real_subprocess
+from common.docking_stop import request_docking_stop
 
-from common.docking_stop import STOP_FLAG_NAME, request_docking_stop
+STOP_RUN = "stoprun"
 from services.moldina_runner import _run_cancellable
 
 
 class _DoneProc:
-    """Moldina process that has already finished successfully."""
+    """Moldina process that has already finished, having docked its ligand."""
 
     returncode = 0
 
+    def __init__(self, cmd):
+        Path(cmd[cmd.index("--out") + 1]).write_text(POSE_PDBQT)
+
     def communicate(self, timeout=None):
-        return "", ""
+        return MODE_TABLE, ""
 
     def terminate(self):
         pass
@@ -1081,7 +1126,7 @@ class _HangingProc:
             self.returncode = -15
             return "", ""
         if self._stop_dir is not None:
-            request_docking_stop(self._stop_dir)
+            request_docking_stop(self._stop_dir, STOP_RUN)
         raise real_subprocess.TimeoutExpired("moldina", timeout)
 
     def terminate(self):
@@ -1119,17 +1164,18 @@ class TestDockingStop:
             output_dir=output_dir,
             center=(0, 0, 0),
             box_size=(20, 20, 20),
+            run_id=STOP_RUN,
             **kwargs,
         )
 
     @staticmethod
     def _progress(output_dir):
-        with open(os.path.join(output_dir, "docking_progress.json")) as f:
+        with open(_only(output_dir, "docking_progress_*.json")) as f:
             return json.load(f)
 
     def test_stop_before_start_docks_nothing_and_does_not_raise(self, runner, temp_dir):
         receptor, ligands, output_dir = self._inputs(temp_dir, 3)
-        request_docking_stop(output_dir)
+        request_docking_stop(output_dir, STOP_RUN)
 
         with patch('services.moldina_runner.subprocess.Popen') as popen:
             result = self._dock(runner, receptor, ligands, output_dir)
@@ -1148,8 +1194,8 @@ class TestDockingStop:
 
         def first_ligand_then_stop(cmd, **kwargs):
             # The user clicks Stop while ligand 1 is finishing.
-            request_docking_stop(output_dir)
-            return _DoneProc()
+            request_docking_stop(output_dir, STOP_RUN)
+            return _DoneProc(cmd)
 
         with patch('services.moldina_runner.subprocess.Popen', side_effect=first_ligand_then_stop) as popen:
             result = self._dock(runner, receptor, ligands, output_dir)
@@ -1200,14 +1246,14 @@ class TestDockingStop:
     def test_no_stop_flag_keeps_normal_status(self, runner, temp_dir):
         receptor, ligands, output_dir = self._inputs(temp_dir, 2)
 
-        with patch('services.moldina_runner.subprocess.Popen', return_value=_DoneProc()):
+        with patch('services.moldina_runner.subprocess.Popen', side_effect=lambda cmd, **kw: _DoneProc(cmd)):
             result = self._dock(runner, receptor, ligands, output_dir)
 
         assert result["status"] == "ok"
         assert result["stopped"] is False
         assert result["skipped"] == 0
         assert result["successful"] == 2
-        assert not os.path.exists(os.path.join(output_dir, STOP_FLAG_NAME))
+        assert not os.path.exists(os.path.join(output_dir, "STOP_REQUESTED_" + STOP_RUN))
 
 
 class TestDockingTimeout:
@@ -1227,7 +1273,7 @@ class TestDockingTimeout:
 
         def popen(cmd, **kwargs):
             ligand = next((l for l in hanging_ligands if any(f"{l}.pdbqt" in a for a in cmd)), None)
-            proc = _HangingProc() if ligand else _DoneProc()
+            proc = _HangingProc() if ligand else _DoneProc(cmd)
             procs[ligand or f"done{len(procs)}"] = proc
             return proc
 
@@ -1245,7 +1291,7 @@ class TestDockingTimeout:
             result = self._dock(runner, receptor, ligands, output_dir)
 
         assert procs["ligand1"].killed is True
-        assert result["status"] == "ok"
+        assert result["status"] == "partial"
         assert result["stopped"] is False
         assert result["successful"] == 1
         assert result["failed"] == 1
@@ -1255,8 +1301,9 @@ class TestDockingTimeout:
         assert not os.path.exists(os.path.join(output_dir, "ligand1_moldina_output.log"))
         assert os.path.exists(os.path.join(output_dir, "ligand2_moldina_output.log"))
         progress = self._progress(output_dir)
-        assert progress["status"] == "done"
+        assert progress["status"] == "completed"
         assert progress["completed"] == 2
+        assert progress["failed"] == 1
         assert progress["in_progress"] == []
 
     def test_every_ligand_timing_out_fails_the_docking(self, runner, temp_dir):
@@ -1272,7 +1319,7 @@ class TestDockingTimeout:
 
         assert procs["ligand1"].killed and procs["ligand2"].killed
         progress = self._progress(output_dir)
-        assert progress["status"] == "done"
+        assert progress["status"] == "failed"
         assert progress["in_progress"] == []
 
     def test_a_timed_out_ligand_in_parallel_mode_is_reported(self, runner, temp_dir):
@@ -1363,7 +1410,7 @@ class TestDockingAlgorithm:
 
         assert '--search_alg_PSO' in mock_subprocess.run.call_args[0][0]
         assert result["docking_algorithm"] == "moldina"
-        params = Path(output_dir, "parameters.txt").read_text()
+        params = Path(_only(output_dir, "parameters_*.txt")).read_text()
         assert "docking_algorithm = moldina" in params
         assert "population = 500" in params
         assert "search_alg_PSO" in params
@@ -1379,7 +1426,7 @@ class TestDockingAlgorithm:
         cmd = mock_subprocess.run.call_args[0][0]
         assert '--search_alg_PSO' not in cmd and '--population' not in cmd
         assert result["docking_algorithm"] == "vina"
-        params = Path(output_dir, "parameters.txt").read_text()
+        params = Path(_only(output_dir, "parameters_*.txt")).read_text()
         assert "docking_algorithm = vina" in params
         assert "population" not in params
         assert "search_alg_PSO" not in params
@@ -1430,3 +1477,36 @@ class TestDockingAlgorithm:
             mock_pool.assert_called_once_with(max_workers=expected_workers)
         else:
             mock_pool.assert_not_called()  # one worker runs the sequential loop
+
+
+class TestProgressWrite:
+    """The progress snapshot survives a reader holding the file open."""
+
+    def test_a_replace_refused_for_a_moment_is_retried(self, tmp_path):
+        from services.moldina_runner import _write_docking_progress
+
+        path = str(tmp_path / "docking_progress_r.json")
+        real_replace = os.replace
+        refusals = []
+
+        def flaky_replace(src, dst):
+            if len(refusals) < 3:
+                refusals.append(dst)
+                raise PermissionError(13, "file in use")
+            return real_replace(src, dst)
+
+        with patch("services.moldina_runner.os.replace", side_effect=flaky_replace):
+            assert _write_docking_progress(path, {"status": "completed"}) is True
+
+        assert json.loads(Path(path).read_text()) == {"status": "completed"}
+        assert len(refusals) == 3
+
+    def test_a_write_that_keeps_failing_reports_false_and_leaves_no_temp(self, tmp_path):
+        from services.moldina_runner import _write_docking_progress
+
+        path = str(tmp_path / "docking_progress_r.json")
+        with patch("services.moldina_runner.os.replace", side_effect=PermissionError(13, "in use")), \
+                patch("services.moldina_runner._PROGRESS_REPLACE_RETRY_SECONDS", 0.01):
+            assert _write_docking_progress(path, {"status": "completed"}) is False
+
+        assert list(tmp_path.iterdir()) == []

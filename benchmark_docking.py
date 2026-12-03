@@ -68,6 +68,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, DOCKING_ALGORITHMS
+from common.docking_stop import current_run_file
 from common.mcp_client import call_mcp_tool
 
 REPO_ROOT = Path(__file__).resolve().parent
@@ -248,8 +249,12 @@ def load_job_files(job_id: str, num_ligands: Optional[int]) -> Tuple[str, List[s
 
 
 def load_center_box(job_id: str):
-    """Best-effort: read center/box from a prior docking run's center.txt."""
-    center_file = OUTPUT_BASE_HOST / job_id / "docking_results" / "center.txt"
+    """Best-effort: read center/box from the job's current docking run.
+
+    The run is the one ``current_docking_run.json`` points at; a job folder
+    written before run ids existed falls back to ``center.txt``.
+    """
+    center_file = current_run_file(OUTPUT_BASE_HOST / job_id / "docking_results", "center")
     if not center_file.exists():
         return None
 

@@ -1033,15 +1033,17 @@ class TestDockingStopFlag:
         assert "visualize" not in saved["results"]  # the earlier run's, now stale
         assert saved["results"]["prepare_protein"] == {"old": True}
 
-    def test_stale_stop_flag_is_cleared_before_docking(self, tmp_path):
+    def test_an_earlier_runs_stop_flag_never_applies_to_a_new_dock_step(self, tmp_path):
         state_manager, params = _dock_ready_session(tmp_path, "stale_flag_test")
         docking_dir = tmp_path / "stale_flag_test" / "docking_results"
         docking_dir.mkdir(parents=True)
-        (docking_dir / "STOP_REQUESTED").touch()  # left over from an earlier stopped run
-        flag_present_at_call = []
+        (docking_dir / "STOP_REQUESTED").touch()  # left by a run from before run ids
+        (docking_dir / "STOP_REQUESTED_earlier").touch()  # left by an earlier stopped run
+        seen = []
 
         def fake_call(service_url, tool_name, arguments, timeout=300):
-            flag_present_at_call.append((docking_dir / "STOP_REQUESTED").exists())
+            run_id = arguments["run_id"]
+            seen.append((run_id, (docking_dir / f"STOP_REQUESTED_{run_id}").exists()))
             return {"status": "ok", "stopped": False, "successful": 3, "errors": [], "results": []}
 
         orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
@@ -1053,9 +1055,29 @@ class TestDockingStopFlag:
             state_manager=state_manager,
         )
 
-        assert flag_present_at_call == [False]
+        [(run_id, own_flag_at_call)] = seen
+        assert run_id not in ("earlier", "")
+        assert own_flag_at_call is False
         assert results["status"] == "completed"
         assert results["services_executed"] == ["dock"]
+
+    def test_each_dock_step_gets_a_new_run_id(self, tmp_path):
+        state_manager, params = _dock_ready_session(tmp_path, "two_docks")
+        run_ids = []
+
+        def fake_call(service_url, tool_name, arguments, timeout=300):
+            run_ids.append(arguments["run_id"])
+            return {"status": "ok", "stopped": False, "successful": 3, "errors": [], "results": []}
+
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+        orchestrator.call_mcp_tool = Mock(side_effect=fake_call)
+        for _ in range(2):
+            orchestrator.execute_workflow(
+                {"services": ["dock"], "parameters": params},
+                job_id="two_docks", state_manager=state_manager,
+            )
+
+        assert len(run_ids) == 2 and run_ids[0] != run_ids[1]
 
     def test_cancel_before_dock_step_makes_no_docking_call(self, tmp_path):
         state_manager, params = _dock_ready_session(tmp_path, "cancel_pre_dock_test")

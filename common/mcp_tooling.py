@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from common.mcp_base import MCPServer, MCPTool
 from common.schemas import MCPToolParameter
@@ -54,6 +54,7 @@ def register_mcp_tool(
     handler: Any,
     parameters: Sequence[MCPToolParameter],
     returns: dict[str, Any] | None = None,
+    on_timeout: Callable[[dict[str, Any]], bool | None] | None = None,
 ) -> MCPTool:
     """Create and register an MCP tool on the provided server."""
     tool = MCPTool(
@@ -62,6 +63,7 @@ def register_mcp_tool(
         parameters=list(parameters),
         handler=handler,
         returns=returns,
+        on_timeout=on_timeout,
     )
     server.register_tool(tool)
     return tool

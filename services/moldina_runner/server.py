@@ -51,6 +51,7 @@ class MoldinaRunnerServer(MCPServer):
             parallel: bool = False,
             max_workers: int = 1,
             docking_algorithm: str = DEFAULT_DOCKING_ALGORITHM,
+            run_id: str | None = None,
         ) -> dict:
             """Handler for run_docking tool."""
             # Initialize runner if needed
@@ -86,9 +87,16 @@ class MoldinaRunnerServer(MCPServer):
                 parallel=parallel,
                 max_workers=max_workers,
                 docking_algorithm=docking_algorithm,
+                run_id=run_id,
             )
             
             return results
+
+        def stop_on_timeout(arguments: dict) -> bool:
+            """Stop the run a timed-out call started, so it frees its slot."""
+            if self.runner is None or not arguments.get("output_dir"):
+                return False
+            return self.runner.stop_live_run(arguments["output_dir"]) is not None
         
         register_mcp_tool(
             self,
@@ -101,6 +109,7 @@ class MoldinaRunnerServer(MCPServer):
                 "ligands concurrently instead."
             ),
             handler=run_docking_handler,
+            on_timeout=stop_on_timeout,
             parameters=build_tool_parameters([
                 ("receptor_path", "string", "Path to receptor PDBQT file", True),
                 ("ligand_paths", "array", "List of paths to ligand PDBQT files", True),
@@ -115,6 +124,7 @@ class MoldinaRunnerServer(MCPServer):
                 ("parallel", "boolean", "Dock ligands concurrently, up to max_workers at a time, instead of one at a time (default: false)"),
                 ("max_workers", "number", "Maximum number of ligands to dock concurrently when parallel is true; clamped to the container's CPU quota divided by cpu in Vina mode (PSO uses 1 CPU per ligand) (default: 1)"),
                 ("docking_algorithm", "string", "Search algorithm: 'moldina' (PSO, default) or 'vina' (classic Monte Carlo search)"),
+                ("run_id", "string", "Docking run id naming this run's per-run files (center_<run_id>.txt, parameters_<run_id>.txt, docking_progress_<run_id>.json, STOP_REQUESTED_<run_id>); 1-64 of [A-Za-z0-9_-], generated when omitted"),
             ]),
         )
 

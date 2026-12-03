@@ -39,7 +39,13 @@ from common.docking_algorithm import (
     cpus_per_ligand,
     normalize_docking_algorithm,
 )
-from common.docking_stop import docking_stop_requested
+from common.docking_stop import (
+    docking_stop_requested,
+    new_run_id,
+    request_docking_stop,
+    run_file_path,
+    validate_run_id,
+)
 from common.utils import ensure_directory, compute_file_checksum
 
 logger = logging.getLogger(__name__)
@@ -178,16 +184,87 @@ def _build_docking_command(
     return cmd
 
 
-def _write_docking_progress(output_dir: str, payload: Dict[str, Any]) -> None:
-    """Atomically write docking_progress.json so readers never see a partial write."""
-    path = os.path.join(output_dir, "docking_progress.json")
+class DuplicateLigandStemError(ValueError):
+    """Two ligand paths share a stem, so their poses and logs would share file names."""
+
+
+class DockingRunInProgressError(RuntimeError):
+    """A docking run is already live in the requested output folder."""
+
+
+# One live run per output folder, keyed by realpath -> run id. Per process:
+# one moldina-runner process owns the folders it docks into, and a lock file
+# would outlive a crashed container and refuse every later run.
+_LIVE_RUNS: Dict[str, str] = {}
+_LIVE_RUNS_LOCK = threading.Lock()
+
+
+def _claim_output_dir(output_dir: str, run_id: str) -> str:
+    """Register *run_id* as the live run of *output_dir*; refuse if one is live."""
+    key = os.path.realpath(output_dir)
+    with _LIVE_RUNS_LOCK:
+        live = _LIVE_RUNS.get(key)
+        if live is not None:
+            raise DockingRunInProgressError(
+                f"a docking run is already live in {output_dir} (run {live})"
+            )
+        _LIVE_RUNS[key] = run_id
+    return key
+
+
+def _release_output_dir(key: str) -> None:
+    with _LIVE_RUNS_LOCK:
+        _LIVE_RUNS.pop(key, None)
+
+
+def _live_run_id(output_dir: str) -> Optional[str]:
+    with _LIVE_RUNS_LOCK:
+        return _LIVE_RUNS.get(os.path.realpath(output_dir))
+
+
+def _check_unique_stems(ligand_paths: List[str]) -> None:
+    """Refuse ligands whose stems collide: they would write the same pose and log files."""
+    by_stem: Dict[str, List[str]] = {}
+    for path in ligand_paths:
+        by_stem.setdefault(Path(path).stem, []).append(str(path))
+    duplicates = {stem: paths for stem, paths in by_stem.items() if len(paths) > 1}
+    if duplicates:
+        raise DuplicateLigandStemError("; ".join(
+            f"duplicate ligand stem {stem!r}: {', '.join(paths)}"
+            for stem, paths in duplicates.items()
+        ))
+
+
+# How long a progress write keeps retrying a replace refused because a reader
+# has the file open (Windows refuses os.replace onto an open file).
+_PROGRESS_REPLACE_RETRY_SECONDS = 2.0
+
+
+def _write_docking_progress(path: str, payload: Dict[str, Any]) -> bool:
+    """Atomically write a progress snapshot so readers never see a partial write.
+
+    Returns False when the snapshot could not be written (logged).
+    """
     tmp = path + ".tmp"
     try:
         with open(tmp, "w") as f:
             json.dump(payload, f)
-        os.replace(tmp, path)
+        deadline = time.monotonic() + _PROGRESS_REPLACE_RETRY_SECONDS
+        while True:
+            try:
+                os.replace(tmp, path)
+                return True
+            except PermissionError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.02)
     except OSError as e:
-        logger.warning(f"Failed to write docking progress file: {e}")
+        logger.warning(f"Failed to write docking progress file {path}: {e}")
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        return False
 
 
 @dataclass
@@ -249,25 +326,35 @@ class _DockingProgress:
     clobber each other.
     """
 
-    def __init__(self, output_dir: str, total: int):
-        self._output_dir = output_dir
+    def __init__(self, path: str, run_id: str, total: int):
+        self._path = path
+        self._run_id = run_id
         self._total = total
         self._completed = 0
+        self._failed = 0
         self._in_progress: Dict[str, Dict[str, Any]] = {}
         self._lock = threading.Lock()
+        self._terminal = False
         self._write_snapshot("running")
 
-    def _write_snapshot(self, status: str) -> None:
-        payload = {
+    def _write_snapshot(self, status: str, error: Optional[str] = None) -> None:
+        if self._terminal:
+            return  # a terminal snapshot is final
+        payload: Dict[str, Any] = {
+            "run_id": self._run_id,
             "total": self._total,
             "completed": self._completed,
+            "failed": self._failed,
             "status": status,
             "in_progress": [
                 {"ligand": ligand_id, **info}
                 for ligand_id, info in self._in_progress.items()
             ],
         }
-        _write_docking_progress(self._output_dir, payload)
+        if error is not None:
+            payload["error"] = error
+        if _write_docking_progress(self._path, payload):
+            self._terminal = status != "running"
 
     def start(self, ligand_id: str, index: int) -> None:
         with self._lock:
@@ -277,10 +364,12 @@ class _DockingProgress:
             }
             self._write_snapshot("running")
 
-    def finish(self, ligand_id: str) -> None:
+    def finish(self, ligand_id: str, failed: bool = False) -> None:
         with self._lock:
             self._in_progress.pop(ligand_id, None)
             self._completed += 1
+            if failed:
+                self._failed += 1
             self._write_snapshot("running")
 
     def abandon(self, ligand_id: str) -> None:
@@ -289,15 +378,32 @@ class _DockingProgress:
             self._in_progress.pop(ligand_id, None)
             self._write_snapshot("running")
 
-    def done(self) -> None:
+    def completed(self) -> None:
         with self._lock:
             self._in_progress.clear()
-            self._write_snapshot("done")
+            self._write_snapshot("completed")
+
+    def failed(self, error: Optional[str] = None) -> None:
+        with self._lock:
+            self._in_progress.clear()
+            self._write_snapshot("failed", error)
 
     def stopped(self) -> None:
         with self._lock:
             self._in_progress.clear()
             self._write_snapshot("stopped")
+
+
+def _missing_poses_reason(ligand_result: Dict[str, Any]) -> Optional[str]:
+    """Why a ligand that exited 0 has no poses, or None when it has them."""
+    if not ligand_result["modes"]:
+        return "no mode table in Moldina's output"
+    output_path = ligand_result["output_path"]
+    if output_path is None:
+        return "no output file"
+    if os.path.getsize(output_path) == 0:
+        return "empty output file"
+    return None
 
 
 class MoldinaRunner:
@@ -487,7 +593,8 @@ class MoldinaRunner:
         locked.
 
         Returns ``(result, error, stopped)``: ``(result, None, False)`` on
-        success, ``(None, error_message, False)`` on failure, and
+        success, ``(None, error_message, False)`` on failure (the message
+        without the ligand id; the caller prefixes it), and
         ``(None, None, True)`` when a stop was requested -- before this
         ligand started (it is skipped) or while it ran (its Moldina process
         is killed). A stopped ligand is neither a result nor an error.
@@ -514,6 +621,10 @@ class MoldinaRunner:
             exhaustiveness=exhaustiveness, num_modes=num_modes, energy_range=energy_range,
         )
 
+        # The process run and the log write are this ligand's I/O boundary:
+        # an OSError there (a missing binary, an unwritable log) or a
+        # subprocess failure fails this ligand only. Anything else propagates
+        # and ends the whole run ``failed``.
         try:
             if self.is_windows:
                 moldina_cmd_str = ' '.join([shlex.quote(arg) for arg in moldina_cmd])
@@ -524,8 +635,12 @@ class MoldinaRunner:
                 result = _run_cancellable(moldina_cmd, stop_check, timeout=3600)
         except subprocess.TimeoutExpired:
             logger.error(f"Moldina timed out for {ligand_id} (>1 hour)")
-            progress.finish(ligand_id)
-            return None, f"{ligand_id}: docking timed out (>1 hour)", False
+            progress.finish(ligand_id, failed=True)
+            return None, "docking timed out (>1 hour)", False
+        except (OSError, subprocess.SubprocessError) as e:
+            logger.error(f"Moldina could not run for {ligand_id}: {e}")
+            progress.finish(ligand_id, failed=True)
+            return None, f"cannot run Moldina: {e}", False
 
         if result is None:
             logger.info(f"Moldina stopped for {ligand_id} (stop requested)")
@@ -536,26 +651,45 @@ class MoldinaRunner:
         # failure is still debuggable from disk (the error text is often on
         # stdout, not stderr).
         log_file = os.path.join(output_dir, f"{ligand_id}_moldina_output.log")
-        with open(log_file, 'w') as f:
-            f.write("=== STDOUT ===\n")
-            f.write(result.stdout)
-            f.write("\n\n=== STDERR ===\n")
-            f.write(result.stderr)
+        try:
+            with open(log_file, 'w') as f:
+                f.write("=== STDOUT ===\n")
+                f.write(result.stdout)
+                f.write("\n\n=== STDERR ===\n")
+                f.write(result.stderr)
+        except OSError as e:
+            logger.error(f"Cannot write the Moldina log for {ligand_id}: {e}")
+            progress.finish(ligand_id, failed=True)
+            return None, f"cannot write log: {e}", False
 
         if result.returncode != 0:
             logger.error(
                 f"Moldina failed for {ligand_id} (exit {result.returncode}): "
                 f"stdout={result.stdout!r} stderr={result.stderr!r}"
             )
-            progress.finish(ligand_id)
+            progress.finish(ligand_id, failed=True)
             return None, (
-                f"{ligand_id}: exit {result.returncode}: "
+                f"exit {result.returncode}: "
                 f"{result.stderr or result.stdout or '(no output captured)'}"
             ), False
 
         ligand_result = self._build_ligand_result(ligand_path, output_dir, result.stdout)
+        missing = _missing_poses_reason(ligand_result)
+        if missing is not None:
+            logger.error(f"Moldina exited 0 for {ligand_id} but produced no poses ({missing})")
+            progress.finish(ligand_id, failed=True)
+            return None, f"no poses produced ({missing})", False
         progress.finish(ligand_id)
         return ligand_result, None, False
+
+    def stop_live_run(self, output_dir: str) -> Optional[str]:
+        """Stop the run that is live in *output_dir*, if any, and return its id."""
+        run_id = _live_run_id(output_dir)
+        if run_id is None:
+            return None
+        request_docking_stop(output_dir, run_id)
+        logger.info(f"Stop requested for docking run {run_id} in {output_dir}")
+        return run_id
 
     def run_moldina_docking(
         self,
@@ -572,6 +706,7 @@ class MoldinaRunner:
         parallel: bool = False,
         max_workers: int = 1,
         docking_algorithm: str = DEFAULT_DOCKING_ALGORITHM,
+        run_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Run Moldina docking.
@@ -599,6 +734,17 @@ class MoldinaRunner:
                 binary's classic Monte Carlo search); aliases accepted by
                 ``normalize_docking_algorithm``. Anything else raises
                 ValueError before any file is written.
+            run_id: the Docking run id that names this run's per-run files
+                (``common/docking_stop.run_file_path``); generated when
+                omitted. An id outside ``[A-Za-z0-9_-]{1,64}`` raises
+                ValueError before any file is written.
+
+        Raises:
+            DuplicateLigandStemError: two ligand paths share a stem (nothing
+                is written).
+            DockingRunInProgressError: a run is already live in
+                *output_dir* (nothing is written).
+            RuntimeError: every ligand failed; the message lists each one.
 
         Returns:
             Dictionary with docking results, including the canonical
@@ -609,6 +755,10 @@ class MoldinaRunner:
             were started and running Moldina processes were killed.
             ``status`` is then ``"stopped"`` and ``skipped`` counts the
             ligands that were never docked (not started, or killed).
+            Otherwise ``status`` is ``"ok"``, or ``"partial"`` when some
+            ligand failed; ``failed_ligands`` names each failure. The run's
+            progress file always ends ``completed``, ``failed`` or
+            ``stopped``.
 
         Note: ligands are docked one Moldina invocation at a time per worker
         (never batched into a single invocation). This keeps per-invocation
@@ -626,7 +776,37 @@ class MoldinaRunner:
                 f"Unknown docking_algorithm {docking_algorithm!r}; expected one of "
                 + ", ".join(repr(a) for a in DOCKING_ALGORITHMS)
             )
+        run_id = new_run_id() if run_id is None else validate_run_id(run_id)
+        _check_unique_stems(ligand_paths)
 
+        live_key = _claim_output_dir(output_dir, run_id)
+        try:
+            return self._run_claimed(
+                receptor_path, ligand_paths, output_dir, center, box_size,
+                cpu, population, exhaustiveness, num_modes, energy_range,
+                parallel, max_workers, algorithm, run_id,
+            )
+        finally:
+            _release_output_dir(live_key)
+
+    def _run_claimed(
+        self,
+        receptor_path: str,
+        ligand_paths: List[str],
+        output_dir: str,
+        center: Tuple[float, float, float],
+        box_size: Tuple[float, float, float],
+        cpu: int,
+        population: int,
+        exhaustiveness: int,
+        num_modes: int,
+        energy_range: float,
+        parallel: bool,
+        max_workers: int,
+        algorithm: str,
+        run_id: str,
+    ) -> Dict[str, Any]:
+        """The body of ``run_moldina_docking`` once *output_dir* is claimed for *run_id*."""
         ensure_directory(output_dir)
 
         cpu, population, exhaustiveness, num_modes, energy_range = _clamp_docking_params(
@@ -640,7 +820,7 @@ class MoldinaRunner:
             receptor_wsl = os.path.abspath(receptor_path)
 
         # Config file contains only box/center parameters (new Moldina interface)
-        config_path = os.path.join(output_dir, "center.txt")
+        config_path = str(run_file_path(output_dir, "center", run_id))
         config_content = f"""center_x = {center[0]}
 center_y = {center[1]}
 center_z = {center[2]}
@@ -658,9 +838,10 @@ size_z = {box_size[2]}
             config_wsl = os.path.abspath(config_path)
 
         # Save parameters summary (informational; one Moldina invocation per ligand below)
-        params_path = os.path.join(output_dir, "parameters.txt")
+        params_path = str(run_file_path(output_dir, "parameters", run_id))
         with open(params_path, 'w') as f:
             f.write("# Docking run parameters\n")
+            f.write(f"run_id = {run_id}\n")
             f.write(f"docking_algorithm = {algorithm}\n")
             f.write(f"receptor = {receptor_wsl}\n")
             for lig in ligand_paths:
@@ -677,19 +858,29 @@ size_z = {box_size[2]}
 
         results: List[Dict[str, Any]] = []
         errors: List[str] = []
+        failed_ligands: List[Dict[str, str]] = []
         stopped_count = 0
         results_lock = threading.Lock()
 
         def _stop_check() -> bool:
-            return docking_stop_requested(output_dir)
+            return docking_stop_requested(output_dir, run_id)
 
-        def _record(ligand_result: Optional[Dict[str, Any]], error: Optional[str], stopped: bool) -> None:
+        def _record(
+            ligand_path: str,
+            ligand_result: Optional[Dict[str, Any]],
+            error: Optional[str],
+            stopped: bool,
+        ) -> None:
             nonlocal stopped_count
             with results_lock:
                 if stopped:
                     stopped_count += 1
                 elif error is not None:
-                    errors.append(error)
+                    ligand_id = Path(ligand_path).stem
+                    errors.append(f"{ligand_id}: {error}")
+                    failed_ligands.append(
+                        {"ligand_id": ligand_id, "ligand_path": ligand_path, "error": error}
+                    )
                 else:
                     results.append(ligand_result)
 
@@ -712,37 +903,42 @@ size_z = {box_size[2]}
         )
 
         logger.info(
-            f"Running {algorithm} docking for {len(ligand_paths)} ligand(s), "
+            f"Running {algorithm} docking run {run_id} for {len(ligand_paths)} ligand(s), "
             + (f"up to {workers} at a time" if workers > 1 else "one at a time")
         )
 
-        progress = _DockingProgress(output_dir, total=len(ligand_paths))
+        progress_path = str(run_file_path(output_dir, "progress", run_id))
+        progress = _DockingProgress(progress_path, run_id, total=len(ligand_paths))
 
-        if workers <= 1:
-            for idx, ligand_path in enumerate(ligand_paths, start=1):
-                ligand_result, error, stopped = self._dock_one_ligand(
-                    ligand_path, idx, receptor_wsl, config_wsl, output_dir,
-                    cpu, population, exhaustiveness, num_modes, energy_range,
-                    progress, _stop_check, algorithm,
-                )
-                _record(ligand_result, error, stopped)
-                if stopped:
-                    break
-        else:
-            # Ligands still queued when a stop arrives each see the flag on
-            # entry to _dock_one_ligand and return at once without starting.
-            with ThreadPoolExecutor(max_workers=workers) as executor:
-                futures = [
-                    executor.submit(
-                        self._dock_one_ligand,
-                        ligand_path, idx, receptor_wsl, config_wsl, output_dir,
-                        cpu, population, exhaustiveness, num_modes, energy_range,
-                        progress, _stop_check, algorithm,
-                    )
-                    for idx, ligand_path in enumerate(ligand_paths, start=1)
-                ]
-                for future in as_completed(futures):
-                    _record(*future.result())
+        def _dock(idx: int, ligand_path: str):
+            return self._dock_one_ligand(
+                ligand_path, idx, receptor_wsl, config_wsl, output_dir,
+                cpu, population, exhaustiveness, num_modes, energy_range,
+                progress, _stop_check, algorithm,
+            )
+
+        try:
+            if workers <= 1:
+                for idx, ligand_path in enumerate(ligand_paths, start=1):
+                    outcome = _dock(idx, ligand_path)
+                    _record(ligand_path, *outcome)
+                    if outcome[2]:
+                        break
+            else:
+                # Ligands still queued when a stop arrives each see the flag on
+                # entry to _dock_one_ligand and return at once without starting.
+                with ThreadPoolExecutor(max_workers=workers) as executor:
+                    futures = {
+                        executor.submit(_dock, idx, ligand_path): ligand_path
+                        for idx, ligand_path in enumerate(ligand_paths, start=1)
+                    }
+                    for future in as_completed(futures):
+                        _record(futures[future], *future.result())
+        except BaseException as exc:
+            # Leaving the executor block above waited for every worker, so no
+            # later snapshot can overwrite this one.
+            progress.failed(f"{type(exc).__name__}: {exc}")
+            raise
 
         was_stopped = stopped_count > 0
         skipped = len(ligand_paths) - len(results) - len(errors)
@@ -752,12 +948,12 @@ size_z = {box_size[2]}
                 f"Moldina docking stopped on request: {len(results)} docked, "
                 f"{len(errors)} failed, {skipped} not docked"
             )
+        elif not results:
+            message = "Moldina execution failed for all ligands: " + "; ".join(errors)
+            progress.failed(message)
+            raise RuntimeError(message)
         else:
-            progress.done()
-            if not results:
-                raise RuntimeError(
-                    "Moldina execution failed for all ligands: " + "; ".join(errors)
-                )
+            progress.completed()
 
         if errors:
             logger.warning(f"Moldina docking had {len(errors)} failure(s): {'; '.join(errors)}")
@@ -765,9 +961,16 @@ size_z = {box_size[2]}
         # Sort by best affinity (most negative = best)
         results.sort(key=lambda x: x['best_affinity'] if x['best_affinity'] is not None else float('inf'))
 
+        if was_stopped:
+            status = "stopped"
+        elif errors:
+            status = "partial"
+        else:
+            status = "ok"
         return {
-            "status": "stopped" if was_stopped else "ok",
+            "status": status,
             "stopped": was_stopped,
+            "run_id": run_id,
             "docking_algorithm": algorithm,
             "workers": workers,
             "skipped": skipped,
@@ -776,9 +979,11 @@ size_z = {box_size[2]}
             "successful": len(results),
             "failed": len(errors),
             "errors": errors,
+            "failed_ligands": failed_ligands,
             "results": results,
             "config_file": config_path,
             "parameters_file": params_path,
+            "progress_file": progress_path,
             "output_dir": output_dir,
         }
 

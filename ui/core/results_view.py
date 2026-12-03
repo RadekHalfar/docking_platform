@@ -22,6 +22,7 @@ from typing import Optional
 from urllib.parse import quote
 
 from common.docking_algorithm import docking_algorithm_label, docking_algorithm_of
+from common.docking_stop import current_run_file
 from common.file_io import load_json_dict
 from common.path_utils import from_container_path
 from services.llm_orchestrator.interactive_session import SAVED_RESULTS_DIRNAME
@@ -52,8 +53,12 @@ def docked_with_caption(result: dict) -> Optional[str]:
 
 
 def read_docking_progress(output_base: Path, job_id: str) -> Optional[dict]:
-    """The dock step's ``docking_progress.json``, or None if absent/unreadable."""
-    return load_json_dict(Path(output_base) / job_id / "docking_results" / "docking_progress.json")
+    """The current docking run's progress snapshot, or None if absent/unreadable.
+
+    The run is the one ``current_docking_run.json`` points at; a job folder
+    written before run ids existed falls back to ``docking_progress.json``.
+    """
+    return load_json_dict(current_run_file(Path(output_base) / job_id / "docking_results", "progress"))
 
 
 def currently_docking(progress: dict, now: datetime) -> list[tuple[str, Optional[int]]]:

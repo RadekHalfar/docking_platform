@@ -108,7 +108,9 @@ class OrchestratorBridge:
         (``common/docking_stop.py``) so a dock step already in progress
         halts within about a second -- no further ligands start and running
         Moldina processes are killed -- instead of finishing every ligand.
-        The flag is only written once the job's ``docking_results/`` exists;
+        The flag is the one of the run ``current_docking_run.json`` points
+        at (the fixed ``STOP_REQUESTED`` for a job folder without a pointer).
+        It is only written once the job's ``docking_results/`` exists;
         before that, the cancel event alone stops the run.
         """
         self._cancel_event.set()

@@ -47,13 +47,19 @@ class MCPTool:
         description: str,
         parameters: List[MCPToolParameter],
         handler: Callable,
-        returns: Optional[Dict[str, Any]] = None
+        returns: Optional[Dict[str, Any]] = None,
+        on_timeout: Optional[Callable[[Dict[str, Any]], Optional[bool]]] = None,
     ):
         self.name = name
         self.description = description
         self.parameters = parameters
         self.handler = handler
         self.returns = returns or {}
+        # Called with the call's arguments when the handler outlives the tool
+        # timeout, so a tool can stop the work it started (moldina-runner
+        # writes its run's stop flag). Returning False means nothing was
+        # stopped.
+        self.on_timeout = on_timeout
     
     def to_definition(self) -> MCPToolDefinition:
         """Convert to MCP tool definition for tools/list."""
@@ -194,11 +200,14 @@ class MCPServer(ABC):
             except FutureTimeoutError:
                 self.logger.error(
                     f"Tool '{tool_name}' timed out after {self.tool_timeout_seconds}s "
-                    "(handler keeps running in the background; this response is a timeout, not a cancellation)"
+                    "(handler keeps running in the background until it stops on its own "
+                    "or through the tool's on_timeout hook)"
                 )
+                message = f"Tool '{tool_name}' timed out after {self.tool_timeout_seconds}s"
+                if self._run_timeout_hook(tool, arguments):
+                    message += "; stop requested"
                 return self._error_response(
-                    request_id, JSONRPCErrorCodes.TIMEOUT_ERROR,
-                    f"Tool '{tool_name}' timed out after {self.tool_timeout_seconds}s",
+                    request_id, JSONRPCErrorCodes.TIMEOUT_ERROR, message,
                 )
             return {
                 "jsonrpc": "2.0",
@@ -211,6 +220,19 @@ class MCPServer(ABC):
                 request_id, -32000, f"Tool execution failed: {str(e)}"
             )
     
+    def _run_timeout_hook(self, tool: "MCPTool", arguments: Dict[str, Any]) -> bool:
+        """Run *tool*'s on_timeout hook; True when it ran and requested a stop.
+
+        A failing hook is logged and never changes the timeout reply.
+        """
+        if tool.on_timeout is None:
+            return False
+        try:
+            return tool.on_timeout(dict(arguments)) is not False
+        except Exception as exc:
+            self.logger.error(f"on_timeout hook of '{tool.name}' failed: {exc}", exc_info=True)
+            return False
+
     def _error_response(self, request_id: Optional[str], code: int, message: str) -> Dict[str, Any]:
         """Create JSON-RPC error response."""
         return {

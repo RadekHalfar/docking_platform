@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, List, Optional
 from pathlib import Path
 
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM
-from common.docking_stop import clear_docking_stop
+from common.docking_stop import new_run_id, request_docking_stop, write_current_run
 from common.file_io import FileLock, atomic_write_json, load_json_dict
 from common.file_utils import scan_ligand_folder
 from common.http_retry import build_mcp_retry_session
@@ -571,14 +571,17 @@ class WorkflowOrchestrator:
             
             # Step 4: Run docking
             docking_dir = job_dir / "docking_results"
+            docking_run_id = None
             if "dock" in services and not cancelled:
                 # Stop protocol (common/docking_stop.py): create the shared
-                # dir and drop a stale flag left by an earlier stopped run
-                # *before* the step's own cancel check below. A stop arriving
-                # after this point is either seen by that check or writes a
-                # fresh flag that moldina-runner picks up mid-run.
+                # dir, mint this run's id and point current_docking_run.json
+                # at it *before* the step's own cancel check below. A stop
+                # arriving after this point is either seen by that check or
+                # writes this run's own flag, which moldina-runner picks up
+                # mid-run; a flag left by an earlier run has another id.
                 ensure_shared_directory(docking_dir)
-                clear_docking_stop(docking_dir)
+                docking_run_id = new_run_id()
+                write_current_run(docking_dir, docking_run_id)
             if "dock" in services and not _maybe_cancel():
                 _reload_latest_from_disk()
                 step_t0 = time.time()
@@ -614,26 +617,35 @@ class WorkflowOrchestrator:
                     params.get("exhaustiveness", 8),
                 )
 
-                docking_result = self.call_mcp_tool(
-                    self.services["moldina_runner"],
-                    "run_docking",
-                    {
-                        "receptor_path": self.workflow_state["prepared_protein"],  # Already in container format
-                        "ligand_paths": self.workflow_state["prepared_ligands"],  # Already in container format
-                        "output_dir": self.normalize_path(docking_dir),
-                        "center": params["center"],
-                        "box_size": params["box_size"],
-                        "cpu": params.get("cpu", 1),
-                        "population": params.get("population", 500),
-                        "exhaustiveness": params.get("exhaustiveness", 8),
-                        "num_modes": params.get("num_modes", 15),
-                        "energy_range": params.get("energy_range", 100.0),
-                        "parallel": parallel,
-                        "max_workers": max_workers,
-                        "docking_algorithm": algorithm,
-                    },
-                    timeout=dock_timeout,
-                )
+                try:
+                    docking_result = self.call_mcp_tool(
+                        self.services["moldina_runner"],
+                        "run_docking",
+                        {
+                            "receptor_path": self.workflow_state["prepared_protein"],  # Already in container format
+                            "ligand_paths": self.workflow_state["prepared_ligands"],  # Already in container format
+                            "output_dir": self.normalize_path(docking_dir),
+                            "center": params["center"],
+                            "box_size": params["box_size"],
+                            "cpu": params.get("cpu", 1),
+                            "population": params.get("population", 500),
+                            "exhaustiveness": params.get("exhaustiveness", 8),
+                            "num_modes": params.get("num_modes", 15),
+                            "energy_range": params.get("energy_range", 100.0),
+                            "parallel": parallel,
+                            "max_workers": max_workers,
+                            "docking_algorithm": algorithm,
+                            "run_id": docking_run_id,
+                        },
+                        timeout=dock_timeout,
+                    )
+                except Exception:
+                    # A call that timed out on our side, or failed in transit,
+                    # may have left its run docking in moldina-runner: stop it,
+                    # so it frees its slot and cannot write into this folder
+                    # behind a retry. Harmless when the run is no longer live.
+                    request_docking_stop(docking_dir, docking_run_id)
+                    raise
                 
                 results["results"]["dock"] = docking_result
 

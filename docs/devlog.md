@@ -14,6 +14,15 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 - Commits: <short SHAs>
 -->
 
+### 2026-12-03 — fix-status-page: commit the status-page builder and ignore its output
+- Status: AWAITING ACCEPTANCE
+- Trigger: `/plan-stage 4` stopped on a dirty working tree: the owner's uncommitted status-page work (`tools/build_status_page.py`, a `.gitignore` line for the built `status.html`). The docs part went in as `079e80c`; the playbook hook counts the script and `.gitignore` as code, so they needed this fix.
+- Root cause and fix: the status-page builder and its ignore rule were never committed, and nothing said to commit status updates. Committed both with tests; `CLAUDE.md` and `docs/status/README.md` (in `079e80c`) now say to commit every status update straight away.
+- Files: `tools/build_status_page.py`, `.gitignore`, `tests/test_build_status_page.py`
+- Regression test: `tests/test_build_status_page.py::test_the_built_page_is_ignored_by_git` (fails without the `.gitignore` line); the other five pin the builder's behaviour (inlining, `</script>` escape, malformed data, missing anchor, the checked-in page and data).
+- Verified by: `python3 -m pytest -q -p no:cacheprovider` → 1853 passed, 116 skipped; `pre-commit run` on the files → passed; `python3 tools/build_status_page.py` → wrote `docs/status/status.html` (39 stages), and `git status` stays clean.
+- Commits: 9ccfd50
+
 ### 2026-12-03 — fix-ci-tag-trigger: the test and check workflows run on branch pushes only
 - Status: Accepted 2026-12-03
 - Trigger: the `/accept-stage 3` CI check. `git push --follow-tags` produced six runs, not two,

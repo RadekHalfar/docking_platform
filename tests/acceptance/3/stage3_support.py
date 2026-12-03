@@ -120,17 +120,68 @@ EXACT_COORDINATE_TOLERANCE = 1e-3
 
 # ---------------------------------------------------------------------------
 # EC12 — image budget (CF-5), as exact byte sizes
+#
+# The baselines below are the sizes of a **`stage-2-done`** build, not of the `:stage2`
+# images that happen to sit on the owner's host. Those two differ, and the difference is
+# why this section was amended on 2026-12-03 (`/amend-acceptance 3`; see
+# `docs/stages/3/acceptance.md`):
+#
+# * The `:stage2` images were built at 13:36 +0100 on 2026-12-02, five minutes *before*
+#   commit `6327331` ("ship no bytecode in images; close the gaps mutation testing found")
+#   last changed `common/` -- a **Stage 2** commit, and `stage-2-done` was only tagged at
+#   14:13. Every image gets `common/` through `mcp-docking-base`, so each `:stage2` image is
+#   one commit behind its own source and INHERITED_BASE_DELTA_BYTES light.
+# * Measured: the whole difference sits in the base's `COPY common/ /app/common/` layer
+#   (50.3 kB at `:stage2`, 50.5 kB at `:stage3`); `docker history` shows every other layer,
+#   the 1.33 GB apt layer and the 36.1 MB pip layer included, at an identical size in both
+#   builds. `mcp-docking-base` itself, which no Stage 3 change goes near, grew by the same
+#   161 bytes (1 484 423 389 -> 1 484 423 550): the inherited delta, visible on its own.
+# * Why the `:stage3` sizes are a sound `stage-2-done` baseline for these four: every
+#   repository path they copy is the **same git object** at `stage-2-done` and at `HEAD`
+#   (`common/` 95b7bcbe, `requirements/base.txt` 12c0b162, and so on for all nine paths --
+#   asserted by `test_the_baselines_of_the_four_images_are_a_like_for_like_measurement`),
+#   so a build of the four at `stage-2-done` produces exactly these bytes.
+#
+# Rebuilding the baselines from a `git worktree` at `stage-2-done` is **not** a valid way to
+# re-measure them on this host: `core.autocrlf=true` checks the fresh tree out with CRLF
+# (`requirements/base.txt`: 0 CR bytes in the working tree, 768 in a worktree), which inflates
+# every `COPY` layer and makes the images 1-3 kB larger than either real build.
 # ---------------------------------------------------------------------------
 
+#: What each `:stage2` image is light by, because of the stale `common/` layer above.
+INHERITED_BASE_DELTA_BYTES = 161
+
 LIGAND_PREPARER_CEILING_BYTES = 1_958_000_000
-#: Recorded for context: `:stage2` measures this, so the ceiling allows ~11.9 MB of code.
-LIGAND_PREPARER_BASELINE_BYTES = 1_946_135_390
-#: EC12: the four images that "do not grow at all", at their `:stage2` sizes.
+#: Measured, for context only -- nothing asserts it: `mcp-ligand-preparer:stage2`.
+LIGAND_PREPARER_STAGE2_IMAGE_BYTES = 1_946_135_390
+#: The like-for-like baseline the ceiling's "~11.9 MB of code" allowance is counted from:
+#: the measurement above plus the inherited delta it is missing. Against it, the stage's own
+#: code adds 20 515 bytes (`:stage3` measures 1 946 156 066), ~11.8 MB under the ceiling.
+LIGAND_PREPARER_BASELINE_BYTES = (
+    LIGAND_PREPARER_STAGE2_IMAGE_BYTES + INHERITED_BASE_DELTA_BYTES
+)
+#: EC12: the four images that "do not grow at all", at their `stage-2-done` sizes (measured
+#: 2026-12-03 from the `:stage3` build, which for these four is the same source tree).
+#: The `:stage2` images measure 161 bytes less each, for the reason above.
 MUST_NOT_GROW = {
-    "mcp-protein-preparer": 1_948_145_103,
-    "mcp-rcsb-downloader": 1_484_442_951,
-    "mcp-moldina-runner": 1_503_442_361,
-    "mcp-docking-ui": 1_759_000_231,
+    "mcp-protein-preparer": 1_948_145_264,
+    "mcp-rcsb-downloader": 1_484_443_112,
+    "mcp-moldina-runner": 1_503_442_522,
+    "mcp-docking-ui": 1_759_000_392,
+}
+#: The image all of them are built `FROM`, so `common/` and `requirements/base.txt` reach
+#: every one of them through it. Measuring each image against this one localises a size
+#: difference to the image's own layers instead of charging an inherited one to the stage.
+SHARED_BASE_IMAGE = "mcp-docking-base"
+#: `{image: its Dockerfile}`, the five that matter to EC12. The *paths* they copy are parsed
+#: out of these files rather than listed here, so a `COPY` added to one of them is picked up
+#: without an amendment.
+IMAGE_DOCKERFILES = {
+    "mcp-docking-base": "docker/base.Dockerfile",
+    "mcp-protein-preparer": "docker/protein_preparer.Dockerfile",
+    "mcp-rcsb-downloader": "docker/rcsb_downloader.Dockerfile",
+    "mcp-moldina-runner": "docker/moldina_runner.Dockerfile",
+    "mcp-docking-ui": "Dockerfile.ui",
 }
 
 #: The versions Stage 1 pinned for this image, which EC1/EC2/EC7 call "pinned versions".
@@ -493,6 +544,67 @@ def git(*args: str) -> subprocess.CompletedProcess:
 
 def read_doc(relative: str) -> str:
     return (REPO / relative).read_text(encoding="utf-8")
+
+
+def git_object_hash(revision: str, path: str) -> str:
+    """The blob or tree hash of *path* at *revision*, or `""` when it is not there."""
+    found = git("rev-parse", f"{revision}:{path}")
+    return found.stdout.strip() if found.returncode == 0 else ""
+
+
+_DOCKERFILE_INSTRUCTION = re.compile(
+    r"^\s*(?P<keyword>COPY|ADD|FROM)\s+(?P<args>.*)$", re.IGNORECASE
+)
+
+
+def _dockerfile_instructions(text: str):
+    """The file's logical lines, comments dropped and `\\` continuations joined."""
+    buffered = ""
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if line.lstrip().startswith("#"):
+            continue
+        if line.endswith("\\"):
+            buffered += line[:-1] + " "
+            continue
+        yield buffered + line
+        buffered = ""
+    if buffered:
+        yield buffered
+
+
+def copied_repo_paths(image: str) -> list[str]:
+    """Every repository path *image* copies in, through its base image as well.
+
+    Read from the `COPY`/`ADD` lines of `IMAGE_DOCKERFILES[image]`, with build flags
+    (`--chown=`, `--from=`) and the destination argument dropped, following `FROM` into
+    `mcp-docking-base`. This is "what source can change this image's size", derived from the
+    build files themselves rather than from a list that could fall out of date.
+    """
+    paths: list[str] = []
+    pending = [image]
+    seen_images = set()
+    while pending:
+        current = pending.pop()
+        if current in seen_images:
+            continue
+        seen_images.add(current)
+        text = (REPO / IMAGE_DOCKERFILES[current]).read_text(encoding="utf-8")
+        for line in _dockerfile_instructions(text):
+            match = _DOCKERFILE_INSTRUCTION.match(line)
+            if not match:
+                continue
+            arguments = [a for a in match.group("args").split() if not a.startswith("--")]
+            if match.group("keyword").upper() == "FROM":
+                parent = arguments[0].split(":")[0] if arguments else ""
+                if parent in IMAGE_DOCKERFILES:
+                    pending.append(parent)
+                continue
+            for source in arguments[:-1]:  # the last argument is the destination
+                path = source.rstrip("/")
+                if "://" not in source and path not in paths:
+                    paths.append(path)
+    return sorted(paths)
 
 
 _LOCK_PIN = re.compile(r"^(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>[^\s;\\]+)")

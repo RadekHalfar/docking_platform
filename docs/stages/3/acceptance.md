@@ -30,8 +30,44 @@ The ionised haem still docks: at EC7's recorded box the author measured `status:
 7 poses, best −5.302 kcal/mol and no `PDBQT parsing error` (A17, which asserts no number).
 Nothing else changed: A1–A13, A15–A36 are the frozen checks, and no check was weakened.
 
+**Amended 2026-12-03 (`/amend-acceptance 3`) — EC12's four "do not grow at all" baselines.**
+The frozen numbers were the sizes of the `mcp-*:stage2` images on the owner's host, and all
+four were **161 bytes too low**, so `I::test_the_four_other_images_do_not_grow_at_all` failed
+for all four by exactly +161. The fault was in the measurement, not in the code: the `:stage2`
+images were built at 13:36 +0100 on 2026-12-02, five minutes *before* commit `6327331` ("ship
+no bytecode in images ...") last changed `common/` — a **Stage 2** commit, and `stage-2-done`
+was only tagged at 14:13. Every image gets `common/` through `mcp-docking-base`, so each
+`:stage2` image was one commit behind its own source. Verified, 2026-12-03:
+
+| Evidence | Measurement |
+|---|---|
+| Where the 161 bytes are | the base's `COPY common/ /app/common/` layer: 50.3 kB at `:stage2`, 50.5 kB at `:stage3`. `docker history` shows every other layer — the 1.33 GB apt layer and the 36.1 MB pip layer included — at an identical size in both builds |
+| That the delta is inherited, not this stage's | `mcp-docking-base`, which no Stage 3 change goes near, grew by the same 161 bytes (1 484 423 389 → 1 484 423 550) |
+| That the `:stage3` sizes are a sound `stage-2-done` baseline | all nine repository paths the four images copy are the **same git object** at `stage-2-done` and at `HEAD` (`common/` `95b7bcbe`, `requirements/base.txt` `12c0b162`, `Moldina/moldina`, `services/__init__.py`, the three service packages, `requirements/protein-preparer.txt`, `requirements/ui.txt`), and `git log stage-3-start..HEAD` over them is empty |
+| Each image's own layers | identical across the two builds once the shared base is subtracted: 463 721 714 / 19 562 / 19 018 972 / 274 576 842 bytes |
+
+So the four baselines are now the `stage-2-done` sizes, measured from the `:stage3` build of
+the same source: `mcp-protein-preparer` 1 948 145 264, `mcp-rcsb-downloader` 1 484 443 112,
+`mcp-moldina-runner` 1 503 442 522, `mcp-docking-ui` 1 759 000 392. Nothing was weakened: the
+comparison is still `after <= before`, and one byte of growth still fails all four (checked by
+running the test with the baselines lowered by one byte). Two host-tier checks were **added**
+so a stale baseline cannot pass as a code defect again (A27c), and a fourth docker check
+measures the same four against the base image they are built `FROM`, which charges each one
+only for its own layers. `LIGAND_PREPARER_BASELINE_BYTES` carried the same 161 bytes and is
+now the like-for-like figure 1 946 135 551 (the measured `:stage2` size plus the inherited
+delta); it is context for the ceiling and nothing asserts it. The ceiling itself —
+1 958 000 000 bytes, the owner's stated budget — is untouched, and `:stage3` measures
+1 946 156 066, so this stage's own code adds 20 515 bytes and keeps ~11.8 MB of headroom.
+A1–A26b, A27b and A28–A36 are unchanged.
+
+Re-measuring the baselines by building from a `git worktree` at `stage-2-done` does **not**
+work on this host and was discarded: `core.autocrlf=true` checks the fresh tree out with CRLF
+(`requirements/base.txt`: 0 CR bytes in the main working tree, 768 in the worktree), which
+inflates every `COPY` layer and makes those images 1–3 kB *larger* than either real build.
+
 Executable checks live in `tests/acceptance/3/` (all marked `acceptance`; the image-budget
-ones also carry `docker` and the real dock `image`). Five tiers, because the ligand pipeline
+ones that inspect an image also carry `docker`, the two that read only the repository are
+host tier, and the real dock carries `image`). Five tiers, because the ligand pipeline
 lives in one image, the Comparison view in another, and the real binary in neither:
 
 - host tier (the default run): `python3 -m pytest tests/acceptance/3 -p no:cacheprovider`
@@ -94,14 +130,16 @@ File names below are relative to `tests/acceptance/3/`; `C` =
 | A25 | EC10 "The mutable default `formats: list = None` is gone (`Optional[List[str]] = None` with the tuple built inside)" | `V::test_the_mcp_handler_has_no_mutable_default`, `V::test_the_handler_still_accepts_no_formats_and_a_subset`, `V::test_the_mcp_tools_declare_what_they_return` | `server.py` no longer matches `formats: list = None` and does match `formats: Optional[List[str]] = None`; the registered handler passes no `formats` when none was asked for and `("pdb",)` when one was; both tools are registered with a `returns=` map naming `preparation_version`, `charges`, `ph_applied`, `ph_method` and `repairs` |
 | A26 | EC11 "Characterisation tests over the rest of `ligand_preparer` stay green" | `V::test_the_characterisation_set_for_this_stage_exists`; Manual: the chemistry run below | `tests/characterization/3/` holds modules naming `ligand_preparer` and `convert_docked_poses`; the chemistry run is green — 36 tests, measured against today's code at `stage-3-start` |
 | A26b | The spec tests are the owner's contract, "frozen at approval, changed only after the owner types `/amend-acceptance`" | `V::test_only_an_amendment_may_change_the_spec_tests_while_the_stage_builds` | once `stage-3-start` is tagged: every commit in `stage-3-start..HEAD` touching `tests/acceptance/3`, `tests/characterization/3` or this file has a subject matching `test(acceptance)!?:`, and `git status --porcelain` over those paths is empty. The whole range is checked, so a `fix:` cannot hide under a later amendment |
-| A27 | EC12 image budget (CF-5): "`mcp-ligand-preparer` is no larger than **1 958 000 000** bytes ... and its `pip freeze` is unchanged against `:stage2`"; the other four "do not grow at all" | `I::test_the_ligand_preparer_stays_under_its_stated_ceiling`, `I::test_the_ligand_preparer_adds_no_dependency`, `I::test_the_four_other_images_do_not_grow_at_all[mcp-docking-ui, mcp-moldina-runner, mcp-protein-preparer, mcp-rcsb-downloader]` (docker) | `docker image inspect --format {{.Size}}` ≤ 1 958 000 000 (baseline 1 946 135 390); `pip freeze` adds no package and changes no version against `:stage2`; each of the four others ≤ its `:stage2` size (1 948 145 103 / 1 484 442 951 / 1 503 442 361 / 1 759 000 231). All six pass today with `DOCKING_IMAGE_TAG=stage2`, which is how the recorded sizes were verified |
+| A27 | EC12 image budget (CF-5): "`mcp-ligand-preparer` is no larger than **1 958 000 000** bytes ... and its `pip freeze` is unchanged against `:stage2`"; the other four "do not grow at all" | `I::test_the_ligand_preparer_stays_under_its_stated_ceiling`, `I::test_the_ligand_preparer_adds_no_dependency`, `I::test_the_four_other_images_do_not_grow_at_all[mcp-docking-ui, mcp-moldina-runner, mcp-protein-preparer, mcp-rcsb-downloader]` (docker) | `docker image inspect --format {{.Size}}` ≤ 1 958 000 000 (baseline 1 946 135 551, so the growth this stage is charged with is code only); `pip freeze` adds no package and changes no version against `:stage2`; each of the four others ≤ its `stage-2-done` size (1 948 145 264 / 1 484 443 112 / 1 503 442 522 / 1 759 000 392 — the amendment above records how these were measured and why they are not the `:stage2` images' sizes). Measured with `DOCKING_IMAGE_TAG=stage3`: all six pass, and the four fail when the baselines are lowered by a single byte |
+| A27c | EC12 read as what it says — that **this stage** grows none of the four — so that a baseline measured from the wrong build cannot present itself as a code defect again | `I::test_the_four_other_images_own_layers_do_not_grow[the same four]` (docker), `I::test_the_baselines_of_the_four_images_are_a_like_for_like_measurement`, `I::test_no_commit_of_this_stage_touches_what_those_four_images_copy` (host tier, so a plain `pytest` runs them) | each image's size **minus** the `mcp-docking-base` image of the same tag — its own layers — is no larger than at the baseline tag, so an inherited base change can neither be charged to this stage nor hide growth in it (measured identical across `:stage2` and `:stage3`: 463 721 714 / 19 562 / 19 018 972 / 274 576 842); every repository path those images copy, read from the `COPY`/`ADD` lines of their Dockerfiles and `docker/base.Dockerfile` rather than from a hand-kept list, is the same git object at `stage-2-done` as at `HEAD`; and `git log stage-3-start..HEAD` over those paths is empty. The first failure names the image, the second the path that moved, the third the commit |
+| A27d | G3 for EC12, the same reason as A36: a baseline that lives in the checks but not in the promise is how this amendment's trap stayed invisible until the images were built | `I::test_the_stage_file_records_the_image_baselines_these_checks_use` (host tier) | EC12 quotes the four `stage-2-done` sizes the checks assert (1 948 145 264 / 1 484 443 112 / 1 503 442 522 / 1 759 000 392) and the ceiling, and no longer quotes the four `:stage2` sizes, which are 161 bytes lower and which no check compares against. **Red today**, against the stage file as written — the gap recorded at the end of this page, and the only check of this stage that a correct implementation does not make pass: it needs the five parenthesised numbers in EC12 corrected |
 | A27b | EC1/EC2/EC7's "pinned versions" (CF-12) | `V::test_the_pinned_versions_are_the_ones_these_checks_assume` | `requirements/ligand-preparer.txt` (the hashed lock the image installs) and `requirements/*.in` pin rdkit 2026.9.1, meeko 0.8.0, gemmi 0.7.5 and dimorphite-dl 2.1.0 — the stack every measured number above came from |
 | A28 | EC13 "The result-field section of `docs/contracts/ligand-preparer.md` is written in this stage (`preparation_version`, `charges`, `ph_applied`, `ph_method`, `repairs`, the `partial` status) with one real example" (CF-6) | `D::test_the_contract_page_documents_the_result_fields_with_a_real_example`, `D::test_the_machine_readable_contract_names_the_new_result_fields`, `D::test_the_producer_examples_cover_ok_partial_and_failure`, `D::test_the_contract_checker_passes_on_this_repository` | the page names all six, names `dimorphite-dl`, `provided` and `openbabel`, never offers `manual`, holds no template placeholder, and carries a parseable JSON example with `"preparation_version": 2`, `dimorphite-dl` and a `pdbqt_path`; `contracts/ligand-preparer/ligand-preparer.v1.schema.json` is a valid Draft 2020-12 schema naming the same fields; the producer examples cover `ok`, `partial` and `failed` and all validate; `python3 tools/check_contracts.py` exits 0 |
 | A29 | EC14 "`docs/API.md`, `docs/DOCKING_PARAMETERS.md` and `docs/LIGAND_PREPARATION.md` describe what ligand `ph` now does and name its method, and the claim Stage 2 left in `docs/DOCKING_PARAMETERS.md:154` ... is corrected" | `D::test_api_doc_says_what_ligand_ph_does_and_shows_the_new_result`, `D::test_docking_parameters_names_the_ligand_method_and_corrects_the_stage_two_claim`, `D::test_the_ligand_preparation_doc_describes_the_pipeline_as_it_now_is`, `D::test_no_document_still_sends_the_reader_elsewhere_for_ph` | API.md's `prepare_ligands` section names dimorphite, says what `ph` does, shows `preparation_version`, `ph_applied`, `ph_method`, `charges` and `repairs`, and no longer offers "manual conversion"; DOCKING_PARAMETERS.md names dimorphite in its ligand `ph` block and within 400 characters of every "unlike the ligand's `ph`" sentence; LIGAND_PREPARATION.md names dimorphite, has a metal section, lists `meeko`/`openbabel`/`provided`, and drops "Current implementation uses standard protonation"; the three measured pre-stage sentences are gone from all of them |
 | A30 | Q6 "a check that never runs in CI is not a check" — the CI legs this stage must extend | `D::test_the_chemistry_ci_leg_runs_this_stages_chemistry_checks`, `D::test_the_gui_tier_job_runs_this_stages_comparison_warning_check`, `D::test_the_spec_tests_of_this_stage_are_runnable_as_one_set`, `D::test_the_golden_folder_of_this_stage_is_kept_at_lf`, `V::test_the_real_input_of_the_metal_check_is_committed` | the `chemistry` job names both chemistry modules and `tests/characterization/3` with `--fail-on-skip`, and does **not** name the host-tier contract module; the `gui-tier` job names this stage's GUI module with `--fail-on-skip`; every acceptance module carries the `acceptance` marker; `git ls-files --eol` shows no `w/crlf` for the stage's inputs; `tests/golden/3/HEM_ideal.sdf` and `tests/fixtures/sodium_acetate.sdf` are tracked by git (`cache/` is ignored, so CI could not otherwise run A14) |
 | A31 | Q1 Scientific integrity: "No tool reports success for output its own validator would reject; a parameter that is not applied says so in the result" | A1, A3–A6, A8, A9–A13, A18–A21 | as above |
 | A32 | CF-3 "a silent comparison across preparation versions is a new scientific defect introduced by the fix" | A22–A24, and `V::test_the_glossary_defines_the_stages_two_new_terms` (GLOSSARY defines **Ligand preparation method**, **Ligand protonation** and **Preparation version**, and names dimorphite) | as above |
-| A33 | CF-5 image budget, CF-12 pinned versions | A27, A27b | as above |
+| A33 | CF-5 image budget, CF-12 pinned versions | A27, A27b, A27c | as above |
 | A34 | Q6 "The default `pytest` invocation opens no socket and writes no repo state" | `C::test_the_run_writes_nothing_outside_the_output_directory`; Manual: the host run below | preparing a ligand adds no file beside its input; `python3 -m pytest -p no:cacheprovider` ends with no "test-suite guards" section and `git status --porcelain` unchanged. Every check here writes only under `tmp_path` |
 | A35 | The stage's Real-data example: "the salt now fails ... and HEM prepares ... The same batch reports `partial`, not `ok`" | `C::test_the_real_data_example_of_the_stage` | one batch of the salt and `HEM_ideal.sdf` at the default pH: `partial`, `successful: 1`, `failed: 1`, HEM's entry carrying `repairs: ["metal_ligated_charge"]`, an `Fe` type and `TORSDOF 8`, the salt named in `errors`, and no 0-byte PDBQT anywhere |
 | A36 | G3, so the owner can read promise and check side by side | `D::test_the_stage_file_records_the_measured_targets_the_checks_use` | the stage file holds every load-bearing number these checks assert (**both** HEM histograms and **both** `TORSDOF` values, 8 and 10, `metal_ligated_charge`, `dimorphite-dl`, `2 fragments`, the image ceiling) and names the contract page |
@@ -224,6 +262,15 @@ pin and has no `dimorphite_dl` module, so every protonation check fails there wi
   and no exception (A24).
 - A `method` string from a job folder containing `<script>` → escaped (A24).
 - A pin moved without re-measuring → A27b fails naming the package.
+- One byte of growth in any of the four images → A27 fails (checked by lowering the
+  baselines by one byte), and its message prints the image's own layers beside the shared
+  base's size, so the reader can see at once whether the difference is inherited.
+- A difference the stage did **not** cause — a baseline measured from an image built before a
+  previous stage's last commit, which is what went wrong here → A27c's two host-tier checks
+  fail at the path that moved and the commit that moved it, while the own-layer check stays
+  green. A difference the stage **did** cause fails A27 and the own-layer check together.
+- A `COPY` added to one of those Dockerfiles → A27c watches it without an amendment, because
+  the paths are parsed out of the build files.
 - An input committed with CRLF → A30's `git ls-files --eol` check rather than a confusing
   chemistry failure.
 
@@ -273,7 +320,16 @@ pin and has no `dimorphite_dl` module, so every protonation check fails there wi
 - **The docker and real-dock tiers do not run in CI** (plan deviation 2); they run at close on
   the owner's host. A30 checks that the other three tiers do have a CI leg.
 - **The image ceiling is a ceiling, not a measurement of what the stage added.** A27 fails
-  past 1 958 000 000 bytes; ~11.9 MB of code growth below it passes silently.
+  past 1 958 000 000 bytes; ~11.8 MB of code growth below it passes silently.
+- **That the recorded baselines are what a `stage-2-done` build measures.** A27c asserts the
+  statement they rest on — that every path those images copy is unchanged since
+  `stage-2-done` — but no check rebuilds the images at that revision, and on this host a
+  `git worktree` build cannot: `core.autocrlf=true` checks the tree out with CRLF and
+  inflates every `COPY` layer. A baseline is a recorded number with its derivation written
+  beside it in `stage3_support.py`, not a measurement the suite can repeat.
+- **Whether `mcp-docking-base` or `mcp-ligand-preparer` grew.** EC12 names four images for
+  "do not grow at all" and gives the ligand preparer a ceiling; the base image is covered
+  only indirectly, through the four that are built `FROM` it and through A27c's path checks.
 
 ## Gaps in the stage design
 
@@ -285,9 +341,28 @@ and EC6's ATP net-charge observable. The sixth — whether an empty batch raises
 against the author's reading: Stage 2 does not raise (`services/protein_preparer/__init__.py:608-609`),
 so A8 requires `status: "failed"` with the reason in `errors`.
 
-A sixth was found during the build and answered by the amendment above: EC7's histogram and
-`TORSDOF` contradicted EC6, because they were measured without the protonation step EC6 adds.
-The stage file now pins both pH values and A14/A14b follow it.
+A sixth was found during the build and answered by the first amendment above: EC7's histogram
+and `TORSDOF` contradicted EC6, because they were measured without the protonation step EC6
+adds. The stage file now pins both pH values and A14/A14b follow it.
+
+**One open gap, for the stage file to close.** EC12 still prints the four baselines as
+`mcp-protein-preparer` (1 948 145 103), `mcp-rcsb-downloader` (1 484 442 951),
+`mcp-moldina-runner` (1 503 442 361) and `mcp-docking-ui` (1 759 000 231), and the ligand
+preparer's as "`:stage2` measures 1 946 135 390". Those five numbers are honest measurements
+of the `:stage2` images and the checks no longer use them: each is 161 bytes light, for the
+reason the 2026-12-03 amendment above sets out. The criterion itself is unchanged and needs no
+rewording — only the parenthesised numbers do. Proposed: "`mcp-protein-preparer`
+(1 948 145 264), `mcp-rcsb-downloader` (1 484 443 112), `mcp-moldina-runner` (1 503 442 522)
+and `mcp-docking-ui` (1 759 000 392), measured at `stage-2-done`, do not grow at all", and for
+the ligand preparer "a `stage-2-done` build measures 1 946 135 551, so the allowance is
+~11.8 MB of code and nothing else". The ceiling, 1 958 000 000, stays as the owner set it.
+Until the stage file is corrected, promise and check differ by 161 bytes per image, which is
+the one thing A36 exists to prevent — and A36 did not catch it, because it checks the ceiling
+and the chemistry numbers, not the four baselines. **A27d now checks exactly this and is red
+until EC12 is corrected**, which is deliberate: the measured baselines belong in the promise
+as well as in `stage3_support.py`, and had they been there, this trap would have shown up at
+planning rather than at the first build. It is a one-sentence edit to a design file, not a
+code change; no other check of this stage depends on it.
 
 One residual inconsistency, in prose only: the stage's **Real-data example** says ibuprofen
 "differs in hydrogen count and net formal charge". That is true of ibuprofen, but for ATP the

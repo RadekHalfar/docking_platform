@@ -1,6 +1,6 @@
 # Stage 3 — A2: ligand preparation integrity
 
-Status: IN PROGRESS
+Status: AWAITING APPROVAL
 Design approved 2026-12-02 (owner, no requested changes; the two forks the design put to the
 owner were answered during it — metal-coordinated ligands are supported, and ligand `ph` keeps
 the input's coordinates)
@@ -17,6 +17,21 @@ A14 parametrised over both pH values, two added), and the amended set passes aga
 slices built so far (chemistry tier 77 passed / 3 failed, the 3 being the unbuilt pose-conversion
 slice). The error was in this design's own text, not in the checks.
 Amendment approved 2026-12-02 (owner, no requested changes); the frozen set is the amended one.
+Acceptance amended 2026-12-03 (owner, /amend-acceptance 3): EC12's four image baselines were the
+sizes of the `:stage2` images on this host, which were built five minutes before Stage 2's own last
+commit to `common/` (`6327331`) and so sat one commit behind their own source. Every image inherits
+`common/` through `mcp-docking-base`, so all four -- and the base itself, which this stage never
+touches -- measured exactly 161 bytes over those baselines, and no build of this stage could match
+them. The baselines are now the `stage-2-done` sizes, and three checks were added so the trap cannot
+recur: each of the four is also measured against the `mcp-docking-base` image of its own tag (both
+sides measured at run time, so nothing can go stale, and an inherited change can neither be charged
+to the stage nor hide growth in it), every repository path those images copy must be the same git
+object at `stage-2-done` as at HEAD, and no commit of this stage may touch one of those paths -- the
+last two parsed out of the Dockerfiles, and host-tier, so they run in CI too. Nothing was weakened:
+`after <= before` stands, the owner's 1 958 000 000 ceiling is untouched, and one byte of real
+growth still fails. Verified: 10 docker-tier checks pass, and the four images' own layers are
+byte-identical across `:stage2` and `:stage3`.
+Acceptance amendment approved 2026-12-03 (owner); the frozen set is the twice-amended one.
 
 Kind: **defect** · Module: M1 · Closes: R0-2, R0-27, R0-76 (ligand part), R0-77
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`), the R0 standards item
@@ -122,11 +137,18 @@ fail with a named reason rather than a third-party library's bare `UnboundLocalE
   built inside).
 - Characterisation tests over the rest of `ligand_preparer` stay green.
 - Image budget (CF-5), as exact byte sizes because this stage adds no dependency:
-  `mcp-ligand-preparer` is no larger than **1 958 000 000** bytes (`:stage2` measures
-  1 946 135 390, so the allowance is ~11.9 MB of code and nothing else) and its `pip freeze` is
-  unchanged against `:stage2`. `mcp-protein-preparer` (1 948 145 103), `mcp-rcsb-downloader`
-  (1 484 442 951), `mcp-moldina-runner` (1 503 442 361) and `mcp-docking-ui` (1 759 000 231) do not
-  grow at all; growth of any of those four fails this criterion.
+  `mcp-ligand-preparer` is no larger than **1 958 000 000** bytes (a `stage-2-done` build measures
+  1 946 135 551, so the allowance is ~11.8 MB of code and nothing else) and its `pip freeze` is
+  unchanged against `:stage2`. `mcp-protein-preparer` (1 948 145 264), `mcp-rcsb-downloader`
+  (1 484 443 112), `mcp-moldina-runner` (1 503 442 522) and `mcp-docking-ui` (1 759 000 392) do not
+  grow at all; growth of any of those four fails this criterion. Each of those four is **also**
+  measured against the `mcp-docking-base` image of its own tag, which charges it for its own layers
+  only: that is where a size difference's origin shows, and it is the measurement this stage can
+  actually be held to. (The five numbers above were first written as the sizes of the `:stage2`
+  images on the owner's host, each 161 bytes lighter. Those images were built five minutes before
+  Stage 2's own last commit to `common/` (`6327331`), which every image inherits through the base,
+  so they were one commit behind their own source and no build of this stage could match them.
+  Re-measured and corrected 2026-12-03; the owner amended the acceptance checks to match.)
 - The result-field section of `docs/contracts/ligand-preparer.md` is written in this stage
   (`preparation_version`, `charges`, `ph_applied`, `ph_method`, `repairs`, the `partial` status)
   with one real example, so Stage 14 assembles rather than invents.

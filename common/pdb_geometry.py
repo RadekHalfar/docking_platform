@@ -20,6 +20,14 @@ from typing import List, Optional, Tuple
 
 DEFAULT_PADDING_FRACTION = 0.10
 
+#: Every two-letter element symbol (IUPAC), upper-cased as PDB writes them.
+TWO_LETTER_ELEMENTS = frozenset("""
+    HE LI BE NE NA MG AL SI CL AR CA SC TI CR MN FE CO NI CU ZN GA GE AS SE BR KR RB SR ZR NB
+    MO TC RU RH PD AG CD IN SN SB TE XE CS BA LA CE PR ND PM SM EU GD TB DY HO ER TM YB LU HF
+    TA RE OS IR PT AU HG TL PB BI PO AT RN FR RA AC TH PA NP PU AM CM BK CF ES FM MD NO LR RF
+    DB SG BH HS MT DS RG CN NH FL MC LV TS OG
+""".split())
+
 
 @dataclass(frozen=True)
 class PdbAtomRecord:
@@ -44,14 +52,22 @@ def element_from_atom_name(raw_atom_name: str) -> str:
     indented into column 14 (`` CA `` is the alpha carbon, not calcium). Hydrogens may carry
     a numeric prefix in column 13 (``1HB``), which is not part of the element.
 
+    A name that fills all four columns (``HD21``, ``2HD2``) is a one-letter element with a
+    three-character remoteness, so it reads as ``H``, not ``HD``. Otherwise a two-letter
+    reading is kept only when it is a real element symbol (``HG`` is mercury, ``HD2`` is not
+    an element and reads as ``H``).
+
     Takes the raw field rather than a stripped name, because the alignment *is* the
     information: once stripped, calcium and the alpha carbon are both ``"CA"``.
     """
     field = raw_atom_name.ljust(4)
-    # The first two columns are enough on their own: a one-letter element is indented, so
-    # columns 13-14 read as " C", which strips to the same "C" an explicit else branch
-    # would pick out. Mutation testing found that branch could never change an answer.
-    return field[:2].strip().lstrip("0123456789") or field.strip()[:1]
+    if " " not in field[:4]:
+        return field[:4].lstrip("0123456789")[:1]
+    # A one-letter element is indented, so columns 13-14 read as " C" and strip to "C".
+    leading = field[:2].strip().lstrip("0123456789")
+    if len(leading) == 2 and leading.upper() not in TWO_LETTER_ELEMENTS:
+        return leading[0]
+    return leading or field.strip()[:1]
 
 
 def parse_pdb_atom_line(line: str) -> Optional[PdbAtomRecord]:

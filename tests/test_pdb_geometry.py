@@ -227,6 +227,28 @@ class TestElementFromAtomNameDirectly:
         one-letter-element column and read calcium as the alpha carbon."""
         assert element_from_atom_name(raw) == expected
 
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            ("HD21", "H"),
+            ("HE22", "H"),
+            ("HH11", "H"),
+            ("HG11", "H"),
+            ("2HD2", "H"),
+            ("CD11", "C"),
+            ("HD2 ", "H"),
+            ("HG  ", "HG"),
+        ],
+        ids=["asn-hd21", "gln-he22", "arg-hh11", "val-hg11", "numbered-four-column",
+             "four-column-carbon", "not-an-element-pair", "mercury"],
+    )
+    def test_a_name_filling_column_13_is_a_one_letter_element_unless_it_is_a_real_pair(
+        self, raw, expected
+    ):
+        """A four-character name fills columns 13-16 with a one-letter element (`HD21` is
+        a hydrogen, not "HD"); a two-letter reading is kept only when it is a real element."""
+        assert element_from_atom_name(raw) == expected
+
     def test_an_all_digit_name_falls_back_to_its_first_character(self):
         assert element_from_atom_name("12  ") == "1"
 

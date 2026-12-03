@@ -1,6 +1,6 @@
 # Stage 3 — A2: ligand preparation integrity
 
-Status: DONE (2026-12-03)
+Status: AWAITING APPROVAL (acceptance amended after DONE 2026-12-03)
 Accepted 2026-12-03 (owner, `/accept-stage 3 accepted`, no findings)
 Design approved 2026-12-02 (owner, no requested changes; the two forks the design put to the
 owner were answered during it — metal-coordinated ligands are supported, and ligand `ph` keeps
@@ -34,6 +34,13 @@ growth still fails. Verified: 10 docker-tier checks pass, and the four images' o
 byte-identical across `:stage2` and `:stage3`.
 Second acceptance amendment approved 2026-12-03 (owner, no requested changes); the frozen set is
 the twice-amended one, and every slice of the stage is already built against it.
+Acceptance amended 2026-12-03 (owner, /amend-acceptance 3, from review R1): R1-33 -- the two
+host-tier EC12 checks measured "this stage" up to HEAD, so any later commit to `common/` or
+`services/protein_preparer/` failed the host tier; they now end at `stage-3-done` (HEAD while the
+stage is open) and read the Dockerfiles at that revision, with strictness unchanged. R1-18 -- the
+provided-PDBQT characterisation mocked `prepare_molecule`, which this stage made a wrapper, so its
+`assert_not_called()` could not fail; it now asserts the output folder holds only the copied PDBQT
+and `preparation_meta.json`. The docker-tier byte checks are unchanged.
 
 Kind: **defect** · Module: M1 · Closes: R0-2, R0-27, R0-76 (ligand part), R0-77
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`), the R0 standards item

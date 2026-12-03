@@ -65,6 +65,32 @@ work on this host and was discarded: `core.autocrlf=true` checks the fresh tree 
 (`requirements/base.txt`: 0 CR bytes in the main working tree, 768 in the worktree), which
 inflates every `COPY` layer and makes those images 1–3 kB *larger* than either real build.
 
+**Amended 2026-12-03 (`/amend-acceptance 3`, review R1 rows R1-33 and R1-18) — where A27c's
+host checks end, and what the provided-PDBQT characterisation observes.**
+
+- *R1-33.* A27c's two host-tier checks compared `stage-2-done` with `HEAD` and read
+  `git log stage-3-start..HEAD`, so after the stage was accepted any later work item's commit
+  to `common/` or `services/protein_preparer/` (R1's `66baa66` and `1b1a055`) failed the host
+  tier although EC12 judges only what **this stage** did. Both now end at the stage's end
+  revision: `stage-3-done` when that tag exists (`c1713d2`), `HEAD` while the stage is open.
+  The Dockerfiles that name the watched paths are read at the same revision. Nothing else
+  changed: still every copied path, still git-object equality, still an empty log. Checked:
+  at today's `HEAD` both pass, and with the tag treated as absent (end = `HEAD`) both fail,
+  naming `common` and the two R1 commits — so the fallback is as strict as before. The four
+  Docker-tier byte checks were **not** given a revision bound and were not loosened: they
+  measure the images `DOCKING_IMAGE_TAG` names, so they prove EC12 for images built from
+  `stage-3-done` (`:stage3`). An image built from a later tree carries that tree's
+  `common/`; if A27's absolute check then fails, its message and the own-layers check show
+  whether the growth came in through the base. The module docstring says so.
+- *R1-18.* `C::test_a_prepared_pdbqt_is_copied_unchanged_and_described_without_rdkit`
+  patched `prepare_molecule` and asserted it was not called; the stage routed the pipeline
+  through `_prepare_molecule_reported`, so that mock could no longer fail. The check now
+  observes the outcome instead of a method: the output folder holds exactly `ethanol.pdbqt`
+  and `preparation_meta.json` — the chemistry path always writes its RDKit
+  `<id>_prepared.pdb` intermediate there. Checked in `mcp-ligand-preparer:r1`: the set
+  passes (36), and a scratch mutant whose `provided` path runs `_prepare_mol` fails at that
+  assertion. All other assertions of the test are unchanged.
+
 Executable checks live in `tests/acceptance/3/` (all marked `acceptance`; the image-budget
 ones that inspect an image also carry `docker`, the two that read only the repository are
 host tier, and the real dock carries `image`). Five tiers, because the ligand pipeline
@@ -131,7 +157,7 @@ File names below are relative to `tests/acceptance/3/`; `C` =
 | A26 | EC11 "Characterisation tests over the rest of `ligand_preparer` stay green" | `V::test_the_characterisation_set_for_this_stage_exists`; Manual: the chemistry run below | `tests/characterization/3/` holds modules naming `ligand_preparer` and `convert_docked_poses`; the chemistry run is green — 36 tests, measured against today's code at `stage-3-start` |
 | A26b | The spec tests are the owner's contract, "frozen at approval, changed only after the owner types `/amend-acceptance`" | `V::test_only_an_amendment_may_change_the_spec_tests_while_the_stage_builds` | once `stage-3-start` is tagged: every commit in `stage-3-start..HEAD` touching `tests/acceptance/3`, `tests/characterization/3` or this file has a subject matching `test(acceptance)!?:`, and `git status --porcelain` over those paths is empty. The whole range is checked, so a `fix:` cannot hide under a later amendment |
 | A27 | EC12 image budget (CF-5): "`mcp-ligand-preparer` is no larger than **1 958 000 000** bytes ... and its `pip freeze` is unchanged against `:stage2`"; the other four "do not grow at all" | `I::test_the_ligand_preparer_stays_under_its_stated_ceiling`, `I::test_the_ligand_preparer_adds_no_dependency`, `I::test_the_four_other_images_do_not_grow_at_all[mcp-docking-ui, mcp-moldina-runner, mcp-protein-preparer, mcp-rcsb-downloader]` (docker) | `docker image inspect --format {{.Size}}` ≤ 1 958 000 000 (baseline 1 946 135 551, so the growth this stage is charged with is code only); `pip freeze` adds no package and changes no version against `:stage2`; each of the four others ≤ its `stage-2-done` size (1 948 145 264 / 1 484 443 112 / 1 503 442 522 / 1 759 000 392 — the amendment above records how these were measured and why they are not the `:stage2` images' sizes). Measured with `DOCKING_IMAGE_TAG=stage3`: all six pass, and the four fail when the baselines are lowered by a single byte |
-| A27c | EC12 read as what it says — that **this stage** grows none of the four — so that a baseline measured from the wrong build cannot present itself as a code defect again | `I::test_the_four_other_images_own_layers_do_not_grow[the same four]` (docker), `I::test_the_baselines_of_the_four_images_are_a_like_for_like_measurement`, `I::test_no_commit_of_this_stage_touches_what_those_four_images_copy` (host tier, so a plain `pytest` runs them) | each image's size **minus** the `mcp-docking-base` image of the same tag — its own layers — is no larger than at the baseline tag, so an inherited base change can neither be charged to this stage nor hide growth in it (measured identical across `:stage2` and `:stage3`: 463 721 714 / 19 562 / 19 018 972 / 274 576 842); every repository path those images copy, read from the `COPY`/`ADD` lines of their Dockerfiles and `docker/base.Dockerfile` rather than from a hand-kept list, is the same git object at `stage-2-done` as at `HEAD`; and `git log stage-3-start..HEAD` over those paths is empty. The first failure names the image, the second the path that moved, the third the commit |
+| A27c | EC12 read as what it says — that **this stage** grows none of the four — so that a baseline measured from the wrong build cannot present itself as a code defect again | `I::test_the_four_other_images_own_layers_do_not_grow[the same four]` (docker), `I::test_the_baselines_of_the_four_images_are_a_like_for_like_measurement`, `I::test_no_commit_of_this_stage_touches_what_those_four_images_copy` (host tier, so a plain `pytest` runs them) | each image's size **minus** the `mcp-docking-base` image of the same tag — its own layers — is no larger than at the baseline tag, so an inherited base change can neither be charged to this stage nor hide growth in it (measured identical across `:stage2` and `:stage3`: 463 721 714 / 19 562 / 19 018 972 / 274 576 842); every repository path those images copy, read from the `COPY`/`ADD` lines of their Dockerfiles and `docker/base.Dockerfile` rather than from a hand-kept list, is the same git object at `stage-2-done` as at the stage's end revision; and `git log stage-3-start..<end>` over those paths is empty. The end revision is `stage-3-done` once tagged and `HEAD` while the stage is open, and the Dockerfiles are read at it (the R1-33 amendment above), so a later work item's commit is not charged to this stage. The first failure names the image, the second the path that moved, the third the commit |
 | A27d | G3 for EC12, the same reason as A36: a baseline that lives in the checks but not in the promise is how this amendment's trap stayed invisible until the images were built | `I::test_the_stage_file_records_the_image_baselines_these_checks_use` (host tier) | EC12 quotes the four `stage-2-done` sizes the checks assert (1 948 145 264 / 1 484 443 112 / 1 503 442 522 / 1 759 000 392) and the ceiling, and no longer quotes the four `:stage2` sizes, which are 161 bytes lower and which no check compares against. **Red today**, against the stage file as written — the gap recorded at the end of this page, and the only check of this stage that a correct implementation does not make pass: it needs the five parenthesised numbers in EC12 corrected |
 | A27b | EC1/EC2/EC7's "pinned versions" (CF-12) | `V::test_the_pinned_versions_are_the_ones_these_checks_assume` | `requirements/ligand-preparer.txt` (the hashed lock the image installs) and `requirements/*.in` pin rdkit 2026.9.1, meeko 0.8.0, gemmi 0.7.5 and dimorphite-dl 2.1.0 — the stack every measured number above came from |
 | A28 | EC13 "The result-field section of `docs/contracts/ligand-preparer.md` is written in this stage (`preparation_version`, `charges`, `ph_applied`, `ph_method`, `repairs`, the `partial` status) with one real example" (CF-6) | `D::test_the_contract_page_documents_the_result_fields_with_a_real_example`, `D::test_the_machine_readable_contract_names_the_new_result_fields`, `D::test_the_producer_examples_cover_ok_partial_and_failure`, `D::test_the_contract_checker_passes_on_this_repository` | the page names all six, names `dimorphite-dl`, `provided` and `openbabel`, never offers `manual`, holds no template placeholder, and carries a parseable JSON example with `"preparation_version": 2`, `dimorphite-dl` and a `pdbqt_path`; `contracts/ligand-preparer/ligand-preparer.v1.schema.json` is a valid Draft 2020-12 schema naming the same fields; the producer examples cover `ok`, `partial` and `failed` and all validate; `python3 tools/check_contracts.py` exits 0 |
@@ -271,6 +297,12 @@ pin and has no `dimorphite_dl` module, so every protonation check fails there wi
   green. A difference the stage **did** cause fails A27 and the own-layer check together.
 - A `COPY` added to one of those Dockerfiles → A27c watches it without an amendment, because
   the paths are parsed out of the build files.
+- A later work item commits to a path those images copy, after `stage-3-done` → A27c's host
+  checks stay green, because they end at `stage-3-done`; before the tag exists they end at
+  `HEAD` and fail, exactly as strict as before.
+- A `provided` PDBQT whose path runs the RDKit chemistry → the characterisation of the
+  provided path fails on the extra `<id>_prepared.pdb` in the output folder, whatever method
+  the chemistry is routed through.
 - An input committed with CRLF → A30's `git ls-files --eol` check rather than a confusing
   chemistry failure.
 

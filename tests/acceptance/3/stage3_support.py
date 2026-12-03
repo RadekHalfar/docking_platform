@@ -573,13 +573,23 @@ def _dockerfile_instructions(text: str):
         yield buffered
 
 
-def copied_repo_paths(image: str) -> list[str]:
+def _dockerfile_text(relative: str, revision: str | None) -> str:
+    """*relative* as it is in the working tree, or at *revision* when one is given."""
+    if revision is None:
+        return (REPO / relative).read_text(encoding="utf-8")
+    shown = git("show", f"{revision}:{relative}")
+    assert shown.returncode == 0, f"git show {revision}:{relative} failed: {shown.stderr}"
+    return shown.stdout
+
+
+def copied_repo_paths(image: str, revision: str | None = None) -> list[str]:
     """Every repository path *image* copies in, through its base image as well.
 
     Read from the `COPY`/`ADD` lines of `IMAGE_DOCKERFILES[image]`, with build flags
     (`--chown=`, `--from=`) and the destination argument dropped, following `FROM` into
     `mcp-docking-base`. This is "what source can change this image's size", derived from the
-    build files themselves rather than from a list that could fall out of date.
+    build files themselves rather than from a list that could fall out of date. With
+    *revision*, the build files are read as they were at that revision.
     """
     paths: list[str] = []
     pending = [image]
@@ -589,7 +599,7 @@ def copied_repo_paths(image: str) -> list[str]:
         if current in seen_images:
             continue
         seen_images.add(current)
-        text = (REPO / IMAGE_DOCKERFILES[current]).read_text(encoding="utf-8")
+        text = _dockerfile_text(IMAGE_DOCKERFILES[current], revision)
         for line in _dockerfile_instructions(text):
             match = _DOCKERFILE_INSTRUCTION.match(line)
             if not match:

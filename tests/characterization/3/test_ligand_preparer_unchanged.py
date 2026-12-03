@@ -277,17 +277,23 @@ def test_a_prepared_pdbqt_is_copied_unchanged_and_described_without_rdkit(
 ):
     """The file is used as-is: byte-identical in the output folder, `pdb_path` None,
     `conversion_method` "provided", `rotatable_bonds` read from its own `TORSDOF`, and the
-    RDKit preparation step is never called."""
-    from unittest.mock import patch
+    RDKit preparation never runs.
 
+    "Never runs" is pinned by what lands in the output folder rather than by a mock: the
+    chemistry path writes its RDKit `<id>_prepared.pdb` intermediate beside the PDBQT, so
+    a folder holding exactly the copied PDBQT and the batch's `preparation_meta.json` says
+    the chemistry did not run, whichever method it is routed through. (Amended under
+    `/amend-acceptance 3`, R1-18: the earlier mock of `prepare_molecule` could no longer
+    fail once the pipeline stopped calling that wrapper.)"""
     (tmp_path / "in").mkdir()
     source = write(tmp_path / "in" / "ethanol.pdbqt", LIGAND_PDBQT)
     output = tmp_path / "prepared"
 
-    with patch.object(preparer, "prepare_molecule") as rdkit_step:
-        result = preparer.prepare_ligands([source], output_dir=str(output))
+    result = preparer.prepare_ligands([source], output_dir=str(output))
 
-    rdkit_step.assert_not_called()
+    assert sorted(path.name for path in output.iterdir()) == [
+        "ethanol.pdbqt", "preparation_meta.json"
+    ]
     entry = result["prepared_ligands"][0]
     assert entry["id"] == "ethanol"
     assert entry["conversion_method"] == "provided"

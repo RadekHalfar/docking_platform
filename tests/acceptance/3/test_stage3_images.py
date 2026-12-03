@@ -21,9 +21,19 @@ difference this stage caused from one it inherited -- the trap this module was a
 * `test_the_baselines_of_the_four_images_are_a_like_for_like_measurement` and
   `test_no_commit_of_this_stage_touches_what_those_four_images_copy` -- host tier, so they
   also run in a plain `pytest`: every repository path these images copy is the same git
-  object at `stage-2-done` as at `HEAD`, and no commit of this stage touched one. Together
-  they are the statement the byte counts rest on, and they fail at the path that broke it
-  rather than at a number nobody can place.
+  object at `stage-2-done` as at the stage's end revision, and no commit of this stage
+  touched one. Together they are the statement the byte counts rest on, and they fail at the
+  path that broke it rather than at a number nobody can place.
+
+The stage's end revision is `stage-3-done` once that tag exists and `HEAD` while the stage
+is open (`/amend-acceptance 3`, R1-33): EC12 is about what **this stage** did, so a later
+work item's commit to `common/` is not this stage's growth and must not fail its host tier.
+
+The two Docker-tier byte checks measure whatever images `DOCKING_IMAGE_TAG` names, so they
+prove EC12 only for images built from the stage's end revision (`:stage3`, built at
+`stage-3-done`). Images built from a later tree carry that tree's `common/`; when the
+absolute check then fails, its message and the own-layers check say whether the growth is
+inherited through the base. Neither byte check is relaxed for that case.
 """
 
 from __future__ import annotations
@@ -55,6 +65,21 @@ BASELINE_TAG = os.environ.get("DOCKING_BASELINE_TAG", "stage2")
 #: commits start at.
 BASELINE_REVISION = "stage-2-done"
 STAGE_START_REVISION = "stage-3-start"
+#: The tag that ends this stage's commits once the owner has accepted it.
+STAGE_DONE_REVISION = "stage-3-done"
+
+
+def _revision_exists(revision: str) -> bool:
+    return git("rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}").returncode == 0
+
+
+def stage_end_revision() -> str:
+    """`stage-3-done` when it is tagged, else `HEAD` (the stage is still open).
+
+    EC12 judges what this stage did, so the two host-tier checks end at the stage's last
+    commit; commits of later work items to the paths these images copy are theirs.
+    """
+    return STAGE_DONE_REVISION if _revision_exists(STAGE_DONE_REVISION) else "HEAD"
 
 
 def docker(*args: str, timeout: float = 600) -> str:
@@ -88,9 +113,12 @@ def pip_freeze(image: str) -> dict:
     return pins
 
 
-def paths_the_four_images_copy() -> list[str]:
-    """Every repository path the four `MUST_NOT_GROW` images copy, base included."""
-    return sorted({path for image in MUST_NOT_GROW for path in copied_repo_paths(image)})
+def paths_the_four_images_copy(revision: str) -> list[str]:
+    """Every repository path the four `MUST_NOT_GROW` images copy at *revision*, base
+    included."""
+    return sorted(
+        {path for image in MUST_NOT_GROW for path in copied_repo_paths(image, revision)}
+    )
 
 
 def _digit_groups_joined(text: str) -> str:
@@ -141,7 +169,8 @@ def test_the_four_other_images_do_not_grow_at_all(image):
 
     The baselines are the `stage-2-done` sizes (`stage3_support.py` records how they were
     measured and why they are not the `:stage2` images' sizes). The comparison stays
-    `after <= before`: one byte of growth fails."""
+    `after <= before`: one byte of growth fails. It proves EC12 for images built from the
+    stage's end revision (`stage-3-done`); see the module docstring for a later build."""
     before = MUST_NOT_GROW[image]
     after = image_size(f"{image}:{TAG}")
 
@@ -181,27 +210,30 @@ def test_the_four_other_images_own_layers_do_not_grow(image):
 def test_the_baselines_of_the_four_images_are_a_like_for_like_measurement():
     """What the recorded byte counts rest on, asserted instead of assumed.
 
-    `MUST_NOT_GROW` holds `stage-2-done` sizes taken from a build of the current tree,
+    `MUST_NOT_GROW` holds `stage-2-done` sizes taken from a build of the stage's tree,
     which is only sound while every repository path those images copy is the same git
-    object at `stage-2-done` as at `HEAD`. When one of them changes, these baselines stop
-    being a `stage-2-done` measurement and have to be re-measured, which is an amendment —
-    so this fails here, naming the path, rather than later as an unplaceable byte count.
-    (That is exactly how the `:stage2` baselines went wrong: they were measured five
-    minutes before Stage 2's own last commit to `common/`.)"""
-    if git("rev-parse", "--verify", "--quiet", BASELINE_REVISION).returncode != 0:
+    object at `stage-2-done` as at the stage's end revision (`stage-3-done`, or `HEAD`
+    while the stage is open). When one of them changes, these baselines stop being a
+    `stage-2-done` measurement and have to be re-measured, which is an amendment — so this
+    fails here, naming the path, rather than later as an unplaceable byte count. (That is
+    exactly how the `:stage2` baselines went wrong: they were measured five minutes before
+    Stage 2's own last commit to `common/`.)"""
+    if not _revision_exists(BASELINE_REVISION):
         pytest.skip(f"{BASELINE_REVISION} is not in this clone (shallow checkout?)")
 
-    paths = paths_the_four_images_copy()
+    end = stage_end_revision()
+    paths = paths_the_four_images_copy(end)
     assert paths, IMAGE_DOCKERFILES
     moved = {
-        path: (git_object_hash(BASELINE_REVISION, path), git_object_hash("HEAD", path))
+        path: (git_object_hash(BASELINE_REVISION, path), git_object_hash(end, path))
         for path in paths
-        if git_object_hash(BASELINE_REVISION, path) != git_object_hash("HEAD", path)
+        if git_object_hash(BASELINE_REVISION, path) != git_object_hash(end, path)
     }
 
     assert not moved, (
         "the recorded image baselines are no longer a `stage-2-done` measurement — these "
-        f"paths, which those images copy, changed since {BASELINE_REVISION}: {moved}"
+        f"paths, which those images copy, changed between {BASELINE_REVISION} and {end}: "
+        f"{moved}"
     )
 
 
@@ -211,12 +243,16 @@ def test_no_commit_of_this_stage_touches_what_those_four_images_copy():
     None of the paths these images copy is in this stage's Scope (it is
     `services/ligand_preparer/`, `job_comparator.py`, `ui/results.py`, the contract and the
     docs), so no commit of the stage may touch one. A failure here is the first thing to
-    read when a byte count moves: it says whether the stage is responsible."""
-    if git("rev-parse", "--verify", "--quiet", STAGE_START_REVISION).returncode != 0:
+    read when a byte count moves: it says whether the stage is responsible.
+
+    The range ends at `stage-3-done` once it is tagged (`HEAD` while the stage is open), so
+    a later work item's commit is not read as this stage's."""
+    if not _revision_exists(STAGE_START_REVISION):
         pytest.skip(f"{STAGE_START_REVISION} not tagged yet (the stage is not approved)")
 
-    paths = paths_the_four_images_copy()
-    log = git("log", "--format=%h %s", f"{STAGE_START_REVISION}..HEAD", "--", *paths)
+    end = stage_end_revision()
+    paths = paths_the_four_images_copy(end)
+    log = git("log", "--format=%h %s", f"{STAGE_START_REVISION}..{end}", "--", *paths)
     assert log.returncode == 0, log.stderr
 
     assert log.stdout.strip() == "", (

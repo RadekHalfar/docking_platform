@@ -1,6 +1,8 @@
 # Stage 4 — A3: docking runner and RCSB result integrity
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-03)
+
+Accepted 2026-12-03 (owner, no findings).
 
 Design approved 2026-12-03 (owner, no changes requested).
 Acceptance amended 2026-12-03: the characterisation stop-flag check writes and docks under a run id (`charstop`) instead of the legacy flag, which the design no longer honours; the RCSB good-body check gained the `assert` Stage 1's assertion-free guard requires (Build notes, items 1 and 2).

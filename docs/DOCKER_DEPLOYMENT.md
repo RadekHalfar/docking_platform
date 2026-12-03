@@ -685,7 +685,8 @@ the host itself is reachable at `http://host.docker.internal:11434`
 
 ### CI/CD Integration
 
-`.github/workflows/tests.yml` runs on every push and pull request:
+`.github/workflows/tests.yml` runs on every branch push and pull request (a tag push starts no
+run, since the commit a tag points at has already been tested on its branch):
 
 - **`test`**: the host tier, plain `python -m pytest`, on Linux and Windows with
   Python 3.12 and the hashed `requirements.txt`;
@@ -699,8 +700,10 @@ the host itself is reachable at `http://host.docker.internal:11434`
 `.github/workflows/ci.yml` runs the architecture contracts, lint, types (reporting),
 the lint ratchet, the contract checker, the CI guard and the secrets scan. No job
 starts a stack, so the `docker` tier (the live-service tests in a throwaway stack)
-runs only locally. `.github/workflows/build-installer.yml` builds the standalone
-installer and smoke-runs each binary with `--dry-run`.
+runs only locally. It triggers on the same branch pushes and pull requests as
+`tests.yml`. `.github/workflows/build-installer.yml` is the one workflow a tag push
+starts: on a `v*` tag (or a manual trigger) it builds the standalone installer and
+smoke-runs each binary with `--dry-run`.
 
 ---
 

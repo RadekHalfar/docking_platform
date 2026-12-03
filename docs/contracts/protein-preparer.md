@@ -71,12 +71,18 @@ contract (request shape, the JSON-RPC envelope, error codes) from this and its s
   from its local environment. It really changes the output: on 6LU7, His172 of the S1 pocket
   carries `HE2` at pH 5.0 and not at pH 8.0.
 - `remove_waters` maps to pdb2pqr's `--drop-water`.
+- `add_hydrogens=false` **cannot be honoured** on the trustworthy path: pdb2pqr protonates
+  the receptor at `ph` whatever the caller asks, and the result carries a warning saying so.
 - `remove_heteroatoms` and `keep_residues` **cannot be honoured** on the trustworthy path:
   pdb2pqr has no force-field parameters for a non-standard residue, so every one is dropped
-  whatever the caller asks. Those residues are named in `dropped_residues`, and a non-empty
-  `keep_residues` adds a warning saying it was not honoured. Dropping them is required when
-  redocking a native ligand; keeping a cofactor would need a Meeko residue template per
-  cofactor.
+  whatever the caller asks. Those residues are named in `dropped_residues`, and a warning
+  names them too: a non-empty `keep_residues` says it was not honoured, and otherwise, unless
+  the caller asked for `remove_heteroatoms=true`, the warning says which cofactors or ions the
+  receptor lost. Dropping them is required when redocking a native ligand; keeping a cofactor
+  would need a Meeko residue template per cofactor.
+- On the fallback (`manual_rigid`), `remove_heteroatoms=true` removes every `HETATM` residue
+  not in `keep_residues`, and `dropped_residues` names them; with the default, the fallback
+  keeps them.
 - The three atom counts have **no arithmetic relation** to one another. The pipeline removes
   residues, adds hydrogens, and then merges the non-polar ones into their carbons, so
   `final_atoms` is not `initial_atoms - atoms_removed`. Consumers must not compute one from

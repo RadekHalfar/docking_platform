@@ -49,12 +49,13 @@ from services.protein_preparer.naming import allocate_output_paths, prepared_pdb
 from services.protein_preparer.receptor import (
     CHARGE_METHOD_NAME,
     PH_METHOD_NAME,
+    WATER_RESIDUES,
     ReceptorPreparationError,
     build_receptor,
     dropped_residue_names,
-    keep_residues_warning,
     run_pdb2pqr,
     tool_versions,
+    unhonoured_request_warnings,
 )
 
 logger = logging.getLogger(__name__)
@@ -71,8 +72,6 @@ METHOD_POLYMER = "meeko_polymer"
 METHOD_MANUAL = "manual_rigid"
 
 
-#: Residue names treated as water, dropped when `remove_waters` asks for it.
-WATER_RESIDUES = ("HOH", "WAT", "H2O", "DOD")
 
 
 def count_atom_lines(text: str) -> int:
@@ -100,6 +99,25 @@ def _dropped_atom_count(
         if line.startswith(("ATOM", "HETATM")) and len(line) >= 20
         and line[17:20].strip() in unwanted
     )
+
+
+def fallback_dropped_residue_names(
+    source_text: str, remove_heteroatoms: bool, keep_residues: Optional[List[str]]
+) -> List[str]:
+    """The non-water residue names the fallback's cleaning removes from *source_text*.
+
+    The same rule as ``clean_protein``: with ``remove_heteroatoms`` every ``HETATM`` residue
+    not in ``keep_residues`` goes; without it nothing but water does.
+    """
+    if not remove_heteroatoms:
+        return []
+    kept = set(keep_residues or [])
+    return sorted({
+        record.res_name
+        for record in map(parse_pdb_atom_line, source_text.splitlines())
+        if record is not None and record.record_type == "HETATM"
+        and record.res_name not in WATER_RESIDUES and record.res_name not in kept
+    })
 
 
 def batch_status(prepared: List[Dict[str, Any]], errors: List[Any], total: int) -> str:
@@ -262,7 +280,7 @@ class ProteinPreparer:
                 is_hetero = pdb_info.GetIsHeteroAtom()
                 
                 # Remove waters
-                if remove_waters and residue_name in ['HOH', 'WAT', 'H2O']:
+                if remove_waters and residue_name in WATER_RESIDUES:
                     atoms_to_remove.append(atom.GetIdx())
                     continue
                 
@@ -509,7 +527,9 @@ class ProteinPreparer:
                 source_text,
                 entry,
                 ph=ph,
+                add_hydrogens=add_hydrogens,
                 remove_waters=remove_waters,
+                remove_heteroatoms=remove_heteroatoms,
                 keep_residues=keep_residues,
                 warnings=warnings,
             )
@@ -519,7 +539,7 @@ class ProteinPreparer:
             # ordinary success is the defect this stage removes.
             logger.warning("%s: falling back to the manual writer: %s", protein_path, exc)
             self._prepare_through_fallback(
-                protein_path, entry, warnings=warnings, reason=str(exc)
+                protein_path, source_text, entry, warnings=warnings, reason=str(exc)
             )
 
         entry["final_atoms"] = count_atom_lines(
@@ -533,7 +553,8 @@ class ProteinPreparer:
         return entry
 
     def _prepare_through_polymer(
-        self, source_text, entry, *, ph, remove_waters, keep_residues, warnings
+        self, source_text, entry, *, ph, add_hydrogens, remove_waters, remove_heteroatoms,
+        keep_residues, warnings
     ) -> None:
         """pdb2pqr/PROPKA, then Meeko's ``Polymer``. Raises ReceptorPreparationError."""
         with tempfile.TemporaryDirectory(prefix="receptor_") as scratch:
@@ -549,9 +570,12 @@ class ProteinPreparer:
         dropped = dropped_residue_names(source_text, pqr_text)
         build_receptor(pqr_text, entry["pdbqt_path"], entry["pdb_path"])
 
-        not_honoured = keep_residues_warning(keep_residues, dropped)
-        if not_honoured:
-            warnings.append(not_honoured)
+        warnings.extend(unhonoured_request_warnings(
+            add_hydrogens=add_hydrogens,
+            remove_heteroatoms=remove_heteroatoms,
+            keep_residues=keep_residues,
+            dropped=dropped,
+        ))
 
         entry.update(
             conversion_method=METHOD_POLYMER,
@@ -561,7 +585,9 @@ class ProteinPreparer:
             dropped_residues=dropped,
         )
 
-    def _prepare_through_fallback(self, protein_path, entry, *, warnings, reason) -> None:
+    def _prepare_through_fallback(
+        self, protein_path, source_text, entry, *, warnings, reason
+    ) -> None:
         """The hand-written rigid-receptor writer, reporting exactly what it did not do."""
         params = entry["preparation_params"]
         mol = self.read_protein(protein_path)
@@ -582,7 +608,9 @@ class ProteinPreparer:
             charges="none",
             ph_applied=False,
             ph_method=None,
-            dropped_residues=[],
+            dropped_residues=fallback_dropped_residue_names(
+                source_text, params["remove_heteroatoms"], params["keep_residues"]
+            ),
             fallback_reason=reason,
         )
 

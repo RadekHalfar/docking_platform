@@ -593,6 +593,67 @@ END
         assert cleaned_mol.GetNumAtoms() == 0
 
 
+class TestTheResultSaysWhatWasNotHonoured:
+    """`prepare_protein_file` carries the unhonoured-request warnings and the fallback's real
+    drops into the result. pdb2pqr and Meeko are stubbed so the path taken is fixed, whatever
+    the image has installed; the real chemistry is the acceptance tier's."""
+
+    @staticmethod
+    def _stub_polymer_path(monkeypatch, pqr_text):
+        import services.protein_preparer as module
+
+        def build(_pqr, pdbqt_path, pdb_path):
+            Path(pdbqt_path).write_text(
+                "ATOM      1  N   ALA A   1      10.000  20.000  30.000  1.00  0.00"
+                "     0.000 N\n", encoding="utf-8")
+            Path(pdb_path).write_text("END\n", encoding="utf-8")
+            return 1, 1
+
+        monkeypatch.setattr(module, "run_pdb2pqr", lambda *a, **k: pqr_text)
+        monkeypatch.setattr(module, "build_receptor", build)
+
+    PROTEIN_ONLY_PQR = (
+        "ATOM      1  N   ALA A   1      10.000  20.000  30.000 -0.4157 1.8240\n"
+    )
+
+    def test_add_hydrogens_false_is_reported_on_the_polymer_path(
+        self, monkeypatch, sample_protein_pdb, temp_dir
+    ):
+        self._stub_polymer_path(monkeypatch, self.PROTEIN_ONLY_PQR)
+        entry = ProteinPreparer().prepare_protein_file(
+            sample_protein_pdb, os.path.join(temp_dir, "out.pdbqt"), add_hydrogens=False
+        )
+        assert entry["conversion_method"] == "meeko_polymer"
+        assert any("add_hydrogens" in w and "not honoured" in w for w in entry["warnings"])
+
+    def test_a_dropped_ligand_is_named_in_a_warning_on_the_polymer_path(
+        self, monkeypatch, protein_with_ligand, temp_dir
+    ):
+        self._stub_polymer_path(monkeypatch, self.PROTEIN_ONLY_PQR)
+        entry = ProteinPreparer().prepare_protein_file(
+            protein_with_ligand, os.path.join(temp_dir, "out.pdbqt")
+        )
+        assert entry["dropped_residues"] == ["LIG"]
+        assert any("LIG" in w for w in entry["warnings"])
+
+    def test_the_fallback_reports_the_residues_it_removed(
+        self, monkeypatch, protein_with_ligand, temp_dir
+    ):
+        import services.protein_preparer as module
+        from services.protein_preparer.receptor import Pdb2pqrFailed
+
+        def refuse(*_a, **_k):
+            raise Pdb2pqrFailed("stubbed refusal")
+
+        monkeypatch.setattr(module, "run_pdb2pqr", refuse)
+        entry = ProteinPreparer().prepare_protein_file(
+            protein_with_ligand, os.path.join(temp_dir, "out.pdbqt"), remove_heteroatoms=True
+        )
+        assert entry["conversion_method"] == "manual_rigid"
+        assert entry["dropped_residues"] == ["LIG"]
+        assert entry["atoms_removed"] == 5  # three LIG atoms and two waters
+
+
 # Run tests
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

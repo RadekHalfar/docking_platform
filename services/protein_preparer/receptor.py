@@ -40,6 +40,9 @@ CHARGE_METHOD_NAME = "amber"
 #: pdb2pqr on a 306-residue receptor takes ~2.5 s; the ceiling is for a pathological input.
 PDB2PQR_TIMEOUT_SECONDS = 600
 
+#: Residue names treated as water, dropped when `remove_waters` asks for it.
+WATER_RESIDUES = ("HOH", "WAT", "H2O", "DOD")
+
 
 class ReceptorPreparationError(RuntimeError):
     """A step of the trustworthy receptor path failed, with the reason it failed."""
@@ -123,8 +126,7 @@ def dropped_residue_names(source_text: str, pqr_text: str) -> List[str]:
     Waters are excluded: dropping them is what `remove_waters` asks for, and they are
     reported through the atom counts rather than as a surprise.
     """
-    waters = {"HOH", "WAT", "H2O", "DOD"}
-    before = _residue_names(source_text) - waters
+    before = _residue_names(source_text) - set(WATER_RESIDUES)
     after = _residue_names(pqr_text)
     return sorted(before - after)
 
@@ -209,6 +211,38 @@ def keep_residues_warning(
         f"(requested {sorted(keep_residues)}; dropped {sorted(dropped)}). Keeping a cofactor "
         "needs a Meeko residue template for it."
     )
+
+
+def unhonoured_request_warnings(
+    *,
+    add_hydrogens: bool,
+    remove_heteroatoms: bool,
+    keep_residues: Optional[Sequence[str]],
+    dropped: Sequence[str],
+) -> List[str]:
+    """Warnings for what a request asked of the Polymer path that the result does not hold.
+
+    pdb2pqr always protonates, so ``add_hydrogens=False`` cannot be honoured. It also drops
+    every non-standard residue, which ``keep_residues`` and the default
+    ``remove_heteroatoms=False`` both ask it not to do; a cofactor or metal ion lost from the
+    receptor is named here rather than left in ``dropped_residues`` for nobody to read.
+    """
+    warnings: List[str] = []
+    if not add_hydrogens:
+        warnings.append(
+            "add_hydrogens=false was not honoured: pdb2pqr protonates the receptor at the "
+            "requested pH on this path, so the receptor carries all its hydrogens."
+        )
+    keep_warning = keep_residues_warning(keep_residues, dropped)
+    if keep_warning:
+        warnings.append(keep_warning)
+    elif dropped and not remove_heteroatoms:
+        warnings.append(
+            f"non-standard residues were dropped from the receptor: {sorted(dropped)}. The "
+            "receptor path has no parameters for them, so a cofactor or metal ion in the "
+            "binding site is missing from the docked receptor."
+        )
+    return warnings
 
 
 def tool_versions() -> Dict[str, str]:

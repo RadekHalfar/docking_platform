@@ -10,6 +10,8 @@ Layout (docs/contracts/_template.md):
 
 Exit 0 when everything is valid; otherwise 1, with one line per failure:
     <file>: <json pointer>: <message>
+A ROOT with no contracts/ folder, and a schema with no producer example, are failures.
+--help prints this text; any other option is a usage error (exit 2).
 """
 
 from __future__ import annotations
@@ -62,6 +64,8 @@ def check(root: Path = REPO) -> list[str]:
     """Every failure under ``root``, as `<file>: <json pointer>: <message>` lines."""
     failures: list[str] = []
     contracts = root / "contracts"
+    if not contracts.is_dir():
+        return [f"{root.as_posix()}: no contracts/ folder; is this the repository root?"]
     names = sorted(p.name for p in contracts.iterdir() if p.is_dir()) if contracts.is_dir() else []
     consumers = root / "tests" / "fixtures" / "contracts"
     names += sorted(p.name for p in consumers.iterdir() if p.is_dir() and p.name not in names) \
@@ -85,7 +89,10 @@ def check(root: Path = REPO) -> list[str]:
             continue
 
         examples = list((contracts / name / "examples").glob("*.json"))
-        if examples and schemas:
+        if not examples:
+            failures.append(f"contracts/{name}/examples: no producer example; each schema "
+                            "ships at least one real one")
+        elif schemas:
             _validate(examples, schemas[max(schemas)], root, failures)
 
         copies = list((consumers / name).glob("*.json")) if (consumers / name).is_dir() else []
@@ -106,6 +113,13 @@ def check(root: Path = REPO) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
+    if args and args[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    if args and args[0].startswith("-"):
+        print(f"usage: python3 tools/check_contracts.py [ROOT] (unknown option {args[0]})",
+              file=sys.stderr)
+        return 2
     root = Path(args[0]).resolve() if args else REPO
     failures = check(root)
     for line in failures:

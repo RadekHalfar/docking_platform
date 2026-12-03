@@ -49,6 +49,7 @@ def test_producer_examples_use_the_highest_version(tmp_path):
 
 def test_a_consumer_copy_needs_a_pinned_version_that_exists(tmp_path):
     _put(tmp_path, "contracts/c/c.v1.schema.json", SCHEMA)
+    _put(tmp_path, "contracts/c/examples/ok.json", {"n": 1})
     _put(tmp_path, "tests/fixtures/contracts/c/copy.json", {"n": 1})
     assert "PINNED_VERSION" in check_contracts.check(tmp_path)[0]
     _put(tmp_path, "tests/fixtures/contracts/c/PINNED_VERSION", "3\n")
@@ -69,3 +70,28 @@ def test_an_unparseable_example_is_reported_not_raised(tmp_path):
 def test_files_at_the_contracts_root_are_not_contracts(tmp_path):
     _put(tmp_path, "contracts/README.md", "# Contracts\n")
     assert check_contracts.check(tmp_path) == []
+
+
+def test_a_schema_with_no_producer_example_is_reported(tmp_path):
+    """Each schema ships at least one real producer example; without one, nothing shows the
+    schema matches what the producer emits."""
+    _put(tmp_path, "contracts/c/c.v1.schema.json", SCHEMA)
+    [failure] = check_contracts.check(tmp_path)
+    assert failure.startswith("contracts/c/examples: ") and "no producer example" in failure
+
+
+def test_a_root_without_a_contracts_folder_is_a_failure_not_a_pass(tmp_path):
+    """A mistyped ROOT must not report "all valid" over nothing."""
+    [failure] = check_contracts.check(tmp_path / "nowhere")
+    assert "no contracts/ folder" in failure
+
+
+def test_help_prints_the_usage_and_validates_nothing(capsys):
+    assert check_contracts.main(["--help"]) == 0
+    out = capsys.readouterr().out
+    assert "python3 tools/check_contracts.py" in out and "all valid" not in out
+
+
+def test_an_unknown_option_is_a_usage_error(capsys):
+    assert check_contracts.main(["--strict"]) == 2
+    assert "usage" in capsys.readouterr().err.lower()

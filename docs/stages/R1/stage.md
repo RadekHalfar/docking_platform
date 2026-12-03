@@ -1,6 +1,6 @@
 # Stage R1 - Review: Stages 1-3 (Tier 2)
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Tier: 2 - Covers: Stages 1, 2, 3 - Target range: `stage-1-start` to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.
@@ -121,7 +121,16 @@ None: a review stage has no acceptance folder. The covered stages' frozen spec t
 as mechanical runs; they are not rewritten.
 
 ## Close report
+In the review report: `docs/reviews/R1-2026-12-03.md` § Close report (2026-12-03).
 
 ## Acceptance findings
 
 ## Delivered
+R1 reviewed Stages 1-3 (`99e0067..7ad0c6c`, full mode) with the main reviewer on Opus 5.5, a Sonnet 5.5 pass on the
+chemistry diff, code-review, deepening, security and docs-audit passes, a dependency check and mechanical runs on fresh
+images. It reported no high finding, 10 medium and 25 low; the owner triaged them. R1 fixed 19 rows test-first: the
+receptor path's unreported `add_hydrogens`, dropped cofactors and fallback drops; the guards lost under
+`-m "not integration"`; hydrogen names read as elements; a bundle recording only the receptor's version; the ligand
+schema rejecting a real result; and the docs that still described the pre-Stage-2 receptor. Two Stage 3 spec tests
+were amended and re-approved. The deferred rows went to Stages 6b, 10 and 18 and to Future Work, each with a revisit
+comment at its code.

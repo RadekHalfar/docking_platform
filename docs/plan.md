@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** close R1 with `/close-stage R1` (every finding triaged and fixed or given its home; `docs/reviews/R1-2026-12-03.md` § Triage).
+**Next step:** owner: read the R1 report (`docs/reviews/R1-2026-12-03.md`, § Triage and § Close report), then `/accept-stage R1 accepted` or `/accept-stage R1 findings: …`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -203,7 +203,7 @@ adds mutation testing on each stage's changed files.
 | 1 | T — foundations: tiers, markers, spec-test layout, split base with pinned extras, throwaway-stack harness, ruff, mypy, mutmut, contract tooling, docs tree (tooling) | DONE (2026-12-02) | [stage](stages/1/stage.md) |
 | 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | DONE (2026-12-02) | [stage](stages/2/stage.md) |
 | 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | DONE (2026-12-03) | [stage](stages/3/stage.md) |
-| R1 | Review: Stages 1–3 (Tier 2) | IN PROGRESS | [stage](stages/R1/stage.md) |
+| R1 | Review: Stages 1–3 (Tier 2) | AWAITING ACCEPTANCE | [stage](stages/R1/stage.md) |
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | NOT STARTED | [stage](stages/4/stage.md) |
 | 5 | A4 — redocking validation harness: three known complexes, ≤ 2.0 Å, affinity baseline (defect) | NOT STARTED | [stage](stages/5/stage.md) |
 | 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | NOT STARTED | [stage](stages/6/stage.md) |
@@ -271,6 +271,7 @@ rule for every defect stage rather than owned by one stage.
 | R1-28: the two preparers resolve output-name collisions in opposite ways (receptor renames, ligand refuses) | Both are honest; the choice needs one policy decision | The next change to ligand output naming | R1 report; `services/ligand_preparer/__init__.py::_check_output_free` docstring |
 | R1-29's remainder: two `tool_versions` probes, hand-sliced PDB columns beside `common/pdb_geometry`, the fallback's wide public RDKit steps (narrowing them needs `/amend-acceptance 2`) | No defect behind them | When the files are next touched (with the R0 standards row below) | R1 report; deepening candidates R1-A-5, R1-A-6 |
 | R1-31: `tools/mutate.sh` interpolates file names into a `sed` script run by `bash -c` | Owner-run tool with owner-supplied arguments; no boundary is crossed | `mutate.sh` gains its image argument (the chemistry mutation row above) | R1 report; `tools/mutate.sh` comment |
+| R1-35: Stage 3's Docker-tier byte checks fail on images built after `stage-3-done` (they compare with Stage 3's recorded sizes) | They still prove EC12 on `:stage3`; only an all-folders `-m docker` run on new images trips them | A later stage needs `-m docker` over every acceptance folder on its images: `/amend-acceptance 3` so they skip unless the image was built from `stage-3-done` | R1 report |
 | The ruff baseline's remaining suppressions | Stage 1 adopts ruff with today's violations suppressed so new ones fail | Each suppression goes when its file is next touched; the count can only shrink (Stage 1's CI check) | `ruff.toml` baseline |
 | R0 standards items with no defect behind them: f-string logging, trailing whitespace, unused imports, emoji in CLI output, prompt text in logic files, the four over-long modules | Mechanical or stylistic; ruff's baseline covers the mechanical ones | When the file is next touched; the over-long modules shrink as Stages 10, 15 and 20 move code out | R0 report "Standards" |
 | R0-66: job-history cache prunes by string prefix | Low impact (needless re-parses) | Next change to `ui/job_history.py` | R0 report |

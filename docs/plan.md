@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/plan-stage 4` (A3 — docking runner and RCSB result integrity). R1 was accepted on 2026-12-03; its deferred findings live in Stages 6b, 10, 18 and Future Work. fix-status-page (the status-page builder) was accepted on 2026-12-03.
+**Next step:** owner: review the Stage 4 design and acceptance checks (`docs/stages/4/stage.md`, `docs/stages/4/acceptance.md`), then `/approve-stage 4`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -108,6 +108,22 @@ first, then state integrity, then the ports and contracts an L3 system owes.
   refuses its output outright (`PDBQT parsing error: Unknown or inappropriate tag found in flex
   residue or ligand`), so there is no degraded-but-usable result to label. Open Babel stays as a
   labelled fallback that forces the batch to `partial`.
+- 2026-12-03 — Per-run docking files carry a run id (owner, during Stage 4 design): `center_<run_id>.txt`,
+  `parameters_<run_id>.txt`, `docking_progress_<run_id>.json` and `STOP_REQUESTED_<run_id>`, with
+  the orchestrator minting the id, writing `docking_results/current_docking_run.json` before the
+  call, and the GUI and `benchmark_docking.py` finding the run through that pointer (old folders
+  read through the fixed names). `moldina-runner` also refuses a second live run per `output_dir`,
+  because the per-ligand pose and log files keep their stem names. Rejected: keeping the fixed
+  names and relying on the refusal alone (the agent's recommendation; it leaves a later run able to
+  overwrite an earlier run's Docking box and a stale stop flag able to stop the next run).
+- 2026-12-03 — The orchestrator stops its own docking run when its `run_docking` call fails (owner,
+  during Stage 4 design): on any exception, including its HTTP timeout, it writes that run's stop
+  flag. That is needed because the client timeout (at least 300 s) usually fires long before the
+  server's tool timeout (3600 s). This brings an M2 change into Stage 4. Rejected: deferring it to
+  Stage 15.
+- 2026-12-03 — Duplicate ligand stems are refused, not suffixed (agent, during Stage 4 design): a
+  suffix would change the ligand id that results, pose files and Comparison rows are keyed by, and
+  the workflow itself never produces duplicates.
 
 **Quality attributes** (each checkable, each mapped to a stage or review)
 | ID | Attribute | Target | Proven by |
@@ -152,8 +168,8 @@ and not in CI, because they need the Moldina binary and real containers.
 | `search_ligands`, `download_structures` | `rcsb-downloader` | orchestrator | JSON schema + examples | v1 | `docs/contracts/rcsb-downloader.md` | Additive fields; a removed or retyped field is a major version with both sides in one stage |
 | `prepare_ligands`, `convert_docked_poses` | `ligand-preparer` | orchestrator | JSON schema + examples | v1 | `docs/contracts/ligand-preparer.md` | As above; `preparation_version`, `ph_applied` and a `partial` status are required result fields from Stage 3 |
 | `prepare_proteins` | `protein-preparer` | orchestrator | JSON schema + examples | v1 | `docs/contracts/protein-preparer.md` | As above; `charges`, `ph_applied` and `preparation_version` are required result fields from Stage 2 |
-| `run_docking` | `moldina-runner` | orchestrator | JSON schema + examples | v1 | `docs/contracts/moldina-runner.md` | As above; a terminal `docking_progress.json` state is required from Stage 4 |
-| Job folder tree: `workflow_manifest.json`, `checkpoints/`, `workflow_results.json`, `docking_progress.json`, `job.log`, the run record (Stage 9), `docking_box.json`, the per-run files (`center.txt`, `parameters.txt`, the stop flag) and `docking_results/*_moldina_output.log` | orchestrator and `moldina-runner` | both front ends, Comparison, Results view, the pose parser | JSON and text files on the shared volume, mounted at a different path per container (`common/path_utils`) | v1 | `docs/contracts/job-folder.md` | Additive keys only; every reader tolerates unknown keys and missing optional ones; a shape or filename change needs a compatibility review. The per-run filenames are part of the contract from Stage 4, and the log format from Stage 21 |
+| `run_docking` | `moldina-runner` | orchestrator | JSON schema + examples | v1 | `docs/contracts/moldina-runner.md` | As above; from Stage 4 `run_id`, `failed_ligands` and a `partial` status are result fields, and a terminal progress state (`completed`/`failed`/`stopped`) is required |
+| Job folder tree: `workflow_manifest.json`, `checkpoints/`, `workflow_results.json`, `job.log`, the run record (Stage 9), `docking_box.json`, the per-run files (`center_<run_id>.txt`, `parameters_<run_id>.txt`, `docking_progress_<run_id>.json`, `STOP_REQUESTED_<run_id>`, and the pointer `current_docking_run.json`; fixed names before Stage 4) and `docking_results/*_moldina_output.log` | orchestrator and `moldina-runner` | both front ends, Comparison, Results view, the pose parser | JSON and text files on the shared volume, mounted at a different path per container (`common/path_utils`) | v1 | `docs/contracts/job-folder.md` | Additive keys only; every reader tolerates unknown keys and missing optional ones; a shape or filename change needs a compatibility review. The run-id-suffixed per-run filenames are part of the contract from Stage 4 (readers keep the fixed-name fallback), and the log format from Stage 21 |
 | Saved results bundle: `saved_results/<name>/` with `metadata.json`, `docking_box.json`, poses and the results snapshot | the save gate (`ui/core/save_results`, shared with the CLI from Stage 10) | Results view, Comparison, the 3Dmol viewer | JSON + pose files | v1 | `docs/contracts/saved-bundle.md` | Additive keys only; `preparation_version` is required from Stage 2, and readers warn rather than fail on an older bundle |
 
 # Part 3 — Tooling and architecture
@@ -204,7 +220,7 @@ adds mutation testing on each stage's changed files.
 | 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | DONE (2026-12-02) | [stage](stages/2/stage.md) |
 | 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | DONE (2026-12-03) | [stage](stages/3/stage.md) |
 | R1 | Review: Stages 1–3 (Tier 2) | DONE (2026-12-03) | [stage](stages/R1/stage.md) |
-| 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | NOT STARTED | [stage](stages/4/stage.md) |
+| 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | AWAITING APPROVAL | [stage](stages/4/stage.md) |
 | 5 | A4 — redocking validation harness: three known complexes, ≤ 2.0 Å, affinity baseline (defect) | NOT STARTED | [stage](stages/5/stage.md) |
 | 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | NOT STARTED | [stage](stages/6/stage.md) |
 | R2 | Review: Stages 4–6 (Tier 2) | NOT STARTED | [stage](stages/R2/stage.md) |
@@ -272,6 +288,7 @@ rule for every defect stage rather than owned by one stage.
 | R1-29's remainder: two `tool_versions` probes, hand-sliced PDB columns beside `common/pdb_geometry`, the fallback's wide public RDKit steps (narrowing them needs `/amend-acceptance 2`) | No defect behind them | When the files are next touched (with the R0 standards row below) | R1 report; deepening candidates R1-A-5, R1-A-6 |
 | R1-31: `tools/mutate.sh` interpolates file names into a `sed` script run by `bash -c` | Owner-run tool with owner-supplied arguments; no boundary is crossed | `mutate.sh` gains its image argument (the chemistry mutation row above) | R1 report; `tools/mutate.sh` comment |
 | R1-35: Stage 3's Docker-tier byte checks fail on images built after `stage-3-done` (they compare with Stage 3's recorded sizes) | They still prove EC12 on `:stage3`; only an all-folders `-m docker` run on new images trips them | A later stage needs `-m docker` over every acceptance folder on its images: `/amend-acceptance 3` so they skip unless the image was built from `stage-3-done` | R1 report |
+| A docking progress file left at `running` by a killed `moldina-runner` container (SIGKILL skips Stage 4's `finally`) | Needs the container killed mid-run; the next run gets a new run id and its own progress file | A stale `running` is seen in the GUI: add a heartbeat or the process id to the snapshot so readers can tell a dead run | Stage 4 design, Risks |
 | The ruff baseline's remaining suppressions | Stage 1 adopts ruff with today's violations suppressed so new ones fail | Each suppression goes when its file is next touched; the count can only shrink (Stage 1's CI check) | `ruff.toml` baseline |
 | R0 standards items with no defect behind them: f-string logging, trailing whitespace, unused imports, emoji in CLI output, prompt text in logic files, the four over-long modules | Mechanical or stylistic; ruff's baseline covers the mechanical ones | When the file is next touched; the over-long modules shrink as Stages 10, 15 and 20 move code out | R0 report "Standards" |
 | R0-66: job-history cache prunes by string prefix | Low impact (needless re-parses) | Next change to `ui/job_history.py` | R0 report |

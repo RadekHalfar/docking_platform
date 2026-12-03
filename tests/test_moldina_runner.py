@@ -1510,3 +1510,83 @@ class TestProgressWrite:
             assert _write_docking_progress(path, {"status": "completed"}) is False
 
         assert list(tmp_path.iterdir()) == []
+
+
+class TestRunGuards:
+    """Unit checks of the duplicate-stem refusal, the live-run registry and the snapshot."""
+
+    def test_duplicate_stems_name_each_stem_and_its_paths(self):
+        from services.moldina_runner import DuplicateLigandStemError, _check_unique_stems
+
+        with pytest.raises(DuplicateLigandStemError) as excinfo:
+            _check_unique_stems(["/a/x.pdbqt", "/b/x.pdbqt", "/c/y.pdbqt", "/d/y.pdbqt", "/e/z.pdbqt"])
+
+        assert str(excinfo.value) == (
+            "duplicate ligand stem 'x': /a/x.pdbqt, /b/x.pdbqt; "
+            "duplicate ligand stem 'y': /c/y.pdbqt, /d/y.pdbqt"
+        )
+
+    def test_three_ligands_sharing_a_stem_are_refused_too(self):
+        from services.moldina_runner import DuplicateLigandStemError, _check_unique_stems
+
+        with pytest.raises(DuplicateLigandStemError):
+            _check_unique_stems(["/a/x.pdbqt", "/b/x.pdbqt", "/c/x.pdbqt"])
+        _check_unique_stems(["/a/x.pdbqt", "/a/y.pdbqt"])  # distinct stems pass
+
+    def test_the_registry_refuses_a_live_folder_and_frees_it_on_release(self, tmp_path):
+        from services.moldina_runner import (
+            DockingRunInProgressError,
+            _claim_output_dir,
+            _live_run_id,
+            _release_output_dir,
+        )
+
+        folder = str(tmp_path / "out")
+        key = _claim_output_dir(folder, "first")
+        try:
+            assert key == os.path.realpath(folder)
+            assert _live_run_id(folder) == "first"
+            with pytest.raises(DockingRunInProgressError) as excinfo:
+                _claim_output_dir(folder, "second")
+            assert str(excinfo.value) == f"a docking run is already live in {folder} (run first)"
+            other = _claim_output_dir(str(tmp_path / "other"), "third")
+            _release_output_dir(other)
+        finally:
+            _release_output_dir(key)
+        assert _live_run_id(folder) is None
+        _release_output_dir(_claim_output_dir(folder, "again"))
+
+    def test_a_failed_snapshot_carries_the_error_and_ends_the_tracker(self, tmp_path):
+        from services.moldina_runner import _DockingProgress
+
+        path = tmp_path / "docking_progress_r.json"
+        progress = _DockingProgress(str(path), "r", total=2)
+        assert "error" not in json.loads(path.read_text())
+        progress.start("lig_a", 1)
+        assert json.loads(path.read_text())["in_progress"][0]["ligand"] == "lig_a"
+        progress.failed("RuntimeError: boom")
+        snapshot = json.loads(path.read_text())
+        assert snapshot["status"] == "failed"
+        assert snapshot["error"] == "RuntimeError: boom"
+        assert snapshot["run_id"] == "r"
+        assert snapshot["in_progress"] == []
+        progress.finish("lig_b")  # a late worker cannot reopen a terminal snapshot
+        assert json.loads(path.read_text()) == snapshot
+
+    @pytest.mark.parametrize("result,reason", [
+        ({"modes": [], "output_path": "x"}, "no mode table in Moldina's output"),
+        ({"modes": [{"mode": 1}], "output_path": None}, "no output file"),
+    ])
+    def test_missing_poses_reasons(self, result, reason):
+        from services.moldina_runner import _missing_poses_reason
+
+        assert _missing_poses_reason(result) == reason
+
+    def test_a_one_byte_output_file_counts_as_poses(self, tmp_path):
+        from services.moldina_runner import _missing_poses_reason
+
+        out = tmp_path / "x_out.pdbqt"
+        out.write_text("M")
+        assert _missing_poses_reason({"modes": [{"mode": 1}], "output_path": str(out)}) is None
+        out.write_text("")
+        assert _missing_poses_reason({"modes": [{"mode": 1}], "output_path": str(out)}) == "empty output file"

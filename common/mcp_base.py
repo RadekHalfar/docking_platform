@@ -98,10 +98,10 @@ class MCPServer(ABC):
         # instead of leaving the HTTP client hanging indefinitely. This does
         # NOT cancel the handler itself -- Python can't safely force-kill a
         # running thread -- so a runaway handler keeps consuming a worker
-        # slot in the background until it finishes on its own; the
-        # subprocess-level timeouts inside individual handlers (e.g.
-        # moldina_runner's own 3600s subprocess.run timeout) are what
-        # actually bound that.
+        # slot in the background until it finishes on its own. A tool can
+        # end it sooner through its on_timeout hook (moldina_runner writes
+        # its run's stop flag), and the subprocess-level timeouts inside
+        # individual handlers (moldina_runner's 3600 s per ligand) bound it.
         self._tool_executor = ThreadPoolExecutor(
             max_workers=MCP_SERVER_THREADS, thread_name_prefix=f"{name}-tool"
         )

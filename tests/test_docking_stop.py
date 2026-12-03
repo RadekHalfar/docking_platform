@@ -122,3 +122,30 @@ def test_the_pointer_is_readable_by_other_users(tmp_path):
     write_current_run(tmp_path, "r1")
     if sys.platform != "win32":
         assert stat.S_IMODE(os.stat(tmp_path / RUN_POINTER_NAME).st_mode) & 0o044 == 0o044
+
+
+def test_error_messages_name_the_bad_value(tmp_path):
+    with pytest.raises(ValueError, match=r"Invalid run_id '\.\./x': expected 1-64"):
+        validate_run_id("../x")
+    with pytest.raises(ValueError, match="Unknown per-run file kind 'log'"):
+        run_file_path(tmp_path, "log", "r1")
+    from common.docking_stop import current_run_file
+
+    with pytest.raises(ValueError, match="No fixed-name fallback for per-run file kind 'stop'"):
+        current_run_file(tmp_path, "stop")
+
+
+def test_the_pointer_has_mode_0644_and_a_failed_write_leaves_nothing(tmp_path):
+    import os
+    import stat
+    import sys
+    from unittest.mock import patch
+
+    if sys.platform != "win32":
+        write_current_run(tmp_path, "r1")
+        assert stat.S_IMODE(os.stat(tmp_path / RUN_POINTER_NAME).st_mode) == 0o644
+        (tmp_path / RUN_POINTER_NAME).unlink()
+    with patch("common.docking_stop.os.replace", side_effect=OSError("disk gone")):
+        with pytest.raises(OSError, match="disk gone"):
+            write_current_run(tmp_path, "r2")
+    assert list(tmp_path.iterdir()) == []

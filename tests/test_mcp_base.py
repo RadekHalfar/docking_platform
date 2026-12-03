@@ -254,8 +254,7 @@ def test_tool_call_timeout_returns_error_without_blocking_forever(test_server, t
     data = json.loads(response.data)
     assert "error" in data
     assert data["error"]["code"] == JSONRPCErrorCodes.TIMEOUT_ERROR
-    assert "slow" in data["error"]["message"]
-    assert "0.2" in data["error"]["message"]
+    assert data["error"]["message"] == "Tool 'slow' timed out after 0.2s"  # no hook, no stop
 
 
 def test_tool_call_within_timeout_still_succeeds(test_server, test_client):
@@ -395,3 +394,14 @@ def test_register_mcp_tool_passes_on_timeout(test_server):
     tool = register_mcp_tool(test_server, name="hooked", description="d", handler=lambda: {},
                              parameters=[], on_timeout=hook)
     assert tool.on_timeout is hook
+
+
+def test_a_failing_on_timeout_hook_is_logged(test_server, test_client, caplog):
+    def broken(args):
+        raise RuntimeError("hook broke")
+
+    with caplog.at_level("ERROR"):
+        _slow_tool_call(test_server, test_client, broken)
+
+    records = [r for r in caplog.records if "on_timeout hook of 'slow_hooked' failed: hook broke" in r.getMessage()]
+    assert len(records) == 1 and records[0].exc_info is not None

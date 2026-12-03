@@ -541,3 +541,119 @@ def test_the_not_found_hint_is_only_added_for_a_missing_ligand(downloader, tmp_p
         result = downloader.download_structures(ligand_ids=["ATP"], save_dir=str(tmp_path))
 
     assert "name resolution" not in result["failed_ligands"][0]["error"]
+
+
+# --- body validation, max_results coercion (unit level) ---------------------
+
+from services.rcsb_downloader import (  # noqa: E402
+    InvalidStructureBody,
+    _coerce_max_results,
+    validate_structure_body,
+)
+
+GOOD_SDF_BODY = b"X\n  t\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n$$$$\n"
+GOOD_PDB_BODY = b"HEADER x\nATOM      1  CA  ALA A   1\nEND\n"
+GOOD_CIF_BODY = b"data_X\n_entry.id X\n#\n"
+
+
+@pytest.mark.parametrize("body,fmt,reason", [
+    (b"", "sdf", "empty body"),
+    (b"  \n\t\n", "sdf", "empty body"),
+    (b"<?xml version='1.0'?><x/>", "sdf", "html:"),
+    (b"\n  <!DOCTYPE html><HTML><body>404</body></HTML>", "pdb", "html:"),
+    (b"<html><body>Not Found</body></html>", "cif", "html:"),
+    (b"X\n  t\n\nM  EN", "sdf", "truncated: no 'M  END' line"),
+    (b"X\n  t\n\n", "mol", "truncated: no 'M  END' line"),
+    (b"HEADER x\nEND\n", "pdb", "truncated: no ATOM or HETATM record"),
+    (b"HEADER x\nATOM      1  CA  ALA A   1\n", "pdb", "truncated: no final END record"),
+    (b"loop_\n_atom_site.id\n#\n", "cif", "not an mmCIF file: it does not start with 'data_'"),
+    (b"data_X\n_entry.id X\n", "cif", "truncated: the last line is not '#'"),
+])
+def test_validate_structure_body_names_its_reason(body, fmt, reason):
+    with pytest.raises(InvalidStructureBody) as excinfo:
+        validate_structure_body(body, fmt)
+    assert str(excinfo.value) == reason or str(excinfo.value).startswith(reason)
+
+
+@pytest.mark.parametrize("body,fmt", [
+    (GOOD_SDF_BODY, "sdf"),
+    (GOOD_SDF_BODY, "mol"),
+    (GOOD_SDF_BODY, "SDF"),
+    (GOOD_PDB_BODY, "pdb"),
+    (b"HEADER x\nHETATM    1  O   HOH A   1\nEND\n", "pdb"),
+    (b"\n\n" + GOOD_CIF_BODY, "cif"),
+])
+def test_validate_structure_body_accepts_whole_files(body, fmt):
+    assert validate_structure_body(body, fmt) is None
+
+
+def test_validate_structure_body_refuses_an_unknown_format():
+    with pytest.raises(ValueError, match="Unsupported format: xyz"):
+        validate_structure_body(GOOD_SDF_BODY, "xyz")
+
+
+@pytest.mark.parametrize("value,expected", [
+    (None, 10), (5, 5), (5.9, 5), ("7", 7), (0, 1), (-3, 1), (1, 1), (50, 50), (51, 50), (500, 50),
+])
+def test_coerce_max_results(value, expected):
+    assert _coerce_max_results(value) == expected
+
+
+@pytest.mark.parametrize("value", [True, "five", [5], None.__class__])
+def test_coerce_max_results_refuses_non_numbers(value):
+    with pytest.raises(ValueError, match="max_results must be a number, got"):
+        _coerce_max_results(value)
+
+
+def test_written_files_have_mode_0644(tmp_path):
+    import stat
+    import sys
+
+    from services.rcsb_downloader import _write_atomically
+
+    if sys.platform == "win32":
+        pytest.skip("POSIX file modes")
+    _write_atomically(str(tmp_path / "x.sdf"), b"data")
+    assert stat.S_IMODE(os.stat(tmp_path / "x.sdf").st_mode) == 0o644
+
+
+def test_an_invalid_cached_file_is_reported_and_replaced(downloader, tmp_path, sample_sdf_content, caplog):
+    cache = tmp_path / "cache" / "ATP.sdf"
+    cache.write_bytes(b"<html>bad</html>")
+    response = Mock(content=sample_sdf_content, raise_for_status=Mock())
+    with patch("services.rcsb_downloader.requests.get", return_value=response), caplog.at_level("WARNING"):
+        result = downloader.download_ligand("ATP", str(tmp_path / "out"), "sdf")
+
+    assert result["cached"] is False
+    assert result["source_url"].endswith("/ATP_ideal.sdf")
+    assert cache.read_bytes() == sample_sdf_content
+    assert any("Ignoring cached" in r.getMessage() and "html" in r.getMessage() for r in caplog.records)
+
+
+def test_a_cache_hit_reports_its_path_and_source(downloader, tmp_path, sample_sdf_content):
+    (tmp_path / "cache" / "ATP.sdf").write_bytes(sample_sdf_content)
+    with patch("services.rcsb_downloader.requests.get") as get:
+        result = downloader.download_ligand("ATP", str(tmp_path / "out"), "sdf")
+
+    get.assert_not_called()
+    assert result["cached"] is True
+    assert result["file_path"] == str(tmp_path / "out" / "ATP.sdf")
+    assert result["source_url"] == "https://files.rcsb.org/ligands/view/ATP_ideal.sdf"
+
+
+def test_an_unusable_download_names_what_and_where(downloader, tmp_path):
+    response = Mock(content=b"", raise_for_status=Mock())
+    with patch("services.rcsb_downloader.requests.get", return_value=response):
+        with pytest.raises(InvalidStructureBody) as excinfo:
+            downloader.download_ligand("ATP", str(tmp_path), "sdf")
+
+    assert str(excinfo.value) == (
+        "Downloaded ligand ATP from https://files.rcsb.org/ligands/view/ATP_ideal.sdf "
+        "is not usable: empty body"
+    )
+
+
+def test_a_404_without_a_response_object_is_a_plain_failure(downloader, tmp_path):
+    with patch("services.rcsb_downloader.requests.get", side_effect=requests.ConnectionError("down")):
+        with pytest.raises(RuntimeError, match="Failed to download ligand ATP: down"):
+            downloader.download_ligand("ATP", str(tmp_path), "sdf")

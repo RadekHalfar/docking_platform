@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: review the Stage 4 acceptance amendment (commit `test(acceptance): amend stage 4`), then `/approve-stage 4`; the agent then finishes with `/close-stage 4` (Docker-tier stop test on a `stage4` image build, mutation run).
+**Next step:** agent: `/close-stage 4` (Docker-tier stop test on a `stage4` image build, mutation run, close checklist).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -220,7 +220,7 @@ adds mutation testing on each stage's changed files.
 | 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | DONE (2026-12-02) | [stage](stages/2/stage.md) |
 | 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | DONE (2026-12-03) | [stage](stages/3/stage.md) |
 | R1 | Review: Stages 1–3 (Tier 2) | DONE (2026-12-03) | [stage](stages/R1/stage.md) |
-| 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | AWAITING APPROVAL | [stage](stages/4/stage.md) |
+| 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | IN PROGRESS | [stage](stages/4/stage.md) |
 | 5 | A4 — redocking validation harness: three known complexes, ≤ 2.0 Å, affinity baseline (defect) | NOT STARTED | [stage](stages/5/stage.md) |
 | 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | NOT STARTED | [stage](stages/6/stage.md) |
 | R2 | Review: Stages 4–6 (Tier 2) | NOT STARTED | [stage](stages/R2/stage.md) |

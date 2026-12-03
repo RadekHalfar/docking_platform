@@ -91,6 +91,10 @@ def cmd_check(base: str) -> int:
         print(f"ratchet: unknown base ref {base!r}", file=sys.stderr)
         return 2
     before, after = _counts_at(base), _counts_at("HEAD")
+    # Revisit (R1-19, docs/reviews/R1-2026-12-03.md): this compares counts, so swapping one
+    # suppression for another passes, and a file deleted at HEAD counts as 0. Fix: compare
+    # the sets of (file, rule) pairs and ignore lines, and treat a missing file at HEAD as
+    # an error. Trigger: the next change to the ratchet, or before Stage 20 takes it to 0.
     grew = []
     for name, old in before.items():
         new = after[name] or 0

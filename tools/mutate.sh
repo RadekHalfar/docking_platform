@@ -13,6 +13,9 @@ TAG=latest
 if [ "${1:-}" = "--tag" ]; then TAG="$2"; shift 2; fi
 [ $# -gt 0 ] || { echo "usage: tools/mutate.sh [--tag TAG] <file>..." >&2; exit 2; }
 cd "$(dirname "$0")/.."
+# Revisit (R1-31, docs/reviews/R1-2026-12-03.md): the paths are interpolated into a sed script
+# run by `bash -c`, so a file name holding `|`, `"` or `$(...)` runs inside the container. Fix:
+# pass the paths as container argv or an env var. Trigger: mutate.sh gains its image argument.
 paths=$(printf '"%s", ' "$@"); paths="[${paths%, }]"
 
 read -r -d '' script <<SCRIPT || true

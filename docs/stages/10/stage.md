@@ -15,9 +15,15 @@ two copies can no longer drift (CF-9).
 - In: one Session module (rerun planning, save gate, parameter persistence, results merge) built
   from the two existing twins; `nlp_orchestrator.py` reduced to a CLI adapter over it;
   `ui/core` calling the same module; the `ui_nice` ratchet lines for `compare_jobs` and
-  `describe_rerun_plan` re-exported through `ui.core` and deleted from `.importlinter`.
+  `describe_rerun_plan` re-exported through `ui.core` and deleted from `.importlinter`;
+  the Comparison's cross-preparation verdict moved from `ui/results.py` into `compare_jobs`
+  with one provenance reader shared with the saved bundle (R1-8, R1-11, deepening candidate
+  R1-A-1; owner 2026-12-03). It reads every entry rather than the first and compares the
+  ligand pH value as well as its method.
 - Out: Intent recognition (Stage 20, which removes the remaining ratchet lines); the Workflow
-  runner (Stage 15); new behaviour of any kind.
+  runner (Stage 15); new behaviour of any kind, with one declared exception: the CLI's
+  `compare` command gains the cross-preparation warning the GUI already shows (R1-8, a Q3
+  parity defect), and the stricter comparability of R1-11.
 
 ## Exit criteria
 - Stage 9's both-front-ends characterisation suite passes unchanged, and every row gives the same

@@ -122,6 +122,11 @@ def _last_meaningful_line(stderr: str) -> str:
 def dropped_residue_names(source_text: str, pqr_text: str) -> List[str]:
     """Residue names present in the input structure but absent from the PQR.
 
+    Revisit (R1-24, docs/reviews/R1-2026-12-03.md): compared by name, so a residue dropped
+    from one chain only, or one sharing its name with a kept one, is not reported. Fix:
+    compare (chain, number, name) triples, with an altloc and a two-chain test. Trigger: a
+    multi-chain receptor is docked, or a Stage 5 validation complex is multi-chain.
+
     Waters are excluded: dropping them is what `remove_waters` asks for, and they are
     reported through the atom counts rather than as a surprise.
     """

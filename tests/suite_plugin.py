@@ -129,7 +129,14 @@ _SUSPENDED = [0]
 
 
 def repo_entries(root: Path = REPO) -> set[str]:
-    """Every file and directory under ``root``, ignored folders included."""
+    """Every file and directory under ``root``, ignored folders included.
+
+    Revisit (R1-12, docs/reviews/R1-2026-12-03.md): the guard diffs the whole tree once per
+    session and names no writer, so another process writing into the tree (a second pytest
+    session, or the live stack's bind-mounted output folders) fails an unrelated session.
+    Fix: record new entries per test, and keep the guard's own probes out of folders a
+    container mounts. Trigger: a live-stack write is seen to fail a run.
+    """
     found: set[str] = set()
     for base, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in _WALK_SKIP]

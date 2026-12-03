@@ -18,7 +18,12 @@ call, and one damaged file cannot take out a whole listing.
   completeness for `add_hydrogens`, `remove_waters`, `generate_3d`, `optimize`, `formats`; the
   `except Exception: pass` around `docking_box.json` and the unguarded `rename` inside an `OSError`
   handler; utf-8 and `.get` in `job_comparator`, `job_history.rename_job` and
-  `prepare_affinity_data`; settings honouring `key in saved` so a cleared value can override env.
+  `prepare_affinity_data`; settings honouring `key in saved` so a cleared value can override env;
+  the orchestrator surfacing the preparers' outcome (R1-4, owner 2026-12-03): a step `status`
+  other than `ok`, each `errors` entry (a refused ligand is named, not only counted) and a
+  receptor's `fallback_reason` reach both front ends instead of a plain "prepared successfully",
+  through one interpreter of a step's outcome next to `skipped_ligand_notes` (deepening
+  candidate R1-A-3, which also moves the duplicated `ok`/`partial`/`failed` rule to one place).
 - Out: `file_io` and the Revision allocation (Stage 6); GUI guards (Stage 7); CLI gates (Stage 8).
 
 ## Exit criteria

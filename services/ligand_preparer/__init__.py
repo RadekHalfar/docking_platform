@@ -833,7 +833,14 @@ class LigandPreparer:
         claimed: Optional[Dict[str, str]], pdbqt_path: str, input_path: str, ligand_id: str
     ) -> None:
         """Refuse to write *pdbqt_path* if another input of the same batch
-        already produced it. Prepared files are named after the input's
+        already produced it.
+
+        Revisit (R1-28, docs/reviews/R1-2026-12-03.md): the receptor batch renames a
+        colliding output to `__<n>` with a warning (`protein_preparer.naming`); this one
+        refuses. Fix: pick one policy and allocate the outputs up front. Trigger: the next
+        change to ligand output naming.
+
+        Prepared files are named after the input's
         stem, so x.sdf and x.pdbqt (common in a folder that keeps both)
         would otherwise overwrite each other's prepared/x.pdbqt."""
         owner = (claimed or {}).get(pdbqt_path)

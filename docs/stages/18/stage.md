@@ -18,7 +18,8 @@ no pytest or compilers in a runtime image.
   set constrained; test tooling and compilers out of runtime images; the two preparer Dockerfiles
   reduced to one shared file plus their own extras (they differ only in name once Stage 1's split
   lands); the vendored 3Dmol asset given a version and a sha256; the Moldina Dockerfile comments
-  corrected.
+  corrected; `openbabel-wheel` moved from the shared `requirements/chemistry.in` to
+  `ligand-preparer.in`, since no protein-preparer code uses it (R1-32).
 - Out: moving 3Dmol under `ui_nice/` (Future Work); image rebuild of the owner's live stack (the
   owner's call).
 
@@ -30,6 +31,10 @@ no pytest or compilers in a runtime image.
 - No runtime image contains pytest, pytest-asyncio or a compiler (asserted by a test that runs
   `pip list` and `which gcc` in each built image); the size delta per image is recorded, including
   Stage 2 and 3's chemistry additions (CF-5).
+- Any image-budget check that attributes a size change to a stage watches the Dockerfiles
+  themselves (`docker/*.Dockerfile`, `docker/base.Dockerfile`, `Dockerfile.ui`) as well as the
+  repository paths they copy, so an added apt package or build step is named at its commit
+  rather than surfacing only as a byte count (R1-34).
 - The two preparer Dockerfiles become one shared file plus per-service extras; `3Dmol` carries its
   version and sha256, checked in the test suite.
 - The `chemistry` job (added in Stage 1), `gui-tier` and `real-docking` pass on the rebuilt images.

@@ -51,9 +51,9 @@ from services.ligand_preparer.status import (
 
 logger = logging.getLogger(__name__)
 
-#: The version of this preparation pipeline. A result with no `preparation_version` key came
-#: from the pipeline before it, and reads as version 1: every affinity produced with that one
-#: is incomparable with these, which is why the Comparison view warns across versions.
+#: The version of this preparation pipeline. A result with no `preparation_version` key
+#: predates versioning: readers treat it as unknown (None), not comparable with these, and
+#: the Comparison view warns across versions.
 PREPARATION_VERSION = 2
 
 #: What Meeko and Open Babel both compute for a ligand. Vina's scoring function has no
@@ -119,8 +119,8 @@ def _torsdof_of(text: str) -> Optional[int]:
     """The `TORSDOF` value of a PDBQT body, or None when it carries no such line.
 
     None means "unknown", never 0: a ligand really has zero rotatable bonds (water, benzene)
-    and a converter that wrote no `TORSDOF` told us nothing. Reporting the second as 0 is the
-    success-shaped default this stage removes.
+    and a converter that wrote no `TORSDOF` told us nothing, so reporting the second as 0
+    would claim a fact nobody measured.
     """
     for line in text.splitlines():
         if line.startswith("TORSDOF"):
@@ -230,7 +230,9 @@ class LigandPreparer:
             optimize: Optimize 3D structure with MMFF
 
         Returns:
-            Prepared RDKit molecule (Chem.Mol) -- always with a conformer
+            Prepared RDKit molecule (Chem.Mol). It has a conformer whenever the input had
+            one or ``generate_3d`` is true; ``generate_3d`` fills only a *missing* conformer,
+            so a 2D input conformer is kept as it is.
 
         Raises:
             LigandPreparationError: the molecule cannot be sanitized, is more than one
@@ -402,9 +404,9 @@ class LigandPreparer:
         """The PDBQT Meeko makes of *pdb_path*, or a typed failure.
 
         `PDBQTWriterLegacy.write_string` returns `(text, success, error)`. Reading only
-        `[0]` is how a refused ligand became a 0-byte file reported as prepared (R0-2), so
-        both halves of the answer are honoured here: `success` false **and** empty text are
-        failures, each carrying Meeko's own message.
+        `[0]` would turn a refused ligand into a 0-byte file reported as prepared, so both
+        halves of the answer are honoured: `success` false **and** empty text are failures,
+        each carrying Meeko's own message.
         """
         from meeko import MoleculePreparation, PDBQTWriterLegacy
 
@@ -494,11 +496,10 @@ class LigandPreparer:
             Dictionary with conversion info
 
         Raises:
-            LigandPreparationError: Open Babel is missing or refused the file. There is no
-                further fallback: the hand-written writer that used to run here produced a
-                PDBQT with no torsion tree that the docking engine refuses outright
-                ("PDBQT parsing error: Unknown or inappropriate tag found in flex residue
-                or ligand"), so it was reported as prepared and could never be docked.
+            LigandPreparationError: Open Babel is missing, refused the file or did not
+                finish. There is no further fallback: a PDBQT written by hand would carry no
+                torsion tree, which the docking engine refuses outright ("PDBQT parsing
+                error: Unknown or inappropriate tag found in flex residue or ligand").
         """
         cmd = ["obabel", pdb_path, "-O", output_path]
         try:
@@ -591,8 +592,8 @@ class LigandPreparer:
             ligand_id = pose.get("ligand_id")
             pose_path = pose.get("output_path")
             if not pose_path or not os.path.exists(pose_path):
-                # R0-76: this was a bare `continue`, so a job whose poses never reached
-                # the viewer still reported `ok` with an empty `errors` list.
+                # Named in `errors`, so a job whose poses never reach the viewer does not
+                # report `ok` with an empty `errors` list.
                 errors.append(skipped_pose_error(ligand_id, pose_path))
                 continue
 
@@ -662,9 +663,8 @@ class LigandPreparer:
             temp_sdf_fd, sdf_path = tempfile.mkstemp(suffix=".sdf", dir=base_dir)
         pdb_path = output_paths.get("pdb")
 
-        # R0-77: the descriptor and the temporary file were released only on the way out
-        # of the happy path, so a refused MOL2 conversion leaked both. Everything that can
-        # raise after `mkstemp` lives inside this `try`.
+        # Everything that can raise after `mkstemp` lives inside this `try`, so a refused
+        # MOL2 conversion releases the descriptor and removes the temporary file.
         try:
             self._write_pose_records(mol, modes, sdf_path, pdb_path)
             if "mol2" in output_paths:

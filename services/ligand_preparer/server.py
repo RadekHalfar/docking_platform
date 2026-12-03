@@ -72,7 +72,8 @@ class LigandPreparerServer(MCPServer):
                 "total": "number",
                 "total_ligands": "number",
                 "preparation_version": "number",
-                # Per prepared ligand, listed flat as the receptor tool lists its own.
+                # Per prepared ligand (each entry of prepared_ligands), listed flat as the
+                # receptor tool lists its own; the fields above are the batch's.
                 "charges": "string",
                 "ph_applied": "boolean",
                 "ph_method": "string",

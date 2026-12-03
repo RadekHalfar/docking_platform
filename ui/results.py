@@ -86,7 +86,8 @@ def _receptor_side(entry: Any) -> Any:
 
 
 def _ligand_side(entry: Any) -> Any:
-    """The ligand's keys, nested, and absent from any comparison built before this stage."""
+    """The ligand's keys, nested under `"ligand"`; absent from a comparison built without
+    ligand preparation data."""
     if not isinstance(entry, dict):
         return None
     side = entry.get("ligand")
@@ -100,9 +101,9 @@ _PREPARATION_SIDES = (("receptor", _receptor_side), ("ligand", _ligand_side))
 def comparison_preparation_warning(comparison: Dict[str, Any]) -> str | None:
     """The caveat for a comparison whose jobs were not prepared the same way, or None.
 
-    Fixing the receptor changed every affinity the platform produces, and so did fixing
-    the ligand pipeline, so a run from before either fix and one from after it are not
-    comparable even though both are kcal/mol (CF-3). The warning names the side that
+    Each preparation version changes every affinity the pipeline produces, so runs
+    prepared by different versions or methods are not comparable even though both are
+    kcal/mol. The warning names the side that
     differs, because "the ligands were protonated differently" and "the receptor was
     built differently" send a reader to different places.
 

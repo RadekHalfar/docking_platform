@@ -55,7 +55,7 @@ def _side_of(
     `workflow_results.json` merges steps across runs and can hold a `prepare_protein` or
     `prepare_ligands` block older than its `dock` block.
 
-    Every lookup tolerates absence: a run from before the fix carries no
+    Every lookup tolerates absence: a run that predates versioning carries no
     `preparation_version` key, and a results file need not hold the step at all.
     """
     if not isinstance(step, dict):
@@ -75,20 +75,18 @@ def _side_of(
 def _preparation_of(data: Dict[str, Any]) -> Dict[str, Any]:
     """Which preparation -- receptor and ligand -- produced this job's results.
 
-    Both fixes changed every affinity the platform produces, so two runs prepared by
-    different pipelines are not comparable and the Comparison view has to be able to say
-    so, naming the side that differs.
+    Two runs prepared by different pipelines are not comparable, and the Comparison view
+    has to be able to say so, naming the side that differs.
 
-    The receptor's keys stay at the top level, where this function has always put them,
-    and the ligand's sit under `"ligand"`: comparison dicts built by hand carry the flat
-    receptor keys and no ligand key at all, and the view reads both with `.get()`.
+    The receptor's keys sit at the top level and the ligand's under `"ligand"`; readers
+    use `.get()` for both, since a comparison dict may carry no ligand key at all.
     """
     steps = data.get("results")
     if not isinstance(steps, dict):
         steps = {}
     receptor = _side_of(steps.get("prepare_protein") or {}, "prepared_proteins")
-    # The ligand side carries its pH method because this stage made it a real choice:
-    # the same ligand at pH 2.0 and pH 7.4 docks as two different molecules.
+    # The ligand side carries its pH method: a ligand protonated by a different method is
+    # a different molecule to the docking engine.
     ligand = _side_of(
         steps.get("prepare_ligands") or {}, "prepared_ligands", with_ph=True
     )

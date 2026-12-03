@@ -63,8 +63,9 @@ logger = logging.getLogger(__name__)
 CIF_EXTENSIONS = ('.cif', '.mmcif')
 
 #: Version of the receptor preparation pipeline that produced a result. Bumped whenever the
-#: chemistry changes in a way that makes affinities from different versions incomparable; a
-#: result with no `preparation_version` key predates versioning and reads as 1.
+#: chemistry changes in a way that makes affinities from different versions incomparable. A
+#: result with no `preparation_version` key predates versioning: readers treat it as unknown
+#: (None), not comparable with these.
 PREPARATION_VERSION = 2
 
 #: `conversion_method` of the trustworthy path and of the labelled fallback.
@@ -125,9 +126,8 @@ def batch_status(prepared: List[Dict[str, Any]], errors: List[Any], total: int) 
 
     ``"ok"`` means every requested receptor came through the Meeko ``Polymer`` path. A
     receptor that fell back to the hand-written writer makes the batch ``"partial"`` just as
-    a failure does: the batch did not deliver the trustworthy receptor it was asked for, and
-    reporting that as ``ok`` is the success-shaped default this stage removes. Zero
-    requested work is ``"failed"``, not success on nothing.
+    a failure does: the batch did not deliver the trustworthy receptor it was asked for.
+    Zero requested work is ``"failed"``, not success on nothing.
     """
     if total <= 0 or not prepared:
         return "failed"
@@ -237,7 +237,7 @@ class ProteinPreparer:
 
         # A structure RDKit cannot sanitize is still usable for a rigid receptor, so this
         # does not raise -- but it must not vanish either: the note travels with the
-        # molecule so the caller can put it in the result's `warnings` (R0-76).
+        # molecule so the caller can put it in the result's `warnings`.
         self.last_read_warnings = []
         try:
             Chem.SanitizeMol(mol)
@@ -516,8 +516,8 @@ class ProteinPreparer:
             )
         except ReceptorPreparationError as exc:
             # The only route to the hand-written writer, and it is labelled as such: that
-            # receptor has no partial charges and no applied pH, so reporting it as an
-            # ordinary success is the defect this stage removes.
+            # receptor has no partial charges and no applied pH, so it is never reported
+            # as an ordinary success.
             logger.warning("%s: falling back to the manual writer: %s", protein_path, exc)
             self._prepare_through_fallback(
                 protein_path, source_text, entry, warnings=warnings, reason=str(exc)

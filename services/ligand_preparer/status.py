@@ -1,11 +1,11 @@
 """Batch-status aggregation for the ligand tools.
 
 Pure: no RDKit, no Meeko, no filesystem, so the rule that decides what a batch reports is
-testable on the host. The receptor side has the same seam in `protein_preparer/naming.py`.
+testable on the host. The receptor's rule is `protein_preparer.batch_status`.
 
-The rule exists because `"ok" if prepared else "failed"` called a batch of ten successful
-when nine of them had failed (R0-76), and because a batch that fell back to Open Babel did
-not deliver the Meeko-prepared ligand it was asked for.
+A batch is `ok` only when it delivered every ligand it was asked for, prepared by Meeko or
+supplied already prepared: one failure, or one ligand that fell back to Open Babel, makes it
+`partial`.
 """
 from __future__ import annotations
 
@@ -61,10 +61,10 @@ def pose_status(
 
 
 def skipped_pose_error(ligand_id: Any, pose_path: Any) -> Dict[str, Any]:
-    """The error entry for a pose file `convert_docked_poses` cannot read (R0-76).
+    """The error entry for a pose file `convert_docked_poses` cannot read.
 
-    Both shapes used to be a bare `continue`, so a job whose docked poses never reached
-    the viewer reported `ok` with an empty `errors` list.
+    Both shapes -- no `output_path`, and a path with no file behind it -- are named, so a
+    job whose docked poses never reach the viewer does not report `ok`.
     """
     if not pose_path:
         reason = "the docking result carries no output_path, so there is no pose file to convert"

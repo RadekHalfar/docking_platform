@@ -69,8 +69,7 @@ def run_pdb2pqr(
     """Protonate *input_path* at *ph* and return the PQR text written to *pqr_path*.
 
     Raises :class:`Pdb2pqrFailed` on a non-zero exit **or** on an exit code of zero that
-    produced no output file -- reporting success for a receptor that does not exist is the
-    defect this stage removes.
+    produced no output file: a receptor that does not exist is never reported as made.
     """
     pqr_path = Path(pqr_path)
     command: List[str] = [

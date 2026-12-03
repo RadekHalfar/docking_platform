@@ -57,7 +57,7 @@ class ProteinPreparerServer(MCPServer):
                 ("protein_paths", "array", "List of paths to protein files to prepare (.pdb, or .cif/.mmcif, converted with gemmi)", True),
                 ("output_dir", "string", "Directory where prepared PDBQT files will be saved", True),
                 ("ph", "number", "pH the receptor is protonated at, applied with pdb2pqr/PROPKA (default: 7.4)"),
-                ("add_hydrogens", "boolean", "Add explicit hydrogens (default: true)"),
+                ("add_hydrogens", "boolean", "Add explicit hydrogens (default: true). false is not honoured by the receptor path, which protonates at ph; the result warns"),
                 ("remove_waters", "boolean", "Remove water molecules (default: true)"),
                 ("remove_heteroatoms", "boolean", "Remove all heteroatoms/ligands (default: false). Non-standard residues are dropped either way: the receptor path has no parameters for them, and the result lists them in dropped_residues"),
                 ("keep_residues", "array", "Residue names to keep (e.g., ['HEM', 'NAD']). Not honoured by the receptor path, which drops every non-standard residue; the result warns when a request could not be kept"),
@@ -70,6 +70,8 @@ class ProteinPreparerServer(MCPServer):
                 "failed": "number",
                 "total": "number",
                 "preparation_version": "number",
+                # Per prepared receptor (each entry of prepared_proteins), listed flat as the
+                # ligand tool lists its own; the fields above are the batch's.
                 "charges": "string",
                 "ph_applied": "boolean",
                 "ph_method": "string",

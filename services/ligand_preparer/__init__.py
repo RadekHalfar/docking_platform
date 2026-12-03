@@ -235,7 +235,7 @@ class LigandPreparer:
         Raises:
             LigandPreparationError: the molecule cannot be sanitized, is more than one
                 fragment, or could not be given 3D coordinates.
-            LigandChemistryError: the protonation state at *ph* could not be decided.
+            LigandPreparationError: the protonation state at *ph* could not be decided.
         """
         prepared, _ = self._prepare_molecule_reported(
             mol, ph, add_hydrogens, generate_3d, optimize
@@ -298,10 +298,9 @@ class LigandPreparer:
             )
 
         if add_hydrogens:
-            mol, protonation_warnings = protonate_at_ph(mol, ph)
+            mol = protonate_at_ph(mol, ph)
             report["ph_applied"] = True
             report["ph_method"] = PH_METHOD
-            report["warnings"].extend(protonation_warnings)
             mol = Chem.AddHs(mol, addCoords=(mol.GetNumConformers() > 0))
         else:
             report["warnings"].append(

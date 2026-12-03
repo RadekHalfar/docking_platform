@@ -23,6 +23,8 @@ from typing import Any, List, Tuple
 from dimorphite_dl import protonate_smiles
 from rdkit import Chem
 
+from services.ligand_preparer import LigandPreparationError
+
 logger = logging.getLogger(__name__)
 
 #: Metals whose dative coordination of N/O/S this repair understands. Alkali and alkaline
@@ -40,14 +42,6 @@ METAL_LIGATED_CHARGE = "metal_ligated_charge"
 SINGLE_STATE_PRECISION = 0.0
 
 PH_METHOD = "dimorphite-dl"
-
-
-class LigandChemistryError(ValueError):
-    """A chemistry step refused the molecule, naming the tool that refused it."""
-
-    def __init__(self, message: str, tool: str):
-        super().__init__(message)
-        self.tool = tool
 
 
 def repair_metal_ligated_charges(mol: Any) -> Tuple[Any, List[str]]:
@@ -112,14 +106,14 @@ def _neutral_canonical_order(mol: Any) -> Tuple[str, List[int]]:
     return smiles, order
 
 
-def protonate_at_ph(mol: Any, ph: float) -> Tuple[Any, List[str]]:
+def protonate_at_ph(mol: Any, ph: float) -> Any:
     """Apply the protonation state dimorphite-dl predicts at *ph* to *mol*.
 
-    Returns the protonated copy -- heavy atoms, their coordinates and their order untouched,
-    only formal charges and hydrogen counts changed -- and any warnings worth reporting.
+    Returns the protonated copy: heavy atoms, their coordinates and their order untouched,
+    only formal charges and hydrogen counts changed.
 
     Raises:
-        LigandChemistryError: if no state comes back, or if the state cannot be mapped onto
+        LigandPreparationError: if no state comes back, or if the state cannot be mapped onto
             this molecule atom for atom. Neither is skipped silently: a ligand whose
             protonation could not be decided must not be reported as prepared at that pH.
     """
@@ -133,18 +127,18 @@ def protonate_at_ph(mol: Any, ph: float) -> Tuple[Any, List[str]]:
             max_variants=1,
         )
     except Exception as failure:
-        raise LigandChemistryError(
+        raise LigandPreparationError(
             f"dimorphite-dl could not protonate the ligand at pH {ph}: {failure}", PH_METHOD
         ) from failure
 
     if not variants:
-        raise LigandChemistryError(
+        raise LigandPreparationError(
             f"dimorphite-dl returned no protonation state at pH {ph}", PH_METHOD
         )
 
     reference = Chem.MolFromSmiles(variants[0])
     if reference is None:
-        raise LigandChemistryError(
+        raise LigandPreparationError(
             f"dimorphite-dl returned an unreadable SMILES at pH {ph}: {variants[0]!r}",
             PH_METHOD,
         )
@@ -153,25 +147,24 @@ def protonate_at_ph(mol: Any, ph: float) -> Tuple[Any, List[str]]:
         own_smiles, own_order = _neutral_canonical_order(heavy)
         reference_smiles, reference_order = _neutral_canonical_order(reference)
     except Exception as failure:
-        raise LigandChemistryError(
+        raise LigandPreparationError(
             f"the protonated state at pH {ph} could not be compared with the input: {failure}",
             PH_METHOD,
         ) from failure
 
     if own_smiles != reference_smiles or len(own_order) != len(reference_order):
-        raise LigandChemistryError(
+        raise LigandPreparationError(
             f"dimorphite-dl changed the molecule at pH {ph}, not only its protonation "
             f"({reference_smiles} against {own_smiles})",
             PH_METHOD,
         )
 
     protonated = Chem.RWMol(heavy)
-    warnings: List[str] = []
     for own_index, reference_index in zip(own_order, reference_order, strict=True):
         target = protonated.GetAtomWithIdx(own_index)
         source = reference.GetAtomWithIdx(reference_index)
         if target.GetSymbol() != source.GetSymbol():
-            raise LigandChemistryError(
+            raise LigandPreparationError(
                 f"the protonated state at pH {ph} maps {source.GetSymbol()} onto "
                 f"{target.GetSymbol()}; refusing to apply it",
                 PH_METHOD,
@@ -184,8 +177,8 @@ def protonate_at_ph(mol: Any, ph: float) -> Tuple[Any, List[str]]:
     try:
         Chem.SanitizeMol(result)
     except Exception as failure:
-        raise LigandChemistryError(
+        raise LigandPreparationError(
             f"the protonation state predicted at pH {ph} is not a valid molecule: {failure}",
             PH_METHOD,
         ) from failure
-    return result, warnings
+    return result

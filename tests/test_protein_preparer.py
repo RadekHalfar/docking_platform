@@ -607,7 +607,7 @@ class TestTheResultSaysWhatWasNotHonoured:
                 "ATOM      1  N   ALA A   1      10.000  20.000  30.000  1.00  0.00"
                 "     0.000 N\n", encoding="utf-8")
             Path(pdb_path).write_text("END\n", encoding="utf-8")
-            return 1, 1
+            return None
 
         monkeypatch.setattr(module, "run_pdb2pqr", lambda *a, **k: pqr_text)
         monkeypatch.setattr(module, "build_receptor", build)

@@ -18,9 +18,9 @@ from pathlib import Path  # noqa: E402
 from rdkit import Chem  # noqa: E402
 from rdkit.Chem import AllChem  # noqa: E402
 
+from services.ligand_preparer import LigandPreparationError  # noqa: E402
 from services.ligand_preparer.chemistry import (  # noqa: E402
     METAL_LIGATED_CHARGE,
-    LigandChemistryError,
     protonate_at_ph,
     repair_metal_ligated_charges,
 )
@@ -121,7 +121,7 @@ def test_the_repair_does_not_mutate_its_input():
 def test_ibuprofens_carboxyl_follows_the_ph(ph, formal_charge, anionic):
     mol = embedded("CC(C)Cc1ccc(cc1)C(C)C(=O)O")
 
-    protonated, _ = protonate_at_ph(mol, ph)
+    protonated = protonate_at_ph(mol, ph)
 
     assert Chem.GetFormalCharge(protonated) == formal_charge
     assert anionic_oxygens(protonated) == anionic
@@ -133,7 +133,7 @@ def test_the_protonation_keeps_every_heavy_atom_where_it_was():
     mol = embedded("CC(C)Cc1ccc(cc1)C(C)C(=O)O")
     before = heavy_coordinates(mol)
 
-    protonated, _ = protonate_at_ph(mol, 7.4)
+    protonated = protonate_at_ph(mol, 7.4)
 
     after = heavy_coordinates(protonated)
     assert len(after) == len(before)
@@ -144,18 +144,17 @@ def test_the_protonation_keeps_every_heavy_atom_where_it_was():
 def test_a_ligand_with_nothing_to_titrate_comes_back_unchanged():
     mol = embedded("c1ccccc1")
 
-    protonated, warnings = protonate_at_ph(mol, 7.4)
+    protonated = protonate_at_ph(mol, 7.4)
 
     assert Chem.GetFormalCharge(protonated) == 0
-    assert warnings == []
     assert Chem.MolToSmiles(Chem.RemoveHs(protonated)) == "c1ccccc1"
 
 
 def test_four_of_atps_phosphate_oxygens_deprotonate_at_physiological_ph():
     mol = embedded("Nc1ncnc2c1ncn2[C@@H]1O[C@H](COP(=O)(O)OP(=O)(O)OP(=O)(O)O)[C@@H](O)[C@H]1O")
 
-    acidic, _ = protonate_at_ph(mol, 2.0)
-    neutral, _ = protonate_at_ph(mol, 7.4)
+    acidic = protonate_at_ph(mol, 2.0)
+    neutral = protonate_at_ph(mol, 7.4)
 
     assert anionic_oxygens(acidic) == 1
     assert anionic_oxygens(neutral) == 4
@@ -165,8 +164,8 @@ def test_the_same_input_and_ph_always_give_the_same_state():
     """`precision=0.0` asks dimorphite for one state, so the pipeline is reproducible."""
     mol = embedded("NCCc1c[nH]cn1")
 
-    first, _ = protonate_at_ph(mol, 7.4)
-    second, _ = protonate_at_ph(mol, 7.4)
+    first = protonate_at_ph(mol, 7.4)
+    second = protonate_at_ph(mol, 7.4)
 
     assert Chem.MolToSmiles(first) == Chem.MolToSmiles(second)
 
@@ -178,7 +177,7 @@ def test_a_protonation_that_produces_nothing_is_a_typed_failure():
     with patch(
         "services.ligand_preparer.chemistry.protonate_smiles", return_value=[]
     ):
-        with pytest.raises(LigandChemistryError) as failure:
+        with pytest.raises(LigandPreparationError) as failure:
             protonate_at_ph(mol, 7.4)
 
     assert failure.value.tool == "dimorphite-dl"
@@ -193,7 +192,7 @@ def test_a_state_that_cannot_be_mapped_back_is_a_typed_failure():
     with patch(
         "services.ligand_preparer.chemistry.protonate_smiles", return_value=["CCCCN"]
     ):
-        with pytest.raises(LigandChemistryError) as failure:
+        with pytest.raises(LigandPreparationError) as failure:
             protonate_at_ph(mol, 7.4)
 
     assert failure.value.tool == "dimorphite-dl"

@@ -370,25 +370,6 @@ class ProteinPreparer:
         logger.info(f"Saved protein to {output_path}")
         return output_path
     
-    def convert_to_pdbqt(self, pdb_path: str, output_path: str) -> Dict[str, Any]:
-        """
-        Convert PDB to PDBQT for rigid receptor.
-        
-        For receptors (proteins), we use a simple PDB->PDBQT conversion.
-        Receptors are treated as rigid, so we just need proper atom typing.
-        
-        Args:
-            pdb_path: Input PDB file
-            output_path: Output PDBQT file
-            
-        Returns:
-            Dictionary with conversion info
-        """
-        # For rigid receptors, use manual conversion
-        # This creates a simple but compatible PDBQT format
-        logger.info("Converting to rigid receptor PDBQT format")
-        return self.convert_to_pdbqt_manual(pdb_path, output_path)
-    
     def convert_to_pdbqt_manual(self, pdb_path: str, output_path: str) -> Dict[str, Any]:
         """
         Manual conversion from PDB to PDBQT for rigid receptor.

@@ -24,7 +24,7 @@ from __future__ import annotations
 import logging
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -143,11 +143,12 @@ def build_receptor(
     pqr_text: str,
     pdbqt_path: Any,
     pdb_path: Any,
-) -> Tuple[int, int]:
+) -> None:
     """Write the receptor PDBQT and the matching all-hydrogen PDB from *pqr_text*.
 
-    Returns ``(pdbqt atom count, prepared PDB atom count)``. Raises
-    :class:`PolymerBuildFailed` or :class:`ReceptorWriteFailed`, never a partial file.
+    Raises :class:`PolymerBuildFailed` or :class:`ReceptorWriteFailed` before writing
+    anything. The two files are written one after the other, so an ``OSError`` on the
+    second leaves the first behind.
     """
     from meeko import (
         MoleculePreparation,
@@ -187,13 +188,11 @@ def build_receptor(
     except Exception as exc:
         raise ReceptorWriteFailed(f"Meeko could not write the prepared PDB: {exc}") from exc
 
+    # Revisit (R1-23, docs/reviews/R1-2026-12-03.md): an OSError on the second write leaves
+    # a PDBQT without its PDB. Fix: write both to temporary names and rename them. Trigger:
+    # Stage 6's atomic-write work, or a lone receptor PDBQT is seen in an output folder.
     Path(pdbqt_path).write_text(pdbqt_text, encoding="utf-8", newline="\n")
     Path(pdb_path).write_text(prepared_pdb, encoding="utf-8", newline="\n")
-    return _atom_count(pdbqt_text), _atom_count(prepared_pdb)
-
-
-def _atom_count(text: str) -> int:
-    return sum(1 for line in text.splitlines() if line.startswith(("ATOM", "HETATM")))
 
 
 def keep_residues_warning(

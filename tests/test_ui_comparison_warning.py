@@ -176,3 +176,32 @@ class TestTheSideThatDiffers:
         """Every comparison built before this stage: the lookup must not read a missing
         ligand key as a difference."""
         assert comparison_preparation_warning(_comparison(V2, dict(V2))) is None
+
+
+class TestSurvivorsMutationTestingFound:
+    """Mutation testing at the close of Stage 3 found four survivors in this module's two
+    lookups; each one is a path no test reached."""
+
+    def test_a_ligand_value_that_is_not_a_dict_is_no_difference(self):
+        """`_ligand_side`'s `isinstance` guard, which a mutant could drop and keep every
+        test green. A `preparation` entry is data off a job folder on disk, so `ligand`
+        can be any JSON value; two entries that differ only in a malformed one must not
+        fabricate a ligand warning, because neither names a preparation."""
+        first = {**V2, "ligand": "v2"}
+        second = {**V2, "ligand": "pre"}
+
+        assert comparison_preparation_warning(_comparison(first, second)) is None
+
+    def test_jobs_are_named_job_one_and_job_two_when_the_comparison_has_no_names(self):
+        """The `jobs` fallback: three mutants of its index arithmetic survived, because
+        every test passed a `jobs` list. `build_comparison_dataframe` requires the key, but
+        this function is called with hand-built dicts (`tests/test_ui_comparison.py`), so
+        the fallback is reachable and has to number from 1, as a reader would count."""
+        built = _comparison(V2, PRE)
+        del built["jobs"]
+
+        warning = comparison_preparation_warning(built)
+
+        assert "job 1 — receptor version 2" in warning, warning
+        assert "job 2 — receptor before versioning" in warning, warning
+        assert "job 0" not in warning and "job 3" not in warning, warning

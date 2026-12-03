@@ -1,6 +1,6 @@
 # Stage R1 - Review: Stages 1-3 (Tier 2)
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 
 Tier: 2 - Covers: Stages 1, 2, 3 - Target range: `stage-1-start` to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.

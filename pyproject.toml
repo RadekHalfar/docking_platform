@@ -11,7 +11,7 @@ cache_dir = ".mypy_cache"
 [tool.stage-baselines]
 # mypy 2.4.1 errors on the files above when the baseline was taken; the CI `types` job prints
 # the current count. Lower it when the count drops; it is the starting point for Stage 15.
-mypy_errors = 71
+mypy_errors = 69
 
 [tool.mutmut]
 # mutmut 3 needs fork(), so it runs in a container: tools/mutate.sh <file>... replaces

@@ -58,8 +58,10 @@ def _side_of(
     Every lookup tolerates absence: a run from before the fix carries no
     `preparation_version` key, and a results file need not hold the step at all.
     """
+    if not isinstance(step, dict):
+        step = {}
     entries = step.get(entries_key) or []
-    first = entries[0] if entries else {}
+    first = entries[0] if entries and isinstance(entries[0], dict) else {}
     side = {
         "version": step.get("preparation_version", first.get("preparation_version")),
         "method": first.get("conversion_method"),
@@ -81,7 +83,9 @@ def _preparation_of(data: Dict[str, Any]) -> Dict[str, Any]:
     and the ligand's sit under `"ligand"`: comparison dicts built by hand carry the flat
     receptor keys and no ligand key at all, and the view reads both with `.get()`.
     """
-    steps = data.get("results", {})
+    steps = data.get("results")
+    if not isinstance(steps, dict):
+        steps = {}
     receptor = _side_of(steps.get("prepare_protein") or {}, "prepared_proteins")
     # The ligand side carries its pH method because this stage made it a real choice:
     # the same ligand at pH 2.0 and pH 7.4 docks as two different molecules.
@@ -89,6 +93,21 @@ def _preparation_of(data: Dict[str, Any]) -> Dict[str, Any]:
         steps.get("prepare_ligands") or {}, "prepared_ligands", with_ph=True
     )
     return {**receptor, "ligand": ligand}
+
+
+def preparation_of_job(job_dir: Any) -> Optional[Dict[str, Any]]:
+    """The receptor and ligand preparation that produced a job's results, or None.
+
+    The same shape as one entry of `compare_jobs`' ``"preparation"``. None when the job has
+    no readable results file: a caller saving a bundle records that rather than failing.
+    """
+    try:
+        data = _load_results(str(job_dir))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return _preparation_of(data)
 
 
 def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:

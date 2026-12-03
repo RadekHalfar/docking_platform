@@ -390,3 +390,66 @@ class TestBundleRecordsThePreparationVersion:
         metadata = self._metadata(job_dir, "broken")
 
         assert metadata.get("preparation_version") is None
+
+    def test_a_results_file_whose_results_is_not_a_mapping_does_not_crash_the_save(
+        self, tmp_path
+    ):
+        job_dir = tmp_path / "odd"
+        (job_dir / "docking_results").mkdir(parents=True)
+        (job_dir / "docking_results" / "ATP_docked.pdbqt").write_text("ATOM 1\n")
+        (job_dir / "workflow_results.json").write_text(json.dumps({"results": ["x"]}))
+
+        metadata = self._metadata(job_dir, "odd")
+
+        assert metadata.get("preparation_version") is None
+
+
+class TestBundleRecordsBothPreparationSides:
+    """The receptor and the ligand pipelines are versioned separately, so a bundle that
+    recorded only the receptor's version could not tell a receptor-v2/ligand-v1 run from a
+    v2/v2 one, although their affinities are not comparable."""
+
+    @staticmethod
+    def _job(tmp_path, *, ligand_version, ph_method):
+        job_dir = tmp_path / "job_y"
+        (job_dir / "docking_results").mkdir(parents=True)
+        (job_dir / "docking_results" / "ATP_docked.pdbqt").write_text("ATOM 1\n")
+        protein = {"preparation_version": 2, "conversion_method": "meeko_polymer",
+                   "charges": "amber"}
+        ligand = {"conversion_method": "meeko", "charges": "gasteiger", "ph_method": ph_method}
+        ligands_block = {"status": "ok", "prepared_ligands": [ligand]}
+        if ligand_version is not None:
+            ligand["preparation_version"] = ligand_version
+            ligands_block["preparation_version"] = ligand_version
+        results = {
+            "prepare_protein": {"status": "ok", "preparation_version": 2,
+                                "prepared_proteins": [protein]},
+            "prepare_ligands": ligands_block,
+        }
+        (job_dir / "workflow_results.json").write_text(
+            json.dumps({"status": "completed", "results": results})
+        )
+        return job_dir
+
+    def _metadata(self, job_dir):
+        result = save_results_bundle(job_dir, "both", "all", 1, {"protein_id": "6lu7"})
+        assert result["success"] is True, result
+        return json.loads((Path(result["bundle_path"]) / "metadata.json").read_text())
+
+    def test_the_bundle_records_the_ligand_side_next_to_the_receptor_version(self, tmp_path):
+        metadata = self._metadata(
+            self._job(tmp_path, ligand_version=2, ph_method="dimorphite-dl")
+        )
+
+        assert metadata["preparation_version"] == 2
+        assert metadata["preparation"]["version"] == 2
+        assert metadata["preparation"]["ligand"]["version"] == 2
+        assert metadata["preparation"]["ligand"]["ph_method"] == "dimorphite-dl"
+
+    def test_a_pre_versioning_ligand_side_reads_as_none_not_as_the_receptors_version(
+        self, tmp_path
+    ):
+        metadata = self._metadata(self._job(tmp_path, ligand_version=None, ph_method=None))
+
+        assert metadata["preparation_version"] == 2
+        assert metadata["preparation"]["ligand"]["version"] is None

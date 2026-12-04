@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: review the R2 design (`docs/stages/R2/stage.md`; a review stage has no acceptance checks), then `/approve-stage R2`; after approval, `/review-stage R2 tier2` runs it. Open item from Stage 6: `.scratch/stage6-findings/issues/01-mypy-baseline-off-by-one.md`.
+**Next step:** owner: type `/review-stage R2 tier2` to run the approved R2 review (design in `docs/stages/R2/stage.md`). Open item from Stage 6: `.scratch/stage6-findings/issues/01-mypy-baseline-off-by-one.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -253,7 +253,7 @@ adds mutation testing on each stage's changed files.
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | DONE (2026-12-03) | [stage](stages/4/stage.md) |
 | 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | DONE (2026-12-04) | [stage](stages/5/stage.md) |
 | 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | DONE (2026-12-04) | [stage](stages/6/stage.md) |
-| R2 | Review: Stages 4–6 (Tier 2) | AWAITING APPROVAL | [stage](stages/R2/stage.md) |
+| R2 | Review: Stages 4–6 (Tier 2) | IN PROGRESS | [stage](stages/R2/stage.md) |
 | 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | NOT STARTED | [stage](stages/6b/stage.md) |
 | 7 | B2 — GUI form and run guards (defect) | NOT STARTED | [stage](stages/7/stage.md) |
 | 8 | B3 — CLI gates and Session commands (defect) | NOT STARTED | [stage](stages/8/stage.md) |

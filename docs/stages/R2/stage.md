@@ -1,6 +1,8 @@
 # Stage R2 - Review: Stages 4-6 (Tier 2)
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
+
+Design approved 2026-12-04 (owner, no changes requested).
 
 Tier: 2 - Covers: Stages 4, 5, 6 - Target range: R1's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.

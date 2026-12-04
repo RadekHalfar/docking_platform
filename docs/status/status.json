@@ -3,7 +3,7 @@
   "project": "Molecular Docking Platform",
   "goal": "Turn a plain request — \"dock ATP into 6LU7\" — into a finished docking run with poses you can view, download and compare, from a web page on your own computer. Nothing to install but Docker, no scripting, and every number the platform reports has to be one you could defend in a paper.",
   "nowHappening": "The platform already runs end to end. The current work is a staged rebuild of the parts whose output could not be trusted: first the chemistry (protein and ligand preparation, the docking runner), then the saved state and history, then the internal contracts, security and packaging.",
-  "nextStep": "Stage 6 is built and waiting for the owner's acceptance test: a damaged session file is now reported instead of quietly overwritten, two programs saving the same session at once can no longer mix up its history, and an impossible docking box (a negative size, a missing coordinate) is refused before any docking starts. Next after acceptance: the review of Stages 4 to 6.",
+  "nextStep": "Stage 6 is done and accepted: a damaged session file is now reported instead of quietly overwritten, two programs saving the same session at once can no longer mix up its history, and an impossible docking box is refused before any docking starts. One small follow-up fix is waiting: a test of the docking service caught that the docking box now reaches it in a slightly different form. Next: that fix, then the review of Stages 4 to 6.",
   "groups": [
     {
       "id": "chem",
@@ -171,7 +171,7 @@
       "id": "6",
       "group": "state",
       "title": "Never lose revision history",
-      "status": "review",
+      "status": "done",
       "plain": "The session history (every parameter checkpoint you can undo to) is stored as files. Before this stage, a damaged file read the same as a missing one, so the platform could quietly start over and overwrite your history, and two programs saving at once (the web page and the command line) could leave the history and the current settings disagreeing. Now a damaged or missing history file is reported and nothing is written over it, every save happens as one protected step, and an impossible docking box is refused at both ends before any docking starts.",
       "testSummary": "Damage a session file on purpose: the platform reports it instead of overwriting it, and putting the file back brings every revision back.",
       "steps": [

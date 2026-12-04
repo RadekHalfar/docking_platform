@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 import os
+import threading
 
 import pytest
 
 from services.llm_orchestrator.workflow_definition import with_default_parameters
-from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager, describe_revision
+import services.llm_orchestrator.workflow_state_manager as wsm_module
+from common.file_io import CorruptJsonError
+from services.llm_orchestrator.workflow_state_manager import (
+    ManifestMissingError,
+    WorkflowStateManager,
+    describe_revision,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -489,3 +496,96 @@ def test_job_log_is_writable_by_every_uid(mgr, umask_022):
     mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
     log = mgr.job_dir / "job.log"
     assert log.stat().st_mode & 0o777 == 0o666
+
+
+# ---------------------------------------------------------------------------
+# Refusing a damaged history; one locked section
+# ---------------------------------------------------------------------------
+
+def _history(job_dir):
+    """The manifest and every checkpoint, as bytes."""
+    files = [job_dir / "workflow_manifest.json", *sorted((job_dir / "checkpoints").iterdir())]
+    return {path.name: path.read_bytes() for path in files}
+
+
+def test_a_truncated_manifest_is_refused_and_history_survives(mgr):
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    mgr.save_parameters_checkpoint(PARAMS_B, source="interactive_update")
+    mgr.manifest_file.write_text('{"current_revision": 2, "ev', encoding="utf-8")
+    before = _history(mgr.job_dir)
+
+    with pytest.raises(CorruptJsonError):
+        WorkflowStateManager(mgr.job_dir)
+    with pytest.raises(CorruptJsonError):
+        mgr.save_parameters_checkpoint(PARAMS_A, source="after_corruption")
+
+    assert _history(mgr.job_dir) == before
+
+
+def test_a_manifest_with_a_non_integer_revision_is_corrupt(mgr):
+    mgr.manifest_file.write_text('{"current_revision": true, "events": []}', encoding="utf-8")
+
+    with pytest.raises(CorruptJsonError):
+        mgr.save_execution_state_checkpoint(STATE_A, step="dock")
+
+
+def test_a_missing_manifest_beside_checkpoints_is_refused(mgr):
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    mgr.manifest_file.unlink()
+
+    with pytest.raises(ManifestMissingError):
+        WorkflowStateManager(mgr.job_dir)
+    assert not mgr.manifest_file.exists()
+
+
+def test_a_corrupt_checkpoint_is_refused_on_restore(mgr):
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    mgr._checkpoint_path(1, "parameters").write_text("{", encoding="utf-8")
+
+    with pytest.raises(CorruptJsonError):
+        mgr.restore_revision(1)
+    assert mgr.get_current_revision() == 1
+
+
+def test_a_failed_checkpoint_write_records_no_revision(mgr, monkeypatch):
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    manifest_before = mgr.manifest_file.read_bytes()
+    real_write = wsm_module.atomic_write_json
+
+    def failing_for_checkpoints(path, payload, *args, **kwargs):
+        if "checkpoints" in str(path):
+            raise OSError("disk full")
+        return real_write(path, payload, *args, **kwargs)
+
+    monkeypatch.setattr(wsm_module, "atomic_write_json", failing_for_checkpoints)
+    with pytest.raises(OSError):
+        mgr.save_parameters_checkpoint(PARAMS_B, source="doomed")
+
+    assert mgr.manifest_file.read_bytes() == manifest_before
+    assert mgr.load_latest_parameters()["center"] == PARAMS_A["center"]
+
+
+def test_concurrent_writers_leave_latest_and_manifest_agreeing(tmp_path):
+    job_dir = tmp_path / "job_race"
+    WorkflowStateManager(job_dir)
+
+    def writer(n):
+        sm = WorkflowStateManager(job_dir)
+        for i in range(10):
+            sm.save_parameters_checkpoint({**PARAMS_A, "center": [float(n), float(i), 0.0]}, source=f"w{n}")
+            sm.save_execution_state_checkpoint({"step": i, "writer": n}, step="dock")
+
+    threads = [threading.Thread(target=writer, args=(n,)) for n in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=60)
+
+    sm = WorkflowStateManager(job_dir)
+    revisions = [r["revision"] for r in sm.list_revisions()]
+    assert revisions == list(range(1, 61))
+    last_params = max(r["revision"] for r in sm.list_revisions() if r["event_type"] == "parameters_update")
+    last_state = max(r["revision"] for r in sm.list_revisions() if r["event_type"] == "state_update")
+    assert sm.get_parameters_revision() == last_params
+    assert sm.load_latest_parameters() == sm.load_checkpoint(last_params)["parameters"]
+    assert sm.load_latest_state() == sm.load_checkpoint(last_state)["runtime_state"]

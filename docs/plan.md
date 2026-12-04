@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: read the R2 report (`docs/reviews/R2-2026-12-04.md`: findings, triage outcomes, close report; a review stage has no `acceptance.md`), then `/accept-stage R2 accepted` or `/accept-stage R2 findings: …`. Also: remove the empty folders `C:/report` and `C:/app/cache/validation` (and `C:/app/cache`, `C:/app`) that a docs-audit run left on the host.
+**Next step:** owner: `/plan-stage 6b` (B1b — orchestrator inputs, config bounds and tolerant readers; its scope now also carries R2-28 and R2-30). R2 was accepted on 2026-12-04. Open items: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`; the empty host folders `C:/report` and `C:/app` (with `cache/validation`) left by a docs-audit run.
 eport` and `C:pp\cachealidation` folders a docs-audit run left on the host.
 
 # Context
@@ -254,7 +254,7 @@ adds mutation testing on each stage's changed files.
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | DONE (2026-12-03) | [stage](stages/4/stage.md) |
 | 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | DONE (2026-12-04) | [stage](stages/5/stage.md) |
 | 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | DONE (2026-12-04) | [stage](stages/6/stage.md) |
-| R2 | Review: Stages 4–6 (Tier 2) | AWAITING ACCEPTANCE | [stage](stages/R2/stage.md) |
+| R2 | Review: Stages 4–6 (Tier 2) | DONE (2026-12-04) | [stage](stages/R2/stage.md) |
 | 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | NOT STARTED | [stage](stages/6b/stage.md) |
 | 7 | B2 — GUI form and run guards (defect) | NOT STARTED | [stage](stages/7/stage.md) |
 | 8 | B3 — CLI gates and Session commands (defect) | NOT STARTED | [stage](stages/8/stage.md) |

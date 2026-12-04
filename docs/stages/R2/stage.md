@@ -1,6 +1,7 @@
 # Stage R2 - Review: Stages 4-6 (Tier 2)
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-04)
+Accepted 2026-12-04 (owner, `/accept-stage R2 accepted`, no findings)
 
 Design approved 2026-12-04 (owner, no changes requested).
 
@@ -175,6 +176,8 @@ In the review report: `docs/reviews/R2-2026-12-04.md` § Close report (2026-12-0
 ## Acceptance findings
 
 ## Delivered
+Accepted 2026-12-04.
+
 R2 reviewed Stages 4-6, R1's own fixes and the two inter-stage fixes (`7ad0c6c..9c7150c`) in full mode. It ran seven
 passes, with a Sonnet 5.5 second opinion on the locking diff, the reviewer's own multi-process concurrency cases on
 Windows and Linux, and every tier plus the redocking validation on fresh `r2` images.

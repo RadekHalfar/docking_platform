@@ -607,3 +607,30 @@ def test_a_release_whose_unlink_keeps_failing_logs_and_does_not_raise(tmp_path, 
 
     assert lock_path.exists()
     assert "held.lock" in caplog.text
+
+
+def test_on_windows_a_refused_lock_create_is_busy_not_fatal(tmp_path, monkeypatch):
+    import common.file_io as file_io
+
+    lock_path = tmp_path / "job.lock"
+    real_open = os.open
+
+    def refused(path, *args, **kwargs):
+        if str(path) == str(lock_path):
+            raise PermissionError(13, "in use", str(path))
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(file_io, "_WINDOWS", True)
+    monkeypatch.setattr(os, "open", refused)
+    with pytest.raises(TimeoutError):
+        file_io.FileLock(lock_path, timeout=0.2).acquire()
+
+
+def test_releasing_twice_is_harmless(tmp_path):
+    from common.file_io import FileLock
+
+    lock = FileLock(tmp_path / "twice.lock")
+    lock.acquire()
+    lock.release()
+    lock.release()
+    assert not (tmp_path / "twice.lock").exists()

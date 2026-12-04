@@ -366,3 +366,7 @@ def test_the_runner_refuses_to_run_outside_its_container(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     assert redocking_run.main() == 2
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_pose_exactly_at_the_echo_floor_counts_as_searched():
+    assert redocking.echo_finding([0.0, redocking.ECHO_FLOOR_A]) is None

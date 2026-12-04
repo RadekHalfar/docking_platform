@@ -161,6 +161,25 @@ def test_tree_mtimes_cover_every_entry_and_skip_pycache(tmp_path):
     (tmp_path / "out" / "job" / "__pycache__").mkdir(parents=True)
     (tmp_path / "out" / "job" / "a.json").write_text("{}", encoding="utf-8")
 
-    found = harness.tree_mtimes(tmp_path, "out", "missing")
+    found = harness.tree_mtimes(tmp_path, "missing", "out")
 
     assert sorted(found) == ["out", "out/job", "out/job/a.json"]
+    assert found["out"] == (tmp_path / "out").stat().st_mtime_ns
+    assert found["out/job/a.json"] == (tmp_path / "out" / "job" / "a.json").stat().st_mtime_ns
+
+
+def test_the_owner_snapshot_asks_docker_exactly_this():
+    seen = []
+
+    def runner(argv, **kwargs):
+        seen.append((list(argv), kwargs))
+        out = "mcp-ui\n" if "ps" in argv else "/mcp-ui abc 2026-12-01T08:07:05Z\n"
+        return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+
+    harness.owner_containers(runner=runner)
+
+    assert [argv for argv, _ in seen] == [
+        ["docker", "ps", "-a", "--filter", "name=mcp-", "--format", "{{.Names}}"],
+        ["docker", "inspect", "--format", "{{.Name}} {{.Id}} {{.State.StartedAt}}", "mcp-ui"],
+    ]
+    assert all(kw == {"capture_output": True, "text": True, "timeout": 120} for _, kw in seen)

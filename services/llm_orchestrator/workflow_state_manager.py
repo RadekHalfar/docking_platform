@@ -127,16 +127,16 @@ class WorkflowStateManager:
         return self.checkpoints_dir / f"rev_{revision:06d}_{suffix}.json"
 
     def _commit_revision(
-        self, event_type: str, details: Dict[str, Any], build: Callable[[int], _RevisionFiles]
+        self, event_type: str, details: Dict[str, Any], build: Callable[[], _RevisionFiles]
     ) -> int:
         """Allocate the next Revision and write everything it consists of in
         one locked section, so concurrent writers (the GUI, the CLI, the
         orchestrator) can neither take the same number nor leave the
         "latest" files and the manifest disagreeing.
 
-        *build* gets the new Revision and returns its payload bodies and the
-        job.log line; each payload is stamped here with ``revision`` and
-        ``timestamp``. *build* runs under the lock, so what it reads (the previous
+        *build* returns the Revision's payload bodies and the job.log line;
+        each payload is stamped here with ``revision`` and ``timestamp``.
+        *build* runs under the lock, so what it reads (the previous
         parameters for a diff, a checkpoint to restore) is current. Order:
         checkpoints, manifest, "latest" files, job.log.
 
@@ -153,7 +153,7 @@ class WorkflowStateManager:
         with FileLock(self.manifest_lock_file):
             manifest = self._read_manifest()
             revision = manifest["current_revision"] + 1
-            bodies, log_message = build(revision)
+            bodies, log_message = build()
             timestamp = self._timestamp()
             payloads = {
                 kind: {"revision": revision, "timestamp": timestamp, **body}
@@ -248,7 +248,7 @@ class WorkflowStateManager:
         """Persist latest parameters and snapshot a new immutable revision."""
         parameters = with_default_parameters(parameters)
 
-        def build(revision: int) -> _RevisionFiles:
+        def build() -> _RevisionFiles:
             # Under the lock: the diff is against the parameters the previous
             # Revision actually left, not ones another writer is replacing.
             diff_message = self._format_parameters_diff(self.load_latest_parameters(), parameters, source)
@@ -262,7 +262,7 @@ class WorkflowStateManager:
         """Persist latest runtime state and snapshot a new immutable revision."""
         details = {"step": step}
 
-        def build(revision: int) -> _RevisionFiles:
+        def build() -> _RevisionFiles:
             return {"state": {"step": step, "state": runtime_state}},                 self._default_log_message("state_update", details)
 
         revision = self._commit_revision("state_update", details, build)
@@ -434,7 +434,7 @@ class WorkflowStateManager:
         restored: Dict[str, Any] = {}
         details = {"restored_from_revision": revision}
 
-        def build(new_revision: int) -> _RevisionFiles:
+        def build() -> _RevisionFiles:
             # Raises ValueError for an unknown Revision and CorruptJsonError
             # for a damaged one, before anything is written.
             restored.update(self.load_checkpoint(revision))

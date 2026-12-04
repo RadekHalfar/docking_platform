@@ -718,3 +718,61 @@ def test_a_refused_construction_creates_no_directory(tmp_path):
         WorkflowStateManager(job_dir)
 
     assert sorted(p.name for p in job_dir.iterdir()) == ["workflow_manifest.json"]
+
+
+def _fail_latest_write(monkeypatch, mgr, latest_path):
+    real_write = wsm_module.atomic_write_json
+
+    def failing(path, payload, *args, **kwargs):
+        if path == latest_path:
+            raise OSError("disk full")
+        return real_write(path, payload, *args, **kwargs)
+
+    monkeypatch.setattr(wsm_module, "atomic_write_json", failing)
+
+
+def test_a_lagging_parameters_copy_is_found_past_later_state_revisions(mgr, monkeypatch):
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    _fail_latest_write(monkeypatch, mgr, mgr.parameters_file)
+    mgr.save_parameters_checkpoint(PARAMS_B, source="edit")
+    monkeypatch.undo()
+    mgr.save_execution_state_checkpoint(STATE_A, step="dock")  # Revision 3: no parameters
+
+    assert mgr.load_latest_parameters()["center"] == PARAMS_B["center"]
+
+
+def test_a_lagging_state_copy_falls_back_to_its_checkpoint(mgr, monkeypatch):
+    mgr.save_execution_state_checkpoint(STATE_A, step="prepare")
+    _fail_latest_write(monkeypatch, mgr, mgr.state_file)
+    mgr.save_execution_state_checkpoint(STATE_B, step="dock")
+
+    assert mgr.load_latest_state() == STATE_B
+
+
+def test_the_lagging_copy_check_skips_malformed_events(mgr, monkeypatch):
+    import json as _json
+
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    _fail_latest_write(monkeypatch, mgr, mgr.parameters_file)
+    mgr.save_parameters_checkpoint(PARAMS_B, source="edit")
+    monkeypatch.undo()
+    manifest = _json.loads(mgr.manifest_file.read_text(encoding="utf-8"))
+    manifest["events"] += ["not an event", {"revision": "3"}, {"revision": True}]
+    mgr.manifest_file.write_text(_json.dumps(manifest), encoding="utf-8")
+
+    assert mgr.load_latest_parameters()["center"] == PARAMS_B["center"]
+
+
+def test_a_bool_revision_is_not_read_as_revision_one(mgr):
+    import json as _json
+
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    copy = _json.loads(mgr.parameters_file.read_text(encoding="utf-8"))
+    copy["revision"] = 0
+    copy["parameters"] = {**copy["parameters"], "center": [9.0, 9.0, 9.0]}
+    mgr.parameters_file.write_text(_json.dumps(copy), encoding="utf-8")
+    manifest = _json.loads(mgr.manifest_file.read_text(encoding="utf-8"))
+    manifest["events"] = [{"revision": True}]
+    mgr.manifest_file.write_text(_json.dumps(manifest), encoding="utf-8")
+
+    assert mgr.load_latest_parameters()["center"] == [9.0, 9.0, 9.0]

@@ -149,3 +149,18 @@ def test_the_pointer_has_mode_0644_and_a_failed_write_leaves_nothing(tmp_path):
         with pytest.raises(OSError, match="disk gone"):
             write_current_run(tmp_path, "r2")
     assert list(tmp_path.iterdir()) == []
+
+
+def test_the_pointer_is_0644_whatever_the_umask(tmp_path):
+    import os
+    import stat
+    import sys
+
+    if sys.platform == "win32":
+        pytest.skip("POSIX permission bits")
+    old = os.umask(0)
+    try:
+        write_current_run(tmp_path, "r1")
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(os.stat(tmp_path / RUN_POINTER_NAME).st_mode) == 0o644

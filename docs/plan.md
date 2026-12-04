@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/plan-stage 5` (A4 — redocking validation harness). Stage 4 was accepted on 2026-12-03; its open items are in `.scratch/stage4-findings/issues/` and Future Work.
+**Next step:** owner: review the design and acceptance checks, then `/approve-stage 5`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -121,6 +121,36 @@ first, then state integrity, then the ports and contracts an L3 system owes.
   flag. That is needed because the client timeout (at least 300 s) usually fires long before the
   server's tool timeout (3600 s). This brings an M2 change into Stage 4. Rejected: deferring it to
   Stage 15.
+- 2026-12-03 — The validation set is 1HSG, 6W63 and 1STP (owner, during Stage 5 design), replacing
+  the 6LU7 and 3PTB of the 2026-12-01 decision, because neither can carry the evidence that
+  decision asked for. 6LU7's N3 inhibitor is a six-residue chain (HETATM `02J`/`PJE`/`010` plus
+  ALA-VAL-LEU, 49 heavy atoms) covalently bonded to Cys145 (`LINK SG CYS A 145 — C20 PJE C 5`,
+  1.79 Å): no single RCSB ideal SDF can rebuild it, Vina docks non-covalently, and pdb2pqr would
+  keep its ALA-VAL-LEU in the receptor. 3PTB's receptor can only be built by the labelled fallback
+  (`charges: none`), because pdb2pqr writes trypsin's insertion-coded residues 184A/188A/221A and
+  Meeko 0.8's `Polymer.from_pqr_string` parses that field with `int()`. 6W63 keeps the Mpro
+  chemistry with a non-covalent single-component ligand (X77, 34 heavy atoms) and 1STP keeps the
+  small-rigid-ligand case (biotin, 16 heavy atoms); both reach `meeko_polymer` with `charges: amber`
+  and `ph_method: propka`, and both measured well inside 2.0 Å. Rejected: fixing the insertion-code
+  fallback first (M1 preparation code that Stage 5 is scoped out of, and 3ERT shows a second
+  fallback cause), and keeping either complex as a documented miss (the gate would then cover two
+  complexes, not three). Both fallback causes are filed in `.scratch/stage5-findings/issues/`.
+- 2026-12-04 — The redocking gate is a best-of-three, and the affinity tolerance is ±1.0 on the
+  median (owner, during Stage 5 design, replacing the per-complex tolerance decided the day before
+  on numbers that turned out to be optimistic). A redocking RMSD must be measured in place
+  (`rdMolAlign.CalcRMS`), not after superposition (`GetBestRMS`), which the first draft of the
+  design used: aligned, a pose with the right conformation in the wrong place scores 0.0. With the
+  corrected measurement the default PSO search fails outright about one run in five on 1HSG
+  (5.95 Å) and 1STP (7.83 Å), while every complex's best of five repeats stayed ≤ 1.27 Å, and
+  raising `population` to 8000 shrank the outlier without changing its rate. So the gate is: at
+  least one of three repeats of the product-default PSO search within 2.0 Å, with the median of the
+  three recorded as the drift signal, ±1.0 kcal/mol on the median affinity (the spread among runs
+  that found the pose was ≤ 0.8; a failed search drops the affinity 1.5–2.3) and ±0.5 on the single
+  Vina run (spread ≤ 0.31). Rejected: a median-of-three gate (≈ 11% flake per complex at the
+  measured miss rate) and an every-repeat gate (fails today). Vina mode is gated per complex —
+  1HSG and 1STP at 2.0 Å, 6W63 recorded without a mode-1 gate, because Vina ranks an X77 pose
+  6.19–6.23 Å from the crystal pose first in 8 of 10 runs at an unchanged affinity (its best of
+  nine modes is 1.1–1.7 Å), and exhaustiveness 32 did not change it.
 - 2026-12-03 — Duplicate ligand stems are refused, not suffixed (agent, during Stage 4 design): a
   suffix would change the ligand id that results, pose files and Comparison rows are keyed by, and
   the workflow itself never produces duplicates.
@@ -128,7 +158,7 @@ first, then state integrity, then the ports and contracts an L3 system owes.
 **Quality attributes** (each checkable, each mapped to a stage or review)
 | ID | Attribute | Target | Proven by |
 |---|---|---|---|
-| Q1 | Scientific integrity | No tool reports success for output its own validator would reject; a parameter that is not applied says so in the result; the receptor PDBQT carries real AutoDock atom types and partial charges | Stages 2, 3, 4 exit criteria; Stage 5 redocking (best pose ≤ 2.0 Å RMSD, affinity within the recorded tolerance); correctness pass of every Tier-2; R11 |
+| Q1 | Scientific integrity | No tool reports success for output its own validator would reject; a parameter that is not applied says so in the result; the receptor PDBQT carries real AutoDock atom types and partial charges | Stages 2, 3, 4 exit criteria; Stage 5 redocking (best pose ≤ 2.0 Å in-place RMSD, affinity within the recorded tolerance); correctness pass of every Tier-2; R11 |
 | Q2 | State integrity | A corrupt, concurrent or interrupted write never loses Revision history, and no Pose is ever labelled with Parameters that did not produce it | Stages 6, 6b, 8, 9, 10 exit criteria; R2, R3; R9 |
 | Q3 | Front-end parity | The same Session command yields the same decision in the CLI and the GUI, proven by one shared suite run against both front ends | Stages 10, 20 exit criteria; R10 |
 | Q4 | Portability | Adding an LLM provider or faking the tool services is a new adapter, a passing contract suite and a config entry — no use-case change | Stages 11, 13, 14, 22 exit criteria; architecture pass of every Tier-2 |
@@ -149,7 +179,7 @@ and not in CI, because they need the Moldina binary and real containers.
 | # | Finding | Why it matters | Resolution |
 |---|---|---|---|
 | CF-1 | The 10 high R0 findings all report success for wrong output or lost state; the suite passes with every one of them present (R0-41) | A green suite is currently no evidence of correct behaviour | Every **defect** stage fixes its named findings test-first, each with a regression test (G2, tdd); R0-41 is discharged by that rule, not by one stage |
-| CF-2 | "Trustworthy scores" had no checkable definition — R0 recommended either real chemistry or an honest "not applied" flag, and the plan cannot leave that open | Without a measured criterion, Stage 2 could close with output nobody can defend | Owner decided real chemistry; Stage 5 makes it checkable (2.0 Å RMSD on 6LU7, 1HSG, 3PTB) with an affinity tolerance and a pre-agreed stop-and-decide branch on a miss |
+| CF-2 | "Trustworthy scores" had no checkable definition — R0 recommended either real chemistry or an honest "not applied" flag, and the plan cannot leave that open | Without a measured criterion, Stage 2 could close with output nobody can defend | Owner decided real chemistry; Stage 5 makes it checkable (2.0 Å in-place best-pose RMSD on 1HSG, 6W63, 1STP, best of three repeats of the default search) with an affinity tolerance on the median and a pre-agreed stop-and-decide branch on a miss |
 | CF-3 | Fixing the receptor changes every affinity the platform has produced; saved bundles from before and after would sit side by side with nothing to tell them apart | A silent comparison across preparation versions is a new scientific defect introduced by the fix | Stage 2 records `preparation_version` plus the charge and pH method in every result and warns in the Comparison view |
 | CF-4 | R0 planned behaviour-unchanged refactor stages, but groups T, A and B exist to change behaviour | One exit-criteria template cannot serve both, and "characterisation green" would forbid the fixes | Every stage is labelled **tooling**, **defect** or **structural** (see the Stages legend) |
 | CF-5 | Every image is built `FROM mcp-docking-base`, which installs one shared `requirements.txt`, so the new chemistry dependencies would grow five images — including `rcsb-downloader`, `moldina-runner` and the UI, which never import them | A silent image regression would undo delivered lean-install work, and a criterion that only *records* a size delta can never fail | Stage 1 splits the base and gives each service its own pinned extras; Stages 2, 3 and 18 carry a size *ceiling* per image, with the two non-chemistry services and the UI image required not to grow |
@@ -221,7 +251,7 @@ adds mutation testing on each stage's changed files.
 | 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | DONE (2026-12-03) | [stage](stages/3/stage.md) |
 | R1 | Review: Stages 1–3 (Tier 2) | DONE (2026-12-03) | [stage](stages/R1/stage.md) |
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | DONE (2026-12-03) | [stage](stages/4/stage.md) |
-| 5 | A4 — redocking validation harness: three known complexes, ≤ 2.0 Å, affinity baseline (defect) | NOT STARTED | [stage](stages/5/stage.md) |
+| 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | AWAITING APPROVAL | [stage](stages/5/stage.md) |
 | 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | NOT STARTED | [stage](stages/6/stage.md) |
 | R2 | Review: Stages 4–6 (Tier 2) | NOT STARTED | [stage](stages/R2/stage.md) |
 | 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | NOT STARTED | [stage](stages/6b/stage.md) |
@@ -258,7 +288,9 @@ Fixes between stages: [devlog](devlog.md). Ids are unique in the repo.
 
 # Known issues
 Open defects live in the issue tracker: `.scratch/r0-baseline/issues/` (one file per R0 stage
-group). Each stage header names the issue file and the finding ids it closes; the issue file's
+group), plus the per-stage folders `.scratch/stage1-findings/` and `.scratch/stage4-findings/`. The
+two findings below were measured while designing Stage 5, before a work item was open, so they sit
+here until `/approve-stage 5` lets them be filed. Each stage header names the issue file and the finding ids it closes; the issue file's
 `Status:` line moves when the stage closes.
 
 Aliases from the R0 report, so no id looks unassigned: SEC-06 is R0-57 and SEC-12 is R0-56 (both
@@ -271,6 +303,8 @@ rule for every defect stage rather than owned by one stage.
 | Issue | Where | Found in | Recommendation |
 |---|---|---|---|
 | R0-78, accepted as a documented risk: `MoldinaRunner` is built lazily without a lock, so two threads can both probe | `services/moldina_runner/server.py:57-66` | R0 | Leave: the duplicate work is a benign double probe. Revisit only if construction gains a side effect |
+| A receptor with residue insertion codes falls back to the untrustworthy writer: pdb2pqr writes trypsin's 184A/188A/221A unchanged and Meeko 0.8's `Polymer.from_pqr_string` parses that field with `int()`, so `charges: none` and `ph_applied: false` (measured on 3PTB, `mcp-protein-preparer:stage4`, 2026-12-03). The result is honest, but the chymotrypsin-numbered proteases can never reach the real path | `services/protein_preparer/receptor.py` | Stage 5 design | Renumber insertion-coded residues between pdb2pqr and Meeko and report the mapping; M1 code, so not this stage. Moves to `.scratch/stage5-findings/issues/` once a work item is open |
+| A second receptor-fallback cause carries no actionable reason: `fallback_reason: "pdb2pqr exited 1: RuntimeError"` (measured on 3ERT, same images and date) names only the exception class, so whether the receptor is preparable is unknown | `services/protein_preparer/` | Stage 5 design | Carry pdb2pqr's bounded stderr tail into `fallback_reason`, then re-measure 3ERT; M1 code. Moves to the issue tracker with the one above |
 
 # Future Work
 | Item | Reason deferred | Trigger to revisit | Links |

@@ -45,6 +45,36 @@ def test_atomic_write_json_applies_a_mode_and_otherwise_keeps_the_umask_default(
     assert plain.stat().st_mode & 0o777 == 0o666 & ~_umask()
 
 
+def test_atomic_write_json_leaves_no_temp_file_when_the_dump_fails(tmp_path):
+    target = tmp_path / "manifest.json"
+    target.write_text('{"kept": 1}', encoding="utf-8")
+
+    with pytest.raises(TypeError):
+        atomic_write_json(target, {"bad": object()})
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["manifest.json"]
+    assert load_json_dict(target) == {"kept": 1}
+
+
+def test_atomic_write_json_retries_a_transient_permission_error_on_replace(tmp_path, monkeypatch):
+    """Windows refuses a replace while another writer replaces the same target."""
+    target = tmp_path / "manifest.json"
+    real_replace = os.replace
+    failures = iter([PermissionError(13, "busy"), PermissionError(13, "busy")])
+
+    def flaky_replace(src, dst):
+        failure = next(failures, None)
+        if failure is not None:
+            raise failure
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", flaky_replace)
+    atomic_write_json(target, {"n": 1})
+
+    assert load_json_dict(target) == {"n": 1}
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["manifest.json"]
+
+
 def _umask() -> int:
     import os
 

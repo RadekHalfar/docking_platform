@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -17,25 +18,50 @@ def atomic_write_json(
 ) -> None:
     """Atomically write a JSON dictionary to disk.
 
-    The write is performed via a temporary file in the same directory and a
-    final ``os.replace`` to avoid partial writes. With *mode* (e.g. ``0o600``
-    for a file holding a secret), the temporary file gets it before it
-    replaces *path*, so the file is never readable by others.
+    The payload goes to a temporary file of its own beside *path*, which then
+    replaces *path*, so a reader sees the old file or the new one, never part
+    of one, and concurrent writers never share a temporary file. Any failure
+    removes the temporary file and leaves *path* as it was.
+
+    The temporary file is always new, created with *mode* (e.g. ``0o600`` for
+    a file holding a secret, so it is never readable by others) or else
+    ``0o666``; the umask applies to both, so a shared file stays readable by
+    the other uid as before.
     """
     output_path = Path(path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    tmp_path = output_path.with_suffix(output_path.suffix + ".tmp")
-    if mode is None:
-        handle = open(tmp_path, "w", encoding="utf-8")
-    else:
-        # Created with the mode, and chmod'ed in case a leftover temp file
-        # from a crashed write already existed with another one.
-        handle = os.fdopen(os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "w", encoding="utf-8")
-        os.chmod(tmp_path, mode)
-    with handle as f:
-        json.dump(payload, f, indent=indent)
-    os.replace(tmp_path, output_path)
+    tmp_path = output_path.parent / f".{output_path.name}.{uuid.uuid4().hex}.tmp"
+    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if mode is None else mode)
+    try:
+        try:
+            handle = os.fdopen(fd, "w", encoding="utf-8")
+        except BaseException:
+            os.close(fd)
+            raise
+        with handle as f:
+            json.dump(payload, f, indent=indent)
+        _replace_with_retry(tmp_path, output_path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+# On Windows, os.replace onto a target that another writer is replacing at
+# that moment raises PermissionError; on Linux the first attempt succeeds.
+_REPLACE_ATTEMPTS = 20
+_REPLACE_RETRY_SECONDS = 0.01
+
+
+def _replace_with_retry(source: Path, target: Path) -> None:
+    for attempt in range(_REPLACE_ATTEMPTS):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == _REPLACE_ATTEMPTS - 1:
+                raise
+            time.sleep(_REPLACE_RETRY_SECONDS)
 
 
 class JsonFileError(Exception):

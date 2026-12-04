@@ -294,3 +294,35 @@ def assert_refused(change, expected, replace_whole=False):
     with pytest.raises(redocking.RedockingSetupError) as caught:
         redocking.load_baseline(_write(payload))
     assert expected in str(caught.value), caught.value
+
+
+# ---------------------------------------------------------------------------
+# The tier's repeat counts
+# ---------------------------------------------------------------------------
+
+def test_the_repeat_counts_come_from_the_baseline():
+    from tools import redocking_run
+
+    baseline = {"tier_repeats": {"moldina": 3, "vina": 1}}
+    assert redocking_run.tier_repeats(baseline, {}) == {"moldina": 3, "vina": 1}
+
+
+def test_the_pso_repeats_can_be_overridden_for_a_quick_run():
+    """`DOCKING_VALIDATION_REPEATS` is for a faster or longer look at the PSO spread; the Vina
+    cross-check always runs once, and the committed baseline stays the default."""
+    from tools import redocking_run
+
+    baseline = {"tier_repeats": {"moldina": 3, "vina": 1}}
+    assert redocking_run.tier_repeats(baseline, {"DOCKING_VALIDATION_REPEATS": "5"}) == \
+        {"moldina": 5, "vina": 1}
+
+
+@pytest.mark.parametrize("value", ["0", "-2", "", "three", "2.5"])
+def test_an_override_that_is_not_a_positive_count_is_refused(value):
+    """A silently ignored override would make the recorded repeat count a lie about the run."""
+    from tools import redocking_run
+
+    with pytest.raises(redocking.RedockingSetupError) as caught:
+        redocking_run.tier_repeats({"tier_repeats": {"moldina": 3, "vina": 1}},
+                                   {"DOCKING_VALIDATION_REPEATS": value})
+    assert "DOCKING_VALIDATION_REPEATS" in str(caught.value)

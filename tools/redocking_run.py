@@ -54,6 +54,31 @@ PREPARE_TIMEOUT_S = 900
 DOCK_TIMEOUT_S = 3600
 
 
+def tier_repeats(baseline: dict[str, Any], env: dict[str, str]) -> dict[str, int]:
+    """How many repeats each algorithm gets: the baseline's `tier_repeats`, unless
+    `DOCKING_VALIDATION_REPEATS` overrides the PSO count.
+
+    Only the PSO count is overridable, because only it is a sample of a stochastic search; the
+    Vina cross-check is near-deterministic and runs once. An unusable override is refused rather
+    than ignored, since the report records the repeat count it claims to have run.
+    """
+    counts = {str(key): int(value) for key, value in baseline["tier_repeats"].items()}
+    raw = env.get("DOCKING_VALIDATION_REPEATS")
+    if raw is None or raw == str(counts.get("moldina")):
+        return counts
+    try:
+        wanted = int(raw)
+    except ValueError:
+        raise RedockingSetupError(
+            f"DOCKING_VALIDATION_REPEATS is {raw!r}; it names how many PSO repeats to run"
+        ) from None
+    if wanted < 1:
+        raise RedockingSetupError(
+            f"DOCKING_VALIDATION_REPEATS is {raw!r}; at least one repeat has to run"
+        )
+    return {**counts, "moldina": wanted}
+
+
 class MeasurementFailed(RuntimeError):
     """One complex could not be measured; the others still are, and the report says why."""
 
@@ -220,10 +245,12 @@ def main() -> int:
     WORK.mkdir(parents=True, exist_ok=True)
     SHARED.mkdir(parents=True, exist_ok=True)
     baseline = load_baseline(WORK / "baseline.json")
+    repeats = tier_repeats(baseline, dict(os.environ))
     report: dict[str, Any] = {
         "project": os.environ.get("DOCKING_VALIDATION_PROJECT", ""),
         "image_tag": os.environ.get("DOCKING_IMAGE_TAG", ""),
         "baseline_measured": baseline.get("measured"),
+        "tier_repeats": repeats,
         "complexes": [],
     }
     started = time.monotonic()
@@ -232,7 +259,7 @@ def main() -> int:
         pdb_id = str(complex_entry["pdb_id"]).upper()
         print(f"=== {pdb_id}", flush=True)
         try:
-            measured = measure(complex_entry, baseline["tier_repeats"])
+            measured = measure(complex_entry, repeats)
         except (MeasurementFailed, RedockingSetupError, LookupError, OSError) as failure:
             measured = {"pdb_id": pdb_id, "error": f"{type(failure).__name__}: {failure}"}
             failures.append(measured["error"])

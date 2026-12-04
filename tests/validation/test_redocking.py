@@ -83,7 +83,12 @@ def measured(tmp_path_factory) -> dict:
             "chem-runner", "python", "-I", "tools/redocking_run.py",
             env={"DOCKING_VALIDATION_PROJECT": stack.project,
                  "DOCKING_IMAGE_TAG": tag,
-                 "DOCKING_VALIDATION_WORK": "/report"},
+                 "DOCKING_VALIDATION_WORK": "/report",
+                 # Forwarded, not read here: the measuring container decides how many repeats it
+                 # runs, and the report records the count it used.
+                 "DOCKING_VALIDATION_REPEATS": os.environ.get(
+                     "DOCKING_VALIDATION_REPEATS",
+                     str(baseline["tier_repeats"]["moldina"]))},
             volumes=(f"{work}:/report",),
         )
 

@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: review the design and acceptance checks, then `/approve-stage 5`.
+**Next step:** owner: review the design and acceptance checks, then `/approve-stage 5`. The validation set changed to 1HSG, 6W63 and 1STP, and the gate is the best of three repeats of the default search — both decided on measured numbers during the design (see Decisions and `docs/stages/5/stage.md`).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

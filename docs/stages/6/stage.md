@@ -1,6 +1,8 @@
 # Stage 6 — B1: file I/O and Revision allocation
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
+
+Design approved 2026-12-04 (owner, no changes requested).
 
 Kind: **defect** · Module: M2 (plus the `moldina-runner` input check, M1) · Closes: R0-4, R0-11,
 R0-12, R0-15, R0-19 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`)

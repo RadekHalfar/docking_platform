@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** build Stage 6 test-first (slice 1: `load_json_dict` three cases), until `tests/acceptance/6` and `tests/characterization/6` pass; then `/close-stage 6`.
+**Next step:** `/close-stage 6`: all six slices are committed, and `tests/acceptance/6` and `tests/characterization/6` pass on the host and in Linux (the GUI Load check in the GUI tier).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -314,7 +314,9 @@ rule for every defect stage rather than owned by one stage.
 | `ui/results.py::make_affinity_chart_figure` has 57 surviving mutants (the whole plotly figure: axis titles, colours, hover text, the height formula) | Nothing asserts the figure's contents, only that one is produced; it is presentation with no decision in it, and neither Stage 2 nor Stage 3 touched it. Stage 3's close reproduced the same 57, so the count is stable and plotly's absence from the host tier is the cause | The chart gains a decision (a threshold line, a colour that means something), or a rendering bug is reported | Stage 2 close report; Stage 3 close report; `tests/test_ui_results_rendering.py` |
 | R1-12: the repo-write guard names no writer, and a guard test writes its probe into the live `orchestrator_output/` | Only a false red when another process writes into the tree during a run; no defect reaches a user | A live-stack write is seen to fail a run | R1 report; `tests/suite_plugin.py::repo_entries` comment |
 | R1-19: `ratchet.py check` compares counts, not sets, and reads a file deleted at HEAD as 0 | Only a hand-edited lateral move escapes it; `baseline` refuses new pairs | The next change to the ratchet, or before Stage 20 takes it to 0 | R1 report; `tools/ratchet.py::cmd_check` comment |
-| R1-23: `build_receptor` writes the PDBQT, then the PDB, so an `OSError` on the second leaves a lone PDBQT | Needs a disk failure between two writes | Stage 6's atomic-write work, or a lone receptor PDBQT is seen | R1 report; `services/protein_preparer/receptor.py::build_receptor` comment |
+| R1-23: `build_receptor` writes the PDBQT, then the PDB, so an `OSError` on the second leaves a lone PDBQT | Needs a disk failure between two writes; Stage 6's atomic write is JSON-only, so it does not reach these two structure files | A lone receptor PDBQT is seen, or the next change to `build_receptor` | R1 report; `services/protein_preparer/receptor.py::build_receptor` comment |
+| Rebuild a Job's manifest from its checkpoints | Stage 6 refuses a corrupt or missing manifest and keeps the history intact, but the Job stays blocked until someone restores the file by hand | A corrupt or missing manifest is seen on real data | Stage 6 design, Risks |
+| `fsync` before the atomic replace | A power loss can still leave a zero-length JSON file on some filesystems; since Stage 6 that reads as corrupt and is refused, not overwritten. `fsync` costs every write on the Docker Desktop volume | A truncated JSON file is seen after a crash | Stage 6 design, Risks |
 
 | R1-28: the two preparers resolve output-name collisions in opposite ways (receptor renames, ligand refuses) | Both are honest; the choice needs one policy decision | The next change to ligand output naming | R1 report; `services/ligand_preparer/__init__.py::_check_output_free` docstring |
 | R1-29's remainder: two `tool_versions` probes, hand-sliced PDB columns beside `common/pdb_geometry`, the fallback's wide public RDKit steps (narrowing them needs `/amend-acceptance 2`) | No defect behind them | When the files are next touched (with the R0 standards row below) | R1 report; deepening candidates R1-A-5, R1-A-6 |

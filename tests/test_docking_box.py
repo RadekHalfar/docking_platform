@@ -59,3 +59,45 @@ def test_the_reasons_name_the_problem():
     assert center_issue("1,2,3") == "expected a list of 3 numbers, got str"
     with pytest.raises(ValueError, match=r"^center: expected 3 numbers, got 2$"):
         require_docking_box([1, 2], [20, 20, 20])
+
+
+def _tool_call(server, **arguments):
+    return server.app.test_client().post("/mcp", json={
+        "jsonrpc": "2.0", "id": "t", "method": "tool_call",
+        "params": {"name": "run_docking", "arguments": {
+            "receptor_path": "/r.pdbqt", "ligand_paths": ["/l.pdbqt"], "output_dir": "/out", **arguments,
+        }},
+    }).get_json()
+
+
+def test_the_run_docking_tool_hands_the_runner_tuples(tmp_path):
+    """run_moldina_docking takes tuples; JSON brings lists."""
+    from unittest.mock import MagicMock
+
+    from services.moldina_runner.server import MoldinaRunnerServer
+
+    server = MoldinaRunnerServer(port=0, host="127.0.0.1", cache_dir=str(tmp_path))
+    server.runner = MagicMock()
+    server.runner.run_moldina_docking.return_value = {"status": "ok"}
+    server.setup_tools()
+
+    reply = _tool_call(server, center=[1, 2, 3], box_size=[20, 21, 22])
+
+    assert "error" not in reply, reply
+    call = server.runner.run_moldina_docking.call_args.kwargs
+    assert (call["center"], call["box_size"]) == ((1, 2, 3), (20, 21, 22))
+
+
+def test_the_run_docking_tool_lets_the_runner_name_a_non_list_box(tmp_path):
+    from services.moldina_runner import MoldinaRunner
+    from services.moldina_runner.server import MoldinaRunnerServer
+
+    server = MoldinaRunnerServer(port=0, host="127.0.0.1", cache_dir=str(tmp_path))
+    with patch("services.moldina_runner.platform.system", return_value="Linux"):
+        server.runner = MoldinaRunner(cache_dir=str(tmp_path / "c"), moldina_path=str(tmp_path / "moldina"))
+    server.setup_tools()
+
+    reply = _tool_call(server, center=5, box_size=[20, 20, 20])
+
+    assert reply["error"]["code"] == -32000
+    assert "center: expected a list of 3 numbers, got int" in reply["error"]["message"], reply

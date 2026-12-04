@@ -66,6 +66,14 @@ class MoldinaRunnerServer(MCPServer):
                     logger.error(f"Failed to initialize MoldinaRunner: {e}")
                     raise
             
+            # run_moldina_docking takes tuples; JSON brings lists. Anything
+            # else goes through unchanged, so the runner refuses it naming the
+            # field (common/docking_box) instead of tuple() raising TypeError.
+            if isinstance(center, list):
+                center = tuple(center)
+            if isinstance(box_size, list):
+                box_size = tuple(box_size)
+
             logger.info(f"Running {docking_algorithm} docking: {len(ligand_paths)} ligands")
             
             # Run docking

@@ -1,4 +1,4 @@
-# The mypy baseline says 69 errors; the code at `stage-6-start` already has 70
+# The mypy baseline says 69 errors; CI has printed 71 since before Stage 6
 
 Status: open (needs triage)
 Found in: Stage 6 close, 2026-12-04. Pre-existing, not introduced by Stage 6.
@@ -19,3 +19,10 @@ packages it installs (`requirements.txt`) rather than from a code change.
 ## Recommendation
 Read the CI `types` job's last count. If it says 70, set the baseline to 70 and record when the
 count rose. If it says 69, record which stub package makes the difference.
+
+## Comments
+- 2026-12-04, after the Stage 6 push: the CI `types` job prints `Found 71 errors in 8 files` on
+  both `docs(plan): accept 5` (run 47321209194) and `docs(plan): accept 6` (run 47346745051), next
+  to `baseline: 69 errors`. So the gap is two errors, it predates Stage 6, and the container count
+  (70) differs from CI only because CI installs the full `requirements.txt` stubs. Recommendation
+  unchanged: set the baseline to CI's 71 and find which commit raised it from 69.

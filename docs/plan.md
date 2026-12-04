@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/plan-stage 6b` (B1b — orchestrator inputs, config bounds and tolerant readers; its scope now also carries R2-28 and R2-30). R2 was accepted on 2026-12-04. Open items: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`; the empty host folders `C:/report` and `C:/app` (with `cache/validation`) left by a docs-audit run.
+**Next step:** owner: `/plan-stage 6b` (B1b — orchestrator inputs, config bounds and tolerant readers; its scope now also carries R2-28 and R2-30). R2 was accepted on 2026-12-04. Open item: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
 eport` and `C:pp\cachealidation` folders a docs-audit run left on the host.
 
 # Context
@@ -331,6 +331,7 @@ rule for every defect stage rather than owned by one stage.
 | R2-31: `run_moldina_docking` forwards 14 positional settings to `_run_claimed` for one `try/finally` | Clarity only | The next edit of `run_moldina_docking` | R2 report; comment above `run_moldina_docking` |
 | R2-32: `_search_top_hit` repeats half of `resolve_ligand_name`, and the per-ligand download loop carries an error across three branches | Clarity only | The next change to name resolution | R2 report; `services/rcsb_downloader/__init__.py::_search_top_hit` docstring |
 | R2-48: `note` and the multi-molecule fields are emitted by ligand-preparer but not declared in its v1 schema (open, so it validates) | An additive schema change belongs with the contract work | Stage 14 | R2 report; `docs/contracts/ligand-preparer.md` result table |
+| `tests/acceptance/4/test_stage4_docs_and_contracts.py::test_the_contract_checker_passes_on_this_repository` fails inside `mcp-docking-base`, which has no `jsonschema` | `common` deliberately has no extra runtime dependencies, and no CI job or documented command runs `tests/acceptance/4` in the base image; it passes on the host and in CI's `contracts` job. A skip would change a frozen spec test (`/amend-acceptance 4`) | A CI job or documented command runs `tests/acceptance/4` inside the base image | R2 report, close report item 2 |
 | mutmut 3.9 deprecation warnings for `paths_to_mutate` and `tests_dir` | Only warnings; the run works | The next change to the mutation tooling | `pyproject.toml` `[tool.mutmut]` |
 | The ruff baseline's remaining suppressions | Stage 1 adopts ruff with today's violations suppressed so new ones fail | Each suppression goes when its file is next touched; the count can only shrink (Stage 1's CI check) | `ruff.toml` baseline |
 | R0 standards items with no defect behind them: f-string logging, trailing whitespace, unused imports, emoji in CLI output, prompt text in logic files, the four over-long modules | Mechanical or stylistic; ruff's baseline covers the mechanical ones | When the file is next touched; the over-long modules shrink as Stages 10, 15 and 20 move code out | R0 report "Standards" |

@@ -49,6 +49,7 @@ class ManifestMissingError(ValueError):
 # What one Revision writes: its payload per checkpoint kind ("parameters",
 # "state") and the job.log line.
 _RevisionFiles = Tuple[Dict[str, Dict[str, Any]], str]
+_CHECKPOINT_KINDS = ("parameters", "state")
 
 
 class WorkflowStateManager:
@@ -83,13 +84,17 @@ class WorkflowStateManager:
         self.manifest_file = self.job_dir / "workflow_manifest.json"
         self.manifest_lock_file = self.job_dir / ".workflow_manifest.lock"
         self.checkpoints_dir = self.job_dir / "checkpoints"
-        ensure_shared_directory(self.checkpoints_dir)
 
         # Under the lock, so two managers opening a new Job cannot both
-        # write a fresh manifest over the other's first Revision.
+        # write a fresh manifest over the other's first Revision. The
+        # manifest is checked before checkpoints/ is created, so a refused
+        # Job is left exactly as it was found.
         with FileLock(self.manifest_lock_file):
             if self._load_manifest() is None:
+                ensure_shared_directory(self.checkpoints_dir)
                 self._write_manifest({"current_revision": 0, "events": []})
+            else:
+                ensure_shared_directory(self.checkpoints_dir)
 
     @staticmethod
     def _timestamp() -> str:
@@ -130,41 +135,89 @@ class WorkflowStateManager:
         orchestrator) can neither take the same number nor leave the
         "latest" files and the manifest disagreeing.
 
-        *build* gets the new Revision and returns its payloads and job.log
-        line; it runs under the lock, so what it reads (the previous
+        *build* gets the new Revision and returns its payload bodies and the
+        job.log line; each payload is stamped here with ``revision`` and
+        ``timestamp``. *build* runs under the lock, so what it reads (the previous
         parameters for a diff, a checkpoint to restore) is current. Order:
-        checkpoints, manifest, "latest" files, job.log -- a failure before
-        the manifest is written records no Revision, so every Revision the
-        manifest lists has its checkpoint. A checkpoint orphaned by a crash
-        before the manifest write is overwritten by the next commit.
+        checkpoints, manifest, "latest" files, job.log.
+
+        - A failure before the manifest is written records no Revision, so
+          every Revision the manifest lists has its checkpoint. A checkpoint
+          that failure orphaned is removed by the next commit, whatever kind
+          that commit writes, so it never joins another Revision.
+        - Once the manifest is written the Revision exists: a failure writing
+          a "latest" copy or the job.log line is logged, not raised (a raise
+          would make the caller record the same Revision again), and the
+          ``load_latest_*`` readers fall back to the Revision's checkpoint
+          while the copy lags.
         """
         with FileLock(self.manifest_lock_file):
             manifest = self._read_manifest()
             revision = manifest["current_revision"] + 1
-            payloads, log_message = build(revision)
+            bodies, log_message = build(revision)
+            timestamp = self._timestamp()
+            payloads = {
+                kind: {"revision": revision, "timestamp": timestamp, **body}
+                for kind, body in bodies.items()
+            }
 
+            for kind in _CHECKPOINT_KINDS:
+                if kind not in payloads:
+                    self._checkpoint_path(revision, kind).unlink(missing_ok=True)
             for kind, payload in payloads.items():
                 atomic_write_json(self._checkpoint_path(revision, kind), payload)
 
             manifest["current_revision"] = revision
             manifest["events"].append({
                 "revision": revision,
-                "timestamp": self._timestamp(),
+                "timestamp": timestamp,
                 "event_type": event_type,
                 "details": details,
             })
             self._write_manifest(manifest)
 
             for kind, payload in payloads.items():
-                atomic_write_json(self._latest_file(kind), payload)
+                latest = self._latest_file(kind)
+                try:
+                    atomic_write_json(latest, payload)
+                except OSError as exc:
+                    logger.warning(f"Revision {revision} is recorded, but writing {latest} failed: {exc}")
 
             # job.log is the one place a session's whole timeline reads
             # end-to-end; written under the lock so its lines keep Revision order.
-            append_job_log(self.job_dir, "INFO", log_message)
+            try:
+                append_job_log(self.job_dir, "INFO", log_message)
+            except OSError as exc:
+                logger.warning(f"Revision {revision} is recorded, but its job.log line was not written: {exc}")
         return revision
 
     def _latest_file(self, kind: str) -> Path:
         return self.parameters_file if kind == "parameters" else self.state_file
+
+    def _latest_payload(self, kind: str) -> Optional[Dict[str, Any]]:
+        """The "latest" copy of *kind*, or the checkpoint of the newest
+        Revision that wrote *kind* when the copy is older (its write failed
+        after that Revision was recorded). Read tolerantly, like the copy: a
+        missing or unreadable copy is None, as it always was."""
+        payload = load_json_dict_or_none(self._latest_file(kind))
+        copied = payload.get("revision") if payload else None
+        if not isinstance(copied, int) or isinstance(copied, bool):
+            return payload
+        manifest = load_json_dict_or_none(self.manifest_file) or {}
+        events = manifest.get("events")
+        if not isinstance(events, list):
+            return payload
+        for event in reversed(events):
+            revision = event.get("revision") if isinstance(event, dict) else None
+            if not isinstance(revision, int) or isinstance(revision, bool):
+                continue
+            checkpoint = self._checkpoint_path(revision, kind)
+            if not checkpoint.exists():
+                continue
+            if copied < revision:
+                return load_json_dict_or_none(checkpoint) or payload
+            return payload
+        return payload
 
     @staticmethod
     def _default_log_message(event_type: str, details: Dict[str, Any]) -> str:
@@ -200,13 +253,7 @@ class WorkflowStateManager:
             # Under the lock: the diff is against the parameters the previous
             # Revision actually left, not ones another writer is replacing.
             diff_message = self._format_parameters_diff(self.load_latest_parameters(), parameters, source)
-            payload = {
-                "revision": revision,
-                "timestamp": self._timestamp(),
-                "source": source,
-                "parameters": parameters,
-            }
-            return {"parameters": payload}, diff_message
+            return {"parameters": {"source": source, "parameters": parameters}}, diff_message
 
         revision = self._commit_revision("parameters_update", {"source": source}, build)
         logger.info(f"Saved parameter checkpoint revision={revision} source={source}")
@@ -217,24 +264,15 @@ class WorkflowStateManager:
         details = {"step": step}
 
         def build(revision: int) -> _RevisionFiles:
-            payload = {
-                "revision": revision,
-                "timestamp": self._timestamp(),
-                "step": step,
-                "state": runtime_state,
-            }
-            return {"state": payload}, self._default_log_message("state_update", details)
+            return {"state": {"step": step, "state": runtime_state}},                 self._default_log_message("state_update", details)
 
         revision = self._commit_revision("state_update", details, build)
         logger.info(f"Saved state checkpoint revision={revision} step={step}")
         return revision
 
-    def _load_json_file(self, path: Path) -> Optional[Dict[str, Any]]:
-        return load_json_dict_or_none(path)
-
     def load_latest_parameters(self) -> Optional[Dict[str, Any]]:
         """Load latest parameters (disk is source-of-truth when present)."""
-        payload = self._load_json_file(self.parameters_file)
+        payload = self._latest_payload("parameters")
         if not payload:
             return None
         params = payload.get("parameters")
@@ -248,7 +286,7 @@ class WorkflowStateManager:
         Differs from get_current_revision(), which also counts state_update
         events -- this is the revision whose parameters are current.
         """
-        payload = self._load_json_file(self.parameters_file)
+        payload = self._latest_payload("parameters")
         if not payload or payload.get("revision") is None:
             return None
         return int(payload["revision"])
@@ -297,7 +335,7 @@ class WorkflowStateManager:
 
     def load_draft_parameters(self) -> Optional[Dict[str, Any]]:
         """Load the draft saved by save_draft_parameters(), if any."""
-        payload = self._load_json_file(self.draft_parameters_file)
+        payload = load_json_dict_or_none(self.draft_parameters_file)
         if not payload:
             return None
         params = payload.get("parameters")
@@ -309,7 +347,7 @@ class WorkflowStateManager:
 
     def load_latest_state(self) -> Optional[Dict[str, Any]]:
         """Load latest runtime state snapshot."""
-        payload = self._load_json_file(self.state_file)
+        payload = self._latest_payload("state")
         if not payload:
             return None
         state = payload.get("state")
@@ -404,15 +442,11 @@ class WorkflowStateManager:
             payloads: Dict[str, Dict[str, Any]] = {}
             if restored["parameters"] is not None:
                 payloads["parameters"] = {
-                    "revision": new_revision,
-                    "timestamp": self._timestamp(),
                     "source": f"undo_restore_from_rev_{revision}",
                     "parameters": restored["parameters"],
                 }
             if restored["runtime_state"] is not None:
                 payloads["state"] = {
-                    "revision": new_revision,
-                    "timestamp": self._timestamp(),
                     "step": f"undo_restore_from_rev_{revision}",
                     "state": restored["runtime_state"],
                 }

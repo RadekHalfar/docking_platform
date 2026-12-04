@@ -646,3 +646,75 @@ def test_a_restore_writes_full_payloads(mgr):
     state = load_json_dict(mgr._checkpoint_path(4, "state"))
     assert set(params) == {"revision", "timestamp", "source", "parameters"}
     assert set(state) == {"revision", "timestamp", "step", "state"}
+
+
+# ---------------------------------------------------------------------------
+# A commit interrupted around the manifest write
+# ---------------------------------------------------------------------------
+
+def _fail_manifest_write_once(monkeypatch, mgr):
+    real_write = wsm_module.atomic_write_json
+    state = {"failed": False}
+
+    def failing_once_for_manifest(path, payload, *args, **kwargs):
+        if path == mgr.manifest_file and not state["failed"]:
+            state["failed"] = True
+            raise OSError("disk full")
+        return real_write(path, payload, *args, **kwargs)
+
+    monkeypatch.setattr(wsm_module, "atomic_write_json", failing_once_for_manifest)
+
+
+def test_an_orphan_checkpoint_of_the_other_kind_does_not_join_the_next_revision(mgr, monkeypatch):
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    _fail_manifest_write_once(monkeypatch, mgr)
+    with pytest.raises(OSError):
+        mgr.save_parameters_checkpoint(PARAMS_B, source="never_committed")
+
+    revision = mgr.save_execution_state_checkpoint(STATE_A, step="dock")
+
+    assert revision == 2
+    assert mgr.load_checkpoint(2)["parameters"] is None
+    assert [r["has_parameters"] for r in mgr.list_revisions()] == [True, False]
+    mgr.restore_revision(2)
+    assert mgr.load_latest_parameters()["center"] == PARAMS_A["center"]
+
+
+def test_a_failed_latest_file_write_keeps_the_recorded_revision_without_raising(mgr, monkeypatch, caplog):
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    real_write = wsm_module.atomic_write_json
+
+    def failing_for_latest(path, payload, *args, **kwargs):
+        if path == mgr.parameters_file:
+            raise OSError("disk full")
+        return real_write(path, payload, *args, **kwargs)
+
+    monkeypatch.setattr(wsm_module, "atomic_write_json", failing_for_latest)
+    revision = mgr.save_parameters_checkpoint(PARAMS_B, source="edit")
+
+    assert revision == 2
+    assert mgr.get_current_revision() == 2
+    assert "workflow_parameters.json" in caplog.text
+    # The Revision's checkpoint is the truth while the latest copy lags.
+    assert mgr.load_latest_parameters()["center"] == PARAMS_B["center"]
+    assert mgr.get_parameters_revision() == 2
+
+
+def test_a_failed_job_log_append_keeps_the_recorded_revision_without_raising(mgr, monkeypatch):
+    def lock_timeout(*args, **kwargs):
+        raise TimeoutError("Could not acquire lock job.log")
+
+    monkeypatch.setattr(wsm_module, "append_job_log", lock_timeout)
+    assert mgr.save_execution_state_checkpoint(STATE_A, step="dock") == 1
+    assert mgr.load_latest_state() == STATE_A
+
+
+def test_a_refused_construction_creates_no_directory(tmp_path):
+    job_dir = tmp_path / "job_corrupt"
+    job_dir.mkdir()
+    (job_dir / "workflow_manifest.json").write_text("{", encoding="utf-8")
+
+    with pytest.raises(CorruptJsonError):
+        WorkflowStateManager(job_dir)
+
+    assert sorted(p.name for p in job_dir.iterdir()) == ["workflow_manifest.json"]

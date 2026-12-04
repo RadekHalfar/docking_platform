@@ -15,7 +15,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 -->
 
 ### 2026-12-04 — fix-run-docking-tuples: `run_docking` hands the runner tuples again
-- Status: AWAITING ACCEPTANCE
+- Status: Accepted 2026-12-04
 - Trigger: the CI `chemistry` job after the Stage 6 push (`Tests` run 47346745343).
   `tests/test_mcp_contract.py::test_full_workflow_reaches_every_service_method_with_the_workflow_parameters`
   failed with `assert [10.0, 20.0, 30.0] == (10.0, 20.0, 30.0)`, reproduced locally in the

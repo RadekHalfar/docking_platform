@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: check fix-run-docking-tuples ([devlog](devlog.md); it makes the red CI `chemistry` job after the Stage 6 push green again), then `/accept-stage fix-run-docking-tuples accepted` or send findings. Then `/plan-stage R2` (review of Stages 4–6, Tier 2). Stage 6 was accepted on 2026-12-04; its other open item is `.scratch/stage6-findings/issues/01-mypy-baseline-off-by-one.md`.
+**Next step:** owner: `/plan-stage R2` (review of Stages 4–6, Tier 2). Stage 6 was accepted on 2026-12-04; its other open item is `.scratch/stage6-findings/issues/01-mypy-baseline-off-by-one.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

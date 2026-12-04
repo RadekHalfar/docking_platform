@@ -3,9 +3,8 @@
 Status: IN PROGRESS
 
 Kind: **defect** · Module: M4 (the harness, tests and docs; the code under test is M1) · Closes:
-the Q1 quality attribute's measured check (CF-2); no R0 finding alone · Opens: two
-receptor-fallback findings measured during this design, parked in the plan's Known issues until
-`/approve-stage 5` opens a work item that can file them in `.scratch/stage5-findings/issues/`
+the Q1 quality attribute's measured check (CF-2); no R0 finding alone · Opens:
+`.scratch/stage5-findings/issues/` (two receptor-fallback findings measured during this design)
 
 ## Goal
 Make "the docking scores are trustworthy" a number anyone can re-measure: re-dock the native
@@ -420,7 +419,7 @@ and `rdMolAlign.CalcRMS` are RDKit functions, not new packages.
 - No open questions. The five forks this design found — 6LU7's covalently bound six-residue N3
   ligand, 3PTB's insertion-code receptor fallback, the gate statistic, the Vina ranking on 6W63 and
   the affinity tolerance — were decided by the owner on 2026-12-03 and 2026-12-04 (see
-  `docs/plan.md`), and the two fallback findings sit in the plan's Known issues table.
+  `docs/plan.md`), and the two fallback findings are filed in `.scratch/stage5-findings/issues/`.
 
 Design approved 2026-12-04 (no changes requested).
 

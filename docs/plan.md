@@ -288,9 +288,8 @@ Fixes between stages: [devlog](devlog.md). Ids are unique in the repo.
 
 # Known issues
 Open defects live in the issue tracker: `.scratch/r0-baseline/issues/` (one file per R0 stage
-group), plus the per-stage folders `.scratch/stage1-findings/` and `.scratch/stage4-findings/`. The
-two findings below were measured while designing Stage 5, before a work item was open, so they sit
-here until `/approve-stage 5` lets them be filed. Each stage header names the issue file and the finding ids it closes; the issue file's
+group), plus the per-stage folders `.scratch/stage1-findings/`, `.scratch/stage4-findings/` and
+`.scratch/stage5-findings/`. Each stage header names the issue file and the finding ids it closes; the issue file's
 `Status:` line moves when the stage closes.
 
 Aliases from the R0 report, so no id looks unassigned: SEC-06 is R0-57 and SEC-12 is R0-56 (both
@@ -303,8 +302,6 @@ rule for every defect stage rather than owned by one stage.
 | Issue | Where | Found in | Recommendation |
 |---|---|---|---|
 | R0-78, accepted as a documented risk: `MoldinaRunner` is built lazily without a lock, so two threads can both probe | `services/moldina_runner/server.py:57-66` | R0 | Leave: the duplicate work is a benign double probe. Revisit only if construction gains a side effect |
-| A receptor with residue insertion codes falls back to the untrustworthy writer: pdb2pqr writes trypsin's 184A/188A/221A unchanged and Meeko 0.8's `Polymer.from_pqr_string` parses that field with `int()`, so `charges: none` and `ph_applied: false` (measured on 3PTB, `mcp-protein-preparer:stage4`, 2026-12-03). The result is honest, but the chymotrypsin-numbered proteases can never reach the real path | `services/protein_preparer/receptor.py` | Stage 5 design | Renumber insertion-coded residues between pdb2pqr and Meeko and report the mapping; M1 code, so not this stage. Moves to `.scratch/stage5-findings/issues/` once a work item is open |
-| A second receptor-fallback cause carries no actionable reason: `fallback_reason: "pdb2pqr exited 1: RuntimeError"` (measured on 3ERT, same images and date) names only the exception class, so whether the receptor is preparable is unknown | `services/protein_preparer/` | Stage 5 design | Carry pdb2pqr's bounded stderr tail into `fallback_reason`, then re-measure 3ERT; M1 code. Moves to the issue tracker with the one above |
 
 # Future Work
 | Item | Reason deferred | Trigger to revisit | Links |

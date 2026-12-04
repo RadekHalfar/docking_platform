@@ -15,9 +15,7 @@ would report a number for a pose that has not moved at all.
 
 from __future__ import annotations
 
-import importlib.util
 import math
-import sys
 from pathlib import Path
 
 import pytest
@@ -32,15 +30,7 @@ INSTANCE = (FIXTURES / "BEN_instance.pdb").read_text(encoding="utf-8")
 IDEAL = (FIXTURES / "BEN_ideal.sdf").read_text(encoding="utf-8")
 
 
-def _load():
-    spec = importlib.util.spec_from_file_location("redocking_under_test", REPO / "tools" / "redocking.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-redocking = _load()
+from tools import redocking  # noqa: E402
 
 
 @pytest.fixture

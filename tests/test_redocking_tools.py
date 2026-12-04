@@ -7,9 +7,8 @@ tests in `tests/test_redocking_chemistry.py`, which run inside the ligand-prepar
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -17,16 +16,9 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 
 
-def _load():
-    """`tools/redocking.py` by path: tools/ is a script folder, not a package."""
-    spec = importlib.util.spec_from_file_location("redocking_under_test", REPO / "tools" / "redocking.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-redocking = _load()
+# Imported by its real module path, not by file path: mutation testing matches the module
+# mutmut mutates against the module the tests import.
+from tools import redocking  # noqa: E402
 
 
 def atom(serial, name, res_name, chain, res_num, x, element):
@@ -208,3 +200,97 @@ def test_a_file_that_is_not_json_is_refused(tmp_path):
 def test_a_missing_baseline_file_is_refused(tmp_path):
     with pytest.raises(redocking.RedockingSetupError):
         redocking.load_baseline(tmp_path / "nothing.json")
+
+
+# ---------------------------------------------------------------------------
+# Mutation survivors from the first run on this file: each of these killed one
+# ---------------------------------------------------------------------------
+
+UNWANTED_FIRST_PDB = "\n".join([
+    atom(1, "C1", "OTH", "B", "1", 9.0, "C"),      # another component, before the wanted one
+    atom(2, "H1", "LIG", "B", "1", 8.0, "H"),      # a hydrogen of the wanted one, before its heavy atoms
+    atom(3, "C1", "LIG", "A", "1", 7.0, "C"),      # the right component in the wrong chain
+    atom(4, "C1", "LIG", "B", "1", 1.0, "C"),
+    atom(5, "O1", "LIG", "B", "1", 2.0, "O"),
+    "END",
+])
+
+
+def test_atoms_that_come_after_rejected_lines_are_still_found():
+    """The scan skips what does not match; it does not stop at the first mismatch. A deposited
+    file puts the ligand wherever it likes — after the protein, after the waters, after another
+    copy of itself in a different chain."""
+    block = redocking.crystal_ligand_block(UNWANTED_FIRST_PDB, "LIG", "B", "1")
+
+    assert [line[12:16].strip() for line in block.splitlines() if line.startswith("HETATM")] == ["C1", "O1"]
+
+
+def test_the_lifted_lines_keep_their_trailing_columns():
+    """Real RCSB lines carry trailing spaces after the element column, and the block is handed
+    to RDKit as fixed-column text: trimming the line is rewriting it."""
+    padded = atom(1, "C1", "LIG", "B", "1", 1.0, "C") + "  "
+
+    block = redocking.crystal_ligand_block(padded + "\n", "LIG", "B", "1")
+
+    assert block.splitlines()[0] == padded
+
+
+def test_a_baseline_with_an_empty_complex_list_is_refused():
+    """`complexes: []` would make every gate vacuous: nothing is measured, so nothing fails."""
+    assert_refused({"complexes": []}, "no complexes")
+
+
+def test_a_baseline_that_is_not_an_object_is_refused():
+    assert_refused([], "not an object", replace_whole=True)
+
+
+def test_a_run_block_that_is_not_an_object_is_refused():
+    assert_refused({"_run": "not a block"}, "not an object")
+
+
+def test_a_run_that_leaves_out_its_gate_is_refused():
+    """A gate left out is not the same as a gate set to null: null means recorded-not-gated, a
+    missing key means nobody said, and defaulting it would invent the hard gate."""
+    assert_refused({"_pop_run_key": "rmsd_gate"}, "rmsd_gate")
+
+
+def test_an_ungated_run_without_a_note_is_refused():
+    """Recorded-not-gated is a decision, and a decision carries its reason."""
+    assert_refused({"_ungate_without_note": True}, "note")
+
+
+def test_a_complex_missing_a_field_is_named_by_its_pdb_id():
+    """The error says which complex, not only which key: a baseline holds three."""
+    payload = json.loads(BASELINE.read_text(encoding="utf-8"))
+    pdb_id = payload["complexes"][1]["pdb_id"]
+    payload["complexes"][1].pop("centre")
+
+    with pytest.raises(redocking.RedockingSetupError) as caught:
+        redocking.load_baseline(_write(payload))
+    assert "centre" in str(caught.value) and pdb_id in str(caught.value)
+
+
+def _write(payload, name="baseline.json"):
+    path = Path(tempfile.mkdtemp()) / name
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def assert_refused(change, expected, replace_whole=False):
+    """Apply `change` to a copy of the committed baseline and expect a named refusal."""
+    payload = change if replace_whole else json.loads(BASELINE.read_text(encoding="utf-8"))
+    if not replace_whole:
+        if "_run" in change:
+            payload["complexes"][0]["runs"]["moldina"] = change["_run"]
+        elif "_pop_run_key" in change:
+            payload["complexes"][0]["runs"]["moldina"].pop(change["_pop_run_key"])
+        elif "_ungate_without_note" in change:
+            run = payload["complexes"][0]["runs"]["moldina"]
+            run["rmsd_gate"] = None
+            run.pop("note", None)
+        else:
+            payload.update(change)
+
+    with pytest.raises(redocking.RedockingSetupError) as caught:
+        redocking.load_baseline(_write(payload))
+    assert expected in str(caught.value), caught.value

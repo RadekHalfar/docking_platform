@@ -100,6 +100,19 @@ There is no single composition root; each process wires itself:
 - `nlp_orchestrator.py` `main()`: parses arguments, builds the LLM client and the
   `WorkflowOrchestrator`.
 
+## Test and validation tooling
+`tools/stack_harness.py` brings up a throwaway compose project (`dockingtest-<id>`, its own
+volumes, ephemeral 127.0.0.1 ports) for the tiers that need real services.
+
+The `validation` tier (`tests/validation/`, opt-in, never in CI) is the redocking validation: it
+re-docks the crystal ligand of 1HSG, 6W63 and 1STP through the real services and measures each
+pose in place against its crystal pose (`tools/redocking.py`). Two levels, because the
+measurement needs RDKit, Meeko and the services' hostnames at once: `tools/redocking_run.py` runs
+inside a one-off `chem-runner` container of the throwaway project — a `dev`-profile compose
+service on the ligand-preparer image with the repository mounted read-only — and records its
+numbers; the host-side tier judges them against `docs/benchmarks/redocking_baseline.json`.
+`docs/benchmarks/redocking.md` holds the gates, the budget and what a miss means.
+
 ## Enforcement
 `lint-imports` reads `.importlinter`. It runs in the pre-commit hook and in the CI job
 `architecture` (`.github/workflows/ci.yml`). Ratchet exceptions remaining: 7, listed in

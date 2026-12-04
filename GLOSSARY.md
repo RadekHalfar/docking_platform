@@ -142,6 +142,12 @@ _Avoid_: partial rerun, retry
 A **Rerun** that starts at the dock **Step**, used after a **Docking box** or docking
 setting change.
 
+**Redocking validation**:
+Re-docking a known complex's own crystal ligand into its own receptor and measuring how far the
+best pose lands from the crystal pose. The measure of whether preparation and docking produce
+trustworthy geometry; not a **Redock**, which is a **Rerun** of the user's own **Job**.
+_Avoid_: redock validation, self-docking
+
 **Stop request**:
 The user's request to end a running **Job**'s docking early; Ligands already docked keep
 their results.

@@ -69,7 +69,7 @@ def docking_timeout_seconds(num_ligands: int, workers: int, algorithm: str, exha
     return max(300, math.ceil(per_ligand * num_ligands / max(1, workers)))
 
 
-def _after_failed_dock_call(docking_dir: Path, run_id: str, previous_run_id: Optional[str]) -> None:
+def _after_failed_dock_call(docking_dir: Path, run_id: Optional[str], previous_run_id: Optional[str]) -> None:
     """Clean up after the dock step's run_docking call raised.
 
     A call that timed out on our side, or failed in transit, may have left
@@ -87,7 +87,7 @@ def _after_failed_dock_call(docking_dir: Path, run_id: str, previous_run_id: Opt
         request_docking_stop(docking_dir, run_id)
     except Exception as exc:
         logger.warning(f"Could not write the stop flag of docking run {run_id}: {exc}")
-    if previous_run_id is None or run_file_path(docking_dir, "center", run_id).exists():
+    if run_id is None or previous_run_id is None or run_file_path(docking_dir, "center", run_id).exists():
         return
     try:
         write_current_run(docking_dir, previous_run_id)

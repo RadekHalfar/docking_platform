@@ -90,11 +90,10 @@ class WorkflowStateManager:
         # manifest is checked before checkpoints/ is created, so a refused
         # Job is left exactly as it was found.
         with FileLock(self.manifest_lock_file):
-            if self._load_manifest() is None:
-                ensure_shared_directory(self.checkpoints_dir)
+            fresh = self._load_manifest() is None
+            ensure_shared_directory(self.checkpoints_dir)
+            if fresh:
                 self._write_manifest({"current_revision": 0, "events": []})
-            else:
-                ensure_shared_directory(self.checkpoints_dir)
 
     @staticmethod
     def _timestamp() -> str:

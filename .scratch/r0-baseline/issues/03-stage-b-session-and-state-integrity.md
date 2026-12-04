@@ -41,3 +41,4 @@ Source: `docs/reviews/R0-baseline-2026-12-01.md` · 29 findings (5 high, 12 low,
   (`docs/stages/6/stage.md`, Close report); they close when the owner accepts Stage 6. The rest of
   this group stays with Stages 6b, 7 and 8. R0-89's emoji crash showed up again during Stage 6's
   real-data run under a cp1250 pipe, which is how it was reported.
+- 2026-12-04: the owner accepted Stage 6, so R0-4, R0-11, R0-12, R0-15 and R0-19 are closed.

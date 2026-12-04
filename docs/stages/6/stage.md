@@ -1,8 +1,8 @@
 # Stage 6 — B1: file I/O and Revision allocation
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-04)
 
-Design approved 2026-12-04 (owner, no changes requested).
+Design approved 2026-12-04 (owner, no changes requested). Accepted 2026-12-04 (owner).
 
 Kind: **defect** · Module: M2 (plus the `moldina-runner` input check, M1) · Closes: R0-4, R0-11,
 R0-12, R0-15, R0-19 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`)
@@ -420,9 +420,10 @@ code (`saved[key]`), no values. `.gitignore` unchanged.
 
 **7. Commits in this stage:** see the hand-over message (`git log --oneline stage-6-start..HEAD`).
 
-Status: AWAITING ACCEPTANCE
+Status at close: AWAITING ACCEPTANCE
 
 ## Acceptance findings
+None: accepted 2026-12-04.
 
 ## Delivered
 Stage 6 made the Revision history refuse damage instead of overwriting it.

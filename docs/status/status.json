@@ -157,7 +157,7 @@
       "id": "5",
       "group": "chem",
       "title": "Prove the scores are right: re-dock three known complexes",
-      "status": "review",
+      "status": "progress",
       "plain": "The real proof that the chemistry fixes worked: take three protein-ligand complexes whose true, experimentally measured binding pose is known, throw the ligand away, re-dock it, and measure how far the computed best pose lands from the crystal pose. The requirement is under 2.0 angstrom, the accepted standard for \"the same pose\". The complexes are 1HSG (an HIV drug), 6W63 (a COVID main-protease inhibitor) and 1STP (biotin). Two structures chosen at the start had to be replaced: in one the ligand is chemically bonded to the protein, so it cannot be re-docked at all, and in the other the protein cannot be prepared properly by the tools we use. Both replacements were decided on measured evidence, and both problems were written down rather than hidden. The measured affinities are recorded as a baseline, so a later change that drifts the numbers is noticed. If a complex honestly misses the threshold, the work stops for your decision — the threshold is never relaxed to make the stage pass.",
       "testSummary": "One command re-docks three known complexes and prints, per complex, how far the predicted pose is from the experimentally known one.",
       "steps": [

@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** agent: build stage 5 test-first against the frozen acceptance checks (`docs/stages/5/acceptance.md`), then `/close-stage 5`.
+**Next step:** owner: run the acceptance checks in `docs/stages/5/acceptance.md`, then `/accept-stage 5 accepted` or `/accept-stage 5 findings: …`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -251,7 +251,7 @@ adds mutation testing on each stage's changed files.
 | 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | DONE (2026-12-03) | [stage](stages/3/stage.md) |
 | R1 | Review: Stages 1–3 (Tier 2) | DONE (2026-12-03) | [stage](stages/R1/stage.md) |
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | DONE (2026-12-03) | [stage](stages/4/stage.md) |
-| 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | IN PROGRESS | [stage](stages/5/stage.md) |
+| 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | AWAITING ACCEPTANCE | [stage](stages/5/stage.md) |
 | 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | NOT STARTED | [stage](stages/6/stage.md) |
 | R2 | Review: Stages 4–6 (Tier 2) | NOT STARTED | [stage](stages/R2/stage.md) |
 | 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | NOT STARTED | [stage](stages/6b/stage.md) |
@@ -306,6 +306,7 @@ rule for every defect stage rather than owned by one stage.
 # Future Work
 | Item | Reason deferred | Trigger to revisit | Links |
 |---|---|---|---|
+| 70 mutation survivors in `tools/stack_harness.py` (timeout values and message strings the runner seam cannot observe) | The file was never measured: its test imported the module by file path, so mutmut stopped early; Stage 5 changed that import and found them | A tooling pass touches the harness, or a timeout becomes observable | Stage 5 close report; `tools/mutate.sh --tag <tag> tools/stack_harness.py` |
 | Vertical slices inside `services/llm_orchestrator` and `ui/core` (the plan's "L2 inside each part" target; CF-11) | The parts have one use-case family each; slices would add structure that nothing varies across | A third inbound adapter, a second docking engine, or a second use-case family in either part | A1/A2, ADR 0001 |
 | Bump the GitHub actions that target Node.js 20 (`actions/checkout@v4`, `actions/setup-python@v5`, `gitleaks/gitleaks-action@v2`) | Only a deprecation warning: the runners force Node 24 and every job runs | A job fails on the forced runtime, or the next change to `.github/workflows/` | `.scratch/stage1-findings/issues/02-ci-red-after-stage1-push.md` |
 | Mutation testing that attributes `tools/*.py` and `tests/suite_plugin.py` (mutmut 3 reports 923 of their 1181 mutants as "no tests" and counts configure-time guard code as survived although the tests kill it, checked by hand at Stage 1's close) | `tools/mutate.sh` works for importable product modules (proven on `common/http_retry.py`: 63/69, 6 equivalent); these files are development tooling | A stage changes `tools/` or the plugin and needs a mutation score for them: make `tools/` importable and test it in-process, or try another runner | Stage 1 close report; `docs/stages/1/mutation-close.txt` |

@@ -1,6 +1,6 @@
 # Stage 5 — A4: redocking validation harness
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Kind: **defect** · Module: M4 (the harness, tests and docs; the code under test is M1) · Closes:
 the Q1 quality attribute's measured check (CF-2); no R0 finding alone · Opens:
@@ -432,8 +432,157 @@ Design approved 2026-12-04 (no changes requested).
 - Eval set: this stage's validation set is the eval tier for docking quality; threshold 2.0 Å
   in-place best-pose RMSD on all three complexes, best of three repeats of the default PSO search
 
-## Close report
+## Close report (2026-12-04)
+
+**Delivered:** A `validation` test tier that re-docks the crystal ligand of 1HSG, 6W63 and 1STP
+through the real tool services in a throwaway compose project and measures each pose in place
+against the crystal pose it was lifted from. `tools/redocking.py` holds the measurement (lift one
+deposited component instance, give it the RCSB ideal SDF's bond orders, measure with
+`rdMolAlign.CalcRMS` on a charge- and hydrogen-blind skeleton); `tools/redocking_run.py` runs it
+inside a one-off `chem-runner` container that has RDKit and the services' hostnames, and records;
+`tests/validation/test_redocking.py` judges the numbers on the host against
+`docs/benchmarks/redocking_baseline.json`, so a failed run still leaves its numbers on disk. All
+three complexes pass the 2.0 A gate on the trustworthy preparation path, and
+`docs/benchmarks/redocking.md` records the gates, the budget and what a miss means.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` -> `2171 passed, 119 skipped, 100
+deselected in 242.53s` (one failure on the way, fixed: my `status.json` used a `review` status the
+page's own test forbids; set to `progress`) · spec tests: host `56 passed, 1 skipped`, chemistry
+tier `225 passed` in `mcp-ligand-preparer:stage5` (the CI `chemistry` job's files plus this stage's
+two), validation tier `44 passed, 1 skipped in 694.40s` (the builder's 13 and the stage's 31,
+three real docking runs) · characterisation / contract / evals: none for this stage (the validation
+set *is* the eval, threshold met) · lint `pre-commit run --all-files` all passed · architecture
+`lint-imports` passed · contracts `check_contracts.py` all valid · CI guard clean · ratchet
+unchanged (`ruff_baseline: 106 -> 106`, `importlinter_ignores: 7 -> 7`) · types: mypy not run
+locally (not installed in this host's interpreter; it is in `requirements/dev.txt` and runs
+reporting-only in CI), and this stage changed no file in its scope (`common/`,
+`services/llm_orchestrator/`) · spec files unchanged since approval: `git diff
+stage-5-start..HEAD -- tests/acceptance/5 docs/stages/5/acceptance.md` is empty.
+
+**Mutation testing:** `tools/mutate.sh --tag stage4 <file>` on the three changed source files.
+- `tools/redocking.py`: 112/128 killed (87.5%) after new tests; the first run was 91 killed with
+  37 survivors. Seven were real gaps and each got a test: the extraction scan was only ever
+  exercised with the wanted atoms first (so stopping at the first mismatch survived), a baseline
+  with an empty complex list, one that is not an object, a run block that is not an object, a run
+  that leaves its gate out entirely, an ungated run with no note, and the trailing columns of a
+  lifted line (real RCSB lines are space-padded). The 16 survivors left are message text
+  (`"..."` -> `"XX...XX"`/uppercase), `encoding="utf-8"` -> `None`/`"UTF-8"`, and `where=None`
+  substitutions that only change wording inside a message whose key-name content is asserted:
+  equivalent at this seam.
+- `tools/stack_harness.py`: 136 killed, 71 survivors, of which exactly one was in the lines this
+  stage added (`extra += [...]` -> `extra = [...]`, indistinguishable with one mount and no
+  environment variable) and is now killed by `test_run_keeps_both_the_env_and_every_volume`. The
+  other 70 are Stage 1 code — timeout values and message strings the runner seam cannot observe —
+  and are recorded in Future Work, not fixed here. They had never been measured: the test imported
+  the module by file path, so mutmut stopped early every time; changing that one import is what
+  made the file measurable.
+- `tools/redocking_run.py`: every mutant is "no tests" on the host tier except the pure
+  `tier_repeats`, which the new override tests cover. The rest of the module only runs inside the
+  throwaway stack, where mutmut does not reach: its behaviour is covered by the validation tier,
+  not by mutation.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| A receptor with residue insertion codes can only be built by the fallback writer (`charges: none`): pdb2pqr writes 184A/188A/221A and Meeko 0.8 parses that field with `int()` | `services/protein_preparer/receptor.py` | Measured on 3PTB in a throwaway stack, 2026-12-03 | Renumber insertion-coded residues between pdb2pqr and Meeko and report the mapping; M1 code, outside this stage, and it is why 3PTB left the validation set | `.scratch/stage5-findings/issues/01-insertion-codes-force-receptor-fallback.md` |
+| A second fallback cause reports only its exception class: `fallback_reason: "pdb2pqr exited 1: RuntimeError"` | `services/protein_preparer/` | Measured on 3ERT, same stack and date | Carry pdb2pqr's bounded stderr tail into the reason, then re-measure 3ERT | `.scratch/stage5-findings/issues/02-pdb2pqr-exit-1-on-3ert.md` |
+| `dropped_residues` compares residue names only, and the validation set is now multi-chain (1HSG is a homodimer with its ligand in chain B) — R1-24's trigger firing, not a new defect | `services/protein_preparer/receptor.py::dropped_residue_names` | Read from the file while building; every Stage 5 run reports its native ligand dropped correctly | Compare (chain, number, name) triples with an altloc and two-chain test; changing the published field's entries is a contract change | `.scratch/stage5-findings/issues/03-dropped-residues-compares-names-only.md` |
+| 70 unmeasured mutation survivors in `tools/stack_harness.py` (Stage 1 code): timeout values and message strings the runner seam cannot tell apart | `tools/stack_harness.py` | `tools/mutate.sh --tag stage4 tools/stack_harness.py`, once the test imported the module rather than its file | Leave for a tooling pass: each needs either an observable timeout seam or an assertion on message text, and neither is worth a change to Stage 1 code mid-plan | plan Future Work |
+| Vina's best-of-nine-modes RMSD on 6W63 is not dependable either: 1.1-1.7 A across the design's ten runs, 4.5 A in a later one | `docs/benchmarks/redocking.md` | The tier's own `rmsd_best_mode`, recorded every run | Leave: it is recorded, not gated, and it strengthens the owner's decision to record rather than gate 6W63's Vina number | this report and the benchmark note |
+| The PSO tail is larger than the design's five repeats showed: the closing run measured an 11.18 A repeat on 1HSG | `docs/benchmarks/redocking_baseline.json` | The final validation run, 2026-12-04 | Leave: the best-of-three gate held (0.915 A) and this is the behaviour the gate was designed around — a miss is a different placement, not a near miss | this report |
+
+**3. Docs updated:** `docs/benchmarks/redocking.md` (new), `docs/benchmarks/redocking_baseline.json`
+(new), `docs/architecture.md` (a test-and-validation-tooling section), `CLAUDE.md` (the tier's
+command and the chemistry-tier file list), `README.md` (the tier in the test-command list and the
+tier legend), `GLOSSARY.md` (**Redocking validation**, kept apart from **Redock**),
+`docs/status/status.json` (plain-language entry, including why two structures were replaced) ·
+pre-existing drift fixed: none found in the files swept (the "redocking" mentions in
+`docs/PROTEIN_PREPARATION.md` and `docs/DOCKING_PARAMETERS.md` describe dropping cofactors for a
+native-ligand redock and are correct) · GLOSSARY: Redocking validation.
+
+**4. Acceptance run sheet** (`docs/stages/5/acceptance.md`'s A-rows are all executable; its
+"Real-data run" section holds the two commands the owner repeats):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A1-A32 (host) | the 56 host checks pass | `56 passed, 1 skipped, 31 deselected` |
+| Real-data (1): the measurement in the chemistry image, A33-A40 | "ten passed" | `9 passed` in `mcp-ligand-preparer:stage5` — 8 test functions, 9 cases; the run sheet's "ten" counts one case more than pytest reports. No check failed |
+| Real-data (2): the real redocking, A41-A54 | "thirty-one passed, and the live stack on this machine still shows the same `mcp-*` containers, with the same start times, afterwards" | `31 passed, 1 skipped in 503.87s` on the `stage5` images, and again `44 passed` with the builder's tier in the same session on the final tree. The six `mcp-*` containers kept their ids and their `2026-12-01T08:07` start times across every run |
+| Real-data (2), the failing half (A53) | "expected to print the tier's own gate findings — that is what it is for" | It did: against the 0.01 A baseline the tier failed naming the gate and the measured RMSDs, wrote its report anyway, and the acceptance check passed on that verdict |
+
+Executable acceptance tests: `DOCKING_IMAGE_TAG=stage5 python3 -m pytest tests/validation
+tests/acceptance/5 -m validation` -> `44 passed, 1 skipped, 56 deselected in 694.40s` · acceptance
+files unchanged since approval: yes.
+
+One honest note on sequencing: the first `stage5` acceptance run (`31 passed`) straddled a commit
+of mine, so its result did not correspond to any one tree. I re-ran the whole tier on the final
+committed tree rather than report it; the 44-passed line above is that run.
+
+**5. Real-data example:** `DOCKING_IMAGE_TAG=stage5 python3 -m pytest tests/validation -m validation`
+(inside the 44-check run above), measured on the `stage5` images in project
+`dockingtest-239dc980`, 218.1 s:
+
+```
+complex  PSO repeats (A, in place)      best    Vina (A)   PSO affinity median   receptor path
+1HSG     0.915 / 1.015 / 11.180         0.915   0.318      -10.0 (base -10.3)    meeko_polymer / amber / propka
+6W63     1.114 / 1.426 / 1.369          1.114   6.185*     -7.8  (base -7.4)     meeko_polymer / amber / propka
+1STP     0.896 / 2.044 / 0.570          0.570   0.669      -6.3  (base -5.7)     meeko_polymer / amber / propka
+                                                 * recorded, not gated: Vina's ranking on X77
+```
+
+Every best-of-three is inside the 2.0 A gate, every affinity inside its tolerance, every receptor
+on the trustworthy path with the native ligand dropped, and the run finished in 218 s against a
+600 s budget. The run also shows why the gate is a best-of-three: one 1HSG repeat landed 11.18 A
+away and one 1STP repeat 2.04 A away, which is the seedless search either finding the pose or
+putting it somewhere else entirely.
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-5-start..HEAD"` -> `9 commits scanned, no
+leaks found`; `git diff stage-5-start..HEAD | grep -nE 'key|token|secret|password|BEGIN .*PRIVATE
+KEY|Authorization:|sk-|ghp_|glpat-|AKIA'` -> every hit is the word "key" in a dictionary-key
+context (`_pop_run_key`, `for key in keys`). `.gitignore` already covers `.env`, the caches and the
+output trees; this stage added no secret-bearing file.
+
+**7. Commits in this stage:**
+```
+f31ccde docs(validation): Vina's best-of-nine modes on 6W63 is no steadier either
+ee98611 feat(validation): honour DOCKING_VALIDATION_REPEATS
+54948f4 docs(status): stage 5 built, awaiting acceptance
+531ae9c test: cover the harness's env and volume arguments together
+07b1c59 test: kill the redocking harness's mutation survivors
+e8b9e17 docs(issues): R1-24's trigger has fired - 1HSG is multi-chain
+bc43fc4 docs(validation): record the gates, the budget and how to read a miss
+b4174c3 feat(validation): run the redocking tier in a throwaway stack
+bfe8c05 feat(validation): measure a pose in place against the crystal ligand
+6db6c89 feat(validation): lift a crystal ligand, score it against a committed baseline
+94e7ac1 docs(issues): file the two receptor-fallback findings from the stage 5 design
+```
+(plus the status-page and close commits that follow this report)
+Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
 
 ## Delivered
+Stage 5 built the redocking validation harness and measured it.
+
+`tools/redocking.py` lifts one deposited component instance out of a complex (hydrogens by the
+element column, through the repository's shared atom parser), gives it the RCSB ideal SDF's bond
+orders, derives the docking box, and measures a docked pose against the crystal pose with
+`rdMolAlign.CalcRMS` on a charge- and hydrogen-blind skeleton — in place, never superimposed. Its
+`affinity_finding`, `rmsd_finding` and `load_baseline` turn the committed numbers into verdicts,
+and the reader refuses a baseline that lost a key rather than defaulting a gate.
+
+`tools/redocking_run.py` performs one run inside a one-off `chem-runner` container (a new
+dev-profile compose service on the ligand-preparer image, repository read-only) of a throwaway
+compose project, and records every repeat's RMSD, best-of-nine-modes RMSD, mode affinities and
+elapsed seconds, plus the preparation facts behind each number. `tests/validation/test_redocking.py`
+brings the project up, runs that container, tears it down and judges the report on the host, so a
+failed run still leaves its numbers on disk. `ThrowawayStack.run` gained the `-v` mounts that carry
+the report out of a project about to be destroyed.
+
+The validation set is 1HSG, 6W63 and 1STP: 6LU7 and 3PTB were dropped during the design on measured
+evidence, and the two receptor-preparation limitations that disqualified 3PTB are filed as issues.
+The gate is the best of three repeats of the default PSO search within 2.0 A in place, with the
+median recorded as the drift signal and the Vina cross-check gated per complex; all three complexes
+pass, and `docs/benchmarks/redocking.md` records the gates, the ~6-minute budget, and the fact that
+the threshold is never relaxed to close a stage.

@@ -24,6 +24,10 @@ share a Docking box, a progress file or a stop flag.
   while docking: no further ligands start, and running Moldina processes are
   killed. Nobody deletes a flag; a new run has a new id.
 
+Revisit (R2-20, docs/reviews/R2-2026-12-04.md): this protocol is a file contract between
+three deployed parts, documented only in the moldina-runner contract. R5 decides whether it
+joins the job-folder contract.
+
 Job folders written before run ids existed use fixed names
 (``docking_progress.json``, ``center.txt``, ``STOP_REQUESTED``); readers fall
 back to them when there is no pointer.
@@ -120,6 +124,12 @@ def current_run_file(docking_dir: PathLike, kind: Literal["center", "progress"])
 
 def request_docking_stop(docking_dir: PathLike, run_id: Optional[str] = None) -> bool:
     """Write the stop flag of *run_id*. Returns True if written.
+
+    Revisit (R2-22, docs/reviews/R2-2026-12-04.md): with no run id and no readable pointer
+    this writes only the legacy flag, which no current run polls, and still returns True.
+    Only runs started without the orchestrator meet it. Fix: fall back to moldina-runner's
+    ``stop_live_run``. Trigger: a front end that starts runs without the pointer, or a Stop
+    seen to do nothing.
 
     Without *run_id* the pointer's run is stopped; with neither, the legacy
     fixed ``STOP_REQUESTED`` is written, which is the only flag a run started

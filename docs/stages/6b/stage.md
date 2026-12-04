@@ -24,6 +24,11 @@ call, and one damaged file cannot take out a whole listing.
   receptor's `fallback_reason` reach both front ends instead of a plain "prepared successfully",
   through one interpreter of a step's outcome next to `skipped_ligand_notes` (deepening
   candidate R1-A-3, which also moves the duplicated `ok`/`partial`/`failed` rule to one place).
+  R2 adds two findings to that interpreter:
+  - R2-28: the dock step's `status: "partial"` and `failed_ligands`, and the download's
+    `name_resolutions`, reach the user too.
+  - R2-30: moldina-runner is a third producer of the rule, and `tools/redocking_run.py` a
+    consumer reading it three ways.
 - Out: `file_io` and the Revision allocation (Stage 6); GUI guards (Stage 7); CLI gates (Stage 8).
 
 ## Exit criteria

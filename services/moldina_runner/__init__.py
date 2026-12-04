@@ -691,6 +691,10 @@ class MoldinaRunner:
         logger.info(f"Stop requested for docking run {run_id} in {output_dir}")
         return run_id
 
+    # Revisit (R2-31, docs/reviews/R2-2026-12-04.md): the settings travel as 14 positional
+    # arguments into _run_claimed only for the try/finally around the claim. Fix: a
+    # `with _claimed_output_dir(...)` context manager and one frozen settings dataclass.
+    # Trigger: the next edit of this function.
     def run_moldina_docking(
         self,
         receptor_path: str,
@@ -1071,6 +1075,10 @@ size_z = {box_size[2]}
     def _parse_moldina_stdout(self, stdout: str) -> Dict[str, Any]:
         """
         Parse Moldina stdout to extract binding affinities.
+
+        Revisit (R2-6, docs/reviews/R2-2026-12-04.md): this parser's loop-flag mutants survive,
+        and "no poses produced" rests on it. Fix: kill or argue each survivor with a test per
+        table shape. Trigger: Stage 21, which owns the pose-table parser, or any change here.
         
         Moldina prints a table like:
         mode |   affinity | dist from best mode

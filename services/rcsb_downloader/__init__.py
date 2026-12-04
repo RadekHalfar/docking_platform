@@ -205,7 +205,13 @@ class RCSBDownloader:
         return candidates[:rows]
 
     def _search_top_hit(self, query: str) -> Optional[str]:
-        """The search's top component id for *query*, or None (also on a search failure)."""
+        """The search's top component id for *query*, or None (also on a search failure).
+
+        Revisit (R2-32, docs/reviews/R2-2026-12-04.md): repeats half of
+        ``resolve_ligand_name``, and ``download_structures``' per-ligand loop carries an error
+        across three branches. Fix: one top-hit helper and a per-ligand function. Trigger: the
+        next change to name resolution (the two stage4-findings RCSB issues sit here).
+        """
         try:
             candidates = self.search_ligands(query, max_results=1)
         except RuntimeError as exc:

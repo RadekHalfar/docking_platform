@@ -677,6 +677,9 @@ class WorkflowOrchestrator:
                     _after_failed_dock_call(docking_dir, docking_run_id, previous_run_id)
                     raise
                 
+                # Revisit (R2-28, docs/reviews/R2-2026-12-04.md): only "stopped" is read here;
+                # a "partial" status, failed_ligands, and the download's name_resolutions never
+                # reach the user. Fix and trigger: Stage 6b's step-outcome interpreter (R1-4).
                 results["results"]["dock"] = docking_result
 
                 if docking_result.get("stopped"):

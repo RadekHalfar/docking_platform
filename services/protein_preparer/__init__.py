@@ -109,6 +109,11 @@ def fallback_dropped_residue_names(
 
     The same rule as ``clean_protein``: with ``remove_heteroatoms`` every ``HETATM`` residue
     not in ``keep_residues`` goes; without it nothing but water does.
+
+    Revisit (R2-9 with R1-A-2, docs/reviews/R2-2026-12-04.md): this rule is stated three
+    times (here, ``clean_protein``, ``receptor.dropped_residue_names``) and can drift. Fix:
+    decide the kept residues once, on the source text, and have all three read that set.
+    Trigger: the next change to receptor cleaning or to what a result reports as dropped.
     """
     if not remove_heteroatoms:
         return []

@@ -14,6 +14,10 @@ setup needs it. This review runs after X1 and re-checks its findings.
   - the exit criteria and spec tests of Stages 12-14
   - X1's findings re-verified against the code
   - the contract examples checked against a real run's files
+  - where the run-id / live-run file protocol lives (R2-20): `current_docking_run.json`,
+    `STOP_REQUESTED_<run_id>` and the per-run names are shared by the orchestrator, the GUI and
+    moldina-runner but documented only in the moldina-runner contract; decide whether Stage 14's
+    job-folder contract takes them
   - the shared secret's effect on the documented local setup, compose, `.env.example` and the installer
   - the architecture pass
 - Out: the Workflow runner and the security stages (R6).

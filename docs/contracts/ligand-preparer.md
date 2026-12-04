@@ -60,6 +60,9 @@ this and its siblings.
 | `note` | string | present only on `provided`: the file was used as-is |
 | `source_file` / `molecule_index` / `molecule_count` / `sdf_title` | string / integer / integer / string or null | present only when one SDF held several molecules: which file, which record of how many, and its title |
 
+`note` and the four multi-molecule fields are not declared in the v1 schema, which is open, so
+results carrying them validate. Declaring them is deferred to Stage 14 (R2-48).
+
 ## Semantics
 - **Ordering**: `prepared_ligands` follows `ligand_paths`, and a multi-molecule SDF expands
   in file order. A ligand that produced nothing appears in `errors` instead, so the two

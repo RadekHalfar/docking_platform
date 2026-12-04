@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: run the acceptance checks in `docs/stages/5/acceptance.md`, then `/accept-stage 5 accepted` or `/accept-stage 5 findings: …`.
+**Next step:** owner: `/plan-stage 6` (B1 — file I/O and Revision allocation). Stage 5 was accepted on 2026-12-04; its open items are in `.scratch/stage5-findings/issues/` (three receptor findings, all M1) and Future Work.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -251,7 +251,7 @@ adds mutation testing on each stage's changed files.
 | 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | DONE (2026-12-03) | [stage](stages/3/stage.md) |
 | R1 | Review: Stages 1–3 (Tier 2) | DONE (2026-12-03) | [stage](stages/R1/stage.md) |
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | DONE (2026-12-03) | [stage](stages/4/stage.md) |
-| 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | AWAITING ACCEPTANCE | [stage](stages/5/stage.md) |
+| 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | DONE (2026-12-04) | [stage](stages/5/stage.md) |
 | 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | NOT STARTED | [stage](stages/6/stage.md) |
 | R2 | Review: Stages 4–6 (Tier 2) | NOT STARTED | [stage](stages/R2/stage.md) |
 | 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | NOT STARTED | [stage](stages/6b/stage.md) |

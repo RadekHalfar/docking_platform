@@ -1,6 +1,6 @@
 # Stage 5 — A4: redocking validation harness
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-04)
 
 Kind: **defect** · Module: M4 (the harness, tests and docs; the code under test is M1) · Closes:
 the Q1 quality attribute's measured check (CF-2); no R0 finding alone · Opens:
@@ -558,7 +558,6 @@ bfe8c05 feat(validation): measure a pose in place against the crystal ligand
 94e7ac1 docs(issues): file the two receptor-fallback findings from the stage 5 design
 ```
 (plus the status-page and close commits that follow this report)
-Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
 
@@ -586,3 +585,5 @@ The gate is the best of three repeats of the default PSO search within 2.0 A in 
 median recorded as the drift signal and the Vina cross-check gated per complex; all three complexes
 pass, and `docs/benchmarks/redocking.md` records the gates, the ~6-minute budget, and the fact that
 the threshold is never relaxed to close a stage.
+
+Accepted 2026-12-04.

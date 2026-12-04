@@ -466,3 +466,44 @@ def test_release_gives_up_on_a_lasting_permission_error(tmp_path, monkeypatch):
         lock.release()
     monkeypatch.undo()
     lock_path.unlink()
+
+
+def test_atomic_write_json_gives_up_on_a_lasting_permission_error(tmp_path, monkeypatch):
+    target = tmp_path / "manifest.json"
+    target.write_text('{"kept": 1}', encoding="utf-8")
+
+    def refuse(src, dst):
+        raise PermissionError(13, "denied")
+
+    monkeypatch.setattr(os, "replace", refuse)
+    with pytest.raises(PermissionError):
+        atomic_write_json(target, {"n": 1})
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["manifest.json"]
+
+
+def test_a_live_lock_is_polled_not_spun(tmp_path, monkeypatch):
+    lock_path = _leftover_lock(tmp_path / "manifest.lock", age_seconds=1)
+    attempts = _count_lock_opens(monkeypatch, lock_path)
+
+    with pytest.raises(TimeoutError):
+        FileLock(lock_path, timeout=0.3, stale_after=30).acquire()
+    assert len(attempts) <= round(0.3 / 0.05) + 2  # the first try, each poll, the deadline
+
+
+def test_a_guard_windows_refuses_to_create_counts_as_busy(tmp_path, monkeypatch):
+    lock_path = _leftover_lock(tmp_path / "manifest.lock", age_seconds=120)
+    real_open = os.open
+    attempts = []
+
+    def open_refusing_guards(path, flags, *args):
+        if ".break-" in Path(path).name:
+            raise PermissionError(13, "being deleted")
+        if Path(path) == lock_path:
+            attempts.append(path)
+        return real_open(path, flags, *args)
+
+    monkeypatch.setattr(os, "open", open_refusing_guards)
+    with pytest.raises(TimeoutError):
+        FileLock(lock_path, timeout=0.3, stale_after=30).acquire()
+    assert len(attempts) <= round(0.3 / 0.05) + 2
+    assert lock_path.read_text() == ""  # not broken without its guard

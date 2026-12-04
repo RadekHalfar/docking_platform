@@ -257,6 +257,46 @@ def test_a_lock_released_between_the_failed_open_and_the_age_check_is_acquired(t
     assert not lock_path.exists()
 
 
+def test_the_lock_file_holds_the_holders_token(tmp_path):
+    lock_path = tmp_path / "manifest.lock"
+    with FileLock(lock_path):
+        token = lock_path.read_text(encoding="utf-8")
+    assert len(token) == 32 and int(token, 16) >= 0
+
+
+def test_release_leaves_a_lock_that_another_holder_took_over(tmp_path):
+    lock_path = tmp_path / "manifest.lock"
+    lock = FileLock(lock_path)
+    lock.acquire()
+    os.close(lock._fd)
+    lock._fd = None
+    lock_path.write_text("a" * 32, encoding="utf-8")  # broken and re-taken while we overstayed
+
+    lock.release()
+
+    assert lock_path.read_text(encoding="utf-8") == "a" * 32
+
+
+def test_a_stale_lock_that_cannot_be_removed_still_times_out(tmp_path, monkeypatch):
+    lock_path = _leftover_lock(tmp_path / "manifest.lock", age_seconds=120)
+    real_rename, real_unlink = os.rename, os.unlink
+
+    def refuse_for_the_lock(real):
+        def wrapper(src, *args, **kwargs):
+            if Path(src).name.startswith("manifest.lock") and ".break-" not in Path(src).name:
+                raise PermissionError(13, "denied", str(src))
+            return real(src, *args, **kwargs)
+        return wrapper
+
+    monkeypatch.setattr(os, "rename", refuse_for_the_lock(real_rename))
+    monkeypatch.setattr(os, "unlink", refuse_for_the_lock(real_unlink))
+
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        FileLock(lock_path, timeout=0.3, stale_after=30).acquire()
+    assert time.monotonic() - started < 1.0
+
+
 def test_the_context_manager_creates_and_removes_the_lock(tmp_path):
     lock_path = tmp_path / "manifest.lock"
     with FileLock(lock_path):

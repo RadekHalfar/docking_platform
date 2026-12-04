@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -51,6 +52,9 @@ def atomic_write_json(
 # that moment raises PermissionError; on Linux the first attempt succeeds.
 _REPLACE_ATTEMPTS = 20
 _REPLACE_RETRY_SECONDS = 0.01
+
+
+_TOKEN_PATTERN = re.compile(r"[0-9a-f]{32}")
 
 
 def _replace_with_retry(source: Path, target: Path) -> None:
@@ -132,56 +136,147 @@ class FileLock:
     A lock file left behind by a process that crashed while holding it would
     otherwise wedge every future run forever; stale_after bounds how long a
     lock can be held before a new acquirer is allowed to break it.
+
+    The lock file holds its holder's token (32 hex characters). Breaking a
+    stale lock holding token T needs the guard file ``<lock>.break-T``,
+    created exclusively, so only one waiter breaks it; that waiter re-reads
+    the token under the guard and renames the lock away only if T is still
+    there. (A bare rename would move whatever lock sits at the path, so a
+    second waiter that judged the *old* lock stale could move the *new*
+    holder's lock away.) ``release()`` removes the lock only while it holds
+    its own token. The remaining gap: a holder that outlives stale_after and
+    releases inside the breaker's re-read-to-rename window.
+
+    On Windows, opening or removing a lock file that another thread has open
+    or is deleting raises PermissionError; that counts as "busy".
     """
+
+    _POLL_SECONDS = 0.05
 
     def __init__(self, lock_path: str | Path, timeout: float = 10.0, stale_after: float = 30.0):
         self.lock_path = Path(lock_path)
         self.timeout = timeout
         self.stale_after = stale_after
         self._fd: Optional[int] = None
+        self._token: Optional[str] = None
 
     def acquire(self) -> None:
         deadline = time.monotonic() + self.timeout
         while True:
-            try:
-                self._fd = os.open(str(self.lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            if self._try_create():
                 return
-            except FileExistsError:
-                pass
-
-            try:
-                age = time.time() - self.lock_path.stat().st_mtime
-            except OSError:
-                age = None  # lock file vanished between the open() failing and this stat()
-
-            if age is not None and age > self.stale_after:
-                # NOTE (known gap): two waiters can both see the same lock as
-                # stale. The first unlinks it and creates its own; the second
-                # then unlinks *that* one and creates another, so both hold
-                # it. release() also unlinks whatever lock file is there. It
-                # needs a crashed holder plus two writers waiting at once.
-                # Fix if a lost update to a shared manifest is seen after a
-                # crash: break a stale lock by renaming it to a unique name
-                # (atomic, so only one waiter succeeds), and write a token
-                # into the lock file for release() to check before unlinking.
-                try:
-                    self.lock_path.unlink()
-                except OSError:
-                    pass
-                continue
-
+            # A successful break retries the create at once; every other path
+            # (a failed break, a vanished or live lock) waits, so timeout holds.
+            if self._break_if_stale() and self._try_create():
+                return
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"Could not acquire lock {self.lock_path} within {self.timeout}s")
-            time.sleep(0.05)
+            time.sleep(self._POLL_SECONDS)
+
+    def _try_create(self) -> bool:
+        try:
+            fd = os.open(str(self.lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666)
+        except (FileExistsError, PermissionError):
+            return False
+        token = uuid.uuid4().hex
+        try:
+            os.write(fd, token.encode("ascii"))
+        except BaseException:
+            os.close(fd)
+            self.lock_path.unlink(missing_ok=True)
+            raise
+        self._fd, self._token = fd, token
+        return True
+
+    def _read_token(self) -> Optional[str]:
+        """The lock file's content, or None if it is gone or cannot be read."""
+        try:
+            with open(self.lock_path, "r", encoding="ascii", errors="replace") as f:
+                return f.read().strip()
+        except OSError:
+            return None
+
+    def _stale_age(self) -> Optional[float]:
+        """The lock file's age if it is older than stale_after, else None."""
+        try:
+            age = time.time() - self.lock_path.stat().st_mtime
+        except OSError:
+            return None  # the lock vanished since the token was read
+        return age if age > self.stale_after else None
+
+    def _break_if_stale(self) -> bool:
+        """Remove the lock if it is stale and this waiter wins its guard;
+        True if it was removed."""
+        # The token first, then the age: a lock replaced in between shows a
+        # young age, so a new holder is never judged by its predecessor's age.
+        seen = self._read_token()
+        if seen is None or self._stale_age() is None:
+            return False
+
+        suffix = seen if _TOKEN_PATTERN.fullmatch(seen) else "unknown"
+        guard = self.lock_path.with_name(f"{self.lock_path.name}.break-{suffix}")
+        try:
+            os.close(os.open(str(guard), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666))
+        except FileExistsError:
+            self._clear_stale_guard(guard)
+            return False
+        except PermissionError:
+            return False
+
+        try:
+            if self._read_token() != seen or self._stale_age() is None:
+                return False  # someone else broke it (and maybe re-took it) first
+            moved = self.lock_path.with_name(f"{self.lock_path.name}.stale-{uuid.uuid4().hex}")
+            try:
+                os.rename(self.lock_path, moved)
+            except OSError:
+                return False
+            try:
+                os.unlink(moved)
+            except OSError:
+                logger.warning("Could not remove the broken lock %s", moved)
+            logger.warning("Broke the stale lock %s", self.lock_path)
+            return True
+        finally:
+            try:
+                os.unlink(guard)
+            except OSError:
+                pass
+
+    def _clear_stale_guard(self, guard: Path) -> None:
+        """Remove a guard left by a breaker that crashed between two calls."""
+        try:
+            if time.time() - guard.stat().st_mtime > self.stale_after:
+                os.unlink(guard)
+        except OSError:
+            pass
 
     def release(self) -> None:
         if self._fd is not None:
             os.close(self._fd)
             self._fd = None
-        try:
-            self.lock_path.unlink()
-        except OSError:
-            pass
+        token, self._token = self._token, None
+        if token is None:
+            return
+        current = self._read_token()
+        if current != token:
+            if current is not None:
+                logger.warning(
+                    "Lock %s was broken while held past %ss; leaving the new holder's lock",
+                    self.lock_path, self.stale_after,
+                )
+            return
+        for attempt in range(_REPLACE_ATTEMPTS):
+            try:
+                os.unlink(self.lock_path)
+                return
+            except FileNotFoundError:
+                return
+            except PermissionError:
+                # Windows: a waiter has the file open to read its token.
+                if attempt == _REPLACE_ATTEMPTS - 1:
+                    raise
+                time.sleep(_REPLACE_RETRY_SECONDS)
 
     def __enter__(self) -> "FileLock":
         self.acquire()

@@ -9,63 +9,87 @@ import re
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
 
-def atomic_write_json(
-    path: str | Path, payload: Dict[str, Any], indent: int = 2, mode: Optional[int] = None
-) -> None:
-    """Atomically write a JSON dictionary to disk.
+# On Windows, os.replace onto a target another process has open (a reader,
+# or a writer replacing it at that moment) and unlinking a file a waiter has
+# open both raise PermissionError for a moment; on Linux the first attempt
+# succeeds. Such a call is retried for this long before the error stands.
+_WINDOWS_RETRY_SECONDS = 0.2
+_WINDOWS_RETRY_POLL_SECONDS = 0.01
+_WINDOWS = os.name == "nt"
 
-    The payload goes to a temporary file of its own beside *path*, which then
-    replaces *path*, so a reader sees the old file or the new one, never part
-    of one, and concurrent writers never share a temporary file. Any failure
-    removes the temporary file and leaves *path* as it was.
+
+def _retry_while_busy(action: Callable[[], None], retry_seconds: float = _WINDOWS_RETRY_SECONDS) -> None:
+    """Run *action*, retrying it while it raises PermissionError, for up to
+    *retry_seconds*; the last PermissionError is raised."""
+    deadline = time.monotonic() + retry_seconds
+    while True:
+        try:
+            action()
+            return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(_WINDOWS_RETRY_POLL_SECONDS)
+
+
+def atomic_write_bytes(
+    path: str | Path,
+    data: bytes,
+    mode: Optional[int] = None,
+    retry_seconds: float = _WINDOWS_RETRY_SECONDS,
+) -> None:
+    """Atomically write *data* to *path*.
+
+    The data goes to a temporary file of its own beside *path*, is flushed
+    to disk, and then replaces *path*, so a reader sees the old file or the
+    new one, never part of one (also after a host crash), and concurrent
+    writers never share a temporary file. Any failure removes the temporary
+    file and leaves *path* as it was.
 
     The temporary file is always new, created with *mode* (e.g. ``0o600`` for
-    a file holding a secret, so it is never readable by others) or else
-    ``0o666``; the umask applies to both, so a shared file stays readable by
-    the other uid as before.
+    a file holding a secret, so it is never readable by others, or ``0o644``
+    for a file other containers read) or else ``0o666``; the umask applies to
+    both. A replace Windows refuses because another process has *path* open
+    is retried for *retry_seconds*.
     """
     output_path = Path(path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     tmp_path = output_path.parent / f".{output_path.name}.{uuid.uuid4().hex}.tmp"
-    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if mode is None else mode)
+    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+                 0o666 if mode is None else mode)
     try:
         try:
-            handle = os.fdopen(fd, "w", encoding="utf-8")
-        except BaseException:
+            view = memoryview(data)
+            while view:
+                view = view[os.write(fd, view):]
+            os.fsync(fd)
+        finally:
             os.close(fd)
-            raise
-        with handle as f:
-            json.dump(payload, f, indent=indent)
-        _replace_with_retry(tmp_path, output_path)
+        _retry_while_busy(lambda: os.replace(tmp_path, output_path), retry_seconds)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
 
 
-# On Windows, os.replace onto a target that another writer is replacing at
-# that moment raises PermissionError; on Linux the first attempt succeeds.
-_REPLACE_ATTEMPTS = 20
-_REPLACE_RETRY_SECONDS = 0.01
+def atomic_write_json(
+    path: str | Path,
+    payload: Dict[str, Any],
+    indent: Optional[int] = 2,
+    mode: Optional[int] = None,
+    retry_seconds: float = _WINDOWS_RETRY_SECONDS,
+) -> None:
+    """Atomically write a JSON dictionary to disk, as UTF-8 text through
+    :func:`atomic_write_bytes` (which documents the guarantees and *mode*)."""
+    atomic_write_bytes(path, json.dumps(payload, indent=indent).encode("utf-8"), mode, retry_seconds)
 
 
 _TOKEN_PATTERN = re.compile(r"[0-9a-f]{32}")
-
-
-def _replace_with_retry(source: Path, target: Path) -> None:
-    for attempt in range(_REPLACE_ATTEMPTS):
-        try:
-            os.replace(source, target)
-            return
-        except PermissionError:
-            if attempt == _REPLACE_ATTEMPTS - 1:
-                raise
-            time.sleep(_REPLACE_RETRY_SECONDS)
 
 
 class JsonFileError(Exception):
@@ -179,8 +203,15 @@ class FileLock:
     def _try_create(self) -> bool:
         try:
             fd = os.open(str(self.lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666)
-        except (FileExistsError, PermissionError):
+        except FileExistsError:
             return False
+        except PermissionError:
+            # Windows refuses to create a lock file that another thread has
+            # open or is deleting: busy. Elsewhere it means the folder is
+            # not writable, which waiting cannot fix.
+            if _WINDOWS or self.lock_path.exists():
+                return False
+            raise
         token = uuid.uuid4().hex
         try:
             os.write(fd, token.encode("ascii"))
@@ -269,17 +300,17 @@ class FileLock:
                     self.lock_path, self.stale_after,
                 )
             return
-        for attempt in range(_REPLACE_ATTEMPTS):
-            try:
-                os.unlink(self.lock_path)
-                return
-            except FileNotFoundError:
-                return
-            except PermissionError:
-                # Windows: a waiter has the file open to read its token.
-                if attempt == _REPLACE_ATTEMPTS - 1:
-                    raise
-                time.sleep(_REPLACE_RETRY_SECONDS)
+        def unlink() -> None:
+            # Windows: a waiter may have the file open to read its token.
+            self.lock_path.unlink(missing_ok=True)
+
+        try:
+            _retry_while_busy(unlink)
+        except PermissionError as exc:
+            # Raising here would replace any exception leaving the locked
+            # section; the leftover holds our token and is broken as stale.
+            logger.warning("Could not remove the released lock %s (%s); it clears after %ss",
+                           self.lock_path, exc, self.stale_after)
 
     def __enter__(self) -> "FileLock":
         self.acquire()

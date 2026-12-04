@@ -12,7 +12,6 @@ Tool: download_structures
 import os
 import re
 import logging
-import tempfile
 import requests
 from pathlib import Path
 from typing import Dict, List, Optional, Any, Tuple
@@ -20,7 +19,7 @@ from common.utils import (
     ensure_directory, compute_file_checksum,
     validate_pdb_id, sanitize_filename
 )
-from common.file_io import atomic_write_json
+from common.file_io import atomic_write_bytes, atomic_write_json
 
 logger = logging.getLogger(__name__)
 
@@ -70,22 +69,10 @@ def validate_structure_body(content: bytes, file_format: str) -> None:
 
 
 def _write_atomically(path: str, content: bytes) -> None:
-    """Write *content* to *path* via a temporary file and ``os.replace``.
-
-    A reader sees the old file or the whole new one, never a partial one, and
-    a failed write leaves no temporary file behind. The file is made
-    readable by others: the preparers read it from other containers.
-    """
-    directory, name = os.path.split(os.path.abspath(path))
-    fd, tmp = tempfile.mkstemp(dir=directory, prefix=f".{name}.", suffix=".part")
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(content)
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    """Write *content* to *path* so a reader sees the old file or the whole
+    new one, never a partial one. The file is made readable by others: the
+    preparers read it from other containers."""
+    atomic_write_bytes(path, content, mode=0o644)
 
 
 def _coerce_max_results(value: Any) -> int:

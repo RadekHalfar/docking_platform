@@ -47,6 +47,7 @@ from common.docking_stop import (
     validate_run_id,
 )
 from common.docking_box import require_docking_box
+from common.file_io import atomic_write_json
 from common.utils import ensure_directory, compute_file_checksum
 
 logger = logging.getLogger(__name__)
@@ -246,25 +247,11 @@ def _write_docking_progress(path: str, payload: Dict[str, Any]) -> bool:
 
     Returns False when the snapshot could not be written (logged).
     """
-    tmp = path + ".tmp"
     try:
-        with open(tmp, "w") as f:
-            json.dump(payload, f)
-        deadline = time.monotonic() + _PROGRESS_REPLACE_RETRY_SECONDS
-        while True:
-            try:
-                os.replace(tmp, path)
-                return True
-            except PermissionError:
-                if time.monotonic() >= deadline:
-                    raise
-                time.sleep(0.02)
+        atomic_write_json(path, payload, indent=None, retry_seconds=_PROGRESS_REPLACE_RETRY_SECONDS)
+        return True
     except OSError as e:
         logger.warning(f"Failed to write docking progress file {path}: {e}")
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
         return False
 
 
@@ -315,6 +302,7 @@ def _run_cancellable(
             proc.kill()
             proc.communicate()
             raise subprocess.TimeoutExpired(cmd, timeout)
+
 
 
 class _DockingProgress:

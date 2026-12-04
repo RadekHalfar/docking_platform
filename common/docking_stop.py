@@ -34,13 +34,13 @@ takes the docking directory as *that process's* local path.
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Union
+
+from common.file_io import atomic_write_json
 
 RUN_POINTER_NAME = "current_docking_run.json"
 LEGACY_STOP_FLAG_NAME = "STOP_REQUESTED"
@@ -85,17 +85,8 @@ def write_current_run(docking_dir: PathLike, run_id: str) -> None:
         "run_id": validate_run_id(run_id),
         "started_at": datetime.now(timezone.utc).isoformat(),
     }
-    docking_dir = Path(docking_dir)
-    fd, tmp = tempfile.mkstemp(dir=docking_dir, prefix="." + RUN_POINTER_NAME + ".", suffix=".part")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle)
-        # mkstemp creates 0600; the GUI and moldina-runner may run as other users.
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, docking_dir / RUN_POINTER_NAME)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    # 0o644: the GUI and moldina-runner may run as other users.
+    atomic_write_json(Path(docking_dir) / RUN_POINTER_NAME, payload, indent=None, mode=0o644)
 
 
 def read_current_run(docking_dir: PathLike) -> Optional[str]:

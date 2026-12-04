@@ -314,16 +314,17 @@ def _open_fds() -> int:
     return len(os.listdir("/proc/self/fd")) if os.path.isdir("/proc/self/fd") else -1
 
 
-def test_atomic_write_json_closes_the_descriptor_when_fdopen_fails(tmp_path, monkeypatch):
+def test_atomic_write_json_closes_the_descriptor_when_the_write_fails(tmp_path, monkeypatch):
     target = tmp_path / "manifest.json"
     before = _open_fds()
 
-    def failing_fdopen(*args, **kwargs):
+    def failing_write(*args, **kwargs):
         raise MemoryError("injected")
 
-    monkeypatch.setattr(os, "fdopen", failing_fdopen)
+    monkeypatch.setattr(os, "write", failing_write)
     with pytest.raises(MemoryError):
         atomic_write_json(target, {"n": 1})
+    monkeypatch.undo()
 
     assert list(tmp_path.iterdir()) == []
     assert _open_fds() == before
@@ -450,21 +451,24 @@ def test_release_retries_a_transient_permission_error(tmp_path, monkeypatch):
     assert not lock_path.exists()
 
 
-def test_release_gives_up_on_a_lasting_permission_error(tmp_path, monkeypatch):
+def test_release_gives_up_on_a_lasting_permission_error_without_raising(tmp_path, monkeypatch):
     lock_path = tmp_path / "manifest.lock"
     lock = FileLock(lock_path)
     lock.acquire()
     real_unlink = os.unlink
+    attempts = []
 
     def refuse(path, *args, **kwargs):
         if Path(path) == lock_path:
+            attempts.append(path)
             raise PermissionError(13, "denied")
         return real_unlink(path, *args, **kwargs)
 
     monkeypatch.setattr(os, "unlink", refuse)
-    with pytest.raises(PermissionError):
-        lock.release()
+    lock.release()
     monkeypatch.undo()
+    assert len(attempts) > 1  # retried, not given up at once
+    assert lock_path.exists()
     lock_path.unlink()
 
 
@@ -520,3 +524,86 @@ def test_a_lock_timeout_says_when_a_crashed_holders_lock_clears(tmp_path):
             FileLock(lock_path, timeout=0.2, stale_after=30.0).acquire()
     finally:
         holder.release()
+
+
+def test_atomic_write_bytes_writes_bytes_with_the_mode_and_no_temp(tmp_path):
+    import stat
+    import sys
+
+    from common.file_io import atomic_write_bytes
+
+    target = tmp_path / "x.sdf"
+    target.write_bytes(b"old")
+    atomic_write_bytes(target, b"new body\n", mode=0o644)
+
+    assert target.read_bytes() == b"new body\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["x.sdf"]
+    if sys.platform != "win32":
+        assert stat.S_IMODE(os.stat(target).st_mode) & 0o044 == 0o044
+
+
+def test_an_atomic_write_is_flushed_to_disk_before_it_replaces_the_target(tmp_path, monkeypatch):
+    from common.file_io import atomic_write_json
+
+    events = []
+    real_fsync, real_replace = os.fsync, os.replace
+    monkeypatch.setattr(os, "fsync", lambda fd: (events.append("fsync"), real_fsync(fd))[1])
+    monkeypatch.setattr(os, "replace", lambda s, d: (events.append("replace"), real_replace(s, d))[1])
+
+    atomic_write_json(tmp_path / "m.json", {"n": 1})
+
+    assert events == ["fsync", "replace"]
+
+
+def test_a_longer_retry_window_outlasts_a_reader_holding_the_target(tmp_path, monkeypatch):
+    from common.file_io import atomic_write_json
+
+    target = tmp_path / "progress.json"
+    real_replace = os.replace
+    refusals = []
+
+    def refused_for_a_while(src, dst):
+        if len(refusals) < 30:
+            refusals.append(dst)
+            raise PermissionError(13, "file in use")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", refused_for_a_while)
+    atomic_write_json(target, {"status": "completed"}, retry_seconds=2.0)
+
+    assert load_json_dict(target) == {"status": "completed"}
+
+
+def test_a_lock_in_an_unwritable_folder_fails_at_once_off_windows(tmp_path, monkeypatch):
+    import common.file_io as file_io
+
+    lock_path = tmp_path / "job.lock"
+    real_open = os.open
+
+    def no_permission(path, *args, **kwargs):
+        if str(path) == str(lock_path):
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(file_io, "_WINDOWS", False)
+    monkeypatch.setattr(os, "open", no_permission)
+    with pytest.raises(PermissionError):
+        file_io.FileLock(lock_path, timeout=5.0).acquire()
+
+
+def test_a_release_whose_unlink_keeps_failing_logs_and_does_not_raise(tmp_path, monkeypatch, caplog):
+    from common.file_io import FileLock
+
+    lock_path = tmp_path / "held.lock"
+    lock = FileLock(lock_path)
+    lock.acquire()
+
+    def refuse(path, *args, **kwargs):
+        raise PermissionError(13, "in use")
+
+    monkeypatch.setattr(os, "unlink", refuse)
+    lock.release()
+    monkeypatch.undo()
+
+    assert lock_path.exists()
+    assert "held.lock" in caplog.text

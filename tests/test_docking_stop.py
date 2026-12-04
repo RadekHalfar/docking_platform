@@ -145,7 +145,7 @@ def test_the_pointer_has_mode_0644_and_a_failed_write_leaves_nothing(tmp_path):
         write_current_run(tmp_path, "r1")
         assert stat.S_IMODE(os.stat(tmp_path / RUN_POINTER_NAME).st_mode) == 0o644
         (tmp_path / RUN_POINTER_NAME).unlink()
-    with patch("common.docking_stop.os.replace", side_effect=OSError("disk gone")):
+    with patch("os.replace", side_effect=OSError("disk gone")):
         with pytest.raises(OSError, match="disk gone"):
             write_current_run(tmp_path, "r2")
     assert list(tmp_path.iterdir()) == []

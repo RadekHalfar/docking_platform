@@ -5,7 +5,7 @@
 | Version | 1.0.0 |
 | Status | draft (result fields; Stage 14 assembles the full tool contract) |
 | Producer (owner) | `services/moldina_runner` |
-| Consumers | `services/llm_orchestrator`, the GUI's progress view and Stop button (`ui/core/results_view`, `ui/orchestrator_bridge`), `benchmark_docking.py`, the pose converter in `ligand-preparer` |
+| Consumers | `services/llm_orchestrator`, the GUI's progress view and Stop button (`ui/core/results_view`, `ui/orchestrator_bridge`), `benchmark_docking.py`, the pose converter in `ligand-preparer`, the redocking validation tier (`tools/redocking_run.py`) |
 | Format | JSON (the tool result) and files in the job's docking folder |
 | Machine-readable definition | none yet — Stage 14 writes `contracts/moldina-runner/` |
 | Examples | the real example below; Stage 14 moves it to `contracts/moldina-runner/examples/` |
@@ -37,7 +37,7 @@ codes) from this and its siblings.
 | `total`, `successful`, `failed`, `skipped` | int | `skipped` counts ligands never docked because of a stop |
 | `errors` | array of string | one `"<ligand_id>: <reason>"` per failed ligand |
 | `failed_ligands` | array | one `{ligand_id, ligand_path, error}` per failed ligand, `error` without the id prefix |
-| `results` | array | one per docked ligand, best `best_affinity` first: `{ligand_id, ligand_path, output_path, log_path, best_affinity, modes, num_modes_found, checksum}` |
+| `results` | array | one per docked ligand, best `best_affinity` first: `{ligand_id, ligand_path, output_path, log_path, best_affinity, modes, num_modes_found, checksum}`; `log_path` is `<ligand_id>_out.log` when that file exists and otherwise `null`, which is what the runner produces today (the per-ligand log is `<ligand_id>_moldina_output.log`) |
 | `config_file` | string | `<output_dir>/center_<run_id>.txt`, the Docking box this run used |
 | `parameters_file` | string | `<output_dir>/parameters_<run_id>.txt` |
 | `progress_file` | string | `<output_dir>/docking_progress_<run_id>.json` |
@@ -84,7 +84,12 @@ when it is absent.
   0.5 s while one docks; no further ligand starts and a running Moldina process is killed.
   The server's tool timeout writes the flag of the run the call started (the `-32003`
   message then ends `; stop requested`), and the orchestrator writes it when its own call
-  fails. A flag for one run never stops another; nobody deletes a flag.
+  fails. A flag for one run never stops another; nobody deletes a flag, so a run id is
+  single-use: a run started with an id whose flag exists stops at its first check.
+  `request_docking_stop(dir)` without an id stops the run `current_docking_run.json` names;
+  with no readable pointer it writes only the fixed `STOP_REQUESTED`, which no current run
+  polls, so a caller that starts runs without the orchestrator stops them through the
+  server's `stop_live_run` instead.
 - **Duplicate stems**: two ligand paths with the same stem are refused before anything is
   written, naming the stem and both paths, because their pose and log files would collide.
 - **Size and rate limits**: one Moldina process per ligand; `parallel` docks up to

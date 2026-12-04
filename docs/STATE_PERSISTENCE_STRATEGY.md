@@ -48,7 +48,7 @@ machinery:
 - **Stop.** The GUI's **Stop** button cancels cooperatively: it is checked
   between steps (see `WorkflowOrchestrator.execute_workflow`'s
   `cancel_event` parameter) and halts a running dock step within about a
-  second via a `STOP_REQUESTED` flag file (see
+  second via the run's `STOP_REQUESTED_<run_id>` flag file (see
   [docs/MOLDINA_DOCKING.md](MOLDINA_DOCKING.md#stopping-a-run)). The job is
   persisted with a `"cancelled"` workflow status alongside `"completed"` and
   `"failed"`; a cancelled job is not "completed", so it appears in the

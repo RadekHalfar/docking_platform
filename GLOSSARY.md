@@ -142,6 +142,12 @@ _Avoid_: partial rerun, retry
 A **Rerun** that starts at the dock **Step**, used after a **Docking box** or docking
 setting change.
 
+**In-place RMSD**:
+The root-mean-square distance between a docked pose and the crystal pose, measured where both
+sit, with no superposition (`rdMolAlign.CalcRMS`, atoms matched by graph). An aligned RMSD
+would score a pose docked outside the pocket as 0.
+_Avoid_: best RMSD, aligned RMSD (for this measure)
+
 **Redocking validation**:
 Re-docking a known complex's own crystal ligand into its own receptor and measuring how far the
 best pose lands from the crystal pose. The measure of whether preparation and docking produce
@@ -149,8 +155,10 @@ trustworthy geometry; not a **Redock**, which is a **Rerun** of the user's own *
 _Avoid_: redock validation, self-docking
 
 **Stop request**:
-The user's request to end a running **Job**'s docking early; Ligands already docked keep
-their results.
+A request to end a running **Job**'s docking early. It comes from the user's Stop, from the
+tool service when a call hits its timeout, or from the orchestrator when its own call fails.
+It reaches only the run it names (its **Docking run id**). Ligands already docked keep their
+results.
 _Avoid_: cancel, abort, kill
 
 ## Conversation and sessions

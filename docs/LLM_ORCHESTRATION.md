@@ -514,6 +514,12 @@ doesn't move it.
 
 `undo <revision>` restores that revision's parameters/state to the latest files and creates a new `undo_restore` revision so the action is auditable. After undo all services are marked as needing re-execution; use `rerun` to apply.
 
+A Job whose Revision history cannot be read (a corrupt or missing `workflow_manifest.json`, or a
+corrupt checkpoint) is never written over. `show history` and `undo` print one line,
+`❌ Cannot read the revision history: <path>: <reason>`, and change nothing. A history another
+writer holds locked prints `❌ The revision history is busy: …`. See
+[STATE_PERSISTENCE_STRATEGY.md](STATE_PERSISTENCE_STRATEGY.md).
+
 #### Save named result bundles
 
 `save results as <name>`, `save docking as <name>`, or `save visualization as <name>` copies the current job artifacts into a named bundle:

@@ -30,4 +30,9 @@ Source: the engineering playbook's architecture rules; project-specific addition
 - Public interfaces have docs; docs change in the same commits as the code.
 
 ## Project-specific
-- <add judgement-call rules here; turn any mechanical rule into a check instead>
+- Comments, docstrings and docs describe the code as it is now. They carry no history: no
+  "added in Stage N", no "(Stage 4)", no "Seam 2 of the Stage 5 design"; that belongs in the
+  CHANGELOG, the stage files and the commit log. Two kinds of pointer are not history and stay:
+  a forward pointer to planned work ("Stage 14 adds the schema"), and a "Revisit (R1-n, …)"
+  comment that gives a review finding's symptom, fix and trigger, which is where review
+  triggers live (owner, 2026-12-04).

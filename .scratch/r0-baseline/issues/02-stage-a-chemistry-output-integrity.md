@@ -1,6 +1,6 @@
 # Stage A — chemistry output integrity
 
-Status: ready-for-human (needs a planned stage: `/plan-project`, then `/plan-stage`)
+Status: partly fixed: everything but R0-45 is closed by Stages 2, 3 and 4; R0-45 stays with Stage 22
 Source: `docs/reviews/R0-baseline-2026-12-01.md` · 16 findings (4 high, 3 low, 9 medium)
 
 | ID | Sev | Finding (file:line) | Recommendation |
@@ -23,3 +23,11 @@ Source: `docs/reviews/R0-baseline-2026-12-01.md` · 16 findings (4 high, 3 low, 
 | R0-77 | low | Temp SDF from `mkstemp` is closed and removed only on success; a failed MOL2 conversion leaks the fd and leaves `tmp*.sdf` in the output folder. `services/ligand_preparer/__init__.py:477-519` | try/finally |
 
 ## Comments
+- 2026-12-02: the owner accepted Stage 2, which closes R0-1, R0-3, R0-9, R0-54 and the protein
+  part of R0-76.
+- 2026-12-03: the owner accepted Stage 3, which closes R0-2, R0-27, the ligand part of R0-76, and
+  R0-77.
+- 2026-12-03: the owner accepted Stage 4, which closes R0-23, R0-24, R0-25, R0-26, R0-28, R0-29
+  and R0-30.
+- 2026-12-04, R2 (R2-44): recorded here. R0-45 (no RCSB port, fake or typed errors) is the only
+  finding still open; Stage 22 (`StructureSource` port) owns it.

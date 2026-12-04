@@ -5,7 +5,7 @@
 | Version | 1.0.0 |
 | Status | active |
 | Producer (owner) | `services/ligand_preparer` |
-| Consumers | `services/llm_orchestrator`, the Results and Comparison views, the pose viewer, the saved-bundle writer |
+| Consumers | `services/llm_orchestrator`, the Results and Comparison views, the pose viewer, the saved-bundle writer, the redocking validation tier (`tools/redocking_run.py`) |
 | Format | JSON Schema 2020-12 |
 | Machine-readable definition | `contracts/ligand-preparer/ligand-preparer.v1.schema.json` |
 | Examples | `contracts/ligand-preparer/examples/` |

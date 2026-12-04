@@ -606,8 +606,8 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
 | `receptor_path` | string | Yes | Path to receptor PDBQT file |
 | `ligand_paths` | array | Yes | List of paths to ligand PDBQT files |
 | `output_dir` | string | Yes | Directory for output files |
-| `center` | array | Yes | Search box center coordinates `[x, y, z]` in Angstroms |
-| `box_size` | array | Yes | Search box dimensions `[x, y, z]` in Angstroms |
+| `center` | array | Yes | Search box center coordinates `[x, y, z]` in Angstroms: three finite numbers (no bools) |
+| `box_size` | array | Yes | Search box dimensions `[x, y, z]` in Angstroms: three finite numbers greater than 0 (no bools); a request breaking either rule is refused before anything is written |
 | `docking_algorithm` | string | No | `"moldina"` (PSO, default) or `"vina"` (Monte Carlo); aliases such as `"pso"`/`"autodock vina"` are normalised, anything else is an error |
 | `cpu` | integer | No | Number of CPUs per ligand (default: 1; Vina mode only — PSO ignores it) |
 | `population` | integer | No | PSO population size (default: 500, min: 5; Moldina mode only) |

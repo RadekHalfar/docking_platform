@@ -137,6 +137,24 @@ What the repeats show, and what the gate is built on:
   1.1–1.7 Å); exhaustiveness 32 did not change that. Hence the per-complex Vina gate.
 
 ### Public interface (used by the acceptance checks)
+> **As built (recorded in R2, 2026-12-04, finding R2-7).** The runner was built differently from
+> this section, and the build did not record the change as a deviation. The exit criteria still
+> hold. The differences:
+> - The measuring half is a script, `tools/redocking_run.py`, run in a one-off `chem-runner`
+>   container. It is not a set of in-container tests gated by `DOCKING_HARNESS_INSIDE`, which
+>   nothing reads.
+> - The container finds its work through `DOCKING_VALIDATION_WORK` (`/report`),
+>   `DOCKING_VALIDATION_PROJECT` and `DOCKING_VALIDATION_SHARED`.
+> - The report goes to a host folder that the launcher bind-mounts at `/report`, not through the
+>   cache volume and a copy-out. `ThrowawayStack.run` gained `volumes` for that mount.
+> - The chemistry-tier tests are in `tests/test_redocking_chemistry.py`, and there is no
+>   `tests/validation/__init__.py`.
+> - Since R2, the tier itself also asserts that the owner's stack and folders were left alone,
+>   that the report's image tag is the one the stack ran, and that the poses were searched, not
+>   echoed.
+>
+> `docs/benchmarks/redocking.md` describes the current interface.
+
 Commands:
 
     python3 -m pytest -m validation                      # host: stack up, run, isolation checks

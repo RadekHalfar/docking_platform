@@ -128,7 +128,7 @@ class MoldinaRunnerServer(MCPServer):
                 ("parallel", "boolean", "Dock ligands concurrently, up to max_workers at a time, instead of one at a time (default: false)"),
                 ("max_workers", "number", "Maximum number of ligands to dock concurrently when parallel is true; clamped to the container's CPU quota divided by cpu in Vina mode (PSO uses 1 CPU per ligand) (default: 1)"),
                 ("docking_algorithm", "string", "Search algorithm: 'moldina' (PSO, default) or 'vina' (classic Monte Carlo search)"),
-                ("run_id", "string", "Docking run id naming this run's per-run files (center_<run_id>.txt, parameters_<run_id>.txt, docking_progress_<run_id>.json, STOP_REQUESTED_<run_id>); 1-64 of [A-Za-z0-9_-], generated when omitted"),
+                ("run_id", "string", "Docking run id naming this run's per-run files (center_<run_id>.txt, parameters_<run_id>.txt, docking_progress_<run_id>.json, STOP_REQUESTED_<run_id>); 1-64 of [A-Za-z0-9_-], generated when omitted; single-use, since a stop flag is never deleted"),
             ]),
         )
 

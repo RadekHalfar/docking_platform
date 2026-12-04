@@ -39,10 +39,22 @@ Useful environment variables:
 | `DOCKING_IMAGE_TAG` | which images the throwaway stack runs (default `latest`) |
 | `DOCKING_VALIDATION_REPORT` | a host path to keep the measured-numbers JSON at, written pass or fail |
 | `DOCKING_VALIDATION_BASELINE` | judge the run against another baseline (used to exercise a miss) |
+| `DOCKING_VALIDATION_REPEATS` | PSO repeats per complex (default the baseline's `tier_repeats.moldina`, 3); the tier still requires the baseline's count, so a smaller number is for trying things out, not for a passing run |
 
 The run brings up its own `dockingtest-<id>` compose project with its own volumes and tears it down
 again; it never touches a running stack, and nothing it writes reaches `cache/` or
-`orchestrator_output/`.
+`orchestrator_output/`. The tier checks this itself. Around the run it records the `mcp-*`
+containers' ids and start times and the mtimes of everything under those two folders, and it
+fails if any of them changed.
+
+Two more checks guard against a run that proves nothing:
+- **The image tag.** The report's image tag must equal the tag the stack ran.
+- **An echo.** The docked input carries the crystal coordinates, so a dock step that returned
+  its input would pass every gate. The tier fails when every repeat of a run lands within
+  0.05 Å of the input; every real search measured so far lands 0.25 Å or more away.
+
+`tools/redocking_run.py` refuses to run without `DOCKING_VALIDATION_WORK`, which only the
+launcher sets inside the container.
 
 ## What it costs
 

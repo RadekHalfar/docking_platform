@@ -49,9 +49,9 @@ inside the GUI process or the CLI process.
 | `nlp_orchestrator.py` | Command-line front end, interactive Session loop | `main()` (CLI) | `common`, `services.llm_orchestrator` |
 | `installer/` | One-file installer: installs Docker, builds images, starts the stack | `install.py` (CLI) | stdlib only |
 | Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common` |
-| `tools/` | Development tooling: the **Throwaway stack** harness, lint ratchet, contract checker, CI guard, requirement locks, mutation runner (not part of any image) | CLI | stdlib, jsonschema, pyyaml; docker CLI |
+| `tools/` | Development tooling: the **Throwaway stack** harness, lint ratchet, contract checker, CI guard, requirement locks, mutation runner, the redocking validation tools (`redocking.py`, `redocking_run.py`), the status-page builder (not part of any image) | CLI | `common` (`pdb_geometry`, `mcp_client`, for the redocking tools); stdlib, jsonschema, pyyaml; rdkit (redocking, in the `chem-runner` container only); docker CLI |
 
-Module-level import graph (from an AST scan of every tracked `.py` file, 2026-12-01, re-checked 2026-12-03; no cycles):
+Module-level import graph (from an AST scan of every tracked `.py` file, 2026-12-01, re-checked 2026-12-04; no cycles; `.importlinter` does not cover `tools`):
 
 ```mermaid
 flowchart TD
@@ -72,6 +72,7 @@ flowchart TD
   prot[services.protein_preparer] --> common
   mold[services.moldina_runner] --> common
   scripts[benchmark_* / example_*] --> common
+  tools --> common
 ```
 
 The tool services import nothing from each other or from the orchestrator. The orchestrator

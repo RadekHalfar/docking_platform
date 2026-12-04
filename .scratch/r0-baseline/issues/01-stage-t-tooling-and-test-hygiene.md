@@ -1,6 +1,6 @@
 # Stage T — tooling and test hygiene
 
-Status: fixed in Stage 1, awaiting the owner's acceptance (2026-12-01)
+Status: fixed in Stage 1, accepted 2026-12-02
 Source: `docs/reviews/R0-baseline-2026-12-01.md` · 8 findings (1 high, 4 low, 3 medium)
 
 | ID | Sev | Finding (file:line) | Recommendation |

@@ -434,7 +434,10 @@ only. The lists reflect sessions run from the GUI or the CLI
   session's parameters into the **Current parameters** summary and the
   Setup form (preferring anything saved via **Save Session** over the last
   checkpoint, if the two differ), and the session indicator above the chat
-  updates to it. Every **Load** button is disabled while this browser tab
+  updates to it. A session whose Revision history cannot be read (a corrupt
+  or missing `workflow_manifest.json`) is not loaded: the tab shows "Could not
+  load <job id>: …" and stays on the current session (see
+  [STATE_PERSISTENCE_STRATEGY.md](STATE_PERSISTENCE_STRATEGY.md)). Every **Load** button is disabled while this browser tab
   has a session actively running — switching sessions mid-run would leave
   the running one orphaned in the background, same as New Session/Reset
   above.

@@ -236,7 +236,7 @@ services:
       moldina-runner:
         condition: service_healthy
 
-  # Redocking validation runner (Stage 5's `validation` tier; no venv, no rebuild)
+  # Redocking validation runner (the `validation` tier; no venv, no rebuild)
   # The tier's measuring step needs RDKit, Meeko and the services' hostnames at once, which
   # only a chemistry image inside the project has, so it runs here rather than in
   # script-runner (whose image, mcp-docking-base, has no RDKit). Driven by
@@ -251,9 +251,9 @@ services:
     networks:
       - mcp-network
     volumes:
-      # Read-only, unlike script-runner's: this container only measures. It writes its report
-      # into the shared cache volume, and the launcher mounts a host folder for the copy it
-      # keeps, so nothing it does can touch the repository.
+      # Read-only, unlike script-runner's: this container only measures. It caches its
+      # downloads in the cache volume (the throwaway project's own) and writes its report to
+      # /report, a host folder the launcher mounts, so nothing it does can touch the repository.
       - ./:/workspace:ro
       - ./cache:/app/cache
       - ./orchestrator_output:/app/orchestrator_output

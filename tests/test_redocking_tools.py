@@ -1,7 +1,7 @@
 """Unit tests for the pure half of `tools/redocking.py` (host tier).
 
-Seam 1 of the Stage 5 design: extraction, box arithmetic, the two finding functions and the
-baseline reader, none of which need RDKit, a service or Docker. The chemistry half has its own
+Extraction, box arithmetic, the finding functions, the pose-RMSD rule and the baseline
+reader, none of which need RDKit, a service or Docker. The chemistry half has its own
 tests in `tests/test_redocking_chemistry.py`, which run inside the ligand-preparer image.
 """
 

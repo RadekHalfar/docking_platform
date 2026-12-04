@@ -59,6 +59,9 @@ download fails (`InvalidStructureBody`) and nothing is written:
 | PDB | has an `ATOM` or `HETATM` record and its last non-empty line is the `END` record |
 | mmCIF | starts with `data_` and its last non-empty line is `#` |
 
+The refusal names its reason: `empty`, `html`, `truncated: <what is missing>`, or for an
+mmCIF that does not start with `data_`, `not an mmCIF file`.
+
 The mmCIF ending is the wwPDB archive's convention (true of every file measured), not a
 format guarantee; a false refusal is a visible failure, never a silent one.
 

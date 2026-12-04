@@ -124,8 +124,9 @@ def dropped_residue_names(source_text: str, pqr_text: str) -> List[str]:
 
     Revisit (R1-24, docs/reviews/R1-2026-12-03.md): compared by name, so a residue dropped
     from one chain only, or one sharing its name with a kept one, is not reported. Fix:
-    compare (chain, number, name) triples, with an altloc and a two-chain test. Trigger: a
-    multi-chain receptor is docked, or a Stage 5 validation complex is multi-chain.
+    compare (chain, number, name) triples, with an altloc and a two-chain test. The trigger
+    (a multi-chain receptor docked) has fired with 1HSG; the fix is filed as
+    .scratch/stage5-findings/issues/03-dropped-residues-compares-names-only.md.
 
     Waters are excluded: dropping them is what `remove_waters` asks for, and they are
     reported through the atom counts rather than as a surprise.
@@ -194,7 +195,7 @@ def build_receptor(
 
     # Revisit (R1-23, docs/reviews/R1-2026-12-03.md): an OSError on the second write leaves
     # a PDBQT without its PDB. Fix: write both to temporary names and rename them. Trigger:
-    # Stage 6's atomic-write work, or a lone receptor PDBQT is seen in an output folder.
+    # a lone receptor PDBQT is seen in an output folder, or the next change to build_receptor.
     Path(pdbqt_path).write_text(pdbqt_text, encoding="utf-8", newline="\n")
     Path(pdb_path).write_text(prepared_pdb, encoding="utf-8", newline="\n")
 

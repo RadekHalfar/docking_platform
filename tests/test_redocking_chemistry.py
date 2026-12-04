@@ -1,6 +1,6 @@
 """Unit tests for the chemistry half of `tools/redocking.py` (chemistry tier).
 
-Seam 2 of the Stage 5 design. They need RDKit, so they skip on the host and run inside the
+The chemistry half: in-place RMSD, the heavy-atom skeleton, the crystal ligand. They need RDKit, so they skip on the host and run inside the
 ligand-preparer image, in the CI `chemistry` job:
 
     MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace \\

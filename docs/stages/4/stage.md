@@ -263,6 +263,8 @@ the pointer's progress file, falling back to `docking_progress.json`.
 run in that folder and returns its id, or `None` when no run is live.
 
 **`common/mcp_base.MCPTool(..., on_timeout=None)`** and **`register_mcp_tool(..., on_timeout=None)`**.
+*As built (recorded in R2, finding R2-7):* the hook returns `Optional[bool]`, not `None`.
+`False` means "nothing was stopped" and leaves "; stop requested" out of the timeout message.
 
 **`download_structures`** result: existing keys unchanged, plus
 `name_resolutions: [{"query", "component_id", "via": "search" | "search_after_not_found"}]`

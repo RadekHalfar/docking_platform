@@ -1,6 +1,6 @@
 """Measure one redocking run, from inside a throwaway stack's chemistry container.
 
-This is the measuring half of Stage 5's `validation` tier. It runs inside a one-off
+This is the measuring half of the `validation` tier. It runs inside a one-off
 `chem-runner` container of a throwaway compose project (`docker-compose.yml`,
 `docker/compose.harness.yml`), because the four things it needs exist together only there:
 RDKit and Meeko, the services' hostnames, the shared output volume, and the repository's code.
@@ -180,7 +180,7 @@ def measure(complex_entry: dict[str, Any], tier_repeats: dict[str, int]) -> dict
         for repeat in range(repeats):
             started = time.monotonic()
             # Its own output_dir per repeat: moldina-runner refuses a second live run in one
-            # folder, because the per-ligand pose and log files keep their stem names (Stage 4).
+            # folder, because the per-ligand pose and log files keep their stem names.
             out = f"{base}/dock/{algorithm}_{repeat}"
             docked = call_mcp_tool(SERVICES["docking"], "run_docking", {
                 "receptor_path": receptor_entry["pdbqt_path"],

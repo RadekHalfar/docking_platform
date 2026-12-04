@@ -230,8 +230,8 @@ needs; keeping a cofactor would need a Meeko residue template for it.
 | `receptor_path` | string | **Yes** | - | Path to receptor PDBQT file |
 | `ligand_paths` | array | **Yes** | - | List of paths to ligand PDBQT files |
 | `output_dir` | string | **Yes** | - | Directory for docking output files |
-| `center` | array | **Yes** | - | Search box center `[x, y, z]` in Angstroms |
-| `box_size` | array | **Yes** | - | Search box dimensions `[x, y, z]` in Angstroms |
+| `center` | array | **Yes** | - | Search box center `[x, y, z]` in Angstroms: three finite numbers, no bools |
+| `box_size` | array | **Yes** | - | Search box dimensions `[x, y, z]` in Angstroms: three finite numbers greater than 0, no bools (the parser and the runner refuse anything else before writing) |
 | `docking_algorithm` | string | No | `"moldina"` | Search algorithm: `"moldina"` (PSO) or `"vina"` (Monte Carlo) — see below |
 | `cpu` | integer | No | `1` | Number of CPU cores to use per ligand (Vina mode only — PSO ignores it) |
 | `population` | integer | No | `500` | PSO population size (min: 5; Moldina mode only) |

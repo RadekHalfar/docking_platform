@@ -155,9 +155,10 @@ docker compose --profile dev run --rm script-runner python nlp_orchestrator.py "
 
 ```bash
 # Python 3.12 required (not Python 2.7!); every dependency is pinned with hashes
-python3.12 -m venv .venv && . .venv/bin/activate
+python3.12 -m venv .venv && . .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install --require-hashes -r requirements.txt
-pip install --require-hashes -r requirements/ligand-preparer.txt   # chemistry stack
+pip install --require-hashes -r requirements/ligand-preparer.txt    # chemistry stack
+pip install --require-hashes -r requirements/protein-preparer.txt   # adds pdb2pqr, PROPKA
 
 # Start core API services individually (ports 8001-8004)
 python3 -m services.rcsb_downloader.server
@@ -371,6 +372,7 @@ docking_platform/
 │   ├── test_mcp_contract.py    # Orchestrator -> MCP tool -> service signatures
 │   ├── test_integration.py     # Download-then-prepare, in process (RCSB mocked)
 │   ├── test_real_docking.py    # A real dock with the real Moldina binary
+│   ├── validation/             # Redocking validation tier (-m validation, a throwaway stack)
 │   └── test_docker_integration.py  # Live services, run inside a throwaway stack (-m docker)
 │
 ├── docker/                      # Docker configurations
@@ -389,7 +391,10 @@ docking_platform/
 │   ├── check_contracts.py      # Validates contract schemas and both sides' examples
 │   ├── ci_guard.py             # No paid LLM provider or LLM key in CI
 │   ├── lock_requirements.sh    # Recompiles requirements/*.txt with hashes (uv, in a container)
-│   └── mutate.sh               # mutmut on given files, in a container
+│   ├── mutate.sh               # mutmut on given files, in a container
+│   ├── redocking.py            # Redocking validation: crystal-ligand extraction, in-place RMSD, gates
+│   ├── redocking_run.py        # The validation tier's measuring step (inside its container)
+│   └── build_status_page.py    # Builds the plain-language status page in docs/status/
 │
 ├── docs/                        # Documentation
 │   ├── API.md                  # MCP tool specifications
@@ -400,6 +405,8 @@ docking_platform/
 │   ├── DOCKING_PARAMETERS.md   # Docking parameters reference
 │   ├── STATE_PERSISTENCE_STRATEGY.md  # Checkpoint/undo persistence design (CLI + GUI)
 │   ├── VERBOSITY_LEVELS.md     # Verbosity modes guide
+│   ├── benchmarks/             # Redocking validation: how to run and read it, and the baseline
+│   ├── status/                 # Plain-language progress report (status.json and its builder's page)
 │   └── *.md                    # Additional documentation
 │
 ├── Moldina/                     # Moldina executable

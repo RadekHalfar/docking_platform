@@ -4,7 +4,7 @@ What redocking proves, and how this module serves it: a complex's own ligand is 
 the deposited structure, prepared and docked into the receptor built from that same structure,
 and the pose that comes back is measured against the coordinates it was lifted from. A pose
 within a stated RMSD of the crystal pose is the one checkable statement that the preparation and
-docking path produces trustworthy geometry (plan Q1, CF-2).
+docking path produces trustworthy geometry.
 
 Two halves, split by what they need:
 

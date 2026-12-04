@@ -38,7 +38,7 @@ import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional, Union
+from typing import Literal, Optional, Union
 
 from common.file_io import atomic_write_json
 
@@ -72,7 +72,10 @@ def validate_run_id(run_id: object) -> str:
     return run_id
 
 
-def run_file_path(docking_dir: PathLike, kind: str, run_id: str) -> Path:
+RunFileKind = Literal["center", "parameters", "progress", "stop"]
+
+
+def run_file_path(docking_dir: PathLike, kind: RunFileKind, run_id: str) -> Path:
     """The path of one per-run file: *kind* is center, parameters, progress or stop."""
     if kind not in _RUN_FILE_TEMPLATES:
         raise ValueError(f"Unknown per-run file kind {kind!r}")
@@ -101,7 +104,7 @@ def read_current_run(docking_dir: PathLike) -> Optional[str]:
 _LEGACY_NAMES = {"progress": LEGACY_PROGRESS_NAME, "center": LEGACY_CENTER_NAME}
 
 
-def current_run_file(docking_dir: PathLike, kind: str) -> Path:
+def current_run_file(docking_dir: PathLike, kind: Literal["center", "progress"]) -> Path:
     """The pointer's run's *kind* file (progress or center).
 
     Without a readable pointer this is the fixed pre-run-id name, so a job

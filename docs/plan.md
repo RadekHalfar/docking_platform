@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: review the design and acceptance checks, then `/approve-stage 5`. The validation set changed to 1HSG, 6W63 and 1STP, and the gate is the best of three repeats of the default search — both decided on measured numbers during the design (see Decisions and `docs/stages/5/stage.md`).
+**Next step:** agent: build stage 5 test-first against the frozen acceptance checks (`docs/stages/5/acceptance.md`), then `/close-stage 5`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -251,7 +251,7 @@ adds mutation testing on each stage's changed files.
 | 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | DONE (2026-12-03) | [stage](stages/3/stage.md) |
 | R1 | Review: Stages 1–3 (Tier 2) | DONE (2026-12-03) | [stage](stages/R1/stage.md) |
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | DONE (2026-12-03) | [stage](stages/4/stage.md) |
-| 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | AWAITING APPROVAL | [stage](stages/5/stage.md) |
+| 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | IN PROGRESS | [stage](stages/5/stage.md) |
 | 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | NOT STARTED | [stage](stages/6/stage.md) |
 | R2 | Review: Stages 4–6 (Tier 2) | NOT STARTED | [stage](stages/R2/stage.md) |
 | 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | NOT STARTED | [stage](stages/6b/stage.md) |

@@ -1,6 +1,6 @@
 # `run_docking` hands the runner lists, not tuples, since Stage 6; the chemistry CI job is red
 
-Status: fixed in ff85e74 (fix-run-docking-tuples), awaiting acceptance
+Status: fixed in ff85e74 (fix-run-docking-tuples), accepted 2026-12-04
 Found in: CI after the Stage 6 push, 2026-12-04 (`Tests` run 47346745343, job `chemistry`).
 Severity: low for behaviour (the runner validates and converts both lists and tuples), but CI on
 `main` is red until it is fixed.

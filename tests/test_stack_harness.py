@@ -118,3 +118,14 @@ def test_run_starts_a_one_off_container_in_the_project_with_extra_env():
     result = _stack(runner).run("script-runner", "python", "-V", env={"A": "1"})
     assert result.stdout == "ok\n"
     assert runner.calls[-1][-9:] == ["run", "--rm", "--no-deps", "-T", "-e", "A=1", "script-runner", "python", "-V"]
+
+
+def test_run_mounts_extra_volumes_before_the_service_name():
+    """The redocking tier mounts a host folder into the one-off container, so the report it
+    writes survives the project's teardown (`-v` only reaches compose before the service)."""
+    runner = Runner({" run ": (0, "")})
+    _stack(runner).run("chem-runner", "python", "-V", volumes=("/host/out:/report",))
+
+    assert runner.calls[-1][-9:] == [
+        "run", "--rm", "--no-deps", "-T", "-v", "/host/out:/report", "chem-runner", "python", "-V",
+    ]

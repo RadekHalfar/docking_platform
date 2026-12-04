@@ -59,6 +59,13 @@ services:
       - harness-cache:/workspace/cache
       - harness-output:/workspace/orchestrator_output
 
+  chem-runner:
+    container_name: !reset null
+    volumes: !override
+      - ./:/workspace:ro
+      - harness-cache:/app/cache
+      - harness-output:/app/orchestrator_output
+
 volumes:
   harness-cache:
   harness-demo:

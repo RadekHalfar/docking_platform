@@ -102,10 +102,17 @@ class ThrowawayStack:
         return self._compose("exec", "-T", service, "curl", "-sf", probe).returncode == 0
 
     def run(self, service: str, *argv: str, env: dict[str, str] | None = None,
-            timeout: float = 3600) -> subprocess.CompletedProcess:
+            volumes: Sequence[str] = (), timeout: float = 3600) -> subprocess.CompletedProcess:
         """A one-off container of `service` in this project (e.g. script-runner, which shares
-        the stack's volumes and reaches the services by name)."""
+        the stack's volumes and reaches the services by name).
+
+        `volumes` are extra `-v` mounts for this container only, in docker's
+        `source:target[:ro]` form. The redocking tier (tests/validation) mounts a host folder
+        this way so the report the container writes outlives `down -v`.
+        """
         extra = [arg for key, value in (env or {}).items() for arg in ("-e", f"{key}={value}")]
+        for mount in volumes:
+            extra += ["-v", str(mount)]
         return self._compose("run", "--rm", "--no-deps", "-T", *extra, service, *argv, timeout=timeout)
 
     def url(self, service: str) -> str:

@@ -236,6 +236,35 @@ services:
       moldina-runner:
         condition: service_healthy
 
+  # Redocking validation runner (Stage 5's `validation` tier; no venv, no rebuild)
+  # The tier's measuring step needs RDKit, Meeko and the services' hostnames at once, which
+  # only a chemistry image inside the project has, so it runs here rather than in
+  # script-runner (whose image, mcp-docking-base, has no RDKit). Driven by
+  # tests/validation/test_redocking.py through tools/stack_harness.py, in a throwaway project:
+  #   docker compose --profile dev run --rm chem-runner python -I tools/redocking_run.py
+  chem-runner:
+    profiles: ["dev"]
+    image: mcp-ligand-preparer:${DOCKING_IMAGE_TAG:-latest}
+    container_name: mcp-chem-runner
+    working_dir: /workspace
+    command: ["python", "--version"]
+    networks:
+      - mcp-network
+    volumes:
+      # Read-only, unlike script-runner's: this container only measures. It writes its report
+      # into the shared cache volume, and the launcher mounts a host folder for the copy it
+      # keeps, so nothing it does can touch the repository.
+      - ./:/workspace:ro
+      - ./cache:/app/cache
+      - ./orchestrator_output:/app/orchestrator_output
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONPATH=/workspace
+      - MCP_RCSB_DOWNLOADER_URL=http://rcsb-downloader:8001
+      - MCP_LIGAND_PREPARER_URL=http://ligand-preparer:8002
+      - MCP_PROTEIN_PREPARER_URL=http://protein-preparer:8003
+      - MCP_MOLDINA_RUNNER_URL=http://moldina-runner:8004
+
   # Web GUI (NiceGUI, port 3000). Runs as the non-root appuser
   # (Dockerfile.ui); see docs/DOCKER_DEPLOYMENT.md for the one-time chown
   # Linux hosts need for session files owned by root.

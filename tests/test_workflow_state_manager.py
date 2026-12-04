@@ -9,7 +9,7 @@ import pytest
 
 from services.llm_orchestrator.workflow_definition import with_default_parameters
 import services.llm_orchestrator.workflow_state_manager as wsm_module
-from common.file_io import CorruptJsonError
+from common.file_io import CorruptJsonError, load_json_dict
 from services.llm_orchestrator.workflow_state_manager import (
     ManifestMissingError,
     WorkflowStateManager,
@@ -589,3 +589,60 @@ def test_concurrent_writers_leave_latest_and_manifest_agreeing(tmp_path):
     assert sm.get_parameters_revision() == last_params
     assert sm.load_latest_parameters() == sm.load_checkpoint(last_params)["parameters"]
     assert sm.load_latest_state() == sm.load_checkpoint(last_state)["runtime_state"]
+
+
+@pytest.mark.parametrize("manifest,expected", [
+    ("{}", (0, [])),
+    ('{"current_revision": 0}', (0, [])),
+    ('{"events": []}', (0, [])),
+])
+def test_a_manifest_missing_its_optional_keys_reads_as_empty_history(mgr, manifest, expected):
+    mgr.manifest_file.write_text(manifest, encoding="utf-8")
+
+    assert (mgr.get_current_revision(), mgr.list_revisions()) == expected
+    assert mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse") == 1
+
+
+def test_the_bad_shape_errors_name_the_manifest_and_the_field(mgr):
+    mgr.manifest_file.write_text('{"current_revision": "2", "events": []}', encoding="utf-8")
+    with pytest.raises(CorruptJsonError) as caught:
+        mgr.get_current_revision()
+    assert caught.value.path == mgr.manifest_file
+    assert str(caught.value) == f"{mgr.manifest_file}: current_revision is '2', not an integer"
+
+    mgr.manifest_file.write_text('{"current_revision": 2, "events": {}}', encoding="utf-8")
+    with pytest.raises(CorruptJsonError) as caught:
+        mgr.list_revisions()
+    assert caught.value.path == mgr.manifest_file
+    assert str(caught.value) == f"{mgr.manifest_file}: events is not a list"
+
+
+def test_the_missing_manifest_error_says_what_to_do(mgr):
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    mgr.manifest_file.unlink()
+
+    with pytest.raises(ManifestMissingError) as caught:
+        mgr.list_revisions()
+    message = str(caught.value)
+    assert message.startswith(f"{mgr.manifest_file} is missing but {mgr.checkpoints_dir} holds Revisions")
+    assert message.endswith("restore the manifest instead of starting a new history")
+
+
+def test_a_manifest_deleted_before_any_checkpoint_starts_at_revision_one(mgr):
+    mgr.manifest_file.unlink()
+
+    assert mgr.get_current_revision() == 0
+    assert mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse") == 1
+    assert [r["revision"] for r in mgr.list_revisions()] == [1]
+
+
+def test_a_restore_writes_full_payloads(mgr):
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    mgr.save_execution_state_checkpoint(STATE_A, step="dock")
+    mgr.restore_revision(1)
+    mgr.restore_revision(2)
+
+    params = load_json_dict(mgr._checkpoint_path(3, "parameters"))
+    state = load_json_dict(mgr._checkpoint_path(4, "state"))
+    assert set(params) == {"revision", "timestamp", "source", "parameters"}
+    assert set(state) == {"revision", "timestamp", "step", "state"}

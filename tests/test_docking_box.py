@@ -43,3 +43,19 @@ def test_the_runner_refuses_a_bad_box_before_creating_output_dir(tmp_path):
         runner.run_moldina_docking(str(tmp_path / "r.pdbqt"), [str(tmp_path / "l.pdbqt")], str(out),
                                    center=[1, 2], box_size=[20, 20, 20])
     assert not out.exists()
+
+
+@pytest.mark.parametrize("value", [[math.nan, 1, 1], [True, 1, 1], [1, 2], None])
+def test_a_box_size_must_be_three_finite_numbers_too(value):
+    assert box_size_issue(value) is not None
+    assert WorkflowParser().validate_box_size(value) is False
+
+
+def test_a_box_size_below_one_angstrom_is_still_a_size():
+    assert box_size_issue([0.5, 0.5, 0.5]) is None
+
+
+def test_the_reasons_name_the_problem():
+    assert center_issue("1,2,3") == "expected a list of 3 numbers, got str"
+    with pytest.raises(ValueError, match=r"^center: expected 3 numbers, got 2$"):
+        require_docking_box([1, 2], [20, 20, 20])

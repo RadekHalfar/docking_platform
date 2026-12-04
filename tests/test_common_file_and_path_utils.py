@@ -304,3 +304,165 @@ def test_the_context_manager_creates_and_removes_the_lock(tmp_path):
         with pytest.raises(TimeoutError):
             FileLock(lock_path, timeout=0.1).acquire()  # a second caller waits
     assert not lock_path.exists()
+
+
+# ---------------------------------------------------------------------------
+# Failure paths found by mutation testing
+# ---------------------------------------------------------------------------
+
+def _open_fds() -> int:
+    return len(os.listdir("/proc/self/fd")) if os.path.isdir("/proc/self/fd") else -1
+
+
+def test_atomic_write_json_closes_the_descriptor_when_fdopen_fails(tmp_path, monkeypatch):
+    target = tmp_path / "manifest.json"
+    before = _open_fds()
+
+    def failing_fdopen(*args, **kwargs):
+        raise MemoryError("injected")
+
+    monkeypatch.setattr(os, "fdopen", failing_fdopen)
+    with pytest.raises(MemoryError):
+        atomic_write_json(target, {"n": 1})
+
+    assert list(tmp_path.iterdir()) == []
+    assert _open_fds() == before
+
+
+@pytest.mark.parametrize("content,reason", [
+    ("[1]", "holds a JSON list, not an object"),
+    ("{", "is not valid JSON"),
+])
+def test_a_corrupt_json_error_says_why(tmp_path, content, reason):
+    path = tmp_path / "f.json"
+    path.write_text(content, encoding="utf-8")
+
+    with pytest.raises(CorruptJsonError) as caught:
+        load_json_dict(path)
+    assert str(caught.value).startswith(f"{path}: {reason}")
+
+
+def test_an_unreadable_json_error_says_why(tmp_path):
+    (tmp_path / "d.json").mkdir()
+
+    with pytest.raises(UnreadableJsonError, match="cannot be read"):
+        load_json_dict(tmp_path / "d.json")
+
+
+def test_load_json_dict_or_none_warns_with_the_path_and_reason(tmp_path, caplog):
+    path = tmp_path / "bad.json"
+    path.write_text("[]", encoding="utf-8")
+
+    with caplog.at_level("WARNING", logger="common.file_io"):
+        load_json_dict_or_none(path)
+    assert caplog.messages == [f"Ignoring unusable JSON file {path}: holds a JSON list, not an object"]
+
+
+def test_a_failed_token_write_releases_the_new_lock_and_reraises(tmp_path, monkeypatch):
+    lock_path = tmp_path / "manifest.lock"
+
+    def failing_write(fd, data):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(os, "write", failing_write)
+    with pytest.raises(OSError, match="No space"):
+        FileLock(lock_path).acquire()
+    assert not lock_path.exists()
+
+
+def test_a_stale_lock_holding_garbage_is_broken_without_stray_files(tmp_path):
+    lock_path = tmp_path / "manifest.lock"
+    lock_path.write_bytes(b"../\xff\xfe not a token")
+    then = time.time() - 120
+    os.utime(lock_path, (then, then))
+
+    with FileLock(lock_path, timeout=0.5, stale_after=30):
+        assert len(lock_path.read_text(encoding="ascii")) == 32
+    assert list(tmp_path.iterdir()) == []
+    assert list(tmp_path.parent.glob("*.break-*")) == []
+
+
+def test_a_guard_left_by_a_crashed_breaker_is_cleared(tmp_path):
+    lock_path = _leftover_lock(tmp_path / "manifest.lock", age_seconds=120)
+    guard = _leftover_lock(tmp_path / "manifest.lock.break-unknown", age_seconds=120)
+
+    with FileLock(lock_path, timeout=1.0, stale_after=30):
+        pass
+    assert not guard.exists() and not lock_path.exists()
+
+
+def _count_lock_opens(monkeypatch, lock_path):
+    attempts = []
+    real_open = os.open
+
+    def counting_open(path, flags, *args):
+        if Path(path) == lock_path:
+            attempts.append(path)
+        return real_open(path, flags, *args)
+
+    monkeypatch.setattr(os, "open", counting_open)
+    return attempts
+
+
+def test_a_live_guard_on_a_stale_lock_makes_waiters_wait_not_spin(tmp_path, monkeypatch):
+    """Another waiter is breaking the lock (its guard is fresh): wait at the poll interval."""
+    lock_path = _leftover_lock(tmp_path / "manifest.lock", age_seconds=120)
+    (tmp_path / "manifest.lock.break-unknown").write_text("")
+    attempts = _count_lock_opens(monkeypatch, lock_path)
+
+    with pytest.raises(TimeoutError):
+        FileLock(lock_path, timeout=0.3, stale_after=30).acquire()
+    assert len(attempts) <= 0.3 / 0.05 + 2
+
+
+def test_a_stale_lock_that_cannot_be_renamed_is_retried_at_the_poll_interval(tmp_path, monkeypatch):
+    lock_path = _leftover_lock(tmp_path / "manifest.lock", age_seconds=120)
+    real_rename = os.rename
+
+    def refuse(src, dst):
+        if Path(src) == lock_path:
+            raise PermissionError(13, "denied")
+        return real_rename(src, dst)
+
+    monkeypatch.setattr(os, "rename", refuse)
+    attempts = _count_lock_opens(monkeypatch, lock_path)
+
+    with pytest.raises(TimeoutError):
+        FileLock(lock_path, timeout=0.3, stale_after=30).acquire()
+    assert len(attempts) <= 0.3 / 0.05 + 2
+
+
+def test_release_retries_a_transient_permission_error(tmp_path, monkeypatch):
+    lock_path = tmp_path / "manifest.lock"
+    lock = FileLock(lock_path)
+    lock.acquire()
+    real_unlink = os.unlink
+    failures = iter([PermissionError(13, "open by a reader")] * 2)
+
+    def flaky_unlink(path, *args, **kwargs):
+        failure = next(failures, None) if Path(path) == lock_path else None
+        if failure is not None:
+            raise failure
+        return real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", flaky_unlink)
+    lock.release()
+    assert not lock_path.exists()
+
+
+def test_release_gives_up_on_a_lasting_permission_error(tmp_path, monkeypatch):
+    lock_path = tmp_path / "manifest.lock"
+    lock = FileLock(lock_path)
+    lock.acquire()
+    real_unlink = os.unlink
+
+    def refuse(path, *args, **kwargs):
+        if Path(path) == lock_path:
+            raise PermissionError(13, "denied")
+        return real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", refuse)
+    with pytest.raises(PermissionError):
+        lock.release()
+    monkeypatch.undo()
+    lock_path.unlink()

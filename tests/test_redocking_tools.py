@@ -326,3 +326,43 @@ def test_an_override_that_is_not_a_positive_count_is_refused(value):
         redocking_run.tier_repeats({"tier_repeats": {"moldina": 3, "vina": 1}},
                                    {"DOCKING_VALIDATION_REPEATS": value})
     assert "DOCKING_VALIDATION_REPEATS" in str(caught.value)
+
+
+# ---------------------------------------------------------------------------
+# Which pose a repeat's RMSD belongs to, and whether it was searched at all
+# ---------------------------------------------------------------------------
+
+def test_the_best_affinity_rmsd_is_mode_one_and_the_best_mode_the_minimum():
+    assert redocking.pose_rmsds([1.2, 0.4, 3.0], expected_modes=3, label="1HSG/moldina repeat 1") == (1.2, 0.4)
+
+
+def test_an_unparsed_mode_one_is_a_measurement_failure_naming_it():
+    with pytest.raises(redocking.RedockingSetupError, match=r"1HSG/moldina repeat 2.*mode 1"):
+        redocking.pose_rmsds([None, 0.4, 3.0], expected_modes=3, label="1HSG/moldina repeat 2")
+
+
+def test_a_pose_count_unlike_the_modes_count_is_a_measurement_failure():
+    with pytest.raises(redocking.RedockingSetupError, match=r"2 poses.*3 modes"):
+        redocking.pose_rmsds([1.2, 0.4], expected_modes=3, label="1STP/vina repeat 1")
+
+
+def test_a_later_unparsed_mode_is_left_out_of_the_best_mode():
+    assert redocking.pose_rmsds([1.2, None, 0.9], expected_modes=3, label="x") == (1.2, 0.9)
+
+
+def test_poses_that_all_sit_on_the_input_are_an_echo_not_a_search():
+    finding = redocking.echo_finding([0.001, 0.0, 0.002])
+    assert finding is not None and "0.05" in finding
+
+
+def test_one_searched_pose_clears_the_echo_check():
+    assert redocking.echo_finding([0.001, 0.31, 0.002]) is None
+
+
+def test_the_runner_refuses_to_run_outside_its_container(monkeypatch, tmp_path):
+    from tools import redocking_run
+
+    monkeypatch.delenv("DOCKING_VALIDATION_WORK", raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert redocking_run.main() == 2
+    assert list(tmp_path.iterdir()) == []

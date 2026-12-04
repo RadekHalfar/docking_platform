@@ -12,8 +12,11 @@ leaves the numbers behind, and the judging is not done by the process whose work
     python -I tools/redocking_run.py            # inside the container; see the launcher
 
 Environment:
-    DOCKING_VALIDATION_WORK     the writable folder for the baseline and the report (default
-                                /report, where the launcher mounts a host folder)
+    DOCKING_VALIDATION_WORK     the writable folder for the baseline and the report (the
+                                launcher mounts a host folder at /report); required, so the
+                                script refuses to run anywhere but its container
+    DOCKING_VALIDATION_SHARED   where downloads are cached (default /app/cache/validation)
+    DOCKING_VALIDATION_REPEATS  PSO repeats per complex (default the baseline's tier_repeats)
     DOCKING_VALIDATION_PROJECT  the throwaway compose project the launcher created
     DOCKING_IMAGE_TAG           the tag of the images the numbers came from
     MCP_*_URL                   the four services (compose sets them)
@@ -37,6 +40,7 @@ from tools.redocking import (  # noqa: E402
     centre_and_extent,
     crystal_ligand,
     load_baseline,
+    pose_rmsds,
 )
 
 WORK = Path(os.environ.get("DOCKING_VALIDATION_WORK", "/report"))
@@ -202,16 +206,12 @@ def measure(complex_entry: dict[str, Any], tier_repeats: dict[str, int]) -> dict
             converted = _one_entry(poses, "converted", f"{pdb_id}/{algorithm}: pose conversion")
             pose_methods.append(str(converted.get("conversion_method")))
 
-            per_mode = [best_pose_rmsd(mol, crystal)
-                        for mol in Chem.SDMolSupplier(converted["sdf_path"], removeHs=True)
-                        if mol is not None]
-            if not per_mode:
-                raise MeasurementFailed(
-                    f"{pdb_id}/{algorithm} repeat {repeat + 1}: no pose came back from "
-                    f"{converted['sdf_path']}"
-                )
-            rmsds.append(per_mode[0])
-            best_modes.append(min(per_mode))
+            per_mode = [None if mol is None else best_pose_rmsd(mol, crystal)
+                        for mol in Chem.SDMolSupplier(converted["sdf_path"], removeHs=True)]
+            first, best = pose_rmsds(per_mode, len(result["modes"]),
+                                     f"{pdb_id}/{algorithm} repeat {repeat + 1}")
+            rmsds.append(first)
+            best_modes.append(best)
             modes.append([float(mode["affinity"]) for mode in result["modes"]])
             seconds.append(elapsed)
         measured["runs"][algorithm] = {
@@ -242,6 +242,10 @@ def _check_box(pdb_id: str, complex_entry: dict[str, Any], centre: list[float]) 
 
 
 def main() -> int:
+    if "DOCKING_VALIDATION_WORK" not in os.environ:
+        print("tools/redocking_run.py runs inside the validation tier's chem-runner container; "
+              "start it with: python3 -m pytest tests/validation -m validation", file=sys.stderr)
+        return 2
     WORK.mkdir(parents=True, exist_ok=True)
     SHARED.mkdir(parents=True, exist_ok=True)
     baseline = load_baseline(WORK / "baseline.json")

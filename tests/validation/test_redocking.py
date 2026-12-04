@@ -41,6 +41,9 @@ MISS_OPTIONS = (
 
 pytestmark = pytest.mark.validation
 
+#: The owner's folders a throwaway run must not touch.
+OWNER_FOLDERS = ("orchestrator_output", "cache")
+
 
 def _module(name: str, relative: str):
     spec = importlib.util.spec_from_file_location(name, REPO / relative)
@@ -78,6 +81,7 @@ def measured(tmp_path_factory) -> dict:
 
     tag = os.environ.get("DOCKING_IMAGE_TAG", "latest")
     stack = harness.ThrowawayStack(tag=tag)
+    owner_before = (harness.owner_containers(), harness.tree_mtimes(REPO, *OWNER_FOLDERS))
     with stack:
         result = stack.run(
             "chem-runner", "python", "-I", "tools/redocking_run.py",
@@ -102,8 +106,10 @@ def measured(tmp_path_factory) -> dict:
         "the measuring container wrote no report:\n"
         f"{result.stdout[-6000:]}\n{result.stderr[-4000:]}"
     )
+    owner_after = (harness.owner_containers(), harness.tree_mtimes(REPO, *OWNER_FOLDERS))
     report = json.loads(report_file.read_text(encoding="utf-8"))
-    return {"report": report, "baseline": baseline, "project": stack.project,
+    return {"report": report, "baseline": baseline, "project": stack.project, "tag": tag,
+            "owner_before": owner_before, "owner_after": owner_after,
             "returncode": result.returncode, "output": result.stdout + "\n" + result.stderr}
 
 
@@ -146,9 +152,32 @@ def test_the_report_records_the_project_and_the_image_tag(measured):
     """A number that cannot be traced to the images that produced it cannot be compared with
     the baseline's — the design's stale-tag risk."""
     report = measured["report"]
-    assert str(report.get("image_tag", "")).strip(), report
+    assert report.get("image_tag") == measured["tag"], report
     assert str(report.get("project", "")).startswith("dockingtest-"), report
     assert report["project"] == measured["project"]
+
+
+def test_the_owners_stack_and_folders_were_left_alone(measured):
+    """The run brings up its own project and never touches the owner's: the `mcp-*`
+    containers keep their ids and start times, and nothing under `orchestrator_output/` or
+    `cache/` is created, removed or modified."""
+    containers_before, mtimes_before = measured["owner_before"]
+    containers_after, mtimes_after = measured["owner_after"]
+    assert containers_after == containers_before
+    changed = sorted(set(mtimes_before.items()) ^ set(mtimes_after.items()))
+    assert not changed, f"the run touched the owner's folders: {changed[:20]}"
+
+
+def test_every_pose_was_searched_not_echoed(measured, complexes):
+    """The docked input carries the crystal coordinates, so a dock that returned its input would
+    pass every RMSD gate; at least one repeat per run must land away from it."""
+    findings = []
+    for pdb_id in complexes:
+        for algorithm in ("moldina", "vina"):
+            finding = redocking.echo_finding(_run(measured, pdb_id, algorithm)["rmsd"])
+            if finding:
+                findings.append(f"{pdb_id}/{algorithm}: {finding}")
+    assert not findings, "\n".join(findings)
 
 
 # ---------------------------------------------------------------------------

@@ -143,6 +143,38 @@ def rmsd_finding(measured: float, gate: float) -> str | None:
     return f"best-pose RMSD {measured} A is over the {gate} A gate"
 
 
+#: A docked pose this close to the crystal pose it started from was not searched: the docked
+#: input carries the crystal coordinates, so a step that returned its input scores about 0 A
+#: (PDBQT rounding), while every real search measured so far lands 0.25 A or more away.
+ECHO_FLOOR_A = 0.05
+
+
+def echo_finding(rmsds: Sequence[float]) -> str | None:
+    """``None`` unless every repeat's pose sits within ``ECHO_FLOOR_A`` of the input, in which
+    case the finding line: the gate would then pass on poses nobody searched for."""
+    if any(float(value) >= ECHO_FLOOR_A for value in rmsds):
+        return None
+    return (
+        f"every pose is within {ECHO_FLOOR_A} A of the docked input ({list(rmsds)} A): the "
+        "dock returned its input instead of searching"
+    )
+
+
+def pose_rmsds(per_mode: Sequence[float | None], expected_modes: int, label: str) -> tuple[float, float]:
+    """(mode 1's RMSD, the best mode's RMSD) from one repeat's poses, in mode order, ``None``
+    for a pose RDKit could not read.
+
+    Mode 1 is the best-affinity pose the gate judges, so it must have been read, and the pose
+    count must match the dock's mode count, or index 0 would not be mode 1.
+    """
+    if len(per_mode) != expected_modes:
+        raise RedockingSetupError(
+            f"{label}: {len(per_mode)} poses came back for {expected_modes} modes")
+    if per_mode[0] is None:
+        raise RedockingSetupError(f"{label}: mode 1 (the best-affinity pose) could not be read")
+    return float(per_mode[0]), min(float(value) for value in per_mode if value is not None)
+
+
 # ---------------------------------------------------------------------------
 # The committed baseline
 # ---------------------------------------------------------------------------

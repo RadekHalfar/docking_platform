@@ -127,6 +127,47 @@ class ThrowawayStack:
         self.down()
 
 
+def owner_containers(runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> dict[str, str]:
+    """{container name: "<id> <started at>"} for every `mcp-*` container on this engine: the
+    owner's stack, which a throwaway project must leave exactly as it found it.
+
+    Docker's name filter matches anywhere in the name, so the prefix is applied here.
+    """
+    listed = runner(["docker", "ps", "-a", "--filter", "name=mcp-", "--format", "{{.Names}}"],
+                    capture_output=True, text=True, timeout=120)
+    names = [name for name in listed.stdout.split() if name.startswith("mcp-")]
+    if not names:
+        return {}
+    inspected = runner(["docker", "inspect", "--format", "{{.Name}} {{.Id}} {{.State.StartedAt}}", *names],
+                       capture_output=True, text=True, timeout=120)
+    found = {}
+    for line in inspected.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 3:
+            found[parts[0].lstrip("/")] = f"{parts[1]} {parts[2]}"
+    return found
+
+
+def tree_mtimes(root: str | os.PathLike, *relative: str) -> dict[str, int]:
+    """{path relative to *root*: mtime_ns} for each folder in *relative* and everything under it."""
+    root = Path(root)
+    found: dict[str, int] = {}
+    for rel in relative:
+        top = root / rel
+        if not top.exists():
+            continue
+        found[rel] = top.stat().st_mtime_ns
+        for base, dirs, files in os.walk(top):
+            dirs[:] = [name for name in dirs if name != "__pycache__"]
+            for name in dirs + files:
+                path = Path(base) / name
+                try:
+                    found[path.relative_to(root).as_posix()] = path.stat().st_mtime_ns
+                except OSError:
+                    continue
+    return found
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)

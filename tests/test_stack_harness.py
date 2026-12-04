@@ -140,3 +140,27 @@ def test_run_keeps_both_the_env_and_every_volume():
         "-v", "/host/out:/report", "-v", "/host/in:/data:ro",
         "chem-runner", "python", "-V",
     ]
+
+
+def test_the_owner_snapshot_lists_only_mcp_prefixed_containers_with_id_and_start():
+    runner = Runner({
+        "ps -a": (0, "mcp-ui\nother-mcp-x\nmcp-llm\n"),
+        "inspect": (0, "/mcp-ui abc 2026-12-01T08:07:05Z\n/mcp-llm def 2026-12-01T08:07:06Z\n"),
+    })
+    assert harness.owner_containers(runner=runner) == {
+        "mcp-ui": "abc 2026-12-01T08:07:05Z", "mcp-llm": "def 2026-12-01T08:07:06Z",
+    }
+    assert "other-mcp-x" not in runner.calls[-1]
+
+
+def test_the_owner_snapshot_is_empty_without_owner_containers():
+    assert harness.owner_containers(runner=Runner({"ps -a": (0, "")})) == {}
+
+
+def test_tree_mtimes_cover_every_entry_and_skip_pycache(tmp_path):
+    (tmp_path / "out" / "job" / "__pycache__").mkdir(parents=True)
+    (tmp_path / "out" / "job" / "a.json").write_text("{}", encoding="utf-8")
+
+    found = harness.tree_mtimes(tmp_path, "out", "missing")
+
+    assert sorted(found) == ["out", "out/job", "out/job/a.json"]

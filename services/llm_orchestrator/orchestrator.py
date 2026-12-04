@@ -17,7 +17,13 @@ from typing import Any, Callable, Dict, List, Optional
 from pathlib import Path
 
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM
-from common.docking_stop import new_run_id, request_docking_stop, write_current_run
+from common.docking_stop import (
+    new_run_id,
+    read_current_run,
+    request_docking_stop,
+    run_file_path,
+    write_current_run,
+)
 from common.file_io import FileLock, atomic_write_json, load_json_dict_or_none
 from common.file_utils import scan_ligand_folder
 from common.http_retry import build_mcp_retry_session
@@ -61,6 +67,32 @@ def docking_timeout_seconds(num_ligands: int, workers: int, algorithm: str, exha
     else:
         per_ligand = 120
     return max(300, math.ceil(per_ligand * num_ligands / max(1, workers)))
+
+
+def _after_failed_dock_call(docking_dir: Path, run_id: str, previous_run_id: Optional[str]) -> None:
+    """Clean up after the dock step's run_docking call raised.
+
+    A call that timed out on our side, or failed in transit, may have left
+    its run docking in moldina-runner: stop it, so it frees its slot and
+    cannot write into this folder behind a retry (harmless when the run is
+    no longer live). A run that never started -- refused because another run
+    is live in the folder, or rejected before its first file -- gives the
+    pointer back to the run it named before, so the GUI's Stop and progress
+    still reach the live run.
+
+    Failures here are logged, never raised: the caller re-raises the dock
+    error, which is the one the user needs to see.
+    """
+    try:
+        request_docking_stop(docking_dir, run_id)
+    except Exception as exc:
+        logger.warning(f"Could not write the stop flag of docking run {run_id}: {exc}")
+    if previous_run_id is None or run_file_path(docking_dir, "center", run_id).exists():
+        return
+    try:
+        write_current_run(docking_dir, previous_run_id)
+    except Exception as exc:
+        logger.warning(f"Could not point {docking_dir} back at docking run {previous_run_id}: {exc}")
 
 
 def _skipped_ligand_lines(failed_ligands: List[Dict[str, Any]]) -> List[str]:
@@ -572,6 +604,7 @@ class WorkflowOrchestrator:
             # Step 4: Run docking
             docking_dir = job_dir / "docking_results"
             docking_run_id = None
+            previous_run_id = None
             if "dock" in services and not cancelled:
                 # Stop protocol (common/docking_stop.py): create the shared
                 # dir, mint this run's id and point current_docking_run.json
@@ -580,6 +613,7 @@ class WorkflowOrchestrator:
                 # writes this run's own flag, which moldina-runner picks up
                 # mid-run; a flag left by an earlier run has another id.
                 ensure_shared_directory(docking_dir)
+                previous_run_id = read_current_run(docking_dir)
                 docking_run_id = new_run_id()
                 write_current_run(docking_dir, docking_run_id)
             if "dock" in services and not _maybe_cancel():
@@ -640,11 +674,7 @@ class WorkflowOrchestrator:
                         timeout=dock_timeout,
                     )
                 except Exception:
-                    # A call that timed out on our side, or failed in transit,
-                    # may have left its run docking in moldina-runner: stop it,
-                    # so it frees its slot and cannot write into this folder
-                    # behind a retry. Harmless when the run is no longer live.
-                    request_docking_stop(docking_dir, docking_run_id)
+                    _after_failed_dock_call(docking_dir, docking_run_id, previous_run_id)
                     raise
                 
                 results["results"]["dock"] = docking_result

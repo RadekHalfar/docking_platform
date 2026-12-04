@@ -1,15 +1,12 @@
 """tools/stack_harness.py through its runner seam (no Docker): naming, commands, teardown."""
 
-import importlib.util
 import subprocess
-from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("stack_harness_under_test", REPO / "tools" / "stack_harness.py")
-harness = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(harness)
+# Imported as a module, not by file path: mutation testing only matches mutants when the tests
+# import the same module path mutmut mutates (`tools.stack_harness`).
+from tools import stack_harness as harness
 
 PROJECT = "dockingtest-0000beef"
 
@@ -128,4 +125,18 @@ def test_run_mounts_extra_volumes_before_the_service_name():
 
     assert runner.calls[-1][-9:] == [
         "run", "--rm", "--no-deps", "-T", "-v", "/host/out:/report", "chem-runner", "python", "-V",
+    ]
+
+
+def test_run_keeps_both_the_env_and_every_volume():
+    """Two mounts and an environment variable at once: the mounts are added to what is already
+    there, not put in its place."""
+    runner = Runner({" run ": (0, "")})
+    _stack(runner).run("chem-runner", "python", "-V", env={"A": "1"},
+                       volumes=("/host/out:/report", "/host/in:/data:ro"))
+
+    assert runner.calls[-1][-13:] == [
+        "run", "--rm", "--no-deps", "-T", "-e", "A=1",
+        "-v", "/host/out:/report", "-v", "/host/in:/data:ro",
+        "chem-runner", "python", "-V",
     ]

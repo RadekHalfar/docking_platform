@@ -412,7 +412,7 @@ def test_a_live_guard_on_a_stale_lock_makes_waiters_wait_not_spin(tmp_path, monk
 
     with pytest.raises(TimeoutError):
         FileLock(lock_path, timeout=0.3, stale_after=30).acquire()
-    assert len(attempts) <= 0.3 / 0.05 + 2
+    assert len(attempts) <= round(0.3 / 0.05) + 2  # the first try, each poll, the deadline
 
 
 def test_a_stale_lock_that_cannot_be_renamed_is_retried_at_the_poll_interval(tmp_path, monkeypatch):
@@ -429,7 +429,7 @@ def test_a_stale_lock_that_cannot_be_renamed_is_retried_at_the_poll_interval(tmp
 
     with pytest.raises(TimeoutError):
         FileLock(lock_path, timeout=0.3, stale_after=30).acquire()
-    assert len(attempts) <= 0.3 / 0.05 + 2
+    assert len(attempts) <= round(0.3 / 0.05) + 2  # the first try, each poll, the deadline
 
 
 def test_release_retries_a_transient_permission_error(tmp_path, monkeypatch):

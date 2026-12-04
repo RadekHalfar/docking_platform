@@ -1,6 +1,6 @@
 # Stage R2 - Review: Stages 4-6 (Tier 2)
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Design approved 2026-12-04 (owner, no changes requested).
 
@@ -170,7 +170,24 @@ None: a review stage has no acceptance folder. The covered stages' frozen spec t
 as mechanical runs; they are not rewritten.
 
 ## Close report
+In the review report: `docs/reviews/R2-2026-12-04.md` § Close report (2026-12-04).
 
 ## Acceptance findings
 
 ## Delivered
+R2 reviewed Stages 4-6, R1's own fixes and the two inter-stage fixes (`7ad0c6c..9c7150c`) in full mode. It ran seven
+passes, with a Sonnet 5.5 second opinion on the locking diff, the reviewer's own multi-process concurrency cases on
+Windows and Linux, and every tier plus the redocking validation on fresh `r2` images.
+
+It reported 52 findings: none high, 12 medium, 40 low. The owner triaged them: 39 were fixed in R2, 9 were deferred
+with revisit comments and homes (Future Work, Stage 6b, R5), and 4 were accepted.
+
+R2 fixed:
+- Revision commits that a failure could corrupt or duplicate.
+- A refused dock call that redirected the GUI's Stop.
+- Three duplicated atomic writers, now one fsync'd writer.
+- A Stop on Windows/WSL that waited for the whole dock.
+- A validation tier that could pass without proving isolation, the right pose, a real search or the image tag.
+- A CI gap for the redocking chemistry tests.
+- An unmeetable mypy baseline.
+- A docs batch.

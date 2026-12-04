@@ -2216,3 +2216,20 @@ def test_show_history_and_undo_report_an_unreadable_history(tmp_path, capsys):
     assert len(lines) == 2
     assert all(line.startswith("❌ Cannot read the revision history:") for line in lines)
     assert all("workflow_manifest.json" in line for line in lines)
+
+
+def test_show_history_and_undo_report_a_busy_history_lock(tmp_path, capsys, monkeypatch):
+    session, sm = _algo_session(tmp_path, "job_locked")
+
+    def locked(*args, **kwargs):
+        raise TimeoutError("Could not acquire lock .workflow_manifest.lock within 10.0s")
+
+    monkeypatch.setattr(sm, "list_revisions", locked)
+    monkeypatch.setattr(sm, "restore_revision", locked)
+
+    cli._handle_show_history(session)
+    assert cli._handle_undo_revision("1", session) is False
+
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2
+    assert all(line.startswith("❌ The revision history is busy:") for line in lines)

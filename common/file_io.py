@@ -170,7 +170,10 @@ class FileLock:
             if self._break_if_stale() and self._try_create():
                 return
             if time.monotonic() >= deadline:
-                raise TimeoutError(f"Could not acquire lock {self.lock_path} within {self.timeout}s")
+                raise TimeoutError(
+                    f"Could not acquire lock {self.lock_path} within {self.timeout}s; "
+                    f"a lock left by a crashed holder clears after {self.stale_after}s"
+                )
             time.sleep(self._POLL_SECONDS)
 
     def _try_create(self) -> bool:

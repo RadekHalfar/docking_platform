@@ -596,6 +596,9 @@ def _handle_show_history(session: "InteractiveSession") -> None:
     except (JsonFileError, ManifestMissingError) as exc:
         print(f"❌ Cannot read the revision history: {exc}")
         return
+    except TimeoutError as exc:
+        print(f"❌ The revision history is busy: {exc}")
+        return
     if not revisions:
         print("No revisions recorded yet.")
         return
@@ -646,6 +649,9 @@ def _handle_undo_revision(
         data = session.state_manager.restore_revision(revision)
     except (JsonFileError, ManifestMissingError) as exc:
         print(f"❌ Cannot read the revision history: {exc}")
+        return False
+    except TimeoutError as exc:
+        print(f"❌ The revision history is busy: {exc}")
         return False
     except ValueError as exc:  # no checkpoint for that Revision
         print(f"❌ {exc}")

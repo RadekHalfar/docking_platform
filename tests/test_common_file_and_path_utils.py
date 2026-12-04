@@ -507,3 +507,16 @@ def test_a_guard_windows_refuses_to_create_counts_as_busy(tmp_path, monkeypatch)
         FileLock(lock_path, timeout=0.3, stale_after=30).acquire()
     assert len(attempts) <= round(0.3 / 0.05) + 2
     assert lock_path.read_text() == ""  # not broken without its guard
+
+
+def test_a_lock_timeout_says_when_a_crashed_holders_lock_clears(tmp_path):
+    from common.file_io import FileLock
+
+    lock_path = tmp_path / "busy.lock"
+    holder = FileLock(lock_path, timeout=0.2, stale_after=30.0)
+    holder.acquire()
+    try:
+        with pytest.raises(TimeoutError, match=r"clears after 30(\.0)?s"):
+            FileLock(lock_path, timeout=0.2, stale_after=30.0).acquire()
+    finally:
+        holder.release()

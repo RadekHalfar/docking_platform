@@ -39,14 +39,14 @@ from services.llm_orchestrator import (
 )
 from services.llm_orchestrator.workflow_llm_parser import _deterministic_intent
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
-from services.llm_orchestrator.workflow_state_manager import describe_revision
+from services.llm_orchestrator.workflow_state_manager import ManifestMissingError, describe_revision
 from services.llm_orchestrator.interactive_session import compute_changed_params, resolve_prepared_protein_pdb_path
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, VERBOSITY_NORMAL, VERBOSITY_MCP_DEMO, skipped_ligand_notes
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, docking_algorithm_label, normalize_docking_algorithm
 from common.pdb_geometry import compute_protein_center_and_box
 from common.path_utils import from_container_path
 from common.utils import generate_job_id
-from common.file_io import atomic_write_json
+from common.file_io import JsonFileError, atomic_write_json
 
 # Global verbosity setting
 current_verbosity = VERBOSITY_NORMAL
@@ -590,7 +590,12 @@ def _handle_show_history(session: "InteractiveSession") -> None:
         print("No active job — no history available.")
         return
 
-    revisions = session.state_manager.list_revisions()
+    try:
+        revisions = session.state_manager.list_revisions()
+        parameters_revision = session.state_manager.get_parameters_revision()
+    except (JsonFileError, ManifestMissingError) as exc:
+        print(f"❌ Cannot read the revision history: {exc}")
+        return
     if not revisions:
         print("No revisions recorded yet.")
         return
@@ -604,7 +609,7 @@ def _handle_show_history(session: "InteractiveSession") -> None:
     # The parameters' revision, as the GUI shows it -- not
     # get_current_revision(), which also counts state_update events and so
     # named a revision whose parameters aren't the current ones.
-    print(f"\n  Parameters are currently at revision {session.state_manager.get_parameters_revision()}.")
+    print(f"\n  Parameters are currently at revision {parameters_revision}.")
     print("  Use 'undo <revision>' to restore any prior revision.")
 
 
@@ -639,7 +644,10 @@ def _handle_undo_revision(
 
     try:
         data = session.state_manager.restore_revision(revision)
-    except ValueError as exc:
+    except (JsonFileError, ManifestMissingError) as exc:
+        print(f"❌ Cannot read the revision history: {exc}")
+        return False
+    except ValueError as exc:  # no checkpoint for that Revision
         print(f"❌ {exc}")
         return False
 

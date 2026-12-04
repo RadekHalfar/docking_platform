@@ -49,6 +49,7 @@ jobs:
           tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
           tests/acceptance/2/test_stage2_comparison_warning.py
           tests/acceptance/3/test_stage3_comparison_warning.py
+          tests/acceptance/6/test_stage6_gui_load.py
 
   # The chemistry tier: RDKit, Meeko and gemmi exist only in the preparer images.
   chemistry:

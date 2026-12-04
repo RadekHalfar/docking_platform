@@ -2203,3 +2203,16 @@ def test_a_failing_command_is_reported_and_the_loop_goes_on(monkeypatch, capsys,
     assert [c.args[0] for c in process.call_args_list] == [
         "Download 6lu7 and ATP, prepare and dock", "Download 6lu7 and HEM, prepare and dock",
     ]
+
+
+def test_show_history_and_undo_report_an_unreadable_history(tmp_path, capsys):
+    session, sm = _algo_session(tmp_path, "job_corrupt")
+    sm.manifest_file.write_text("[]", encoding="utf-8")
+
+    cli._handle_show_history(session)
+    assert cli._handle_undo_revision("1", session) is False
+
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2
+    assert all(line.startswith("❌ Cannot read the revision history:") for line in lines)
+    assert all("workflow_manifest.json" in line for line in lines)

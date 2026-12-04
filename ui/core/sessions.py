@@ -64,11 +64,15 @@ def resume_session(state, job: dict, output_base: Path) -> None:
     *job* is a ``ui.job_history`` listing entry. Reconstructing a
     WorkflowStateManager against an existing job_dir is safe -- it only
     creates the manifest file if missing, never overwrites existing
-    checkpoints (see workflow_state_manager.py). The caller must make sure
-    no bridge is running (:func:`active_bridge_job_id`).
+    checkpoints (see workflow_state_manager.py). It raises for a Job whose
+    Revision history cannot be read (``CorruptJsonError``,
+    ``UnreadableJsonError``, ``ManifestMissingError`` -- each a ValueError or
+    an OSError), before any state changes, so a refused Load leaves the GUI
+    on its current Session. The caller must make sure no bridge is running
+    (:func:`active_bridge_job_id`).
     """
-    state.viewed_job_id = job["job_id"]
     state_manager = WorkflowStateManager(Path(job["job_dir"]))
+    state.viewed_job_id = job["job_id"]
     # Fill the form from the job's saved parameters. A draft (saved via
     # "Save Session" without docking) takes priority over the last real
     # checkpoint since it's strictly newer.

@@ -300,3 +300,13 @@ def test_format_history_markdown_escapes_and_flags():
          "details": {"note": "a|b"}, "has_parameters": True, "has_state": False},
     ])
     assert "| 1 | 2026-10-08 10:00:00 | initial\\_parse | note=a\\|b \\[params\\] |" in table
+
+
+def test_a_load_refused_for_a_corrupt_manifest_leaves_the_gui_on_its_session(state, job, tmp_path):
+    (tmp_path / JOB_ID / "workflow_manifest.json").write_text('{"current_revision": 3, "ev')
+
+    with pytest.raises(ValueError, match="workflow_manifest.json"):
+        sessions.resume_session(state, job, tmp_path)
+
+    assert state.viewed_job_id is None
+    assert state.interactive_session.job_id is None

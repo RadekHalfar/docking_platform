@@ -1507,10 +1507,10 @@ def _collect_missing_parameters(parser_obj: WorkflowParser) -> None:
                 while True:
                     value = input("Please enter docking box size as x,y,z (e.g., 25,30,35): ").strip()
                     sizes = _parse_coordinate_triplet(value)
-                    if sizes and parser_obj.validate_coordinates(sizes):
+                    if sizes and parser_obj.validate_box_size(sizes):
                         parser_obj.update_parameters({"box_size": sizes})
                         break
-                    print("Box size format is invalid. Please use exactly 3 numbers, for example: 25,30,35")
+                    print("Box size format is invalid. Please use exactly 3 numbers greater than 0, for example: 25,30,35")
 
         elif current_param == "docking_algorithm":
             while True:

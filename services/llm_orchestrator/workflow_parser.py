@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional
 
 from common.docking_algorithm import normalize_docking_algorithm
+from common.docking_box import box_size_issue, center_issue
 from common.utils import whole_number
 from services.llm_orchestrator.workflow_definition import (
     REQUIRED_PARAMETERS_BY_STEP,
@@ -105,9 +106,8 @@ class WorkflowParser:
         if param in ["center", "box_size"]:
             if not isinstance(value, list) or len(value) == 0:
                 return "missing"
-            if not self.validate_coordinates(value):
-                return "invalid"
-            return None
+            valid = self.validate_coordinates(value) if param == "center" else self.validate_box_size(value)
+            return None if valid else "invalid"
 
         return None
 
@@ -268,9 +268,13 @@ class WorkflowParser:
         """Validate PDB ID format (4 characters)."""
         return len(protein_id) == 4 and protein_id.isalnum()
     
-    def validate_coordinates(self, coords: List[float]) -> bool:
-        """Validate coordinate list [x, y, z]."""
-        return isinstance(coords, list) and len(coords) == 3 and all(isinstance(x, (int, float)) for x in coords)
+    def validate_coordinates(self, coords: Any) -> bool:
+        """Whether *coords* is a valid Docking box center: three finite numbers."""
+        return center_issue(coords) is None
+
+    def validate_box_size(self, sizes: Any) -> bool:
+        """Whether *sizes* is a valid Docking box size: three finite numbers > 0."""
+        return box_size_issue(sizes) is None
     
     def get_workflow_summary(self) -> str:
         """Generate human-readable workflow summary."""

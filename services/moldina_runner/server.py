@@ -66,10 +66,6 @@ class MoldinaRunnerServer(MCPServer):
                     logger.error(f"Failed to initialize MoldinaRunner: {e}")
                     raise
             
-            # Convert lists to tuples
-            center_tuple = tuple(center)
-            box_size_tuple = tuple(box_size)
-            
             logger.info(f"Running {docking_algorithm} docking: {len(ligand_paths)} ligands")
             
             # Run docking
@@ -77,8 +73,8 @@ class MoldinaRunnerServer(MCPServer):
                 receptor_path=receptor_path,
                 ligand_paths=ligand_paths,
                 output_dir=output_dir,
-                center=center_tuple,
-                box_size=box_size_tuple,
+                center=center,
+                box_size=box_size,
                 cpu=cpu,
                 population=population,
                 exhaustiveness=exhaustiveness,

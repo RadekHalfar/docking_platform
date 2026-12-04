@@ -38,7 +38,7 @@ inside the GUI process or the CLI process.
 ## Modules
 | Module | Purpose | Inbound adapters | Depends on (real imports) |
 |---|---|---|---|
-| `common/` | Shared kernel: MCP server base and client, JSON file I/O and locks, path mapping, PDB geometry, docking algorithm names, config | — | stdlib, flask, waitress, pydantic, requests, urllib3 |
+| `common/` | Shared kernel: MCP server base and client, JSON file I/O and locks, path mapping, PDB geometry, docking algorithm names, the Docking box rule, config | — | stdlib, flask, waitress, pydantic, requests, urllib3 |
 | `services/rcsb_downloader/` | Tools `search_ligands`, `download_structures` | `server.py` (MCP) | `common`; requests |
 | `services/ligand_preparer/` | Tools `prepare_ligands`, `convert_docked_poses` | `server.py` (MCP) | `common`; rdkit, meeko, dimorphite-dl; obabel (subprocess) |
 | `services/protein_preparer/` | Tool `prepare_proteins` | `server.py` (MCP) | `common`; rdkit, gemmi, meeko; pdb2pqr with propka (subprocess) |

@@ -46,6 +46,7 @@ from common.docking_stop import (
     run_file_path,
     validate_run_id,
 )
+from common.docking_box import require_docking_box
 from common.utils import ensure_directory, compute_file_checksum
 
 logger = logging.getLogger(__name__)
@@ -716,7 +717,10 @@ class MoldinaRunner:
             ligand_paths: List of paths to ligand PDBQT files
             output_dir: Directory for output files
             center: (x, y, z) coordinates of search box center
-            box_size: (x, y, z) dimensions of search box in Angstroms
+            box_size: (x, y, z) dimensions of search box in Angstroms. Both
+                must be three finite numbers (no bools), the sizes > 0
+                (``common/docking_box``); anything else raises ValueError
+                naming the field before any file is written.
             cpu: Number of CPUs to use per ligand
             population: Population size for PSO (minimum 5; unused in Vina mode)
             exhaustiveness: Search exhaustiveness
@@ -776,6 +780,7 @@ class MoldinaRunner:
                 f"Unknown docking_algorithm {docking_algorithm!r}; expected one of "
                 + ", ".join(repr(a) for a in DOCKING_ALGORITHMS)
             )
+        center, box_size = require_docking_box(center, box_size)
         run_id = new_run_id() if run_id is None else validate_run_id(run_id)
         _check_unique_stems(ligand_paths)
 

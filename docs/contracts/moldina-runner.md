@@ -24,7 +24,7 @@ codes) from this and its siblings.
 ## Operations or messages
 | Name | Direction | Request / payload | Response | Errors |
 |---|---|---|---|---|
-| `run_docking` | orchestrator → moldina-runner | `receptor_path`, `ligand_paths`, `output_dir`, `center`, `box_size` (required); `docking_algorithm`, `cpu`, `population`, `exhaustiveness`, `num_modes`, `energy_range`, `parallel`, `max_workers`, `run_id` (optional) | the result object below | the call fails (`-32000`) when every ligand failed, on duplicate ligand stems, on a live run in `output_dir`, or on an invalid `run_id` or algorithm; `-32003` on the server's tool timeout |
+| `run_docking` | orchestrator → moldina-runner | `receptor_path`, `ligand_paths`, `output_dir`, `center`, `box_size` (required); `docking_algorithm`, `cpu`, `population`, `exhaustiveness`, `num_modes`, `energy_range`, `parallel`, `max_workers`, `run_id` (optional) | the result object below | the call fails (`-32000`) when every ligand failed, on duplicate ligand stems, on a live run in `output_dir`, on an invalid `run_id` or algorithm, or on an invalid `center` or `box_size` (each must be three finite numbers, no bools, the sizes > 0; nothing is written); `-32003` on the server's tool timeout |
 
 ### Result
 | Field | Type | Meaning |

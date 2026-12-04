@@ -443,11 +443,15 @@ docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
 
 # The live-service tests, in a throwaway stack of their own (never a running one)
 DOCKING_IMAGE_TAG=latest python3 -m pytest -m docker
+
+# The redocking validation: three known complexes re-docked and measured against their
+# crystal poses (about 6 minutes; docs/benchmarks/redocking.md)
+DOCKING_IMAGE_TAG=latest python3 -m pytest tests/validation -m validation
 ```
 
 Opt-in tiers run only when `-m` names them: `integration` (RCSB or an LLM), `validation`
-(redocking), `docker` (throwaway stack, image checks) and `image` (inside a service image).
-A plain `python3 -m pytest` runs none of them.
+(redocking validation), `docker` (throwaway stack, image checks) and `image` (inside a service
+image). A plain `python3 -m pytest` runs none of them.
 
 ## Key Features
 

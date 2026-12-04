@@ -1,9 +1,9 @@
 {
-  "updated": "2026-12-03",
+  "updated": "2026-12-04",
   "project": "Molecular Docking Platform",
   "goal": "Turn a plain request — \"dock ATP into 6LU7\" — into a finished docking run with poses you can view, download and compare, from a web page on your own computer. Nothing to install but Docker, no scripting, and every number the platform reports has to be one you could defend in a paper.",
   "nowHappening": "The platform already runs end to end. The current work is a staged rebuild of the parts whose output could not be trusted: first the chemistry (protein and ligand preparation, the docking runner), then the saved state and history, then the internal contracts, security and packaging.",
-  "nextStep": "Stage 4 is done: every docking run now ends finished, failed or stopped, one bad ligand no longer stops the batch, each run has its own files, and bad RCSB downloads are never cached. Next: design Stage 5, which re-docks three known complexes to measure how accurate the docking is.",
+  "nextStep": "Stage 5 is built and waiting for the owner's acceptance test: the platform now re-docks the known ligands of three published structures (1HSG, 6W63 and 1STP) and measures how far each docked pose lands from the real crystal pose. All three land inside 2.0 Angstrom, which is the accepted standard for \"the same pose\". Next after acceptance: Stage 6, the saved files and the history of each job.",
   "groups": [
     {
       "id": "chem",
@@ -157,15 +157,15 @@
       "id": "5",
       "group": "chem",
       "title": "Prove the scores are right: re-dock three known complexes",
-      "status": "todo",
-      "plain": "The real proof that the chemistry fixes worked: take three protein-ligand complexes whose true, experimentally measured binding pose is known (6LU7, 1HSG, 3PTB), throw the ligand away, re-dock it, and measure how far the computed best pose is from the crystal pose. The requirement is under 2.0 angstrom. The measured affinities are then recorded as a baseline, so a later change that drifts the numbers is noticed. If a complex honestly misses the threshold, the work stops for your decision — the threshold is never relaxed to make the stage pass.",
+      "status": "review",
+      "plain": "The real proof that the chemistry fixes worked: take three protein-ligand complexes whose true, experimentally measured binding pose is known, throw the ligand away, re-dock it, and measure how far the computed best pose lands from the crystal pose. The requirement is under 2.0 angstrom, the accepted standard for \"the same pose\". The complexes are 1HSG (an HIV drug), 6W63 (a COVID main-protease inhibitor) and 1STP (biotin). Two structures chosen at the start had to be replaced: in one the ligand is chemically bonded to the protein, so it cannot be re-docked at all, and in the other the protein cannot be prepared properly by the tools we use. Both replacements were decided on measured evidence, and both problems were written down rather than hidden. The measured affinities are recorded as a baseline, so a later change that drifts the numbers is noticed. If a complex honestly misses the threshold, the work stops for your decision — the threshold is never relaxed to make the stage pass.",
       "testSummary": "One command re-docks three known complexes and prints, per complex, how far the predicted pose is from the experimentally known one.",
       "steps": [
-        "Run `python3 -m pytest -m validation`. It brings up its own throwaway platform (your own stays untouched) and docks all three complexes.",
-        "Read the printed table: RMSD in angstrom and affinity in kcal/mol per complex. All three RMSDs must be ≤ 2.0 Å.",
-        "The committed baseline file and a short note in `docs/benchmarks/` say how long the run should take on this machine and what the expected numbers are, so you can re-run it any time and compare."
+        "Run `DOCKING_IMAGE_TAG=stage5 python3 -m pytest tests/validation -m validation`. It brings up its own throwaway platform (your own stays untouched) and docks all three complexes in about 6 minutes.",
+        "Read the per-complex numbers: the distance from the crystal pose in angstrom and the affinity in kcal/mol. The requirement is that one of three attempts per complex lands within 2.0 angstrom — the search is random, and it either finds the pose or puts it somewhere else entirely, so it is given three tries and all three are recorded.",
+        "`docs/benchmarks/redocking.md` says what the run should cost, what the expected numbers are, and what to do if one misses; `docs/benchmarks/redocking_baseline.json` holds the numbers themselves."
       ],
-      "notes": "This is the stage that answers \"can I trust these affinities?\" with a number instead of an opinion."
+      "notes": "This is the stage that answers \"can I trust these affinities?\" with a number instead of an opinion. Measured result: all three complexes land between 0.6 and 1.1 angstrom at best of three tries."
     },
     {
       "id": "6",

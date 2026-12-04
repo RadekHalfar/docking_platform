@@ -403,7 +403,9 @@ and `rdMolAlign.CalcRMS` are RDKit functions, not new packages.
 - **Vina's ranking on 6W63.** Its top-ranked X77 pose sits 6.2 Å away in 8 of 10 design runs, at an
   unchanged affinity; recorded, not gated (owner, 2026-12-04). If a later stage wants a gated Vina
   number on this complex it needs a different complex or a scoring change, both outside this
-  stage.
+  stage. Measured again while closing: the best of its nine modes, 1.1–1.7 Å across the ten design
+  runs, came back as 4.5 Å in one later run, so the fallback number is no steadier than the
+  top-ranked one. Both are in the report (`rmsd`, `rmsd_best_mode`).
 - **A stale `DOCKING_IMAGE_TAG`.** Measured during this design: the owner's `latest` images are from 2026-11-10,
   predate Stage 2, and produce `manual_rigid` receptors and +30 to +63 kcal/mol PSO affinities. The
   preparation-path and `preparation_version` assertions turn that into an immediate, legible

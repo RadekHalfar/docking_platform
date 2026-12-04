@@ -68,9 +68,11 @@ Three repeats of the **default PSO search** per complex, one **Vina** run.
   beside the gate as the drift signal.
 - **Vina is gated per complex**: 1HSG and 1STP at 2.0 Å, 6W63 recorded without a gate. On 6W63 Vina
   **ranks** a pose 6.19–6.23 Å from the crystal pose first in 8 of 10 runs, at exhaustiveness 8 and
-  32 alike and at an affinity indistinguishable from the crystal-like pose it also finds (its best
-  of nine modes is 1.1–1.7 Å). That is a property of the scoring and ranking on this ligand, not a
-  defect in this platform, and it is recorded rather than hidden or gated away.
+  32 alike and at an affinity indistinguishable from the crystal-like pose it also finds. Its best
+  of nine modes came back to 1.1–1.7 Å in all ten of those runs, but a later run measured 4.5 Å,
+  so even that number is not dependable on this ligand. It is a property of the scoring and
+  ranking here, not a defect in this platform, and the run records both numbers (`rmsd` and
+  `rmsd_best_mode`) rather than hiding or gating either.
 - **Affinity** is the soft signal: ±1.0 kcal/mol on the median of the PSO repeats, ±0.5 on the
   single Vina number. Among runs that found the pose the spread was ≤ 0.8 (PSO) and ≤ 0.31 (Vina);
   a failed search drops the affinity 1.5–2.3 kcal/mol, which is why the tolerance sits on the

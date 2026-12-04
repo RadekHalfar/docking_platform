@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from common.file_io import FileLock, atomic_write_json, load_json_dict
+from common.file_io import FileLock, atomic_write_json, load_json_dict_or_none
 
 _MD_SPECIAL_RE = re.compile(r'([\\`*_\[\]#])')
 
@@ -45,7 +45,7 @@ _entry_cache_lock = threading.Lock()
 def _listing_entry(results_file: Path) -> Optional[Tuple[str, Dict[str, Any]]]:
     """``("completed" | "failed", job)`` for one session's results file, or
     None if it is neither (running, unreadable, not a dict)."""
-    data = load_json_dict(results_file)
+    data = load_json_dict_or_none(results_file)
     if data is None:
         return None
     status = data.get("status")

@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from common.file_io import FileLock, atomic_write_json, load_json_dict
+from common.file_io import FileLock, atomic_write_json, load_json_dict_or_none
 from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
 from common.utils import ensure_shared_directory
@@ -77,7 +77,7 @@ class WorkflowStateManager:
         return manifest
 
     def _read_manifest(self) -> Dict[str, Any]:
-        return self._normalize_manifest(load_json_dict(self.manifest_file))
+        return self._normalize_manifest(load_json_dict_or_none(self.manifest_file))
 
     def _write_manifest(self, manifest: Dict[str, Any]) -> None:
         atomic_write_json(self.manifest_file, self._normalize_manifest(manifest))
@@ -187,10 +187,7 @@ class WorkflowStateManager:
         return revision
 
     def _load_json_file(self, path: Path) -> Optional[Dict[str, Any]]:
-        data = load_json_dict(path)
-        if data is None and path.exists():
-            logger.warning(f"Failed to load JSON file {path}")
-        return data
+        return load_json_dict_or_none(path)
 
     def load_latest_parameters(self) -> Optional[Dict[str, Any]]:
         """Load latest parameters (disk is source-of-truth when present)."""

@@ -7,7 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from common.file_io import FileLock, atomic_write_json, load_json_dict
+from common.file_io import (
+    CorruptJsonError,
+    FileLock,
+    UnreadableJsonError,
+    atomic_write_json,
+    load_json_dict,
+    load_json_dict_or_none,
+)
 from common.path_utils import from_container_path, normalize_path_for_docker, to_container_path
 
 
@@ -46,12 +53,41 @@ def _umask() -> int:
     return current
 
 
-def test_load_json_dict_returns_none_for_non_object_json(tmp_path):
-    """Loader should guard callers from non-dict JSON payloads."""
+def test_load_json_dict_refuses_non_object_json_as_corrupt(tmp_path):
+    """A caller expecting an object must not mistake a list for "no file"."""
     output_path = tmp_path / "list_payload.json"
     output_path.write_text("[1, 2, 3]", encoding="utf-8")
 
-    assert load_json_dict(output_path) is None
+    with pytest.raises(CorruptJsonError) as caught:
+        load_json_dict(output_path)
+    assert caught.value.path == output_path
+
+
+def test_load_json_dict_refuses_truncated_json_as_corrupt(tmp_path):
+    output_path = tmp_path / "manifest.json"
+    output_path.write_text('{"current_revision": 3, "ev', encoding="utf-8")
+
+    with pytest.raises(CorruptJsonError, match="manifest.json"):
+        load_json_dict(output_path)
+
+
+def test_load_json_dict_returns_none_only_for_a_missing_file(tmp_path):
+    assert load_json_dict(tmp_path / "absent.json") is None
+
+
+def test_load_json_dict_refuses_a_directory_as_unreadable(tmp_path):
+    folder = tmp_path / "folder.json"
+    folder.mkdir()
+
+    with pytest.raises(UnreadableJsonError):
+        load_json_dict(folder)
+
+
+def test_load_json_dict_or_none_reads_a_corrupt_file_as_none(tmp_path):
+    output_path = tmp_path / "bad.json"
+    output_path.write_text("{", encoding="utf-8")
+
+    assert load_json_dict_or_none(output_path) is None
 
 
 def test_normalize_path_for_docker_converts_backslashes():

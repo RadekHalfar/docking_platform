@@ -23,7 +23,7 @@ from urllib.parse import quote
 
 from common.docking_algorithm import docking_algorithm_label, docking_algorithm_of
 from common.docking_stop import current_run_file
-from common.file_io import load_json_dict
+from common.file_io import load_json_dict_or_none
 from common.path_utils import from_container_path
 from services.llm_orchestrator.interactive_session import SAVED_RESULTS_DIRNAME
 from ui.job_history import escape_markdown
@@ -58,7 +58,7 @@ def read_docking_progress(output_base: Path, job_id: str) -> Optional[dict]:
     The run is the one ``current_docking_run.json`` points at; a job folder
     written before run ids existed falls back to ``docking_progress.json``.
     """
-    return load_json_dict(current_run_file(Path(output_base) / job_id / "docking_results", "progress"))
+    return load_json_dict_or_none(current_run_file(Path(output_base) / job_id / "docking_results", "progress"))
 
 
 def currently_docking(progress: dict, now: datetime) -> list[tuple[str, Optional[int]]]:

@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 from typing import Any, Dict
 
-from common.file_io import atomic_write_json, load_json_dict
+from common.file_io import atomic_write_json, load_json_dict_or_none
 
 # Overridable so a container deployment can point this at a mounted volume
 # (see docker-compose.yml) and have settings survive container recreation,
@@ -52,7 +52,7 @@ def load_settings() -> Dict[str, Any]:
     }
 
     # A missing, unreadable or non-object file counts as nothing saved.
-    saved = load_json_dict(SETTINGS_FILE) or {}
+    saved = load_json_dict_or_none(SETTINGS_FILE) or {}
     for key in _PERSISTABLE_KEYS:
         if saved.get(key):
             settings[key] = saved[key]

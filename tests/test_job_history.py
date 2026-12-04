@@ -328,8 +328,8 @@ class TestEscapeMarkdown:
 
 def _count_reads(monkeypatch):
     reads = []
-    real = job_history.load_json_dict
-    monkeypatch.setattr(job_history, "load_json_dict", lambda path: (reads.append(path.parent.name), real(path))[1])
+    real = job_history.load_json_dict_or_none
+    monkeypatch.setattr(job_history, "load_json_dict_or_none", lambda path: (reads.append(path.parent.name), real(path))[1])
     return reads
 
 

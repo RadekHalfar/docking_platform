@@ -18,7 +18,7 @@ from pathlib import Path
 
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM
 from common.docking_stop import new_run_id, request_docking_stop, write_current_run
-from common.file_io import FileLock, atomic_write_json, load_json_dict
+from common.file_io import FileLock, atomic_write_json, load_json_dict_or_none
 from common.file_utils import scan_ligand_folder
 from common.http_retry import build_mcp_retry_session
 from common.job_log import append_job_log
@@ -794,7 +794,7 @@ class WorkflowOrchestrator:
         results_file = job_dir / "workflow_results.json"
         try:
             with FileLock(results_lock_file):
-                existing_results = load_json_dict(results_file)
+                existing_results = load_json_dict_or_none(results_file)
                 if existing_results:
                     merged_step_results = dict(existing_results.get("results", {}))
                     merged_step_results.update(results.get("results", {}))

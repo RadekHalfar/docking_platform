@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
+
+logger = logging.getLogger(__name__)
 
 
 def atomic_write_json(
@@ -35,25 +38,60 @@ def atomic_write_json(
     os.replace(tmp_path, output_path)
 
 
-def load_json_dict(path: str | Path) -> Optional[Dict[str, Any]]:
-    """Load a JSON file expected to contain a dictionary.
+class JsonFileError(Exception):
+    """A JSON file exists but cannot be used; ``path`` names it."""
 
-    Returns ``None`` when the file does not exist, cannot be decoded, or does
-    not contain a JSON object.
+    def __init__(self, path: str | Path, reason: str):
+        self.path = Path(path)
+        self.reason = reason
+        super().__init__(f"{self.path}: {reason}")
+
+    def __str__(self) -> str:
+        return f"{self.path}: {self.reason}"
+
+
+class CorruptJsonError(JsonFileError, ValueError):
+    """The file was read but is not valid UTF-8 JSON holding an object."""
+
+
+class UnreadableJsonError(JsonFileError, OSError):
+    """The file is there but could not be read (a directory, no permission)."""
+
+
+def load_json_dict(path: str | Path) -> Optional[Dict[str, Any]]:
+    """Load a JSON file expected to contain an object.
+
+    Returns ``None`` only when the file does not exist. Raises
+    :class:`UnreadableJsonError` when it cannot be read and
+    :class:`CorruptJsonError` when it is not UTF-8 JSON holding an object,
+    with the original exception as the cause: a caller that would otherwise
+    start afresh must not mistake a damaged file for a missing one.
     """
     input_path = Path(path)
-    if not input_path.exists():
-        return None
-
     try:
         with open(input_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-    except (OSError, json.JSONDecodeError):
+    except FileNotFoundError:
         return None
+    except OSError as exc:
+        raise UnreadableJsonError(input_path, f"cannot be read ({exc.__class__.__name__}: {exc})") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise CorruptJsonError(input_path, f"is not valid JSON ({exc})") from exc
 
-    if isinstance(data, dict):
-        return data
-    return None
+    if not isinstance(data, dict):
+        raise CorruptJsonError(input_path, f"holds a JSON {type(data).__name__}, not an object")
+    return data
+
+
+def load_json_dict_or_none(path: str | Path) -> Optional[Dict[str, Any]]:
+    """:func:`load_json_dict` for a reader that can do without the file:
+    ``None`` for a missing, corrupt or unreadable one, with a warning for the
+    last two."""
+    try:
+        return load_json_dict(path)
+    except JsonFileError as exc:
+        logger.warning("Ignoring unusable JSON file %s", exc)
+        return None
 
 
 class FileLock:

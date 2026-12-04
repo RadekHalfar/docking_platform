@@ -17,7 +17,7 @@ import shutil
 from pathlib import Path
 from typing import Optional
 
-from common.file_io import load_json_dict
+from common.file_io import load_json_dict_or_none
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager, describe_revision
 from ui.core.form import clear_box_picker_state, detach_run, load_session_params, start_new_session
@@ -34,7 +34,7 @@ def load_workflow_results(output_base: Path, job_id: str) -> Optional[dict]:
     Used to view jobs loaded from history (or run in a previous session /
     via the CLI), which have no in-memory OrchestratorBridge to poll.
     """
-    return load_json_dict(Path(output_base) / job_id / "workflow_results.json")
+    return load_json_dict_or_none(Path(output_base) / job_id / "workflow_results.json")
 
 
 def load_params_into_form(state, params: dict) -> None:

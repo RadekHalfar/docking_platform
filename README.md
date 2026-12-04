@@ -301,8 +301,14 @@ docking_platform/
 │   ├── mcp_client.py           # Shared JSON-RPC MCP client (used by orchestrator + examples)
 │   ├── mcp_tooling.py          # Tool-parameter registration helpers
 │   ├── http_retry.py           # Retry/backoff policies for LLM vs MCP HTTP calls
-│   ├── file_io.py              # Atomic JSON writes, cross-platform FileLock
+│   ├── file_io.py              # Atomic JSON writes, strict JSON reads, cross-platform FileLock
 │   ├── file_utils.py           # Local-folder ligand scanning
+│   ├── job_log.py              # Per-Job human-readable job.log
+│   ├── param_diff.py           # Which Parameters changed between two sets
+│   ├── docking_algorithm.py    # Docking algorithm names and aliases (PSO / Vina)
+│   ├── docking_box.py          # The Docking box rule (center, box_size) for parser and runner
+│   ├── docking_stop.py         # Per-run file names and the Stop request flag
+│   ├── pdb_geometry.py         # Protein centre and box from PDB coordinates
 │   ├── path_utils.py           # Host<->container path conversion
 │   ├── config.py               # Env-var-backed service port/cache-dir defaults
 │   ├── schemas.py              # MCP tool-definition models

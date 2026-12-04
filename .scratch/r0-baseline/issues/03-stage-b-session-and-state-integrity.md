@@ -36,3 +36,8 @@ Source: `docs/reviews/R0-baseline-2026-12-01.md` · 29 findings (5 high, 12 low,
 | R0-89 | low | CLI emoji output crashes with `UnicodeEncodeError` when stdout is a non-UTF-8 pipe on Windows (reproduced under cp1250); `compare --help` treats `--help` as a Job folder. `nlp_orchestrator.py:571,1066-1076` | `reconfigure(errors="replace")`; argparse for `compare` |
 
 ## Comments
+
+- 2026-12-04, Stage 6 close: R0-4, R0-11, R0-12, R0-15 and R0-19 are fixed with regression tests
+  (`docs/stages/6/stage.md`, Close report); they close when the owner accepts Stage 6. The rest of
+  this group stays with Stages 6b, 7 and 8. R0-89's emoji crash showed up again during Stage 6's
+  real-data run under a cp1250 pipe, which is how it was reported.

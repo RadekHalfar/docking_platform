@@ -111,19 +111,38 @@ For each job directory (`orchestrator_output/job_<id>/`), the system writes:
 
 ## Atomic Writes and Locking
 All JSON writes are atomic:
-1. write payload to `*.tmp`
-2. replace target via `os.replace(...)`
+1. write the payload to a temp file of its own beside the target
+   (`.<name>.<random hex>.tmp`, removed on any failure)
+2. replace the target via `os.replace(...)` (retried briefly on Windows,
+   where a concurrent replace of the same target raises `PermissionError`)
 
-This prevents partial/corrupt writes if a process crashes mid-save.
+This prevents partial/corrupt writes if a process crashes mid-save, and
+concurrent writers of one file never share a temp file.
 
 - Atomic write/read helpers are centralized in `common/file_io.py`.
-- `WorkflowStateManager` uses these shared helpers (`atomic_write_json`, `load_json_dict`, `FileLock`).
-- `FileLock` wraps `WorkflowStateManager._next_revision()`'s
-  read-modify-write of the manifest, serializing competing writers.
-  Optimistic concurrency checks (compare the expected revision before
-  writing) are unnecessary on top of this: once writers are serialized by
+- `load_json_dict` returns `None` only for a missing file; a corrupt one
+  raises `CorruptJsonError` and an unreadable one `UnreadableJsonError`.
+  Readers that can do without the file use `load_json_dict_or_none`.
+- The manifest and the checkpoints are the Revision history and are read
+  strictly: a corrupt or unreadable manifest, a missing manifest beside
+  checkpoint files (`ManifestMissingError`), or a corrupt checkpoint being
+  restored raises before anything is written. The GUI's Load reports
+  "Could not load <job id>: …" and stays on its Session; the CLI's
+  `show history` and `undo` print `❌ Cannot read the revision history: …`.
+  Repair the file by hand; nothing rebuilds a manifest from its checkpoints.
+  The "latest" and draft files are derived copies and read tolerantly.
+- `FileLock` serializes `WorkflowStateManager._commit_revision()`, which
+  allocates the next Revision and writes everything it consists of in one
+  locked section: the parameters diff, the checkpoint file(s), the
+  manifest, the "latest" file(s) and the `job.log` line, in that order, so
+  a failed checkpoint write records no Revision. Optimistic concurrency
+  checks are unnecessary on top of this: once writers are serialized by
   the lock, there's no race left for a compare-and-swap check to guard
   against.
+- The lock file holds its holder's token. A lock older than `stale_after`
+  (a crashed holder) is broken only by the waiter that creates
+  `<lock>.break-<token>`, which renames the lock away only if that token is
+  still there; `release()` removes only its own lock.
 
 ## Revision Model
 Revisions are global per job and strictly increasing.

@@ -1,0 +1,21 @@
+# The mypy baseline says 69 errors; the code at `stage-6-start` already has 70
+
+Status: open (needs triage)
+Found in: Stage 6 close, 2026-12-04. Pre-existing, not introduced by Stage 6.
+Severity: low. mypy only reports until Stage 15, so nothing fails, but a baseline one below the
+real count hides one new error.
+
+## Evidence
+`mypy` 2.4.1 (with `types-requests`) in a `python:3.12-slim` container prints
+`Found 70 errors in 8 files` on both `stage-6-start` and Stage 6's HEAD. The per-file counts
+are identical: `orchestrator.py` 52, `llm_adapters.py` 5, `workflow_parser.py` 4,
+`workflow_llm_parser.py` 3, `interactive_session.py` 2, `workflow_state_manager.py` 2,
+`llm_base.py` 1, `common/mcp_base.py` 1. `pyproject.toml` `[tool.stage-baselines]` says
+`mypy_errors = 69`.
+
+Unverified: whether the CI `types` job also prints 70. The difference could come from the stub
+packages it installs (`requirements.txt`) rather than from a code change.
+
+## Recommendation
+Read the CI `types` job's last count. If it says 70, set the baseline to 70 and record when the
+count rose. If it says 69, record which stub package makes the difference.

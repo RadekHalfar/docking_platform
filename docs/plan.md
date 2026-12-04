@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** `/close-stage 6`: all six slices are committed, and `tests/acceptance/6` and `tests/characterization/6` pass on the host and in Linux (the GUI Load check in the GUI tier).
+**Next step:** owner: run the acceptance checks in `docs/stages/6/acceptance.md` (the GUI step needs images rebuilt from this commit, `./docker_build.sh`, and a recreated stack), then `/accept-stage 6 accepted` or `/accept-stage 6 findings: …`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -252,7 +252,7 @@ adds mutation testing on each stage's changed files.
 | R1 | Review: Stages 1–3 (Tier 2) | DONE (2026-12-03) | [stage](stages/R1/stage.md) |
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | DONE (2026-12-03) | [stage](stages/4/stage.md) |
 | 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | DONE (2026-12-04) | [stage](stages/5/stage.md) |
-| 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | IN PROGRESS | [stage](stages/6/stage.md) |
+| 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | AWAITING ACCEPTANCE | [stage](stages/6/stage.md) |
 | R2 | Review: Stages 4–6 (Tier 2) | NOT STARTED | [stage](stages/R2/stage.md) |
 | 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | NOT STARTED | [stage](stages/6b/stage.md) |
 | 7 | B2 — GUI form and run guards (defect) | NOT STARTED | [stage](stages/7/stage.md) |
@@ -288,8 +288,8 @@ Fixes between stages: [devlog](devlog.md). Ids are unique in the repo.
 
 # Known issues
 Open defects live in the issue tracker: `.scratch/r0-baseline/issues/` (one file per R0 stage
-group), plus the per-stage folders `.scratch/stage1-findings/`, `.scratch/stage4-findings/` and
-`.scratch/stage5-findings/`. Each stage header names the issue file and the finding ids it closes; the issue file's
+group), plus the per-stage folders `.scratch/stage1-findings/`, `.scratch/stage4-findings/`,
+`.scratch/stage5-findings/` and `.scratch/stage6-findings/`. Each stage header names the issue file and the finding ids it closes; the issue file's
 `Status:` line moves when the stage closes.
 
 Aliases from the R0 report, so no id looks unassigned: SEC-06 is R0-57 and SEC-12 is R0-56 (both

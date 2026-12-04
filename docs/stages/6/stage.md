@@ -1,6 +1,6 @@
 # Stage 6 — B1: file I/O and Revision allocation
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Design approved 2026-12-04 (owner, no changes requested).
 
@@ -308,7 +308,136 @@ None (`uuid`, `math`, `os` are standard library).
 - Eval set: not needed (no prompt, ranking or agent behaviour changes)
 
 ## Close report
+### Close report (2026-12-04)
+
+**Delivered:** see "Delivered" below. Six test-first slices (one commit each), one docs commit
+and three test commits written from the mutation results.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `2413 passed, 122 skipped, 100 deselected in 520.65s` · spec tests:
+`python3 -m pytest tests/acceptance/6 tests/characterization/6` → `185 passed, 3 skipped` on the Windows host
+(skips: the POSIX mode check, and the GUI Load check, which needs NiceGUI); in Linux
+(`mcp-docking-ui:latest`) all host-tier spec tests pass; the GUI tier with the CI file list →
+`232 passed in 187.27s` (includes A34) · lint and architecture: `pre-commit run --all-files`
+all Passed (ruff, import-linter, gitleaks) · types (reporting only): 70 mypy errors at
+`stage-6-start` and at HEAD, identical per file, so the stage adds none; the pyproject baseline
+of 69 was already one below (issue `.scratch/stage6-findings/issues/01`).
+Spec files unchanged since approval: `git diff stage-6-start..HEAD -- tests/acceptance/6
+tests/characterization/6 docs/stages/6/acceptance.md` is empty.
+
+**Mutation testing:** `tools/mutate.sh --tag stage5 common/file_io.py common/docking_box.py
+services/llm_orchestrator/workflow_state_manager.py` (`mcp-docking-base:latest` does not exist
+on this host; the stage adds no dependency, so `stage5` has the same environment). The other
+changed files (`workflow_parser.py`, the moldina runner, `nlp_orchestrator.py`, `ui/core/*`,
+`ui/*`) changed by a few lines each and were not mutated.
+- First run: 616/774 killed (79.6%), 155 survived, 3 no tests.
+- Tests added from the survivors (`9a6dfb3`, `c8a5441`): second run **685/774 killed (88.5%)**,
+  89 survived.
+- `be3d7f4` then kills 3 more, verified by applying each mutant by hand and running the file in
+  Linux: the replace retry's `- 1` → `+ 1` (a lasting `PermissionError` on replace was swallowed)
+  and two `return False` → `return True` (a live lock, and a guard Windows refuses to create,
+  were retried at once instead of polled). The verified total is **688/774 (88.9%)**.
+- Race mutants that `mutate.sh` cannot see, because it does not run `tests/acceptance`, checked
+  by hand against `tests/acceptance/6/test_stage6_file_lock.py` in Linux: `_break_if_stale`'s first
+  check `or` → `and` is killed by A14. The guard's `O_EXCL | O_WRONLY` → `&` survived A14 and is
+  killed by the unit test `test_a_live_guard_on_a_stale_lock_makes_waiters_wait_not_spin`.
+- The 86 remaining survivors, each group with why no test can tell it apart:
+  - Equivalent in the mutation environment (12): `encoding="utf-8"` → `None`/omitted/`"UTF-8"`,
+    `"r"` omitted, `"ascii"` → `"ASCII"` in `atomic_write_json`, `load_json_dict`,
+    `FileLock._try_create` and `_read_token`. Linux's default encoding is UTF-8 and the token is
+    hex. On a Windows host the default is cp1250, and `test_mode_is_accepted_and_the_content_is_written`
+    (an `é` round trip) catches the write side there.
+  - Equivalent (10): `missing_ok=True` → `False`/`None` (the temp file and the just-created lock
+    always exist in those branches); the lock and guard file modes `0o666` → default/`0o667`
+    (nothing reads those bits); the lock file name in `WorkflowStateManager.__init__` (2).
+  - Equivalent (5): `JsonFileError`'s `super().__init__(None)` (`__str__` is overridden);
+    `FileLock._token = ""` and `release()`'s `_fd = ""` (both lead to the same branch or are
+    never read); `_break_if_stale`'s guard suffix always `"unknown"` (guards still serialize
+    breakers per lock); the re-check under the guard `or` → `and` (it differs only when the token
+    changed *and* the new lock is also stale, and breaking a stale lock is then still correct).
+  - Timing boundaries (5): `>=`/`>` at the deadline, at `stale_after`, and on a guard's age;
+    retry counts `- 1` → `- 2` (one fewer retry) in `_replace_with_retry` and `release()`.
+  - One extra immediate retry or one poll of delay (2): `_break_if_stale` returning `True` when
+    someone else broke the lock first, and `False` after its own successful break.
+  - Log text only (24): the wording, arguments or level of `logger.warning`/`logger.info`
+    calls in `FileLock` and `WorkflowStateManager`, and `_default_log_message`'s `'unknown'`
+    default (4).
+  - Pre-existing code the stage did not change (27): defaults in `list_revisions` (16),
+    `parameters_ran` (6), `get_current_revision` (3; equivalent now, since `_load_manifest`
+    fills the keys), `load_draft_parameters` (1), `_format_parameters_diff`'s separator (1)
+  - Killed only by acceptance A14 (1): `_break_if_stale`'s first check `or` → `and` (above).
+  (12 + 10 + 5 + 5 + 2 + 24 + 27 + 1 = 86.)
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| The mypy baseline (69) is one below the real count (70) at `stage-6-start` already | `pyproject.toml` `[tool.stage-baselines]` | mypy 2.4.1 in a container on both trees | Read the CI `types` job's count, then correct the baseline | `.scratch/stage6-findings/issues/01-mypy-baseline-off-by-one.md` |
+| The CLI crashes printing `❌` to a cp1250 pipe | `nlp_orchestrator.py` | the real-data run below, without `PYTHONIOENCODING` | Already R0-89 (Stage B group); no new entry | `.scratch/r0-baseline/issues/03-…md` (comment added) |
+| The design listed `CHANGELOG.md` among the files, but the repo has none | design "Files" | `ls` | Leave: the commits and this report hold the history; adding a changelog is a separate decision | this report |
+| A corrupt `workflow_results.json` is still overwritten by the next results merge (now with a warning) | `services/llm_orchestrator/orchestrator.py` results merge | by design (tolerant reader kept) | Stage 15 owns the merge | Plan, Stage 15 |
+| The mutation tool does not run `tests/acceptance`, so some survivors are killed only by spec tests | `tools/mutate.sh` | the hand checks above | Existing Future Work row (Stage 4's 576 survivors) | Future Work |
+
+Future Work rows added: rebuilding a manifest from its checkpoints; `fsync` before the replace.
+R1-23's trigger was updated, because Stage 6's atomic write does not reach the receptor files.
+
+**3. Docs updated:** `docs/STATE_PERSISTENCE_STRATEGY.md` (atomic writes, strict reads, the
+locked commit, the lock token), `docs/contracts/moldina-runner.md` (the new failure case),
+`docs/architecture.md` (`common/` gains the Docking box rule), `README.md` (`common/` tree),
+`CLAUDE.md` (GUI-tier command), `docs/plan.md`. Pre-existing drift fixed: the README `common/`
+tree was missing `job_log`, `param_diff`, `docking_algorithm`, `docking_stop` and
+`pdb_geometry`; the `CLAUDE.md` GUI-tier command was missing the Stage 2 and 3 checks CI
+already ran. GLOSSARY: no new terms (user-facing text says "revision history").
+
+**4. Acceptance run sheet** (the one manual row in acceptance.md, "Real-data run (performed by
+the owner)", run by the agent on a copy, see 5):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| Real-data run | step 1 — the Sessions tab shows "Could not load <job id>: … workflow_manifest.json …" and the GUI stays on the Session it showed before; step 2 — each command prints one line `❌ Cannot read the revision history: … workflow_manifest.json …` and nothing else; step 3 — `sha256sum -c` reports every checkpoint `OK`, and Load lists all three Revisions. | On a copy of a real Job (13 Revisions), through `ui.core.sessions.resume_session` and the CLI handlers rather than the live GUI: step 1's error text and the unchanged GUI state as expected; step 2 one `❌` line each; step 3 the Job folder byte-identical (MD5 of every file), and all 13 Revisions listed after the restore. **Look closely:** the NiceGUI rendering of step 1 was checked only by A34 in the GUI tier. The live stack runs images built before this stage, so the owner's run needs rebuilt images (`./docker_build.sh`) and a recreated stack. |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/6 tests/characterization/6
+-p no:cacheprovider` → `185 passed, 3 skipped` · acceptance files unchanged since approval: yes.
+
+**5. Real-data example:** a copy of `orchestrator_output/job_20261111_113953_2b1aa5` (13
+Revisions) in the scratchpad, manifest truncated to half its bytes, the script run with
+`PYTHONIOENCODING=utf-8 PYTHONPATH=<repo> python3 run.py <copy>`:
+```
+Revisions before: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+GUI Load: Could not load job_20261111_113953_2b1aa5: <copy>\job_20261111_113953_2b1aa5\workflow_manifest.json: is not valid JSON (Unterminated string starting at: line 54 column 20 (char 1208))
+GUI state after refused Load: viewed_job_id = None | active Session = None
+CLI> show history
+❌ Cannot read the revision history: <copy>\job_20261111_113953_2b1aa5\workflow_manifest.json: is not valid JSON (Unterminated string starting at: line 54 column 20 (char 1208))
+CLI> undo 1
+❌ Cannot read the revision history: <copy>\job_20261111_113953_2b1aa5\workflow_manifest.json: is not valid JSON (Unterminated string starting at: line 54 column 20 (char 1208))
+Job folder unchanged: True
+After restoring the manifest, Load lists: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+GUI now on: job_20261111_113953_2b1aa5
+```
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-6-start..HEAD"` (8.18, the pre-commit
+binary) → no leaks found; the pattern grep over the stage diff finds only docstrings and settings
+code (`saved[key]`), no values. `.gitignore` unchanged.
+
+**7. Commits in this stage:** see the hand-over message (`git log --oneline stage-6-start..HEAD`).
+
+Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
 
 ## Delivered
+Stage 6 made the Revision history refuse damage instead of overwriting it.
+- `load_json_dict` returned `None` only for a missing file. It raised `CorruptJsonError` (a
+  `ValueError`) or `UnreadableJsonError` (an `OSError`) for the rest, and the readers that could
+  do without the file moved to `load_json_dict_or_none`.
+- `atomic_write_json` wrote through a unique temp file, cleaned up on any failure, and retried a
+  transient Windows `PermissionError` on the replace.
+- `FileLock` wrote its holder's token, broke a stale lock only under the guard
+  `<lock>.break-<token>`, polled on every busy path, and released only its own lock.
+- `WorkflowStateManager` read the manifest and checkpoints strictly. It refused a corrupt,
+  unreadable or badly shaped manifest, a missing one beside checkpoints
+  (`ManifestMissingError`), and a corrupt checkpoint on restore. It committed each Revision
+  (diff, checkpoints, manifest, latest files, `job.log`) in one locked section.
+- `common/docking_box.py` gave the parser, the CLI prompt and `moldina-runner` one Docking box
+  rule, applied by the runner before any file was written.
+- The GUI's Load stayed on its Session when it refused a Job, and the CLI's `show history` and
+  `undo` printed `❌ Cannot read the revision history: …`.

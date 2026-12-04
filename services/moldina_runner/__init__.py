@@ -295,14 +295,25 @@ def _run_cancellable(
             try:
                 proc.communicate(timeout=_STOP_KILL_GRACE)
             except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.communicate()
+                _kill_and_reap(proc)
             return None
         if time.monotonic() >= deadline:
-            proc.kill()
-            proc.communicate()
+            _kill_and_reap(proc)
             raise subprocess.TimeoutExpired(cmd, timeout)
 
+
+def _kill_and_reap(proc: "subprocess.Popen[str]") -> None:
+    """Kill *proc* and collect it, waiting at most ``_STOP_KILL_GRACE``.
+
+    A descendant that outlives the kill (the Windows/WSL wrapper starts one)
+    keeps the pipes open, and an unbounded ``communicate()`` would then wait
+    for the dock to finish on its own.
+    """
+    proc.kill()
+    try:
+        proc.communicate(timeout=_STOP_KILL_GRACE)
+    except subprocess.TimeoutExpired:
+        logger.warning("Moldina was killed, but a process it started still holds its output; not waiting for it")
 
 
 class _DockingProgress:

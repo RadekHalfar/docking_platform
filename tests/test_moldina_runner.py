@@ -1364,6 +1364,35 @@ class TestRunCancellable:
         assert proc.killed is True
 
 
+class _PipesHeldProc(_HangingProc):
+    """A killed process whose pipes a surviving descendant still holds (the
+    Windows/WSL wrapper case): communicate() never returns on its own."""
+
+    def terminate(self):
+        pass
+
+    def communicate(self, timeout=None):
+        if timeout is None:
+            raise AssertionError("communicate() waited without a timeout")
+        raise real_subprocess.TimeoutExpired("moldina", timeout)
+
+
+class TestRunCancellableBounded:
+
+    def test_a_stop_returns_although_a_descendant_holds_the_pipes(self):
+        proc = _PipesHeldProc()
+        with patch('services.moldina_runner.subprocess.Popen', return_value=proc),                 patch('services.moldina_runner._STOP_KILL_GRACE', 0):
+            assert _run_cancellable(["moldina"], stop_check=lambda: True) is None
+        assert proc.killed is True
+
+    def test_a_timeout_raises_although_a_descendant_holds_the_pipes(self):
+        proc = _PipesHeldProc()
+        with patch('services.moldina_runner.subprocess.Popen', return_value=proc),                 patch('services.moldina_runner._STOP_KILL_GRACE', 0):
+            with pytest.raises(real_subprocess.TimeoutExpired):
+                _run_cancellable(["moldina"], stop_check=lambda: False, timeout=0)
+        assert proc.killed is True
+
+
 class TestDockingAlgorithm:
     """docking_algorithm selects PSO ("moldina") or Monte Carlo ("vina")."""
 

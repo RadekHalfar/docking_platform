@@ -14,6 +14,29 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 - Commits: <short SHAs>
 -->
 
+### 2026-12-04 — fix-run-docking-tuples: `run_docking` hands the runner tuples again
+- Status: AWAITING ACCEPTANCE
+- Trigger: the CI `chemistry` job after the Stage 6 push (`Tests` run 47346745343).
+  `tests/test_mcp_contract.py::test_full_workflow_reaches_every_service_method_with_the_workflow_parameters`
+  failed with `assert [10.0, 20.0, 30.0] == (10.0, 20.0, 30.0)`, reproduced locally in the
+  ligand-preparer image. Issue: `.scratch/stage6-findings/issues/02-run-docking-handler-passes-lists.md`.
+- Root cause and fix: Stage 6 (`2e94b26`) dropped the MCP handler's `tuple(center)` /
+  `tuple(box_size)`. The aim was for a non-list value to reach `require_docking_box` and be
+  refused naming the field, rather than `tuple()` raising `TypeError`. That also changed what
+  `run_moldina_docking` receives, and its signature and the contract test say tuples. The
+  handler now converts a list to a tuple and passes any other value through unchanged, which
+  keeps both properties. The test was right, so the code changed, not the test (G2). The Stage 6
+  close missed it because it did not run the chemistry tier.
+- Files: `services/moldina_runner/server.py`, `tests/test_docking_box.py`
+- Regression test: `tests/test_docking_box.py::test_the_run_docking_tool_hands_the_runner_tuples`
+  (host tier, so the default run catches this from now on) and
+  `::test_the_run_docking_tool_lets_the_runner_name_a_non_list_box`.
+- Verified by: the chemistry tier command from `CLAUDE.md` in `mcp-ligand-preparer:stage5` →
+  `225 passed` (`mcp-ligand-preparer:latest` on this host dates from 2026-11-02 and predates the
+  chemistry stages, so it fails 61 unrelated tests); `python3 -m pytest -q -p no:cacheprovider` →
+  `2415 passed, 122 skipped, 100 deselected`; `tests/acceptance/6/test_stage6_docking_box.py` green.
+- Commits: `ff85e74`
+
 ### 2026-12-03 — fix-status-page: commit the status-page builder and ignore its output
 - Status: Accepted 2026-12-03
 - Trigger: `/plan-stage 4` stopped on a dirty working tree: the owner's uncommitted status-page work (`tools/build_status_page.py`, a `.gitignore` line for the built `status.html`). The docs part went in as `079e80c`; the playbook hook counts the script and `.gitignore` as code, so they needed this fix.

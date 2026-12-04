@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/approve-fix run-docking-tuples`. CI after the Stage 6 push is red in the `chemistry` job: since `2e94b26` the `run_docking` handler hands `run_moldina_docking` lists instead of tuples, and `tests/test_mcp_contract.py` (chemistry tier, not run at Stage 6's close) pins tuples. Fix the handler, not the test, and add a host-tier test for the conversion (issue file `.scratch/stage6-findings/issues/02-run-docking-handler-passes-lists.md`, written but uncommitted: the guardrail allows `.scratch` commits only inside a work item). The `test` jobs were red only because the status page showed stage 6 as `review`; `8c200eb` fixes that. Then `/plan-stage R2` (review of Stages 4–6, Tier 2). Stage 6 was accepted on 2026-12-04; its other open item is `.scratch/stage6-findings/issues/01-mypy-baseline-off-by-one.md` (its CI evidence is likewise uncommitted).
+**Next step:** owner: check fix-run-docking-tuples ([devlog](devlog.md); it makes the red CI `chemistry` job after the Stage 6 push green again), then `/accept-stage fix-run-docking-tuples accepted` or send findings. Then `/plan-stage R2` (review of Stages 4–6, Tier 2). Stage 6 was accepted on 2026-12-04; its other open item is `.scratch/stage6-findings/issues/01-mypy-baseline-off-by-one.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

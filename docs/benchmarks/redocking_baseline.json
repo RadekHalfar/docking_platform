@@ -1,0 +1,283 @@
+{
+  "measured": "2026-12-04",
+  "image_tag": "stage4",
+  "design_repeats": 5,
+  "tier_repeats": {
+    "moldina": 3,
+    "vina": 1
+  },
+  "budget_seconds": 600,
+  "preparation_version": {
+    "ligand": 2,
+    "receptor": 2
+  },
+  "host": {
+    "cpu_limit": 10,
+    "memory_limit": "8G",
+    "note": "moldina-runner's compose limits, on the owner's Windows host with the owner's stack and other compose projects running, so the seconds are an upper bound"
+  },
+  "complexes": [
+    {
+      "pdb_id": "1HSG",
+      "comp_id": "MK1",
+      "chain": "B",
+      "res_num": "902",
+      "heavy_atoms": 45,
+      "rotatable_bonds": 14,
+      "centre": [
+        13.073,
+        22.467,
+        5.557
+      ],
+      "box_size": [
+        24.9,
+        20.2,
+        20.0
+      ],
+      "runs": {
+        "moldina": {
+          "settings": {
+            "docking_algorithm": "moldina",
+            "population": 500,
+            "num_modes": 9,
+            "cpu": 4
+          },
+          "statistic": "best_of_repeats",
+          "rmsd_gate": 2.0,
+          "rmsd": [
+            1.274,
+            5.949,
+            0.494,
+            0.477,
+            0.632
+          ],
+          "affinity": [
+            -10.3,
+            -8.7,
+            -10.2,
+            -11.0,
+            -10.3
+          ],
+          "seconds": [
+            16.3,
+            14.7,
+            11.8,
+            16.0,
+            10.9
+          ],
+          "affinity_baseline": -10.3,
+          "affinity_tolerance": 1.0,
+          "rmsd_median": 0.632
+        },
+        "vina": {
+          "settings": {
+            "docking_algorithm": "vina",
+            "exhaustiveness": 8,
+            "num_modes": 9,
+            "cpu": 4
+          },
+          "statistic": "single",
+          "rmsd_gate": 2.0,
+          "rmsd": [
+            0.38,
+            0.38,
+            0.259,
+            0.375,
+            0.282
+          ],
+          "affinity": [
+            -11.52,
+            -11.53,
+            -11.48,
+            -11.52,
+            -11.5
+          ],
+          "seconds": [
+            132.7,
+            115.2,
+            172.4,
+            139.5,
+            121.7
+          ],
+          "affinity_baseline": -11.52,
+          "affinity_tolerance": 0.5
+        }
+      }
+    },
+    {
+      "pdb_id": "6W63",
+      "comp_id": "X77",
+      "chain": "A",
+      "res_num": "401",
+      "heavy_atoms": 34,
+      "rotatable_bonds": 8,
+      "centre": [
+        -20.096,
+        18.844,
+        -27.394
+      ],
+      "box_size": [
+        20.0,
+        20.0,
+        21.3
+      ],
+      "runs": {
+        "moldina": {
+          "settings": {
+            "docking_algorithm": "moldina",
+            "population": 500,
+            "num_modes": 9,
+            "cpu": 4
+          },
+          "statistic": "best_of_repeats",
+          "rmsd_gate": 2.0,
+          "rmsd": [
+            1.646,
+            1.24,
+            1.176,
+            1.335,
+            1.231
+          ],
+          "affinity": [
+            -7.2,
+            -7.4,
+            -7.7,
+            -7.4,
+            -7.7
+          ],
+          "seconds": [
+            2.7,
+            2.5,
+            2.4,
+            2.3,
+            2.6
+          ],
+          "affinity_baseline": -7.4,
+          "affinity_tolerance": 1.0,
+          "rmsd_median": 1.24
+        },
+        "vina": {
+          "settings": {
+            "docking_algorithm": "vina",
+            "exhaustiveness": 8,
+            "num_modes": 9,
+            "cpu": 4
+          },
+          "statistic": "single",
+          "rmsd_gate": null,
+          "rmsd": [
+            6.228,
+            1.159,
+            6.207,
+            6.214,
+            6.187
+          ],
+          "affinity": [
+            -7.895,
+            -7.966,
+            -7.966,
+            -7.913,
+            -7.946
+          ],
+          "seconds": [
+            16.5,
+            16.6,
+            16.8,
+            16.7,
+            16.9
+          ],
+          "affinity_baseline": -7.946,
+          "affinity_tolerance": 0.5,
+          "note": "Vina's top-ranked X77 pose sat 6.19-6.23 A from the crystal pose in 8 of 10 design runs, at exhaustiveness 8 and 32 alike and at an unchanged affinity, while its best of nine modes came back to 1.1-1.7 A: the ranking, not the docking. Recorded, not gated (owner, 2026-12-04)"
+        }
+      }
+    },
+    {
+      "pdb_id": "1STP",
+      "comp_id": "BTN",
+      "chain": "A",
+      "res_num": "300",
+      "heavy_atoms": 16,
+      "rotatable_bonds": 5,
+      "centre": [
+        11.118,
+        1.68,
+        -10.755
+      ],
+      "box_size": [
+        20.0,
+        20.0,
+        20.0
+      ],
+      "runs": {
+        "moldina": {
+          "settings": {
+            "docking_algorithm": "moldina",
+            "population": 500,
+            "num_modes": 9,
+            "cpu": 4
+          },
+          "statistic": "best_of_repeats",
+          "rmsd_gate": 2.0,
+          "rmsd": [
+            0.483,
+            1.996,
+            1.385,
+            0.808,
+            7.83
+          ],
+          "affinity": [
+            -6.9,
+            -5.5,
+            -5.7,
+            -6.3,
+            -5.1
+          ],
+          "seconds": [
+            1.2,
+            1.3,
+            1.8,
+            2.1,
+            1.9
+          ],
+          "affinity_baseline": -5.7,
+          "affinity_tolerance": 1.0,
+          "rmsd_median": 1.385
+        },
+        "vina": {
+          "settings": {
+            "docking_algorithm": "vina",
+            "exhaustiveness": 8,
+            "num_modes": 9,
+            "cpu": 4
+          },
+          "statistic": "single",
+          "rmsd_gate": 2.0,
+          "rmsd": [
+            0.577,
+            0.666,
+            0.778,
+            0.691,
+            0.658
+          ],
+          "affinity": [
+            -7.369,
+            -7.385,
+            -7.447,
+            -7.142,
+            -7.161
+          ],
+          "seconds": [
+            8.0,
+            7.5,
+            6.2,
+            6.4,
+            7.5
+          ],
+          "affinity_baseline": -7.369,
+          "affinity_tolerance": 0.5
+        }
+      }
+    }
+  ]
+}

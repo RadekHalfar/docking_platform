@@ -21,12 +21,12 @@ from pathlib import Path
 from typing import Any, Optional
 
 from services.llm_orchestrator.interactive_session import (
+    save_block,
     save_results_bundle,
     timestamped_bundle_name,
     validate_bundle_name,
 )
 from ui.core.run_control import active_bridge_job_id
-from ui.core.sessions import load_workflow_results
 
 SAVE_SCOPES = ("all", "docking", "visualization")
 SCOPE_LABELS = {
@@ -40,31 +40,32 @@ def save_block_reason(state, output_base: Path) -> Optional[str]:
     """Why the active session's results can't be saved right now, or None.
 
     Shared by the Save results panel (shown as a caption) and the chat
-    ``save results as`` command (sent as the reply).
+    ``save results as`` command (sent as the reply). The decision is the
+    shared save gate's (:func:`save_block`, which the CLI calls too); this
+    only words it. *output_base* is unused: the gate reads the Session's
+    own Job folder.
     """
-    session = state.interactive_session
-    if not session.has_active_job():
+    block = save_block(state.interactive_session, running=active_bridge_job_id(state) is not None)
+    if block is None:
+        return None
+    if block.code == "no_job":
         return "No active session — run or load one first."
-    if active_bridge_job_id(state) is not None:
+    if block.code == "running":
         return "A session is running — wait for it to finish before saving results."
-    if session.pending_changed_params:
-        changed = ", ".join(sorted(session.pending_changed_params))
+    if block.code == "pending_changes":
         return (
-            f"Parameters changed since the last completed run ({changed}) — "
+            f"Parameters changed since the last completed run ({', '.join(block.changed)}) — "
             "click **Run Docking** first, or restore a revision."
         )
-    if not session.state_manager.parameters_ran():
-        # The on-disk form of the check above: still true after a Load or a
-        # restart, which reset `pending` (e.g. a restore never redocked).
+    if block.code == "parameters_not_run":
+        # Still true after a Load or a restart, which reset `pending` (e.g. a
+        # restore never redocked).
         return (
-            f"The parameters (revision {session.state_manager.get_parameters_revision()}) "
+            f"The parameters (revision {block.revision}) "
             "have not been run yet — the results shown come from earlier parameters. "
             "Click **Run Docking** first, or restore the revision the results came from."
         )
-    result = load_workflow_results(output_base, session.job_id)
-    if not result or result.get("status") != "completed":
-        return "The session's last run did not complete — there are no results to save."
-    return None
+    return "The session's last run did not complete — there are no results to save."
 
 
 @dataclass(frozen=True)

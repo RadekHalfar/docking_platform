@@ -15,6 +15,7 @@ from typing import Any, Callable, Optional
 
 from common.utils import generate_job_id
 from services.llm_orchestrator.interactive_session import compute_changed_params
+from services.llm_orchestrator.job_cleanup import discard_unstarted_job
 from services.llm_orchestrator.rerun_planner import compute_rerun_steps, missing_required_params
 from services.llm_orchestrator.step_outcome import outcome_notes
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, with_default_parameters
@@ -136,8 +137,9 @@ def run_docking(state, output_base: Path, bridge_factory: BridgeFactory) -> Outc
         bridge_factory, validated, job_id, output_base, job_name=job_name, state_manager=state_manager
     )
     if bridge is None:
-        # The new Job folder keeps its one checkpoint; with no
-        # workflow_results.json the Sessions listing never shows it.
+        # Nothing ran in the new Job folder: remove it rather than leave a
+        # Job that holds only the Parameters it never ran.
+        discard_unstarted_job(state_manager.job_dir)
         return Outcome(error="Could not start the run — see the log for details.")
 
     # A brand-new job has started -- any box-picker receptor loaded for a

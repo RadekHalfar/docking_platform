@@ -880,6 +880,7 @@ def test_interactive_loop_update_triggers_rerun(monkeypatch, tmp_path, capsys, l
                 source="initial_parse",
             )
             sm.save_execution_state_checkpoint({"docking_results": {}}, step="dock")  # the run happened
+            (sm.job_dir / "workflow_results.json").write_text('{"status": "completed"}')  # as the run writes it
             sess.activate("job_loop", sm, last_results={
                 "status": "completed",
                 "services_executed": ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"],
@@ -1125,6 +1126,7 @@ def test_multi_intent_two_actions_run_in_order(monkeypatch, tmp_path, capsys, ll
                 source="initial_parse",
             )
             sm.save_execution_state_checkpoint({"docking_results": {}}, step="dock")  # the run happened
+            (sm.job_dir / "workflow_results.json").write_text('{"status": "completed"}')  # as the run writes it
             (job_dir / "docking_results").mkdir(parents=True, exist_ok=True)
             (job_dir / "docking_results" / "ATP_out.pdbqt").write_text("dummy")
             sess.activate(
@@ -1172,6 +1174,7 @@ def test_multi_intent_control_then_mutation_persists_update(monkeypatch, tmp_pat
                 source="initial_parse",
             )
             sm.save_execution_state_checkpoint({"docking_results": {}}, step="dock")  # the run happened
+            (sm.job_dir / "workflow_results.json").write_text('{"status": "completed"}')  # as the run writes it
             sess.activate(
                 "job_chain2", sm,
                 last_results={
@@ -1427,6 +1430,7 @@ def test_multi_intent_end_session_mid_chain_stops_session(monkeypatch, tmp_path,
                 source="initial_parse",
             )
             sm.save_execution_state_checkpoint({"docking_results": {}}, step="dock")  # the run happened
+            (sm.job_dir / "workflow_results.json").write_text('{"status": "completed"}')  # as the run writes it
             (job_dir / "docking_results").mkdir(parents=True, exist_ok=True)
             (job_dir / "docking_results" / "ATP_out.pdbqt").write_text("dummy")
             sess.activate(
@@ -1465,6 +1469,7 @@ def test_save_results_declined_overwrite_prints_final_suffixed_name(monkeypatch,
     sm = WorkflowStateManager(job_dir)
     sm.save_parameters_checkpoint({"protein_id": "6lu7", "ligand_ids": ["ATP"]}, source="initial_parse")
     sm.save_execution_state_checkpoint({"docking_results": {}}, step="dock")
+    (job_dir / "workflow_results.json").write_text('{"status": "completed"}')  # as the run writes it
     (job_dir / "saved_results" / "trial_a").mkdir(parents=True)
     session = InteractiveSession()
     session.activate("job_save1", sm, last_results={"status": "completed", "results": {}})
@@ -1996,7 +2001,8 @@ def test_process_workflow_exits_1_when_the_job_reports_errors(monkeypatch, tmp_p
     assert "Status: failed" in out
     assert "❌ No prepared protein available for docking" in out
     assert "Workflow completed successfully" not in out
-    assert not session.has_active_job()
+    # The run started, so the session is on the failed Job (R0-33), not on none.
+    assert session.has_active_job() and session.last_results["status"] == "failed"
 
 
 _SKIPPED_ATPP = {
@@ -2234,3 +2240,126 @@ def test_show_history_and_undo_report_a_busy_history_lock(tmp_path, capsys, monk
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 2
     assert all(line.startswith("❌ The revision history is busy:") for line in lines)
+
+
+def _rerun_session(tmp_path, status, pending=frozenset({"center"})):
+    """A completed Job with *pending* changes; the next rerun ends with *status*."""
+    session = InteractiveSession()
+    state_manager = WorkflowStateManager(Path(tmp_path) / "job_rerun")
+    state_manager.save_parameters_checkpoint(
+        {"protein_id": "6lu7", "ligand_ids": ["HEM"], "center": [1, 2, 3], "box_size": [20, 20, 20]},
+        source="test",
+    )
+    session.activate(
+        "job_rerun", state_manager,
+        last_results={"status": "completed", "services_executed": ["get_input_files", "dock"], "results": {}},
+    )
+    session.pending_changed_params = set(pending)
+    orchestrator = Mock()
+    orchestrator.execute_workflow.return_value = {
+        "job_id": "job_rerun", "status": status, "services_executed": [], "results": {}, "errors": [],
+    }
+    return session, orchestrator
+
+
+@pytest.mark.parametrize("status", ["failed", "cancelled"])
+def test_rerun_pending_keeps_the_changes_when_the_rerun_does_not_complete(monkeypatch, tmp_path, status):
+    session, orchestrator = _rerun_session(tmp_path, status)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+
+    assert cli._rerun_pending(session, orchestrator) is False
+    assert session.pending_changed_params == {"center"}
+
+
+def test_rerun_pending_keeps_the_changes_when_declined(monkeypatch, tmp_path):
+    session, orchestrator = _rerun_session(tmp_path, "completed")
+    monkeypatch.setattr("builtins.input", lambda _prompt: "n")
+
+    assert cli._rerun_pending(session, orchestrator) is False
+    assert session.pending_changed_params == {"center"}
+    orchestrator.execute_workflow.assert_not_called()
+
+
+def test_rerun_pending_clears_the_changes_when_the_rerun_completes(monkeypatch, tmp_path):
+    session, orchestrator = _rerun_session(tmp_path, "completed")
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+
+    assert cli._rerun_pending(session, orchestrator) is True
+    assert session.pending_changed_params == set()
+
+
+def test_dock_with_vina_that_fails_leaves_the_switch_pending(monkeypatch, tmp_path, llm_client):
+    session, orchestrator = _rerun_session(tmp_path, "failed", pending=())
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+
+    ok = cli._dispatch_intent(
+        {"intent": "set_docking_algorithm", "name": "vina", "rerun": True}, "dock with vina",
+        llm_client, orchestrator, WorkflowParser(), session, cli.CLARIFICATION_MODE_HYBRID, None, None, None,
+    )
+
+    assert ok is False
+    assert session.pending_changed_params == {"docking_algorithm"}
+
+
+def _previous_session(tmp_path):
+    sm = WorkflowStateManager(Path(tmp_path) / "job_previous")
+    sm.save_parameters_checkpoint({"protein_id": "1abc"}, source="test")
+    session = InteractiveSession()
+    session.activate("job_previous", sm, last_results={"status": "completed", "services_executed": ["dock"]})
+    return session
+
+
+def _new_orchestrator(tmp_path, status):
+    orchestrator = Mock()
+    orchestrator.output_base = Path(tmp_path)
+
+    def run(workflow, job_id=None, state_manager=None):
+        return {"job_id": job_id, "status": status, "services_executed": [], "results": {},
+                "errors": [] if status == "completed" else ["download failed"]}
+
+    orchestrator.execute_workflow.side_effect = run
+    return orchestrator
+
+
+_FULL = {"services": ["get_input_files", "dock"],
+         "parameters": {"protein_id": "6lu7", "ligand_ids": ["ATP"], "center": [1, 2, 3], "box_size": [20, 20, 20]}}
+
+
+def test_a_new_whose_run_failed_moves_the_session_to_the_new_job(monkeypatch, tmp_path, llm_client):
+    session = _previous_session(tmp_path)
+    monkeypatch.setattr(cli, "parse_workflow_with_llm", lambda _llm, _text: dict(_FULL))
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+
+    code = cli.process_workflow("dock", llm_client, _new_orchestrator(tmp_path, "failed"), WorkflowParser(),
+                                session=session)
+
+    assert code == 1
+    assert session.job_id not in (None, "job_previous")
+    assert session.last_results["status"] == "failed"
+
+
+def test_a_new_that_fails_before_its_run_clears_the_session_and_its_folder(monkeypatch, tmp_path, llm_client):
+    session = _previous_session(tmp_path)
+    monkeypatch.setattr(cli, "parse_workflow_with_llm", lambda _llm, _text: dict(_FULL))
+
+    def broken(_prompt):
+        raise RuntimeError("terminal gone")
+
+    monkeypatch.setattr("builtins.input", broken)
+
+    code = cli.process_workflow("dock", llm_client, _new_orchestrator(tmp_path, "completed"), WorkflowParser(),
+                                session=session)
+
+    assert code == 1
+    assert not session.has_active_job()
+    assert sorted(p.name for p in Path(tmp_path).iterdir()) == ["job_previous"]
+
+
+def test_a_failed_new_halts_the_dispatch(monkeypatch, tmp_path, llm_client):
+    session = _previous_session(tmp_path)
+    monkeypatch.setattr(cli, "process_workflow", lambda *_a, **_k: 1)
+
+    ok = cli._dispatch_intent({"intent": "new_workflow"}, "new dock 6lu7", llm_client, Mock(), WorkflowParser(),
+                              session, cli.CLARIFICATION_MODE_HYBRID, None, None, None)
+
+    assert ok is False

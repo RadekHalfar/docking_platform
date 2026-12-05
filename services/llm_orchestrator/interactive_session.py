@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, cast
 
-from common.file_io import JsonFileError, atomic_write_json, load_json_dict
+from common.file_io import JsonFileError, atomic_write_json, load_json_dict, load_json_dict_or_none
 from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
 from common.utils import ensure_shared_directory
@@ -396,3 +396,58 @@ class InteractiveSession:
             lines.append("  Runtime State Keys: " + ", ".join(sorted(runtime_state.keys())))
 
         return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Save gate
+# ---------------------------------------------------------------------------
+
+SAVE_BLOCK_CODES = (
+    "no_job",
+    "running",
+    "pending_changes",
+    "parameters_not_run",
+    "last_run_not_completed",
+)
+
+
+@dataclass(frozen=True)
+class SaveBlock:
+    """Why a Session's results can't be saved; each front end words it itself.
+
+    ``code`` is one of :data:`SAVE_BLOCK_CODES`. ``changed`` holds the sorted
+    pending keys (``pending_changes``), ``revision`` the Parameters' Revision
+    (``parameters_not_run``), ``status`` the last run's status on disk, or
+    None when there is no readable ``workflow_results.json``
+    (``last_run_not_completed``).
+    """
+
+    code: str
+    changed: tuple = ()
+    revision: Optional[int] = None
+    status: Optional[str] = None
+
+
+def save_block(session: InteractiveSession, *, running: bool = False) -> Optional[SaveBlock]:
+    """The save gate both front ends share: None when the active Job's
+    results may be saved, else the first reason they can't.
+
+    *running* says a run of this Session is still going (the GUI's bridge;
+    the CLI runs in the foreground and passes False). The last run's status
+    is read from the Job folder's ``workflow_results.json``, which both
+    front ends see, not from the in-memory result.
+    """
+    if not session.has_active_job():
+        return SaveBlock("no_job")
+    if running:
+        return SaveBlock("running")
+    if session.pending_changed_params:
+        return SaveBlock("pending_changes", changed=tuple(sorted(session.pending_changed_params)))
+    sm = cast(WorkflowStateManager, session.state_manager)
+    if not sm.parameters_ran():
+        return SaveBlock("parameters_not_run", revision=sm.get_parameters_revision())
+    results = load_json_dict_or_none(Path(sm.job_dir) / "workflow_results.json")
+    status = (results or {}).get("status")
+    if status != "completed":
+        return SaveBlock("last_run_not_completed", status=status if isinstance(status, str) else None)
+    return None

@@ -17,6 +17,8 @@ from services.llm_orchestrator import (
     WorkflowParser,
     WorkflowStateManager,
     InteractiveSession,
+    SaveBlock,
+    save_block,
     compute_rerun_steps,
     describe_rerun_plan,
     missing_required_params,
@@ -36,6 +38,7 @@ from services.llm_orchestrator import (
     compare_jobs,
     find_prunable_jobs,
     delete_jobs,
+    discard_unstarted_job,
 )
 from services.llm_orchestrator.workflow_llm_parser import _deterministic_intent
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
@@ -47,7 +50,7 @@ from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, docking_algorith
 from common.pdb_geometry import compute_protein_center_and_box
 from common.path_utils import from_container_path
 from common.utils import generate_job_id
-from common.file_io import JsonFileError, atomic_write_json
+from common.file_io import JsonFileError, atomic_write_json, load_json_dict_or_none
 
 # Global verbosity setting
 current_verbosity = VERBOSITY_NORMAL
@@ -294,8 +297,10 @@ def _rerun_pending(
 ) -> bool:
     """Rerun the steps affected by the pending parameter changes (plus
     *extra*), or every core step if nothing is pending -- the ``rerun``
-    command. Returns False when there was nothing to rerun or the rerun
-    was cancelled."""
+    command. True only when the rerun completed: only then do the pending
+    changes count as run and get cleared. A rerun that failed, was
+    stopped, was declined or had nothing to run keeps them, so the save
+    gate still refuses."""
     last = session.last_results or {}
     if not (last.get("services_executed") or last.get("services_planned")):
         print("No previous workflow execution to rerun. Use 'new <request>' instead.")
@@ -304,8 +309,10 @@ def _rerun_pending(
     result = _execute_partial_rerun(
         session, orchestrator, changed_params=rerun_params or CORE_PARAMS,
     )
+    if result is None or result.get("status") != "completed":
+        return False
     session.pending_changed_params = set()
-    return result is not None
+    return True
 
 
 def _mark_changed_and_hint_rerun(
@@ -687,6 +694,24 @@ def _handle_undo_revision(
     return True
 
 
+def _print_save_refusal(block: SaveBlock) -> None:
+    """The CLI's words for a :func:`save_block` refusal."""
+    if block.code == "no_job":
+        print("No active job state manager — cannot save results.")
+    elif block.code == "pending_changes":
+        print(f"❌ Cannot save: parameters changed since last docking ({', '.join(block.changed)}).")
+        print("   Run 'rerun' first, or 'undo' to revert parameters.")
+    elif block.code == "parameters_not_run":
+        # `pending` is per-process; this is its on-disk form: the latest
+        # parameters (a revision restored in the GUI or an earlier CLI
+        # process) never ran, so the results on disk aren't theirs.
+        print(f"❌ Cannot save: the parameters (revision {block.revision}) have not been run yet.")
+        print("   Run 'rerun' first, or 'undo' to the revision the results came from.")
+    else:  # last_run_not_completed ("running" can't happen in the foreground CLI)
+        print(f"❌ Cannot save: the last run did not complete (status: {block.status or 'no results'}).")
+        print("   Run 'rerun' first.")
+
+
 def _handle_save_results(
     intent_result: Dict[str, Any],
     session: "InteractiveSession",
@@ -697,26 +722,13 @@ def _handle_save_results(
     active job, unsaved parameter changes, cancelled/invalid name, or a
     filesystem save failure).
     """
-    if session.state_manager is None:
-        print("No active job state manager — cannot save results.")
+    # The shared save gate (the GUI's too); this only words its answer. The
+    # CLI runs in the foreground, so a run is never going here.
+    block = save_block(session)
+    if block is not None:
+        _print_save_refusal(block)
         return False
-
-    if session.pending_changed_params:
-        changed = ", ".join(sorted(session.pending_changed_params))
-        print(f"❌ Cannot save: parameters changed since last docking ({changed}).")
-        print("   Run 'rerun' first, or 'undo' to revert parameters.")
-        return False
-
-    # The on-disk form of the check above (`pending` is per-process): the
-    # latest parameters, e.g. a revision restored in the GUI or an earlier
-    # CLI process, never ran, so the results on disk aren't theirs.
-    if not session.state_manager.parameters_ran():
-        print(
-            f"❌ Cannot save: the parameters (revision {session.state_manager.get_parameters_revision()}) "
-            "have not been run yet."
-        )
-        print("   Run 'rerun' first, or 'undo' to the revision the results came from.")
-        return False
+    assert session.state_manager is not None  # save_block refuses a session without a Job
 
     job_dir = session.state_manager.job_dir
     scope: str = (intent_result or {}).get("scope") or "all"
@@ -822,19 +834,20 @@ def _dispatch_intent(
         new_req = parts[1].strip() if len(parts) > 1 and user_input.lower().startswith("new ") else user_input.strip()
         if not new_req:
             print("Please provide a workflow request.")
-        else:
-            process_workflow(
-                new_req,
-                llm_client,
-                orchestrator,
-                parser_obj,
-                clarification_mode=clarification_mode,
-                session=session,
-                protein_file=protein_file,
-                ligand_files=ligand_files,
-                ligand_folder=ligand_folder,
-            )
-        return True
+            return True
+        # A failed `new` halts a command chain: the session is now on the
+        # failed Job or on none (process_workflow).
+        return process_workflow(
+            new_req,
+            llm_client,
+            orchestrator,
+            parser_obj,
+            clarification_mode=clarification_mode,
+            session=session,
+            protein_file=protein_file,
+            ligand_files=ligand_files,
+            ligand_folder=ligand_folder,
+        ) == 0
 
     # Intents below require an active job.
     if intent and intent != "unknown" and not session.has_active_job():
@@ -864,7 +877,9 @@ def _dispatch_intent(
         if (intent_result or {}).get("rerun"):
             # "dock with vina": switch, then redock dock + visualize -- also
             # when the session already uses vina (nothing changed), which
-            # would otherwise fall back to a full rerun.
+            # would otherwise fall back to a full rerun. A switch the rerun
+            # doesn't complete stays pending, like any other change.
+            session.pending_changed_params |= changed
             return _rerun_pending(session, orchestrator, extra={"docking_algorithm"})
         _mark_changed_and_hint_rerun(session, changed)
         return True
@@ -896,19 +911,17 @@ def _dispatch_intent(
     if session.has_active_job():
         print("I didn't understand that command. Type 'help' to see supported commands.")
         return False
-    else:
-        process_workflow(
-            user_input,
-            llm_client,
-            orchestrator,
-            parser_obj,
-            clarification_mode=clarification_mode,
-            session=session,
-            protein_file=protein_file,
-            ligand_files=ligand_files,
-            ligand_folder=ligand_folder,
-        )
-        return True
+    return process_workflow(
+        user_input,
+        llm_client,
+        orchestrator,
+        parser_obj,
+        clarification_mode=clarification_mode,
+        session=session,
+        protein_file=protein_file,
+        ligand_files=ligand_files,
+        ligand_folder=ligand_folder,
+    ) == 0
 
 
 def _run_command_chain(
@@ -1551,6 +1564,19 @@ def _collect_missing_parameters(parser_obj: WorkflowParser) -> None:
         )
 
 
+def _end_unstarted_new(
+    session: Optional[InteractiveSession], state_manager: Optional[WorkflowStateManager]
+) -> None:
+    """A `new` that failed before its run started: remove the Job folder it
+    made (only if no Step ran in it) and leave the session on no Job."""
+    if state_manager is not None:
+        discard_unstarted_job(state_manager.job_dir)
+    if session is not None:
+        if session.has_active_job():
+            print("No active job now: start one with 'new <request>'.")
+        session.clear()
+
+
 def process_workflow(
     user_input: str,
     llm_client: BaseLLMClient,
@@ -1567,7 +1593,15 @@ def process_workflow(
 
     Returns:
         Exit code (0 for success, 1 for failure)
+
+    With a *session*, a `new` ends on its own Job or on none, never on the
+    Job that was active before: a completed run, a run that started and
+    failed (or was stopped), and a cancel at the confirmation activate the
+    new Job; a failure before the run started clears the session and
+    removes the new Job folder, which holds nothing but its Parameters.
     """
+    state_manager: Optional[WorkflowStateManager] = None
+    started = False
     try:
         print("\n" + "="*80)
         print("Processing workflow request...")
@@ -1603,6 +1637,7 @@ def process_workflow(
         workflow = parser_obj.validate_workflow(parsed)
 
         if not _auto_resolve_named_ligands_for_workflow(orchestrator, workflow):
+            _end_unstarted_new(session, state_manager)
             return 1
         parser_obj.validate_workflow(workflow)
 
@@ -1633,6 +1668,7 @@ def process_workflow(
                 print("\n❌ Could not resolve all required parameters.")
                 print(parser_obj.format_missing_prompt())
                 print("Try clarifying your request or run with --clarification-mode legacy.")
+                _end_unstarted_new(session, state_manager)
                 return 1
 
             workflow = parser_obj.parsed_workflow
@@ -1670,11 +1706,16 @@ def process_workflow(
         if isinstance(latest_parameters, dict):
             workflow["parameters"] = latest_parameters
 
+        started = True
         results = orchestrator.execute_workflow(
             workflow,
             job_id=shared_job_id,
             state_manager=state_manager,
         )
+        # The run started: whatever its ending, the session moves to this
+        # Job, so a later set/rerun/save acts on it and not on the previous.
+        if session is not None:
+            session.activate(results["job_id"], state_manager, last_results=results)
         
         # Show results
         print("\n" + "="*80)
@@ -1685,9 +1726,9 @@ def process_workflow(
         print(f"Services Executed: {', '.join(results['services_executed'])}")
         warned = _print_outcome_notes(results)
 
-        if results.get("errors"):
+        if results.get("errors") or results.get("status") != "completed":
             print("\nErrors:")
-            for error in results["errors"]:
+            for error in results.get("errors") or [f"status {results.get('status')}"]:
                 print(f"  ❌ {error}")
             return 1
 
@@ -1696,15 +1737,20 @@ def process_workflow(
         else:
             print("\n✅ Workflow completed successfully!")
         print(f"\nResults saved to: {orchestrator.output_base / results['job_id']}")
-
-        if session is not None:
-            session.activate(results["job_id"], state_manager, last_results=results)
-
         return 0
         
     except Exception as e:
         logger.error(f"Failed to process workflow: {e}", exc_info=True)
         print(f"\n❌ Failed to process workflow: {e}")
+        if started and state_manager is not None:
+            if session is not None:
+                on_disk = load_json_dict_or_none(state_manager.job_dir / "workflow_results.json")
+                session.activate(
+                    state_manager.job_dir.name, state_manager,
+                    last_results=on_disk or {"status": "failed", "services_executed": [], "results": {}},
+                )
+        else:
+            _end_unstarted_new(session, state_manager)
         return 1
     finally:
         parser_obj.set_state_manager(None)

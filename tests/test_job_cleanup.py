@@ -6,7 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from services.llm_orchestrator.job_cleanup import _job_timestamp, delete_jobs, find_prunable_jobs
+from services.llm_orchestrator import WorkflowStateManager
+from services.llm_orchestrator.job_cleanup import (
+    _job_timestamp,
+    delete_jobs,
+    discard_unstarted_job,
+    find_prunable_jobs,
+)
 
 
 def _make_job(base: Path, when: datetime, suffix: str = "abc123") -> str:
@@ -159,3 +165,44 @@ class TestDeleteJobs:
         assert deleted == 1
         assert len(errors) == 1
         assert not good.exists()
+
+
+# ---------------------------------------------------------------------------
+# discard_unstarted_job: a Job folder no Step ran in
+# ---------------------------------------------------------------------------
+
+def _unstarted(tmp_path):
+    sm = WorkflowStateManager(tmp_path / "job_20261205_000000_aaaaaa")
+    sm.save_parameters_checkpoint({"protein_id": "6lu7"}, source="initial_parse")
+    return sm
+
+
+def test_discard_removes_a_folder_holding_only_parameters(tmp_path):
+    sm = _unstarted(tmp_path)
+    assert discard_unstarted_job(sm.job_dir) is True
+    assert not sm.job_dir.exists()
+
+
+def test_discard_keeps_a_folder_a_step_ran_in(tmp_path):
+    sm = _unstarted(tmp_path)
+    sm.save_execution_state_checkpoint({"x": 1}, step="get_input_files")
+    assert discard_unstarted_job(sm.job_dir) is False
+    assert sm.job_dir.is_dir()
+
+
+def test_discard_keeps_a_folder_with_an_unknown_entry(tmp_path):
+    sm = _unstarted(tmp_path)
+    (sm.job_dir / "notes.txt").write_text("mine")
+    assert discard_unstarted_job(sm.job_dir) is False
+    assert (sm.job_dir / "notes.txt").read_text() == "mine"
+
+
+def test_discard_reports_a_removal_error_as_false(tmp_path, monkeypatch, caplog):
+    sm = _unstarted(tmp_path)
+
+    def refuse(*_a, **_k):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr("shutil.rmtree", refuse)
+    assert discard_unstarted_job(sm.job_dir) is False
+    assert "Could not remove" in caplog.text

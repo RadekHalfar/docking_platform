@@ -7,11 +7,14 @@ for deletion -- it never deletes anything on its own. The CLI wrapper
 (`nlp_orchestrator.py cleanup-jobs`) is opt-in and defaults to a dry run;
 actually removing files requires an explicit --yes.
 """
+import logging
 import re
 import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 
 # job_id format: job_YYYYMMDD_HHMMSS_<hex> (see common.utils.generate_job_id).
 # Only directories matching this are ever considered -- other directories
@@ -97,3 +100,44 @@ def delete_jobs(job_dirs: List[str]) -> Tuple[int, List[str]]:
         except OSError as exc:
             errors.append(f"{job_dir}: {exc}")
     return deleted, errors
+
+
+# What a Job folder holds before any Step has run in it: the Parameters
+# checkpoints and their manifest, the draft, job.log and lock files.
+_UNSTARTED_FILES = frozenset(
+    {"workflow_manifest.json", "workflow_parameters.json", "draft_parameters.json", "job.log"}
+)
+_LOCK_FILE_RE = re.compile(r"^\..+\.lock$")
+_PARAMETERS_CHECKPOINT_RE = re.compile(r"^rev_\d+_parameters\.json$")
+
+
+def _is_unstarted(job_dir: Path) -> bool:
+    for entry in job_dir.iterdir():
+        if entry.name == "checkpoints" and entry.is_dir():
+            if not all(c.is_file() and _PARAMETERS_CHECKPOINT_RE.match(c.name) for c in entry.iterdir()):
+                return False
+        elif not (entry.is_file() and (entry.name in _UNSTARTED_FILES or _LOCK_FILE_RE.match(entry.name))):
+            return False
+    return True
+
+
+def discard_unstarted_job(job_dir: "str | Path") -> bool:
+    """Remove a Job folder that no Step has run in; True when removed.
+
+    For a start that failed (the CLI's ``new``, the GUI's Run Docking): the
+    folder holds only the Parameters it was about to run. The folder is
+    removed only when every entry in it is one a Step-less Job has (see
+    ``_UNSTARTED_FILES``, lock files ``.*.lock``, and ``checkpoints/`` with
+    only ``rev_<n>_parameters.json``); anything a Step writes, or anything
+    unknown, keeps it. A folder that doesn't exist, or an ``OSError``
+    (logged), returns False.
+    """
+    job_dir = Path(job_dir)
+    try:
+        if not job_dir.is_dir() or not _is_unstarted(job_dir):
+            return False
+        shutil.rmtree(job_dir)
+    except OSError as exc:
+        logger.warning("Could not remove the unstarted Job folder %s: %s", job_dir, exc)
+        return False
+    return True

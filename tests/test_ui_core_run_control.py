@@ -4,6 +4,8 @@ A plain GuiSession, a fake bridge that never starts a thread, and a
 tmp_path OUTPUT_BASE. The ``Outcome`` assertions pin down when the page
 must redraw.
 """
+import re
+
 import pytest
 
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, with_default_parameters
@@ -437,9 +439,9 @@ def test_a_failed_start_is_logged_with_the_job_and_reported(state, tmp_path, cap
 
     assert outcome.error == "Could not start the run — see the log for details."
     [record] = [r for r in caplog.records if r.name == "ui.core.run_control"]
-    job_id = next(p.name for p in tmp_path.iterdir())
-    assert record.getMessage() == f"could not start the run of {job_id}"
+    assert re.fullmatch(r"could not start the run of job_\d{8}_\d{6}_\w+", record.getMessage())
     assert record.exc_info is not None
+    assert list(tmp_path.iterdir()) == []  # the Job folder nothing ran in is removed
 
 
 def test_a_failed_redock_start_is_reported(state, tmp_path, factory):

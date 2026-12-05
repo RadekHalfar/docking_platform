@@ -124,8 +124,11 @@ def test_run_starts_a_job_and_checkpoints(state, tmp_path, factory):
     assert _last_reply(state) == f"Starting docking session `{state.job_id}`..."
 
 
-def test_run_validation_error_is_returned_inline(state, tmp_path, factory):
-    state.parser = None  # validate_workflow raises
+def test_run_validation_error_is_returned_inline(state, tmp_path, factory, monkeypatch):
+    def invalid(parsed):
+        raise ValueError("Invalid workflow")
+
+    monkeypatch.setattr(state.parser, "validate_workflow", invalid)
 
     outcome = run_control.run_docking(state, tmp_path, factory)
 

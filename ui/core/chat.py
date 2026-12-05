@@ -20,6 +20,7 @@ its event loop (``apply_geometry`` defaults to the inline read).
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -35,6 +36,8 @@ from services.llm_orchestrator.workflow_llm_parser import (
 from ui.core import box_picker, sessions
 from ui.core.form import apply_parsed_params, follow_named_source, selected_docking_algorithm
 from ui.core.state import reply
+
+logger = logging.getLogger(__name__)
 
 # Starts the box picker's receptor prep: () -> (started, message, severity).
 StartPrep = Callable[[], tuple]
@@ -308,5 +311,11 @@ def apply_parsed_message(state, parsed: dict, named: set, *, context: Optional[t
 
 
 def parse_failed(state, exc: Exception) -> None:
-    """The reply to any failure of the LLM parse: the GUI's boundary for it."""
+    """The reply to any failure of the LLM parse: the GUI's boundary for it.
+
+    The failure is logged with its traceback: as a warning for a domain or
+    I/O error (an unreadable reply, a lost connection), as an error for
+    anything else, which is likely a programming error."""
+    level = logging.WARNING if isinstance(exc, (ValueError, OSError)) else logging.ERROR
+    logger.log(level, "parsing a chat message failed", exc_info=exc)
     reply(state, f"Sorry, I couldn't parse that: {exc}")

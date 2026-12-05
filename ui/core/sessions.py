@@ -177,10 +177,14 @@ def failed_session_detail(job: dict) -> str:
 
 
 def rename_session_file(job: dict, new_name: str) -> Optional[str]:
-    """Write a session's new display label; returns an error message, or None."""
+    """Write a session's new display label; returns an error message, or None.
+
+    Only a domain or I/O failure is reported (rename_job raises
+    JsonFileError subclasses, each a ValueError or an OSError, and
+    FileNotFoundError); anything else propagates with its traceback."""
     try:
         rename_job(job["job_dir"], new_name)
-    except Exception as exc:
+    except (OSError, ValueError) as exc:
         return f"Rename failed: {exc}"
     return None
 

@@ -115,7 +115,9 @@ def run_docking(state, output_base: Path, bridge_factory: BridgeFactory) -> Outc
     services = list(WORKFLOW_STEPS)
     try:
         validated = state.parser.validate_workflow({"services": services, "parameters": params})
-    except Exception as exc:
+    except ValueError as exc:
+        # A domain refusal; anything else is a programming error and
+        # propagates with its traceback.
         return Outcome(error=f"Validation error: {exc}")
 
     missing = validated.get("missing_required", [])

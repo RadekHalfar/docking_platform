@@ -427,8 +427,10 @@ async def test_a_load_before_the_relist_after_a_rename_uses_the_new_name(
 ):
     # The re-list after a rename takes seconds with many sessions; a Load
     # meanwhile must not resume the session under its old name (the row's
-    # listing entry).
-    _write_job(output_base, JOB_A, completed_job_data(FIXTURE_PDB))
+    # listing entry). The Job has saved Parameters: one without them loads
+    # view only, as no active session.
+    job_dir = _write_job(output_base, JOB_A, completed_job_data(FIXTURE_PDB))
+    WorkflowStateManager(job_dir).save_parameters_checkpoint(validated(REV1_PARAMS), source="initial_parse")
     await _open(user, page)
     gate = threading.Event()
     real = sessions_tab._read_listing

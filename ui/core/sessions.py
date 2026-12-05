@@ -20,8 +20,15 @@ from typing import Optional
 from common.file_io import load_json_dict_or_none
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager, describe_revision
-from ui.core.form import clear_box_picker_state, detach_run, load_session_params, start_new_session
+from ui.core.form import (
+    clear_box_picker_state,
+    detach_run,
+    load_session_params,
+    mode_for_source,
+    start_new_session,
+)
 from ui.core.run_control import active_bridge_job_id
+from ui.core.state import reply
 from ui.job_history import JOB_NAME_MAX_CHARS, escape_markdown, list_completed_and_failed_jobs, rename_job
 
 # A failed session's first error, as its row shows it.
@@ -56,10 +63,40 @@ def load_params_into_form(state, params: dict) -> None:
     state.parser.validate_workflow({"services": list(WORKFLOW_STEPS), "parameters": params})
 
 
-def resume_session(state, job: dict, output_base: Path) -> None:
+NO_PARAMETERS_REPLY = (
+    "Showing session `{job_id}`. It has no saved parameters (e.g. a box-picker "
+    "receptor preparation), so it can't be redocked here — **Run Docking** starts "
+    "a new session with the form's parameters."
+)
+UNSHOWABLE_SOURCE_REPLY = (
+    "Showing session `{job_id}`. Its parameters combine sources no input mode can "
+    "show (e.g. a Protein ID together with a protein file), so it can't be redocked "
+    "here — **Run Docking** starts a new session with the form's parameters."
+)
+
+
+def _has_revision_history(job_dir: Path) -> bool:
+    """Whether *job_dir* has a Revision history (a manifest or checkpoints)
+    -- checked before a WorkflowStateManager is built, which would write a
+    fresh manifest into a Job that never had one."""
+    checkpoints = job_dir / "checkpoints"
+    return (job_dir / "workflow_manifest.json").exists() or (
+        checkpoints.is_dir() and any(checkpoints.iterdir())
+    )
+
+
+def resume_session(state, job: dict, output_base: Path) -> bool:
     """"Load": show a session's results *and* resume it as the active
     interactive session, so redocking can continue immediately instead of
-    starting a brand-new job on the next "Run Docking".
+    starting a brand-new job on the next "Run Docking". Returns True.
+
+    A Job the form cannot carry on is loaded **view only** (returns False):
+    one without saved Parameters (no draft, no checkpoint -- e.g. a box
+    picker's prep Job), or one whose Parameters no input mode can show
+    (:func:`~ui.core.form.mode_for_source` is None). The GUI then detaches
+    as on New Session, keeps the form, views that Job's results and says
+    why; nothing is written into the loaded Job, and the next Run starts a
+    new one. Otherwise the input mode follows the loaded source.
 
     *job* is a ``ui.job_history`` listing entry. Reconstructing a
     WorkflowStateManager against an existing job_dir is safe -- it only
@@ -71,14 +108,24 @@ def resume_session(state, job: dict, output_base: Path) -> None:
     on its current Session. The caller must make sure no bridge is running
     (:func:`active_bridge_job_id`).
     """
-    state_manager = WorkflowStateManager(Path(job["job_dir"]))
+    job_dir = Path(job["job_dir"])
+    state_manager = WorkflowStateManager(job_dir) if _has_revision_history(job_dir) else None
+    # A draft (saved via "Save Session" without docking) takes priority
+    # over the last real checkpoint since it's strictly newer.
+    loaded_params = state_manager and (
+        state_manager.load_draft_parameters() or state_manager.load_latest_parameters()
+    )
+    mode = mode_for_source(loaded_params) if loaded_params else None
+    if mode is None:
+        start_new_session(state)
+        state.viewed_job_id = job["job_id"]
+        template = UNSHOWABLE_SOURCE_REPLY if loaded_params else NO_PARAMETERS_REPLY
+        reply(state, template.format(job_id=job["job_id"]))
+        return False
+
     state.viewed_job_id = job["job_id"]
-    # Fill the form from the job's saved parameters. A draft (saved via
-    # "Save Session" without docking) takes priority over the last real
-    # checkpoint since it's strictly newer.
-    loaded_params = state_manager.load_draft_parameters() or state_manager.load_latest_parameters()
-    if loaded_params:
-        load_params_into_form(state, loaded_params)
+    state.form["input_mode"] = mode
+    load_params_into_form(state, loaded_params)
     last_results = load_workflow_results(output_base, job["job_id"])
     session = state.interactive_session
     session.activate(job["job_id"], state_manager, last_results=last_results)
@@ -99,6 +146,7 @@ def resume_session(state, job: dict, output_base: Path) -> None:
     # session.last_results with a previous bridge's result (it only runs
     # while job_done is False, i.e. for a run it's actively tracking).
     state.job_done = True
+    return True
 
 
 def list_sessions(output_base: Path) -> tuple[list[dict], list[dict]]:

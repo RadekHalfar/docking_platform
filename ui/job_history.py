@@ -4,13 +4,15 @@ No GUI framework dependency -- kept pure so it can be unit tested directly.
 """
 from __future__ import annotations
 
-import json
+import logging
 import re
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from common.file_io import FileLock, atomic_write_json, load_json_dict_or_none
+from common.file_io import FileLock, JsonFileError, atomic_write_json, load_json_dict
+
+logger = logging.getLogger(__name__)
 
 _MD_SPECIAL_RE = re.compile(r'([\\`*_\[\]#])')
 
@@ -42,32 +44,52 @@ _entry_cache: Dict[str, Tuple[Tuple[int, int], Optional[Tuple[str, Dict[str, Any
 _entry_cache_lock = threading.Lock()
 
 
+def _object(value: Any) -> Dict[str, Any]:
+    """*value* when it is a JSON object, else ``{}`` (a null or mistyped field reads as empty)."""
+    return value if isinstance(value, dict) else {}
+
+
 def _listing_entry(results_file: Path) -> Optional[Tuple[str, Dict[str, Any]]]:
     """``("completed" | "failed", job)`` for one session's results file, or
-    None if it is neither (running, unreadable, not a dict)."""
-    data = load_json_dict_or_none(results_file)
+    None if it is neither (running, or gone since the scan).
+
+    A damaged file -- not UTF-8 JSON holding an object, or unreadable -- is
+    listed among the failed, with ``damaged: True`` and the reason, so one bad
+    file neither breaks the listing nor hides its Session. Every nested field
+    is type-checked, so ``null`` or a mistyped value reads as absent.
+    """
+    job = {"job_id": results_file.parent.name, "job_dir": str(results_file.parent)}
+    try:
+        data = load_json_dict(results_file)
+    except JsonFileError as exc:
+        logger.warning("Sessions listing: %s", exc)
+        return "failed", {
+            **job, "job_name": "", "protein_id": "?", "damaged": True,
+            "first_error": f"Results file is damaged: {exc.reason}",
+        }
     if data is None:
         return None
+    steps = _object(data.get("results"))
     status = data.get("status")
     if status == "completed":
         kind = "completed"
-        dock = data.get("results", {}).get("dock", {})
-        extra = {"ligand_count": len(dock.get("results", []))}
+        dock_results = _object(steps.get("dock")).get("results")
+        extra: Dict[str, Any] = {"ligand_count": len(dock_results) if isinstance(dock_results, list) else 0}
     elif status in _FAILED_STATUSES:
         kind = "failed"
-        errors = data.get("errors") or []
-        extra = {"first_error": errors[0] if errors else "Unknown error"}
+        errors = data.get("errors")
+        first = errors[0] if isinstance(errors, list) and errors else None
+        extra = {"first_error": str(first) if first is not None else "Unknown error"}
     else:
         return None
-    protein_path = data.get("results", {}).get("get_input_files", {}).get("protein_path")
-    job = {
-        "job_id": results_file.parent.name,
-        "job_dir": str(results_file.parent),
-        "job_name": data.get("job_name", ""),
-        "protein_id": Path(protein_path).stem if protein_path else "?",
+    protein_path = _object(steps.get("get_input_files")).get("protein_path")
+    job_name = data.get("job_name")
+    return kind, {
+        **job,
+        "job_name": job_name if isinstance(job_name, str) else "",
+        "protein_id": Path(protein_path).stem if isinstance(protein_path, str) and protein_path else "?",
         **extra,
     }
-    return kind, job
 
 
 def list_completed_and_failed_jobs(output_base: str) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -122,10 +144,16 @@ def rename_job(job_dir: str, new_name: str) -> None:
     ``.workflow_results.lock`` path) -- without this, renaming a session
     while it's actively being redocked could race that write and clobber
     the redock's freshly-merged results with this function's stale read.
+
+    Raises FileNotFoundError when the Session has no results file, and
+    :class:`~common.file_io.JsonFileError` naming the file when it is damaged
+    (the file is then left as it was).
     """
     results_file = Path(job_dir) / "workflow_results.json"
     lock_file = Path(job_dir) / ".workflow_results.lock"
     with FileLock(lock_file):
-        data = json.loads(results_file.read_text())
+        data = load_json_dict(results_file)
+        if data is None:
+            raise FileNotFoundError(f"No results file in {job_dir}")
         data["job_name"] = new_name.strip()[:JOB_NAME_MAX_CHARS]
         atomic_write_json(results_file, data)

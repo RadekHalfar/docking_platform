@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, cast
 
-from common.file_io import atomic_write_json
+from common.file_io import JsonFileError, atomic_write_json, load_json_dict
 from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
 from common.utils import ensure_shared_directory
@@ -198,10 +198,20 @@ def save_results_bundle(
         # instead of crashing the caller, leave no half-written bundle
         # behind, and put a replaced bundle back.
         shutil.rmtree(staging_dir, ignore_errors=True)
+        error = f"Could not write bundle: {exc}"
         if replaced_dir.exists() and not bundle_dir.exists():
-            replaced_dir.rename(bundle_dir)
-        append_job_log(job_dir, "ERROR", f"save_results_bundle '{name}' failed: {exc}")
-        return {"success": False, "bundle_path": None, "artifacts": [], "error": f"Could not write bundle: {exc}"}
+            try:
+                replaced_dir.rename(bundle_dir)
+            except OSError as restore_exc:
+                # The previous bundle is still whole under its hidden name;
+                # say where, rather than raising out of the error path.
+                logger.warning(
+                    "save_results_bundle '%s': could not put the replaced bundle back from %s: %s",
+                    name, replaced_dir, restore_exc,
+                )
+                error += f"; the previous bundle could not be restored and is kept at {replaced_dir}: {restore_exc}"
+        append_job_log(job_dir, "ERROR", f"save_results_bundle '{name}' failed: {error}")
+        return {"success": False, "bundle_path": None, "artifacts": [], "error": error}
     shutil.rmtree(replaced_dir, ignore_errors=True)
 
     append_job_log(
@@ -262,15 +272,14 @@ def _write_bundle_contents(
         }
         # Preserve original source tag if the disk file is present and both
         # center/box_size values match (i.e. nothing was changed manually).
-        _disk_box_file = job_dir / "docking_box.json"
-        if _disk_box_file.exists():
-            try:
-                import json as _json
-                _disk = _json.loads(_disk_box_file.read_text(encoding="utf-8"))
-                if _disk.get("center") == list(_center) and _disk.get("box_size") == list(_box_size):
-                    box_payload["source"] = _disk.get("source", "parameters_snapshot")
-            except Exception:
-                pass
+        try:
+            _disk = load_json_dict(job_dir / "docking_box.json")
+        except JsonFileError as exc:
+            # The Parameters hold the box anyway; only the source tag is lost.
+            logger.warning("save_results_bundle: ignoring damaged docking_box.json: %s", exc)
+            _disk = None
+        if _disk and _disk.get("center") == list(_center) and _disk.get("box_size") == list(_box_size):
+            box_payload["source"] = _disk.get("source", "parameters_snapshot")
         atomic_write_json(bundle_dir / "docking_box.json", box_payload)
         included.append("docking_box.json")
     else:

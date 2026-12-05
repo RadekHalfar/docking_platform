@@ -581,6 +581,9 @@ class ResultsView:
                 warning = comparison_preparation_warning(comparison)
                 if warning:
                     ui.label(warning).classes("text-warning").mark("compare-version-warning")
+                # What the Comparison left out because it could not read it.
+                for omission in comparison.get("warnings") or []:
+                    ui.label(omission).classes("text-warning").mark("compare-omission")
                 ui.html(
                     build_comparison_html(comparison, with_warning=False), sanitize=False
                 ).classes("w-full").mark("compare-table")

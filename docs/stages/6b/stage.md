@@ -389,6 +389,19 @@ Design approved 2026-12-05 (by /approve-stage; no owner notes).
 
 ## Close report
 
+Build notes (kept until close):
+- 2026-12-05, owner decision: `tests/acceptance/6b/test_stage6b_small_fixes.py::test_every_mapped_parameter_invalidates_a_downstream_closed_set`
+  asks for downstream closure over the whole map, which contradicts the deliberate minimal plans of
+  `protein_id` (no `prepare_ligands`) and `ligand_ids`/`ligand_files`/`ligand_folder` (no
+  `prepare_protein`) pinned in `tests/test_rerun_planner.py`. The owner chose to amend the check
+  (`/amend-acceptance 6b`: closure for the five new keys, or the input Step's sibling preparer
+  exempt), keeping today's minimal plans. The check stays red until then.
+- 2026-12-05, owner decision: Stage 6's frozen
+  `tests/acceptance/6/test_stage6_tolerant_readers.py::test_the_session_listing_skips_a_corrupt_results_file_and_warns`
+  asserts a corrupt results file is left out of the listing (`failed == []`), which contradicts
+  EC7 (listed among the failed, marked damaged). The owner chose EC7: `/amend-acceptance 6` lets
+  that check accept the damaged entry (still warned, still not completed). Red until then.
+
 ## Acceptance findings
 
 ## Delivered

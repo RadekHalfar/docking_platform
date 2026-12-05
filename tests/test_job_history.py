@@ -328,8 +328,8 @@ class TestEscapeMarkdown:
 
 def _count_reads(monkeypatch):
     reads = []
-    real = job_history.load_json_dict_or_none
-    monkeypatch.setattr(job_history, "load_json_dict_or_none", lambda path: (reads.append(path.parent.name), real(path))[1])
+    real = job_history.load_json_dict
+    monkeypatch.setattr(job_history, "load_json_dict", lambda path: (reads.append(path.parent.name), real(path))[1])
     return reads
 
 
@@ -346,6 +346,7 @@ class TestListCompletedAndFailedJobs:
         assert reads == [] and [j["job_id"] for j in completed + failed] == ["job_a", "job_b"]
 
         rename_job(str(tmp_path / "job_a"), "renamed and longer")
+        reads.clear()  # rename_job's own read, through the same loader
         completed, _ = list_completed_and_failed_jobs(str(tmp_path))
         assert reads == ["job_a"] and completed[0]["job_name"] == "renamed and longer"
 
@@ -382,12 +383,16 @@ class TestListCompletedAndFailedJobs:
             ("job_c", "Unknown error"), ("job_b", "boom"),
         ]
 
-    def test_a_results_file_that_is_not_an_object_is_skipped(self, tmp_path):
-        # It raised AttributeError and lost the whole listing.
+    def test_a_results_file_that_is_not_an_object_is_listed_as_damaged(self, tmp_path):
+        # It raised AttributeError and lost the whole listing; now the
+        # Session stays visible (so it can be deleted), marked damaged.
         _write_workflow_results(tmp_path / "job_a")
         (tmp_path / "job_b").mkdir()
         (tmp_path / "job_b" / "workflow_results.json").write_text("[1, 2]")
 
         completed, failed = list_completed_and_failed_jobs(str(tmp_path))
 
-        assert [j["job_id"] for j in completed] == ["job_a"] and failed == []
+        assert [j["job_id"] for j in completed] == ["job_a"]
+        assert [(j["job_id"], j["damaged"], j["first_error"]) for j in failed] == [
+            ("job_b", True, "Results file is damaged: holds a JSON list, not an object")
+        ]

@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import html as _html
+import logging
 from typing import Any, Dict
 
 from common.docking_algorithm import docking_algorithm_label
+
+logger = logging.getLogger(__name__)
 
 
 def prepare_affinity_data(dock_results: list) -> list[tuple[str, float]] | None:
@@ -13,11 +16,20 @@ def prepare_affinity_data(dock_results: list) -> list[tuple[str, float]] | None:
     Returns None when there are no entries with a valid numeric affinity.
     Sorted most-negative (best binding) first.
     """
-    valid = [
-        (r["ligand_id"], r["best_affinity"])
-        for r in dock_results
-        if r.get("best_affinity") is not None
-    ]
+    valid = []
+    for r in dock_results:
+        if not isinstance(r, dict):
+            logger.warning("Affinity chart: skipping a dock result that is not an object: %r", r)
+            continue
+        ligand_id, affinity = r.get("ligand_id"), r.get("best_affinity")
+        if affinity is None:
+            continue
+        if not isinstance(ligand_id, str) or not isinstance(affinity, (int, float)) or isinstance(affinity, bool):
+            logger.warning(
+                "Affinity chart: skipping dock result ligand_id=%r best_affinity=%r", ligand_id, affinity
+            )
+            continue
+        valid.append((ligand_id, affinity))
     if not valid:
         return None
     return sorted(valid, key=lambda x: x[1])

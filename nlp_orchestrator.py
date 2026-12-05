@@ -1090,6 +1090,8 @@ def _run_compare_command(job_dirs: List[str]) -> int:
         return 1
 
     print(_format_comparison_table(comparison))
+    for warning in comparison.get("warnings") or []:
+        print(f"⚠️ {warning}")
     return 0
 
 

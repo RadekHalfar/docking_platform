@@ -1,6 +1,6 @@
 # Stage 6b — B1b: orchestrator inputs, config bounds and tolerant readers
 
-Status: IN PROGRESS
+Status: AWAITING APPROVAL
 
 Kind: **defect** · Module: M2 · Closes: R0-22, R0-53, R0-55, R0-60, R0-63, R0-65, R0-67
 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`)
@@ -376,6 +376,7 @@ None.
 - Open questions: none.
 
 Design approved 2026-12-05 (by /approve-stage; no owner notes).
+Acceptance amended 2026-12-05: the map-wide rerun closure check (A22) exempts the sibling preparer below `get_input_files`, keeping the minimal `protein_id` and ligand-input plans (owner decision during the build).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/6b/`
@@ -395,7 +396,7 @@ Build notes (kept until close):
   `protein_id` (no `prepare_ligands`) and `ligand_ids`/`ligand_files`/`ligand_folder` (no
   `prepare_protein`) pinned in `tests/test_rerun_planner.py`. The owner chose to amend the check
   (`/amend-acceptance 6b`: closure for the five new keys, or the input Step's sibling preparer
-  exempt), keeping today's minimal plans. The check stays red until then.
+  exempt), keeping today's minimal plans. Done 2026-12-05: the sibling preparer is exempt.
 - 2026-12-05, owner decision: Stage 6's frozen
   `tests/acceptance/6/test_stage6_tolerant_readers.py::test_the_session_listing_skips_a_corrupt_results_file_and_warns`
   asserts a corrupt results file is left out of the listing (`failed == []`), which contradicts

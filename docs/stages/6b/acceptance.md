@@ -3,6 +3,10 @@
 Written by the acceptance-author subagent before implementation; frozen when the owner
 approves the stage. Changes only through `/amend-acceptance 6b`.
 
+Amended 2026-12-05 (`/amend-acceptance 6b`, owner decision): A22's map-wide closure check exempts
+the sibling preparer below `get_input_files`, keeping the minimal plans of `protein_id` and the
+ligand inputs that `tests/test_rerun_planner.py` pins.
+
 Spec-test folders: `tests/acceptance/6b/` (203 host checks, one of which runs only on Linux, and
 3 GUI-tier checks) and `tests/characterization/6b/` (56 checks over input copying, `common.config`,
 `job_comparator`, `ui/job_history`, `ui/settings.load_settings` and the four status producers;
@@ -92,7 +96,7 @@ The GUI file belongs in the CI `gui-tier` job's file list and in the GUI-tier co
 | A19 | EC5 — `append_job_log` creates a missing Job folder with mode 0o777 under umask 022 | `tests/acceptance/6b/test_stage6b_small_fixes.py::test_append_job_log_creates_a_missing_job_folder_shared` (Linux only) | `S_IMODE == 0o777` |
 | A20 | EC5 — through `ensure_shared_directory` (every platform) | `…::test_append_job_log_goes_through_ensure_shared_directory` | `ensure_shared_directory` called with the Job folder |
 | A21 | EC6 — every key of `DEFAULT_PARAMETERS` and `CORE_PARAMS` mapped or exempt | `…::test_every_default_and_core_parameter_is_mapped_or_exempt` | none unaccounted; `PARAM_INVALIDATION_EXEMPT` is a frozenset disjoint from the map |
-| A22 | EC6 — the five keys plan their Steps and everything downstream | `…::test_changing_a_preparation_parameter_plans_its_steps_and_everything_downstream` (×5); `…::test_every_mapped_parameter_invalidates_a_downstream_closed_set` | `add_hydrogens` → ligands, protein, dock, visualize; `remove_waters` → protein, dock, visualize; `generate_3d`/`optimize` → ligands, dock, visualize; `formats` → all five; every map value downstream-closed |
+| A22 | EC6 — the five keys plan their Steps and everything downstream | `…::test_changing_a_preparation_parameter_plans_its_steps_and_everything_downstream` (×5); `…::test_every_mapped_parameter_invalidates_a_downstream_closed_set` | `add_hydrogens` → ligands, protein, dock, visualize; `remove_waters` → protein, dock, visualize; `generate_3d`/`optimize` → ligands, dock, visualize; `formats` → all five; every map value downstream-closed, except that a key mapping `get_input_files` needs only the preparer of what it re-fetched (at least one preparer), so `protein_id` → no `prepare_ligands` and `ligand_ids`/`ligand_files`/`ligand_folder` → no `prepare_protein` stay minimal |
 | A23 | EC7 — a damaged results file: listed among the failed, `damaged`, reason, WARNING | `tests/acceptance/6b/test_stage6b_tolerant_readers.py::test_a_damaged_results_file_is_listed_among_the_failed_marked_damaged` | failed entry with `damaged: True`, `first_error` "Results file is damaged: …"; the good Session still completed; a WARNING names the file or Session |
 | A24 | EC7 — `results: null` and other wrong nested types, an entry without `ligand_id`, a non-numeric affinity do not break the listing | `…::test_malformed_content_does_not_break_the_listing` (×9) | no exception; both Sessions listed |
 | A25 | EC7 — the Comparison leaves out an unreadable or missing job and lists it in `warnings`; logged | `…::test_the_comparison_leaves_out_a_job_it_cannot_read_and_says_so` | only the readable job is a column; a warning names each omitted folder; a WARNING record |
@@ -175,6 +179,10 @@ Expected:
 
 ## Not covered
 
+- **Sibling preparer after an input change**: a key that re-fetches only the protein (or only the
+  ligands) is not required to re-prepare the other input; A22 checks that at least one preparer
+  follows `get_input_files`, not which one is right for the key (`tests/test_rerun_planner.py`
+  pins the exact plans).
 - **What the real preparers write.** EC2's overwrite is shown with fake services that copy the real
   `<stem>.pdbqt` naming; the real services' output (and the receptor preparer's own `__<n>`
   disambiguation) is covered by the real-data run and the existing chemistry tiers.

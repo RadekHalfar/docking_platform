@@ -102,13 +102,22 @@ def test_changing_a_preparation_parameter_plans_its_steps_and_everything_downstr
 
 def test_every_mapped_parameter_invalidates_a_downstream_closed_set():
     """EC6 ("… and all downstream Steps") as a property of the whole map: a mapped Step's
-    downstream Steps are always mapped too, so no key can plan a Step without what follows it."""
+    downstream Steps are always mapped too, so no key can plan a Step without what follows it.
+
+    One exemption, by owner decision (2026-12-05, /amend-acceptance 6b): `get_input_files`
+    fetches the protein and the ligands separately, so a key that maps it (`protein_id`,
+    `ligand_ids` and its file alternatives) needs only the preparer of what it re-fetched, not
+    the sibling preparer. At least one preparer must still follow it, and every Step below the
+    preparers stays fully closed."""
     from services.llm_orchestrator.workflow_definition import PARAM_INVALIDATION_MAP, STEP_UPSTREAM
 
     downstream = {step: {s for s, ups in STEP_UPSTREAM.items() if step in ups} for step in STEP_UPSTREAM}
     for key, steps in PARAM_INVALIDATION_MAP.items():
         for step in steps:
-            assert downstream[step] <= set(steps), (key, step, sorted(steps))
+            if step == "get_input_files":
+                assert downstream[step] & set(steps), (key, step, sorted(steps))
+            else:
+                assert downstream[step] <= set(steps), (key, step, sorted(steps))
 
 
 # ---------------------------------------------------------------------------

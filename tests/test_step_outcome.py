@@ -1,0 +1,84 @@
+"""Tests for services/llm_orchestrator/step_outcome.py: the exact line each problem becomes."""
+import pytest
+
+from services.llm_orchestrator.step_outcome import StepOutcome, interpret_step, outcome_notes
+
+
+def notes(step, result):
+    return list(interpret_step(step, result).notes)
+
+
+@pytest.mark.parametrize("entry, expected", [
+    ({"ligand_id": "ATP", "error": "bad"}, "ATP: bad"),
+    ({"id": "6LU7", "error": "bad"}, "6LU7: bad"),
+    ({"ligand": "/in/ATP.sdf", "error": "bad"}, "ATP: bad"),
+    ({"protein": "/in/6lu7.pdb", "error": "bad"}, "6lu7: bad"),
+    ({"input_path": "/in/HEM.sdf", "error": "bad"}, "HEM: bad"),
+    ({"ligand_path": "/in/NAG.pdbqt", "error": "bad"}, "NAG: bad"),
+    ({"ligand": "", "protein": "/in/1abc.pdb", "error": "bad"}, "1abc: bad"),
+    ({"error": "bad"}, "?: bad"),
+    ({"ligand_id": "ATP"}, "ATP: unknown error"),
+    ("a plain message", "a plain message"),
+])
+def test_a_preparation_error_names_its_subject_and_reason(entry, expected):
+    assert notes("prepare_ligands", {"status": "partial", "errors": [entry]}) == [expected]
+
+
+def test_a_receptor_fallback_names_the_method_the_charges_and_the_reason():
+    result = {"status": "ok", "prepared_proteins": [{
+        "id": "6lu7", "conversion_method": "manual_rigid", "charges": "gasteiger",
+        "fallback_reason": "pdb2pqr failed",
+    }]}
+
+    assert notes("prepare_protein", result) == [
+        "6lu7: prepared by the fallback (manual_rigid, charges: gasteiger) because pdb2pqr failed"
+    ]
+
+
+def test_download_notes_name_failures_resolutions_and_renames_exactly():
+    result = {
+        "status": "partial",
+        "failed_ligands": [{"ligand_id": "XYZ"}],
+        "name_resolutions": [{"query": "heme", "component_id": "HEM"}],
+        "input_renames": [{"source": "/in/ATP.sdf", "ligand_id": "ATP__2", "renamed_from": "ATP"}],
+    }
+
+    assert notes("get_input_files", result) == [
+        "XYZ: unknown error -- not docked",
+        "'heme' was resolved to the component HEM",
+        "/in/ATP.sdf is docked as ATP__2: another input already uses the name ATP",
+    ]
+
+
+def test_a_dock_names_its_failed_ligands_not_the_errors_list():
+    result = {
+        "status": "partial",
+        "failed_ligands": [{"ligand": "/p/ATP.pdbqt", "error": "timeout"}],
+        "errors": ["Docking ATP: timed out after 3600 s"],
+    }
+
+    assert notes("dock", result) == ["ATP: timeout -- not docked"]
+
+
+def test_a_dock_without_failed_ligands_names_its_errors():
+    assert notes("dock", {"status": "partial", "errors": ["receptor unreadable"]}) == ["receptor unreadable"]
+
+
+def test_the_pose_conversion_names_each_error_entry():
+    result = {"status": "partial", "errors": [{"ligand": "/d/ATP_out.pdbqt", "error": "no poses"}]}
+
+    assert notes("visualize", result) == ["ATP_out: no poses"]
+
+
+@pytest.mark.parametrize("result", [None, "completed", ["ok"]])
+def test_a_missing_or_unreadable_result_reads_as_ok(result):
+    assert interpret_step("dock", result) == StepOutcome(step="dock", status="ok", notes=())
+
+
+def test_a_status_that_is_not_a_string_reads_as_ok():
+    assert interpret_step("dock", {"status": 5}) == StepOutcome(step="dock", status="ok", notes=())
+
+
+@pytest.mark.parametrize("results", [None, ["results"], "workflow_results"])
+def test_outcome_notes_of_something_that_is_not_a_results_dict_is_empty(results):
+    assert outcome_notes(results) == []

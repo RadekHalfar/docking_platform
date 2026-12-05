@@ -258,6 +258,10 @@ class TestRenameJob:
         with pytest.raises(FileNotFoundError):
             rename_job(str(tmp_path / "does_not_exist"), "New name")
 
+    def test_a_session_folder_without_results_says_so(self, tmp_path):
+        with pytest.raises(FileNotFoundError, match="^No results file in "):
+            rename_job(str(tmp_path), "New name")
+
     def test_uses_lock_and_atomic_write_leaving_no_droppings(self, tmp_path):
         """Renaming shares the orchestrator's own .workflow_results.lock
         (services/llm_orchestrator/orchestrator.py) and atomic_write_json --
@@ -396,3 +400,40 @@ class TestListCompletedAndFailedJobs:
         assert [(j["job_id"], j["damaged"], j["first_error"]) for j in failed] == [
             ("job_b", True, "Results file is damaged: holds a JSON list, not an object")
         ]
+
+
+class TestTheListingEntryExactly:
+    def test_a_damaged_session_is_one_complete_failed_entry_and_a_warning(self, tmp_path, caplog):
+        job = tmp_path / "job_b"
+        job.mkdir()
+        (job / "workflow_results.json").write_text("[1, 2]")
+
+        with caplog.at_level("WARNING", logger="ui.job_history"):
+            _completed, failed = list_completed_and_failed_jobs(str(tmp_path))
+
+        assert failed == [{
+            "job_id": "job_b", "job_dir": str(job), "job_name": "", "protein_id": "?", "damaged": True,
+            "first_error": "Results file is damaged: holds a JSON list, not an object",
+        }]
+        messages = [r.getMessage() for r in caplog.records]
+        assert len(messages) == 1 and messages[0].startswith("Sessions listing: ")
+        assert "workflow_results.json" in messages[0]
+
+    def test_dock_results_that_are_not_a_list_count_as_no_ligands(self, tmp_path):
+        job = tmp_path / "job_a"
+        job.mkdir()
+        (job / "workflow_results.json").write_text(
+            json.dumps({"status": "completed", "results": {"dock": {"results": "none"}}})
+        )
+
+        assert [j["ligand_count"] for j in list_completed_jobs(str(tmp_path))] == [0]
+
+    @pytest.mark.parametrize("protein_path", ["", 5])
+    def test_an_empty_or_mistyped_protein_path_reads_as_unknown(self, tmp_path, protein_path):
+        job = tmp_path / "job_a"
+        job.mkdir()
+        (job / "workflow_results.json").write_text(json.dumps({
+            "status": "completed", "results": {"get_input_files": {"protein_path": protein_path}},
+        }))
+
+        assert [j["protein_id"] for j in list_completed_jobs(str(tmp_path))] == ["?"]

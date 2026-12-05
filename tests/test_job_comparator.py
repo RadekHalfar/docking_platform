@@ -501,3 +501,78 @@ def test_a_preparation_step_that_is_not_a_mapping_reads_as_unknown(tmp_path):
 
     assert preparation["version"] is None and preparation["method"] is None
     assert preparation["ligand"]["version"] is None
+
+
+class TestWhatTheComparisonSaysWhenItLeavesSomethingOut:
+    """The exact warnings and log lines, so the user can find what was left out."""
+
+    def test_each_left_out_dock_result_is_named_by_position_and_value(self, tmp_path, caplog):
+        job = tmp_path / "job_a"
+        _write_workflow_results(job, [
+            {"ligand_id": "ATP", "best_affinity": -8.0},
+            {"best_affinity": -7.0},
+            {"ligand_id": "HEM", "best_affinity": "strong"},
+        ], job_name="run")
+
+        with caplog.at_level("WARNING", logger="services.llm_orchestrator.job_comparator"):
+            comparison = compare_jobs([str(job)])
+
+        assert comparison["warnings"] == [
+            "run (job_a): dock result 2 has no ligand_id, left out",
+            "run (job_a): ligand HEM has a best_affinity that is not a number ('strong'), left out",
+        ]
+        assert [r.getMessage() for r in caplog.records] == [f"Comparison: {w}" for w in comparison["warnings"]]
+
+    def test_an_unreadable_job_is_logged_with_the_comparison_prefix(self, tmp_path, caplog):
+        good, missing = tmp_path / "job_good", tmp_path / "job_missing"
+        _write_workflow_results(good, [{"ligand_id": "ATP", "best_affinity": -8.0}])
+        missing.mkdir()
+
+        with caplog.at_level("WARNING", logger="services.llm_orchestrator.job_comparator"):
+            comparison = compare_jobs([str(good), str(missing)])
+
+        assert comparison["warnings"] == [
+            f"{missing}: results could not be read, left out (No results found in {missing})"
+        ]
+        assert [r.getMessage() for r in caplog.records] == [f"Comparison: {comparison['warnings'][0]}"]
+
+    def test_no_readable_job_names_every_folder_tried(self, tmp_path):
+        a, b = tmp_path / "job_a", tmp_path / "job_b"
+        a.mkdir()
+        b.mkdir()
+
+        with pytest.raises(ValueError) as raised:
+            compare_jobs([str(a), str(b)])
+
+        assert str(raised.value) == f"No readable results in any of: {a}, {b}"
+
+    def test_no_job_at_all_says_one_is_required(self):
+        with pytest.raises(ValueError, match="^At least one job directory is required$"):
+            compare_jobs([])
+
+    def test_a_dock_step_that_is_not_an_object_reads_as_no_results(self, tmp_path):
+        job = tmp_path / "job_a"
+        job.mkdir()
+        (job / "workflow_results.json").write_text(
+            json.dumps({"status": "completed", "results": {"dock": "not a step"}}), encoding="utf-8"
+        )
+
+        comparison = compare_jobs([str(job)])
+
+        assert comparison["ligands"] == [] and comparison["warnings"] == []
+
+    def test_load_job_affinities_logs_a_left_out_entry_naming_the_job_folder(self, tmp_path, caplog):
+        job = tmp_path / "job_a"
+        _write_workflow_results(job, [{"ligand_id": "ATP", "best_affinity": -8.0}, {"best_affinity": -7.0}])
+
+        with caplog.at_level("WARNING", logger="services.llm_orchestrator.job_comparator"):
+            affinities = load_job_affinities(str(job))
+
+        assert affinities == {"ATP": -8.0}
+        assert [r.getMessage() for r in caplog.records] == [
+            f"Comparison: {job}: dock result 2 has no ligand_id, left out"
+        ]
+
+    def test_load_job_affinities_on_a_folder_without_results_names_it(self, tmp_path):
+        with pytest.raises(FileNotFoundError, match="^No results found in "):
+            load_job_affinities(str(tmp_path))

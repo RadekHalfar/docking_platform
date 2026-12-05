@@ -6,6 +6,7 @@ common.config. Keeping this in one place means the --host/--port flags the
 services' Dockerfiles pass are honoured by every service the same way.
 """
 import argparse
+import logging
 from typing import Optional
 
 from common.config import get_cache_dir, get_service_port
@@ -43,3 +44,10 @@ def resolve_port(service_name: str, cli_port: Optional[int]) -> int:
 def resolve_cache_dir(cli_cache_dir: Optional[str]) -> str:
     """--cache-dir wins if given; otherwise CACHE_DIR env var / ./cache."""
     return cli_cache_dir if cli_cache_dir is not None else get_cache_dir()
+
+
+def configure_service_logging(name: str) -> None:
+    """Configure the root logger for a tool service's process: INFO, each line
+    prefixed with ``[<name>]``. Called from each service's ``main()``, the
+    composition root, never on import or when a server object is built."""
+    logging.basicConfig(level=logging.INFO, format=f"[{name}] %(asctime)s - %(levelname)s - %(message)s")

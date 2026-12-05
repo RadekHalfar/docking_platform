@@ -2388,3 +2388,17 @@ def test_local_input_problems_names_each_bad_flag_once(tmp_path):
     assert problems[0].startswith("❌ --ligand-files ") and "gone.sdf" in problems[0]
     assert problems[1].startswith("❌ --ligand-folder ")
     assert cli._local_input_problems(str(good), None, None) == []
+
+
+def test_process_workflow_refuses_an_unknown_clarification_mode(llm_client, tmp_path):
+    with pytest.raises(ValueError, match="fancy"):
+        cli.process_workflow("dock", llm_client, Mock(output_base=tmp_path), WorkflowParser(),
+                             clarification_mode="fancy")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_compare_help_lists_the_job_dir_argument(capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli._run_compare_command(["--help"])
+    assert exc.value.code == 0
+    assert "JOB_DIR" in capsys.readouterr().out

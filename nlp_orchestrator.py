@@ -78,10 +78,6 @@ class VerbosityFilter(logging.Filter):
         # In normal verbosity, show all INFO logs (current behavior)
         return True
 
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
 logger = logging.getLogger(__name__)
 
 CLARIFICATION_MODE_HYBRID = "hybrid"
@@ -104,11 +100,37 @@ NO_MODEL_MESSAGE = (
     "LLM_MODEL in .env (--list-models shows an Ollama's models)."
 )
 CLARIFICATION_MODE_LEGACY = "legacy"
+CLARIFICATION_MODES = (CLARIFICATION_MODE_HYBRID, CLARIFICATION_MODE_LEGACY)
 
-# Add verbosity filter to root logger
 verbosity_filter = VerbosityFilter()
-for handler in logging.getLogger().handlers:
-    handler.addFilter(verbosity_filter)
+
+
+def configure_cli_logging(debug: bool = False) -> None:
+    """Configure logging for the CLI process (called from :func:`main`, never
+    on import): INFO, or DEBUG with *debug*, through a root handler that
+    carries the verbosity filter. A root logger that already has handlers
+    (an embedding program, a test runner) keeps them as they are."""
+    root = logging.getLogger()
+    if not root.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s"))
+        handler.addFilter(verbosity_filter)
+        root.addHandler(handler)
+        root.setLevel(logging.INFO)
+    if debug:
+        root.setLevel(logging.DEBUG)
+
+
+def _reconfigure_streams() -> None:
+    """Replace what the console's encoding can't show (emoji on a cp1250
+    pipe) instead of failing with ``UnicodeEncodeError``."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(errors="replace")
+            except (ValueError, OSError):  # a closed or detached stream
+                pass
 
 # Parameters that, when changed, require docking_box.json to be refreshed on disk.
 _BOX_PARAMS: frozenset = frozenset({"center", "box_size"})
@@ -1067,8 +1089,14 @@ def _format_comparison_table(comparison: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _run_compare_command(job_dirs: List[str]) -> int:
+def _run_compare_command(argv: List[str]) -> int:
     """Handle `nlp_orchestrator.py compare JOB_DIR [JOB_DIR ...]`."""
+    parser = argparse.ArgumentParser(
+        prog="nlp_orchestrator.py compare",
+        description="Compare the best affinity per ligand across job folders.",
+    )
+    parser.add_argument("job_dirs", nargs="*", metavar="JOB_DIR", help="A job folder under orchestrator_output/")
+    job_dirs = parser.parse_args(argv).job_dirs
     if not job_dirs:
         print("Usage: python nlp_orchestrator.py compare JOB_DIR [JOB_DIR ...]")
         return 1
@@ -1143,6 +1171,8 @@ def _run_cleanup_jobs_command(argv: List[str]) -> int:
 
 def main():
     """Main entry point for orchestrator CLI."""
+    _reconfigure_streams()
+    configure_cli_logging()
     if len(sys.argv) > 1 and sys.argv[1] == "compare":
         return _run_compare_command(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "cleanup-jobs":
@@ -1258,12 +1288,20 @@ Examples:
     )
     parser.add_argument(
         "--clarification-mode",
-        choices=[CLARIFICATION_MODE_HYBRID, CLARIFICATION_MODE_LEGACY],
+        choices=list(CLARIFICATION_MODES),
         default=os.getenv("CLARIFICATION_MODE", CLARIFICATION_MODE_HYBRID),
         help="Missing-parameter clarification mode: 'hybrid' (default, LLM + deterministic checks) or 'legacy' (deterministic-only)."
     )
     
     args = parser.parse_args()
+
+    # argparse checks --clarification-mode, but not a default taken from
+    # the environment: an unknown value would silently become hybrid.
+    env_mode = os.getenv("CLARIFICATION_MODE")
+    if env_mode is not None and env_mode not in CLARIFICATION_MODES:
+        parser.error(
+            f"CLARIFICATION_MODE={env_mode!r} is not a clarification mode; use one of {', '.join(CLARIFICATION_MODES)}"
+        )
 
     # A bad local-file flag would only surface later as a clarification
     # question no answer can fix; report it before any LLM call or prompt.
@@ -1284,7 +1322,7 @@ Examples:
         # Don't set DEBUG level - we'll use custom output instead
     
     if args.debug:
-        logging.getLogger().setLevel(logging.DEBUG)
+        configure_cli_logging(debug=True)
     
     # Initialize components
     llm_client = None
@@ -1474,13 +1512,6 @@ def _collect_missing_parameters_hybrid(
         )
 
 
-def _default_clarification_mode(mode: str) -> str:
-    """Normalize clarification mode with hybrid as safe default."""
-    if mode == CLARIFICATION_MODE_LEGACY:
-        return CLARIFICATION_MODE_LEGACY
-    return CLARIFICATION_MODE_HYBRID
-
-
 def _docking_box_offer(parameters: Dict[str, Any]) -> tuple:
     """The Docking box the legacy clarification offers: ``(centre, size)``.
 
@@ -1615,6 +1646,8 @@ def process_workflow(
     new Job; a failure before the run started clears the session and
     removes the new Job folder, which holds nothing but its Parameters.
     """
+    if clarification_mode not in CLARIFICATION_MODES:
+        raise ValueError(f"unknown clarification mode {clarification_mode!r}")
     state_manager: Optional[WorkflowStateManager] = None
     started = False
     try:
@@ -1665,8 +1698,6 @@ def process_workflow(
         # Show summary
         print("\n" + parser_obj.get_workflow_summary())
         
-
-        clarification_mode = _default_clarification_mode(clarification_mode)
 
         # Check for missing parameters
         if parser_obj.has_missing_parameters():

@@ -7,7 +7,7 @@ import logging
 from typing import List, Optional
 
 from common.mcp_base import MCPServer
-from common.mcp_bootstrap import build_service_arg_parser, resolve_cache_dir, resolve_port
+from common.mcp_bootstrap import build_service_arg_parser, configure_service_logging, resolve_cache_dir, resolve_port
 from common.mcp_tooling import build_tool_parameters, register_mcp_tool
 from services.ligand_preparer import LigandPreparer
 logger = logging.getLogger(__name__)
@@ -139,6 +139,7 @@ class LigandPreparerServer(MCPServer):
 
 def main():
     """Run the Ligand Preparer MCP server."""
+    configure_service_logging("ligand_preparer")
     parser = build_service_arg_parser("ligand_preparer", "Ligand Preparer MCP Server")
     args = parser.parse_args()
     server = LigandPreparerServer(

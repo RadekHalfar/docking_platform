@@ -7,7 +7,7 @@ import logging
 from typing import Optional
 
 from common.mcp_base import MCPServer
-from common.mcp_bootstrap import build_service_arg_parser, resolve_cache_dir, resolve_port
+from common.mcp_bootstrap import build_service_arg_parser, configure_service_logging, resolve_cache_dir, resolve_port
 from common.mcp_tooling import build_tool_parameters, register_mcp_tool
 from services.protein_preparer import ProteinPreparer
 logger = logging.getLogger(__name__)
@@ -85,6 +85,7 @@ class ProteinPreparerServer(MCPServer):
 
 def main():
     """Start the protein preparer MCP server."""
+    configure_service_logging("protein_preparer")
     parser = build_service_arg_parser("protein_preparer", "Protein Preparer MCP Server")
     args = parser.parse_args()
 

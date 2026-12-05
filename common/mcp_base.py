@@ -106,11 +106,8 @@ class MCPServer(ABC):
         self.app = Flask(name)
         self._setup_routes()
         
-        # Configure logging
-        logging.basicConfig(
-            level=logging.INFO,
-            format=f'[{name}] %(asctime)s - %(levelname)s - %(message)s'
-        )
+        # Logging is configured by the service's main() (mcp_bootstrap.
+        # configure_service_logging), not by building a server object.
         self.logger = logging.getLogger(name)
     
     def _setup_routes(self):

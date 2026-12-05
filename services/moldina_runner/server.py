@@ -10,7 +10,7 @@ import logging
 
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM
 from common.mcp_base import MCPServer
-from common.mcp_bootstrap import build_service_arg_parser, resolve_port
+from common.mcp_bootstrap import build_service_arg_parser, configure_service_logging, resolve_port
 from common.mcp_tooling import build_tool_parameters, register_mcp_tool
 from services.moldina_runner import MoldinaRunner
 logger = logging.getLogger(__name__)
@@ -135,6 +135,7 @@ class MoldinaRunnerServer(MCPServer):
 
 def main():
     """Run the MCP server"""
+    configure_service_logging("moldina_runner")
     parser = build_service_arg_parser(
         "moldina_runner", "Moldina Runner MCP Server",
         cache_dir_help="Cache directory (default: ~/.docking_cache/moldina)",

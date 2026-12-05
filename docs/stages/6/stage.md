@@ -1,9 +1,10 @@
 # Stage 6 — B1: file I/O and Revision allocation
 
-Status: AWAITING APPROVAL
+Status: DONE (2026-12-04)
 
 Design approved 2026-12-04 (owner, no changes requested). Accepted 2026-12-04 (owner).
 Acceptance amended 2026-12-05: the Sessions listing check (A38) accepts a corrupt results file listed among the failed, marked `damaged`, as Stage 6b's EC7 requires (owner decision during Stage 6b's build).
+Re-approved 2026-12-05 (by /approve-stage; no owner notes). No Stage 6 code changes: the amended check passes on the code Stage 6b delivers, so the stage stays DONE.
 
 Kind: **defect** · Module: M2 (plus the `moldina-runner` input check, M1) · Closes: R0-4, R0-11,
 R0-12, R0-15, R0-19 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`)

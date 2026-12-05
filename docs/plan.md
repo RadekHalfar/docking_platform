@@ -1,7 +1,6 @@
 # Docking platform — Workplan
 
 **Next step:** owner: run the acceptance checks in docs/stages/6b/acceptance.md, then /accept-stage 6b accepted or /accept-stage 6b findings: … (also: rotate the OpenAI key in `.env`, see `.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`). Open item: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
-eport` and `C:pp\cachealidation` folders a docs-audit run left on the host.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

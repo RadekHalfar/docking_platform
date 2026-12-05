@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/amend-acceptance 1` (at most 7 import-linter exceptions), as decided 2026-12-05. Then agent: `/close-stage 6b`. Open item: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
+**Next step:** owner: review the amended Stage 1 check (A31, `docs/stages/1/acceptance.md`) and `/approve-stage 1`. Then agent: `/close-stage 6b`. Open item: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
 eport` and `C:pp\cachealidation` folders a docs-audit run left on the host.
 
 # Context
@@ -247,7 +247,7 @@ adds mutation testing on each stage's changed files.
 |---|---|---|---|
 | 0 | Legacy: the platform as built before the playbook | DONE (2026-12-01) | [stage](stages/0/stage.md) |
 | R0 | Baseline review: as-is architecture, glossary, level ADR, import-contract ratchet, triaged report | DONE (2026-12-01) | [stage](stages/R0/stage.md) |
-| 1 | T — foundations: tiers, markers, spec-test layout, split base with pinned extras, throwaway-stack harness, ruff, mypy, mutmut, contract tooling, docs tree (tooling) | DONE (2026-12-02) | [stage](stages/1/stage.md) |
+| 1 | T — foundations: tiers, markers, spec-test layout, split base with pinned extras, throwaway-stack harness, ruff, mypy, mutmut, contract tooling, docs tree (tooling) | AWAITING APPROVAL (amended 2026-12-05; was DONE 2026-12-02) | [stage](stages/1/stage.md) |
 | 2 | A1 — receptor preparation integrity: real types and charges, applied pH, `preparation_version` (defect) | DONE (2026-12-02) | [stage](stages/2/stage.md) |
 | 3 | A2 — ligand preparation integrity: Meeko failures, fallbacks, applied pH (defect) | DONE (2026-12-03) | [stage](stages/3/stage.md) |
 | R1 | Review: Stages 1–3 (Tier 2) | DONE (2026-12-03) | [stage](stages/R1/stage.md) |

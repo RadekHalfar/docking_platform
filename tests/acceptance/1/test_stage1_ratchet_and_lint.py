@@ -181,11 +181,12 @@ def test_ratchet_baseline_initial_may_add_pairs(temp_repo):
     assert _counts(run_tool("ratchet.py", "count", cwd=repo))["ruff_baseline"] == 4
 
 
-def test_ratchet_on_this_repository_counts_seven_importlinter_ignores():
-    """EC11 (hermetic proxy): `.importlinter` still carries exactly the 7 R0 exceptions."""
+def test_ratchet_on_this_repository_counts_at_most_seven_importlinter_ignores():
+    """EC11 (hermetic proxy), with Q6 "can only shrink": `.importlinter` carries no more than
+    the 7 R0 exceptions; later stages delete some of them."""
     proc = run_tool("ratchet.py", "count")
     assert proc.returncode == 0, output_of(proc)
-    assert _counts(proc)["importlinter_ignores"] == 7
+    assert _counts(proc)["importlinter_ignores"] <= 7
 
 
 # ---------------------------------------------------------------------------

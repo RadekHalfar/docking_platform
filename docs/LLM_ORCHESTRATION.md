@@ -421,8 +421,8 @@ restarts.
 
 **The GUI has no ligand search.** Its chat and form take component IDs only.
 A name there is downloaded as if it were an ID; that download fails, the
-ligand is left out of the run and named as "Not docked (could not be
-downloaded)", and if it was the only one the run fails with "No ligand could
+ligand is left out of the run and named in the run's warnings ("… not found
+on RCSB -- not docked"), and if it was the only one the run fails with "No ligand could
 be downloaded from RCSB: …". Search in the CLI, or on
 [rcsb.org](https://www.rcsb.org/), then enter the ID.
 
@@ -717,15 +717,18 @@ Each workflow execution creates a job directory:
 ```
 orchestrator_output/
 └── job_20261029_070450_7a1a17/
-    ├── downloads/
+    ├── downloads/                 (RCSB downloads only)
     │   ├── 6LU7.pdb
     │   ├── ATP.sdf
     │   ├── HEM.sdf
     │   └── 6lu7_download_meta.json
+    ├── local/                     (copies of local input files, when given)
+    │   ├── protein/rec.pdb
+    │   └── ligands/ATP__2.sdf     (renamed: the download already uses ATP)
     ├── prepared/
-    │   ├── 6LU7.pdbqt, 6LU7_prepared.pdb
     │   ├── ATP.pdbqt, ATP_prepared.pdb
     │   ├── HEM.pdbqt, HEM_prepared.pdb
+    │   ├── receptor/6LU7.pdbqt, receptor/6LU7_prepared.pdb
     │   └── preparation_meta.json
     ├── docking_results/
     │   ├── ATP_out.pdbqt

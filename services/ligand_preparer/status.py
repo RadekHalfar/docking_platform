@@ -5,11 +5,13 @@ testable on the host. The receptor's rule is `protein_preparer.batch_status`.
 
 A batch is `ok` only when it delivered every ligand it was asked for, prepared by Meeko or
 supplied already prepared: one failure, or one ligand that fell back to Open Babel, makes it
-`partial`.
+`partial`. The rule itself is `common.batch_status`; this module says which methods it trusts.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Sequence
+from typing import Any, Dict, List, Mapping, Sequence
+
+from common import batch_status as rule
 
 #: Conversion methods that count as delivering what was asked for. `provided` is the
 #: caller's explicit choice of an already-prepared file, labelled as such in the entry.
@@ -28,15 +30,11 @@ def batch_status(
     - `"failed"`: nothing was prepared, including an empty request -- zero work is not
       success.
     """
-    if total <= 0 or not prepared:
-        return "failed"
-    degraded = [
-        entry for entry in prepared
-        if entry.get("conversion_method") not in UNDEGRADED_METHODS
-    ]
-    if errors or degraded:
-        return "partial"
-    return "ok"
+    return rule.batch_status(prepared, errors, total, trusted=_undegraded)
+
+
+def _undegraded(entry: Mapping[str, Any]) -> bool:
+    return entry.get("conversion_method") in UNDEGRADED_METHODS
 
 
 def empty_request_error() -> List[Dict[str, Any]]:
@@ -55,9 +53,7 @@ def pose_status(
     Open Babel pose path writes a complete file (it loses the per-pose affinity metadata,
     which the entry's `conversion_method` discloses, not the bond orders).
     """
-    if not converted:
-        return "failed"
-    return "partial" if errors else "ok"
+    return rule.batch_status(converted, errors)
 
 
 def skipped_pose_error(ligand_id: Any, pose_path: Any) -> Dict[str, Any]:

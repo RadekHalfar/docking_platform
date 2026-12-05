@@ -33,6 +33,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from common.batch_status import OK, is_usable  # noqa: E402
 from common.mcp_client import call_mcp_tool  # noqa: E402
 from tools.redocking import (  # noqa: E402
     RedockingSetupError,
@@ -112,7 +113,7 @@ def _receptor_facts(entry: dict[str, Any]) -> dict[str, Any]:
 
 def _one_entry(result: dict[str, Any], key: str, what: str) -> dict[str, Any]:
     entries = result.get(key) or []
-    if result.get("status") not in ("ok", "partial") or not entries:
+    if not is_usable(result.get("status")) or not entries:
         raise MeasurementFailed(f"{what} failed: {result.get('status')} {result.get('errors')}")
     return entries[0]
 
@@ -130,7 +131,7 @@ def measure(complex_entry: dict[str, Any], tier_repeats: dict[str, int]) -> dict
         "formats": {"protein": "pdb", "ligand": "sdf"},
         "save_dir": f"{base}/downloaded",
     }, timeout=DOWNLOAD_TIMEOUT_S)
-    if download.get("status") not in ("ok", "partial") or not download.get("protein_path"):
+    if not is_usable(download.get("status")) or not download.get("protein_path"):
         raise MeasurementFailed(f"{pdb_id}: the download failed: {download}")
     if not download.get("ligand_paths"):
         raise MeasurementFailed(f"{pdb_id}: no ideal SDF came back for {comp_id}: {download}")
@@ -192,7 +193,8 @@ def measure(complex_entry: dict[str, Any], tier_repeats: dict[str, int]) -> dict
                 **settings,
             }, timeout=DOCK_TIMEOUT_S)
             elapsed = round(time.monotonic() - started, 1)
-            if docked.get("status") != "ok" or not docked.get("results"):
+            # Deliberately strict: a measurement needs every ligand docked.
+            if docked.get("status") != OK or not docked.get("results"):
                 raise MeasurementFailed(
                     f"{pdb_id}/{algorithm} repeat {repeat + 1}: the dock failed: "
                     f"{docked.get('status')} {docked.get('errors')}"

@@ -61,9 +61,10 @@ preparation method, says why in `fallback_reason`, and makes its batch *partial*
 _Avoid_: alternative method, backup
 
 **Partial**:
-The outcome of a preparation batch that delivered less than it was asked for: some items
-failed, or some took a **Fallback**. Between *ok* (everything came through the trustworthy
-path) and *failed* (nothing did, or nothing was asked for).
+The outcome of a batch -- ligand or receptor preparation, docking, pose conversion -- that
+delivered less than it was asked for: some items failed, or some took a **Fallback**. Between
+*ok* (everything came through the trustworthy path) and *failed* (nothing did, or nothing was
+asked for). One rule decides it for every **Tool** (`common/batch_status.py`).
 
 **Dropped residues**:
 The non-standard residues -- ligands, cofactors, metal ions -- that **Receptor** preparation
@@ -118,6 +119,12 @@ ligands, prepare protein, dock, visualize.
 **Step**:
 One stage of the **Workflow**, carried out by one **Tool**. A Step runs only after the Steps
 it depends on.
+
+**Step outcome**:
+What a **Step**'s result means for the user: its status as the **Tool** reported it, plus one
+note per problem the result names (a refused **Ligand**, a **Fallback** reason, a ligand that did
+not dock, a renamed input). A Step is reported as a success only when its outcome has no notes.
+_Avoid_: step status (that is only half of it)
 
 **Parameters**:
 The settings a **Job** runs with (Receptor, Ligands, Docking box, Docking algorithm, pH,

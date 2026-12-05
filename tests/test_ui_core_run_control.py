@@ -362,9 +362,8 @@ def test_a_completed_run_names_the_ligands_it_could_not_download(state):
     run_control.process_docking_bridge(state)
 
     assert state.messages[-1]["content"] == (
-        "Workflow completed successfully!\n\n"
-        "⚠️ Not docked (could not be downloaded):\n\n"
-        "- AT\\_P: Ligand AT\\_P not found on RCSB"
+        "⚠️ Workflow completed with warnings:\n\n"
+        "- Get input files: AT\\_P: Ligand AT\\_P not found on RCSB -- not docked"
     )
 
 

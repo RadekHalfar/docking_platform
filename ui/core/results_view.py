@@ -26,6 +26,7 @@ from common.docking_stop import current_run_file
 from common.file_io import load_json_dict_or_none
 from common.path_utils import from_container_path
 from services.llm_orchestrator.interactive_session import SAVED_RESULTS_DIRNAME
+from services.llm_orchestrator.step_outcome import outcome_notes as _outcome_notes
 from ui.job_history import escape_markdown
 
 # The Session Log viewer shows the log's last lines; the download has all of it.
@@ -35,6 +36,15 @@ POSE_DOWNLOAD_FORMATS = ["pdbqt", "pdb", "sdf", "mol2"]
 
 # "Other Files" offers only these; the poses have their own downloads.
 OTHER_DOWNLOAD_SUFFIXES = {".pml", ".json", ".png"}
+
+
+def outcome_notes(result: dict) -> list[str]:
+    """Every problem the shown run's Steps named, one "<Step label>: <note>" line each.
+
+    The Results view's way to the one interpreter of a Step's result, so the
+    GUI adapter needs no import from the orchestrator.
+    """
+    return _outcome_notes(result)
 
 
 def job_label(job_id: str, job_name: Optional[str]) -> str:

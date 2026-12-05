@@ -46,6 +46,7 @@ from common.docking_stop import (
     run_file_path,
     validate_run_id,
 )
+from common import batch_status as rule
 from common.docking_box import require_docking_box
 from common.file_io import atomic_write_json
 from common.utils import ensure_directory, compute_file_checksum
@@ -971,10 +972,11 @@ size_z = {box_size[2]}
 
         if was_stopped:
             status = "stopped"
-        elif errors:
-            status = "partial"
+        elif not ligand_paths:
+            status = rule.OK  # nothing was asked for; reported as before
         else:
-            status = "ok"
+            # Every ligand that docked is trusted; a failure makes the run partial.
+            status = rule.batch_status(results, errors)
         return {
             "status": status,
             "stopped": was_stopped,

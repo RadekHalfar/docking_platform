@@ -38,12 +38,12 @@ inside the GUI process or the CLI process.
 ## Modules
 | Module | Purpose | Inbound adapters | Depends on (real imports) |
 |---|---|---|---|
-| `common/` | Shared kernel: MCP server base and client, JSON file I/O and locks, path mapping, PDB geometry, docking algorithm names, the Docking box rule, config | — | stdlib, flask, waitress, pydantic, requests, urllib3 |
+| `common/` | Shared kernel: MCP server base and client, JSON file I/O and locks, path mapping, PDB geometry, docking algorithm names, the Docking box rule, the `ok`/`partial`/`failed` batch rule (`batch_status`), server config with its bounds | — | stdlib, flask, waitress, pydantic, requests, urllib3 |
 | `services/rcsb_downloader/` | Tools `search_ligands`, `download_structures` | `server.py` (MCP) | `common`; requests |
 | `services/ligand_preparer/` | Tools `prepare_ligands`, `convert_docked_poses` | `server.py` (MCP) | `common`; rdkit, meeko, dimorphite-dl; obabel (subprocess) |
 | `services/protein_preparer/` | Tool `prepare_proteins` | `server.py` (MCP) | `common`; rdkit, gemmi, meeko; pdb2pqr with propka (subprocess) |
 | `services/moldina_runner/` | Tool `run_docking` (Moldina PSO or Vina search) | `server.py` (MCP) | `common`; Moldina binary (subprocess) |
-| `services/llm_orchestrator/` | Request parsing (LLM and rules), Workflow execution, Sessions, Revisions, Reruns, Comparison, Job clean-up | — (library) | `common`; requests |
+| `services/llm_orchestrator/` | Request parsing (LLM and rules), Workflow execution, the one reader of a Step's result (`step_outcome`), Sessions, Revisions, Reruns, Comparison, Job clean-up | — (library) | `common`; requests |
 | `ui/` | Framework-free GUI core (`ui/core/`), the bridge that runs the orchestrator in a thread, Job history, settings, result charts | — (library) | `common`, `services.llm_orchestrator`; pandas, plotly, yaml |
 | `ui_nice/` | NiceGUI web front end | `app.py` (HTTP, port 3000) | `ui`, `ui.core`, `common`, `services.llm_orchestrator` (6 ratchet exceptions); nicegui, fastapi |
 | `nlp_orchestrator.py` | Command-line front end, interactive Session loop | `main()` (CLI) | `common`, `services.llm_orchestrator` |

@@ -463,9 +463,10 @@ name instead of its three-letter component ID, or a docking box that is
 missing or lies outside the protein.
 
 **A ligand is missing from the results.**
-A ligand that couldn't be downloaded is listed as **Not docked (could not be
-downloaded)**, with the reason, in the chat when the run finishes and at the
-top of the Results tab. "Not found on RCSB" usually means a typo: check the
+A ligand that couldn't be downloaded, prepared or docked is named with the
+reason in the warnings shown when the run finishes ("completed with
+warnings"), in the chat and at the top of the Results tab, for example
+"Get input files: ATPP: Ligand ATPP not found on RCSB -- not docked". "Not found on RCSB" usually means a typo: check the
 three-letter code on <https://www.rcsb.org/> and run again.
 
 **The chat answers "Chat needs an LLM…".**

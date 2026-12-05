@@ -401,6 +401,10 @@ Build notes (kept until close):
   asserts a corrupt results file is left out of the listing (`failed == []`), which contradicts
   EC7 (listed among the failed, marked damaged). The owner chose EC7: `/amend-acceptance 6` lets
   that check accept the damaged entry (still warned, still not completed). Red until then.
+- 2026-12-05, owner decision: Stage 1's frozen
+  `tests/acceptance/1/test_stage1_ratchet_and_lint.py::test_ratchet_on_this_repository_counts_seven_importlinter_ignores`
+  pins exactly 7 import-linter exceptions; EC14 deletes one (6 now). The owner chose
+  `/amend-acceptance 1` to make it "at most 7", matching Q6's "can only shrink". Red until then.
 
 ## Acceptance findings
 

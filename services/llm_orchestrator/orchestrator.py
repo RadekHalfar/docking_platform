@@ -32,6 +32,7 @@ from common.job_log import append_job_log
 from common.mcp_client import call_mcp_tool as _shared_call_mcp_tool
 from common.path_utils import to_container_path
 from common.utils import ensure_shared_directory
+from services.llm_orchestrator.step_outcome import interpret_step, outcome_notes
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, get_service_urls_from_env
 
 logger = logging.getLogger(__name__)
@@ -103,17 +104,6 @@ def _skipped_ligand_lines(failed_ligands: List[Dict[str, Any]]) -> List[str]:
         for entry in failed_ligands
         if isinstance(entry, dict)
     ]
-
-
-def skipped_ligand_notes(results: Optional[Dict[str, Any]]) -> List[str]:
-    """The ligands a run's get_input_files step could not download, as
-    "ID: reason" lines (empty when none were skipped).
-
-    Read from the step's own result, which the on-disk merge carries
-    forward, so a redock that doesn't download again still reports them.
-    """
-    step = ((results or {}).get("results") or {}).get("get_input_files") or {}
-    return _skipped_ligand_lines(step.get("failed_ligands") or [])
 
 
 @dataclass(frozen=True)
@@ -211,6 +201,20 @@ class WorkflowOrchestrator:
         # Workflow state
         self.workflow_state = {}
         self.current_job_id = None
+
+    def _report_step(self, step: str, result: Dict[str, Any], summary: str, job_dir: Path) -> None:
+        """Print a Step's closing line from its outcome: \u2705 only when the result is ok and
+        names nothing; otherwise \u26a0\ufe0f with the status and one line per named problem, each
+        also written to the job log."""
+        outcome = interpret_step(step, result)
+        if outcome.ok:
+            self._step_print(f"   \u2705 {summary}")
+            return
+        qualifier = outcome.status if outcome.status != "ok" else "with warnings"
+        self._step_print(f"   \u26a0\ufe0f {summary} ({qualifier}):")
+        for note in outcome.notes:
+            self._step_print(f"      - {note}")
+            append_job_log(job_dir, "WARNING", f"{step}: {note}")
 
     def _step_print(self, message: str) -> None:
         """Send a step-level message to *on_message* (stdout by default) and
@@ -553,19 +557,8 @@ class WorkflowOrchestrator:
                     }
                     if allocation.renamed_from and rename not in input_renames:
                         input_renames.append(rename)
-                for rename in input_renames:
-                    note = (
-                        f"{rename['source']} is docked as {rename['ligand_id']}: another input "
-                        f"already uses the name {rename['renamed_from']}"
-                    )
-                    self._step_print(f"   ⚠️ {note}")
-                    append_job_log(job_dir, "WARNING", note)
                 if skipped and not ligand_paths:
                     raise RuntimeError("No ligand could be downloaded from RCSB: " + "; ".join(skipped))
-                if skipped:
-                    note = f"{len(skipped)} ligand(s) could not be downloaded and will not be docked: " + "; ".join(skipped)
-                    self._step_print(f"   ⚠️ {note}")
-                    append_job_log(job_dir, "WARNING", note)
 
                 results["results"]["get_input_files"] = {
                     **download_result,
@@ -586,9 +579,11 @@ class WorkflowOrchestrator:
                     ligand_source = "local files"
                 else:
                     ligand_source = "RCSB download"
-                self._step_print(
-                    f"   \u2705 Got protein ({protein_source}) and "
-                    f"{len(self.workflow_state['ligand_files'])} ligand(s) ({ligand_source})"
+                self._report_step(
+                    "get_input_files", results["results"]["get_input_files"],
+                    f"Got protein ({protein_source}) and "
+                    f"{len(self.workflow_state['ligand_files'])} ligand(s) ({ligand_source})",
+                    job_dir,
                 )
                 if self.verbosity == VERBOSITY_NORMAL:
                     logger.info(f"\u2705 Got protein ({protein_source}): {self.workflow_state['protein_file']}")
@@ -642,7 +637,9 @@ class WorkflowOrchestrator:
                         prepared_ligands.append(result["pdbqt_path"])
                 
                 self.workflow_state["prepared_ligands"] = prepared_ligands
-                self._step_print(f"   \u2705 Prepared {len(prepared_ligands)} ligand(s)")
+                self._report_step(
+                    "prepare_ligands", prepare_ligands_result, f"Prepared {len(prepared_ligands)} ligand(s)", job_dir
+                )
                 if self.verbosity == VERBOSITY_NORMAL:
                     logger.info(f"\u2705 Prepared {len(prepared_ligands)} ligands")
                 _log_step_done("prepare_ligands", step_t0, f"prepared {len(prepared_ligands)} ligand(s)")
@@ -692,7 +689,7 @@ class WorkflowOrchestrator:
                 results["services_executed"].append("prepare_protein")
                 self.workflow_state["prepared_protein"] = protein_results[0].get("pdbqt_path")
                 self.workflow_state["prepared_protein_pdb"] = protein_results[0].get("pdb_path")
-                self._step_print("   \u2705 Protein prepared successfully")
+                self._report_step("prepare_protein", prepare_protein_result, "Protein prepared", job_dir)
                 if self.verbosity == VERBOSITY_NORMAL:
                     logger.info(f"\u2705 Prepared protein: {self.workflow_state['prepared_protein']}")
                 _log_step_done("prepare_protein", step_t0, f"{self.workflow_state['prepared_protein']}")
@@ -775,9 +772,6 @@ class WorkflowOrchestrator:
                     _after_failed_dock_call(docking_dir, docking_run_id, previous_run_id)
                     raise
                 
-                # Revisit (R2-28, docs/reviews/R2-2026-12-04.md): only "stopped" is read here;
-                # a "partial" status, failed_ligands, and the download's name_resolutions never
-                # reach the user. Fix and trigger: Stage 6b's step-outcome interpreter (R1-4).
                 results["results"]["dock"] = docking_result
 
                 if docking_result.get("stopped"):
@@ -800,7 +794,10 @@ class WorkflowOrchestrator:
 
                     # Store docking results
                     self.workflow_state["docking_results"] = docking_result
-                    self._step_print(f"   \u2705 Docking completed: {docking_result.get('successful', 0)} successful")
+                    self._report_step(
+                        "dock", docking_result,
+                        f"Docking completed: {docking_result.get('successful', 0)} successful", job_dir,
+                    )
                     if self.verbosity == VERBOSITY_NORMAL:
                         logger.info(f"\u2705 Docking completed: {docking_result.get('successful', 0)} successful")
                     _log_step_done(
@@ -863,7 +860,10 @@ class WorkflowOrchestrator:
                 results["results"]["visualize"] = viz_result
                 results["services_executed"].append("visualize")
                 
-                self._step_print(f"   \u2705 Visualization prepared: {len(viz_result.get('converted', []))} ligand(s)")
+                self._report_step(
+                    "visualize", viz_result,
+                    f"Visualization prepared: {len(viz_result.get('converted', []))} ligand(s)", job_dir,
+                )
                 if self.verbosity == VERBOSITY_NORMAL:
                     logger.info(f"\u2705 Visualization prepared: {viz_result.get('converted')}")
                 _log_step_done("visualize", step_t0, f"{len(viz_result.get('converted', []))} ligand(s)")
@@ -879,12 +879,17 @@ class WorkflowOrchestrator:
                     logger.info("\u23f9 WORKFLOW CANCELLED")
                     logger.info("="*80)
             else:
-                # Success
+                # Success; a Step that delivered less than asked keeps the run
+                # "completed" but changes how it is announced.
                 results["status"] = "completed"
-                self._step_print("\n\u2705 WORKFLOW COMPLETED SUCCESSFULLY\n")
+                if outcome_notes(results):
+                    end_line = "\u26a0\ufe0f WORKFLOW COMPLETED WITH WARNINGS"
+                else:
+                    end_line = "\u2705 WORKFLOW COMPLETED SUCCESSFULLY"
+                self._step_print(f"\n{end_line}\n")
                 if self.verbosity == VERBOSITY_NORMAL:
                     logger.info("\n" + "="*80)
-                    logger.info("\u2705 WORKFLOW COMPLETED SUCCESSFULLY")
+                    logger.info(end_line)
                     logger.info("="*80)
 
         except Exception as e:

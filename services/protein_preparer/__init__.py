@@ -43,6 +43,7 @@ except ImportError:
     RDKIT_AVAILABLE = False
     Chem = None  # type: ignore
 
+from common import batch_status as rule
 from common.pdb_geometry import parse_pdb_atom_line
 from common.utils import ensure_directory, compute_file_checksum
 from services.protein_preparer.naming import allocate_output_paths, prepared_pdb_path
@@ -134,11 +135,9 @@ def batch_status(prepared: List[Dict[str, Any]], errors: List[Any], total: int) 
     a failure does: the batch did not deliver the trustworthy receptor it was asked for.
     Zero requested work is ``"failed"``, not success on nothing.
     """
-    if total <= 0 or not prepared:
-        return "failed"
-    if errors or any(entry.get("conversion_method") != METHOD_POLYMER for entry in prepared):
-        return "partial"
-    return "ok"
+    return rule.batch_status(
+        prepared, errors, total, trusted=lambda entry: entry.get("conversion_method") == METHOD_POLYMER
+    )
 
 
 def cif_to_pdb_text(file_path: str) -> str:

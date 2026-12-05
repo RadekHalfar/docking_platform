@@ -129,8 +129,8 @@ async def test_a_ligand_that_could_not_be_downloaded_is_named_on_the_results(use
     await user.open("/")
     await results_loaded(page)
 
-    await user.should_see("Not docked (could not be downloaded): ATPP: Ligand ATPP not found on RCSB")
-    assert len(_all(user, "results-skipped-ligand")) == 1
+    await user.should_see("Get input files: ATPP: Ligand ATPP not found on RCSB -- not docked")
+    assert len(_all(user, "results-outcome-note")) == 1
 
 
 async def test_a_session_with_every_ligand_downloaded_shows_no_skip_note(user: User, page, output_base):
@@ -143,7 +143,7 @@ async def test_a_session_with_every_ligand_downloaded_shows_no_skip_note(user: U
     await results_loaded(page)
 
     await user.should_see("Viewing session")
-    assert _all(user, "results-skipped-ligand") == []
+    assert _all(user, "results-outcome-note") == []
 
 
 async def test_save_results_sits_between_viewer_and_session_log(user: User, page, output_base):

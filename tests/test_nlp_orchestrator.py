@@ -2018,8 +2018,9 @@ def test_process_workflow_lists_ligands_it_could_not_download_and_exits_0(
     assert cli.process_workflow("dock", llm_client, orchestrator, WorkflowParser()) == 0
 
     out = capsys.readouterr().out
-    assert "⚠️ Not docked (could not be downloaded):\n  - ATPP: Ligand ATPP not found on RCSB" in out
-    assert "✅ Workflow completed successfully!" in out
+    assert "⚠️ Warnings:\n  - Get input files: ATPP: Ligand ATPP not found on RCSB -- not docked" in out
+    assert "⚠️ Workflow completed with warnings (above)." in out
+    assert "completed successfully" not in out
 
 
 def test_partial_rerun_lists_ligands_the_job_could_not_download(monkeypatch, tmp_path, capsys):
@@ -2044,8 +2045,8 @@ def test_partial_rerun_lists_ligands_the_job_could_not_download(monkeypatch, tmp
     cli._execute_partial_rerun(session, orchestrator, changed_params={"center"})
 
     out = capsys.readouterr().out
-    assert "  - ATPP: Ligand ATPP not found on RCSB" in out
-    assert "✅ Partial rerun completed successfully!" in out
+    assert "  - Get input files: ATPP: Ligand ATPP not found on RCSB -- not docked" in out
+    assert "⚠️ Partial rerun completed with warnings (above)." in out
 
 
 def test_process_workflow_exits_1_on_an_unexpected_error(monkeypatch, tmp_path, capsys, llm_client):

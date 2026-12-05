@@ -350,7 +350,7 @@ def _download_with_failures(ligand_paths, failed):
 
 def test_a_ligand_that_could_not_be_downloaded_is_reported_and_the_rest_dock(tmp_path, caplog):
     caplog.set_level("INFO", logger="services.llm_orchestrator.orchestrator")
-    from services.llm_orchestrator.orchestrator import skipped_ligand_notes
+    from services.llm_orchestrator.step_outcome import outcome_notes
 
     params = {**_FULL_CHAIN_WORKFLOW["parameters"], "ligand_ids": ["ATP", "ATPP"]}
     results, called = _run(
@@ -364,8 +364,8 @@ def test_a_ligand_that_could_not_be_downloaded_is_reported_and_the_rest_dock(tmp
     assert results["errors"] == []
     assert "run_docking" in called
     assert results["results"]["get_input_files"]["failed_ligands"] == [_ATPP_NOT_FOUND]
-    assert skipped_ligand_notes(results) == ["ATPP: Ligand ATPP not found on RCSB"]
-    assert "1 ligand(s) could not be downloaded" in caplog.text
+    assert outcome_notes(results) == ["Get input files: ATPP: Ligand ATPP not found on RCSB -- not docked"]
+    assert "ATPP: Ligand ATPP not found on RCSB" in caplog.text
     log = (tmp_path / "pre" / "job.log").read_text(encoding="utf-8")
     assert "WARNING" in log and "ATPP: Ligand ATPP not found on RCSB" in log
 
@@ -389,7 +389,7 @@ def test_a_job_whose_every_ligand_failed_to_download_stops_at_the_download(tmp_p
 
 
 def test_a_skipped_ligand_is_still_reported_after_a_redock_that_does_not_download(tmp_path):
-    from services.llm_orchestrator.orchestrator import skipped_ligand_notes
+    from services.llm_orchestrator.step_outcome import outcome_notes
 
     params = {**_FULL_CHAIN_WORKFLOW["parameters"], "ligand_ids": ["ATP", "ATPP"]}
     overrides = {"download_structures": _download_with_failures(["/app/ATP.sdf"], [_ATPP_NOT_FOUND])}
@@ -399,12 +399,14 @@ def test_a_skipped_ligand_is_still_reported_after_a_redock_that_does_not_downloa
     redock, called = _run(tmp_path, ["dock", "visualize"], parameters=params, overrides=overrides)
 
     assert "download_structures" not in called
-    assert skipped_ligand_notes(redock) == ["ATPP: Ligand ATPP not found on RCSB"]
+    # Read from the merged results file: the redock's own dict holds only its Steps.
+    merged = json.loads((tmp_path / "pre" / "workflow_results.json").read_text(encoding="utf-8"))
+    assert "Get input files: ATPP: Ligand ATPP not found on RCSB -- not docked" in outcome_notes(merged)
 
 
-def test_skipped_ligand_notes_is_empty_without_a_download_step():
-    from services.llm_orchestrator.orchestrator import skipped_ligand_notes
+def test_outcome_notes_is_empty_without_anything_to_report():
+    from services.llm_orchestrator.step_outcome import outcome_notes
 
-    assert skipped_ligand_notes(None) == []
-    assert skipped_ligand_notes({"results": {"dock": {}}}) == []
-    assert skipped_ligand_notes({"results": {"get_input_files": {"ligand_paths": []}}}) == []
+    assert outcome_notes(None) == []
+    assert outcome_notes({"results": {"dock": {}}}) == []
+    assert outcome_notes({"results": {"get_input_files": {"ligand_paths": []}}}) == []

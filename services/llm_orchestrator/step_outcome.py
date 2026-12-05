@@ -1,0 +1,129 @@
+"""The one reader of a Step's result: its status, and every problem it names.
+
+The tool services decide a result's ``status`` (``common.batch_status``); this module never
+re-decides it. It turns the fields a result carries -- ``errors``, a prepared entry's
+``fallback_reason``, ``failed_ligands``, ``name_resolutions``, ``input_renames`` -- into one
+plain line each, so the orchestrator's Step messages, the GUI and the CLI tell the user the
+same thing from the same function.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import PurePath
+from typing import Any, List, Mapping, Optional, Tuple
+
+from common.batch_status import FAILED, OK, PARTIAL
+from services.llm_orchestrator.workflow_definition import STEP_LABELS, WORKFLOW_STEPS
+
+#: Statuses that are fine on their own (a skipped Step had nothing to do).
+_FINE = frozenset({OK, "skipped"})
+
+#: The list of prepared entries in each Step's result, whose ``fallback_reason`` is named.
+_ENTRIES_KEY = {"prepare_ligands": "prepared_ligands", "prepare_protein": "prepared_proteins"}
+
+
+@dataclass(frozen=True)
+class StepOutcome:
+    """What one Step's result means for the user."""
+
+    step: str
+    status: str
+    notes: Tuple[str, ...]
+
+    @property
+    def ok(self) -> bool:
+        """True when the Step delivered everything and has nothing to report."""
+        return self.status in _FINE and not self.notes
+
+
+def _list(value: Any) -> List[Any]:
+    return value if isinstance(value, list) else []
+
+
+def _subject(entry: Mapping[str, Any]) -> str:
+    """Who an error entry is about: a ligand or protein id, or the stem of its input path."""
+    for key in ("ligand_id", "id"):
+        if isinstance(entry.get(key), str) and entry[key]:
+            return entry[key]
+    for key in ("ligand", "protein", "input_path", "ligand_path"):
+        if isinstance(entry.get(key), str) and entry[key]:
+            return PurePath(entry[key]).stem
+    return "?"
+
+
+def _error_line(entry: Any) -> str:
+    if isinstance(entry, Mapping):
+        return f"{_subject(entry)}: {entry.get('error') or 'unknown error'}"
+    return str(entry)
+
+
+def _download_notes(result: Mapping[str, Any]) -> List[str]:
+    notes = [
+        f"{_subject(entry)}: {entry.get('error') or 'unknown error'} -- not docked"
+        for entry in _list(result.get("failed_ligands")) if isinstance(entry, Mapping)
+    ]
+    notes += [
+        f"'{entry.get('query')}' was resolved to the component {entry.get('component_id')}"
+        for entry in _list(result.get("name_resolutions")) if isinstance(entry, Mapping)
+    ]
+    notes += [
+        f"{entry.get('source')} is docked as {entry.get('ligand_id')}: another input already "
+        f"uses the name {entry.get('renamed_from')}"
+        for entry in _list(result.get("input_renames")) if isinstance(entry, Mapping)
+    ]
+    return notes
+
+
+def _preparation_notes(step: str, result: Mapping[str, Any]) -> List[str]:
+    notes = [_error_line(entry) for entry in _list(result.get("errors"))]
+    for entry in _list(result.get(_ENTRIES_KEY[step])):
+        if isinstance(entry, Mapping) and entry.get("fallback_reason"):
+            notes.append(
+                f"{_subject(entry)}: prepared by the fallback ({entry.get('conversion_method')}, "
+                f"charges: {entry.get('charges')}) because {entry['fallback_reason']}"
+            )
+    return notes
+
+
+def _dock_notes(result: Mapping[str, Any]) -> List[str]:
+    failed = [entry for entry in _list(result.get("failed_ligands")) if isinstance(entry, Mapping)]
+    if failed:  # each failure is also in errors as a string; name it once
+        return [f"{_error_line(entry)} -- not docked" for entry in failed]
+    return [str(error) for error in _list(result.get("errors"))]
+
+
+def interpret_step(step: str, result: Optional[Mapping[str, Any]]) -> StepOutcome:
+    """The :class:`StepOutcome` of *step*'s *result* (a tool result as the orchestrator stores it).
+
+    A result without a ``status`` (written before statuses existed) reads as ``ok``. A result that
+    is not ``ok`` but names no problem still gets one line, so the user is always told.
+    """
+    if not isinstance(result, Mapping):
+        return StepOutcome(step=step, status=OK, notes=())
+    status = result.get("status") if isinstance(result.get("status"), str) else OK
+    if step == "get_input_files":
+        notes = _download_notes(result)
+    elif step in _ENTRIES_KEY:
+        notes = _preparation_notes(step, result)
+    elif step == "dock":
+        notes = _dock_notes(result)
+    else:  # visualize: the pose conversion's errors
+        notes = [_error_line(entry) for entry in _list(result.get("errors"))]
+    if not notes and status in (PARTIAL, FAILED):
+        notes = [f"the tool reported {status} without naming why"]
+    return StepOutcome(step=step, status=status, notes=tuple(notes))
+
+
+def outcome_notes(results: Optional[Mapping[str, Any]]) -> List[str]:
+    """Every note of a ``workflow_results`` dict, as "<Step label>: <note>" lines in Workflow order.
+
+    Empty for None, for a run without per-Step results, and for a run with nothing to report.
+    """
+    steps = (results or {}).get("results") if isinstance(results, Mapping) else None
+    if not isinstance(steps, Mapping):
+        return []
+    return [
+        f"{STEP_LABELS[step]}: {note}"
+        for step in WORKFLOW_STEPS if step in steps
+        for note in interpret_step(step, steps[step]).notes
+    ]

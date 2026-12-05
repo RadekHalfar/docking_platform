@@ -63,11 +63,16 @@ The services and the orchestrator read these environment variables:
 | `MCP_LIGAND_PREPARER_URL` | orchestrator, GUI, CLI | `http://localhost:8002` | ligand preparer |
 | `MCP_PROTEIN_PREPARER_URL` | orchestrator, GUI, CLI | `http://localhost:8003` | protein preparer |
 | `MCP_MOLDINA_RUNNER_URL` | orchestrator, GUI, CLI | `http://localhost:8004` | docking runner |
-| `MCP_SERVER_THREADS` | every tool service (`common/mcp_base.py`) | `8` | waitress worker threads |
-| `MCP_HEALTH_RESERVE_THREADS` | every tool service | `4` | threads kept free so `/health` answers under load |
+| `MCP_SERVER_THREADS` | every tool service (`common/config.py`) | `8` | tool worker threads, 1–256 |
+| `MCP_HEALTH_RESERVE_THREADS` | every tool service | `4` | extra waitress threads kept free so `/health` answers under load, 1–64 |
+| `MAX_JOB_RUNTIME_SECONDS` | every tool service | `3600` | per-tool-call timeout in seconds, 1–604800 |
+| `RCSB_DOWNLOADER_PORT`, `LIGAND_PREPARER_PORT`, `PROTEIN_PREPARER_PORT`, `MOLDINA_RUNNER_PORT` | every tool service | `8001`–`8004` | listening ports, 1–65535 |
 | `MOLDINA_PATH` | moldina-runner | none (the image sets `/usr/local/bin/moldina`) | the Moldina binary |
 | `MOLDINA_WSL_DISTRO` | moldina-runner on Windows | `Ubuntu` | WSL distribution that runs the Linux Moldina binary |
 | `OUTPUT_BASE` | GUI | `/workspace/orchestrator_output` | the shared job-folder root |
+
+A tool service checks every numeric variable above when it starts; a value that is not an
+integer within its range stops it with `ConfigError` naming the variable and the value.
 
 A preparer run natively also needs its chemistry lock:
 `pip install --require-hashes -r requirements.txt -r requirements/ligand-preparer.txt` (or

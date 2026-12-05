@@ -280,10 +280,10 @@ def test_run_serves_via_waitress_not_flask_dev_server(test_server, monkeypatch):
     """run() must use the production WSGI server (waitress), not Flask's
     app.run() dev server -- the dev server has no bound on concurrent
     request threads and isn't meant to serve real traffic."""
-    import common.mcp_base as mcp_base_module
+    from common.config import ServerSettings
 
     calls = []
-    monkeypatch.setattr(mcp_base_module, "WAITRESS_THREADS", 12)
+    test_server.settings = ServerSettings(tool_runtime_seconds=60, tool_threads=9, health_reserve_threads=3)
 
     def _fake_serve(app, host, port, threads):
         calls.append({"app": app, "host": host, "port": port, "threads": threads})
@@ -306,12 +306,11 @@ def test_waitress_thread_pool_is_larger_than_tool_executor_pool():
     each pool at once, so equal sizing would let enough concurrent long
     tool calls starve /health of any free waitress thread. Regression test
     for that exact bug."""
-    import common.mcp_base as mcp_base_module
+    from common.config import ServerSettings
 
-    assert mcp_base_module.WAITRESS_THREADS > mcp_base_module.MCP_SERVER_THREADS
-    assert mcp_base_module.WAITRESS_THREADS == (
-        mcp_base_module.MCP_SERVER_THREADS + mcp_base_module.MCP_HEALTH_RESERVE_THREADS
-    )
+    settings = ServerSettings(tool_runtime_seconds=60, tool_threads=8, health_reserve_threads=1)
+    assert settings.waitress_threads > settings.tool_threads
+    assert settings.waitress_threads == 9
 
 
 def test_register_mcp_tool_helper_registers_tool(test_server):

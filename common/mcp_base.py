@@ -9,33 +9,26 @@ Provides common functionality for all MCP services:
 """
 import json
 import logging
-import os
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from typing import Any, Dict, List, Optional, Callable
 from flask import Flask, request, jsonify
-from common.config import get_max_tool_runtime_seconds
+from common.config import load_server_settings
 from common.schemas import MCPToolDefinition, MCPToolParameter
 
 logger = logging.getLogger(__name__)
 
-# Bounded worker pool for tool execution (see MCPServer._tool_executor). A
-# handful of ligands can be docked/prepared concurrently; override via env
-# if a deployment needs more.
-MCP_SERVER_THREADS = int(os.environ.get("MCP_SERVER_THREADS", "8"))
-
-# waitress's own thread pool (see MCPServer.run()) must be sized *larger*
-# than MCP_SERVER_THREADS, not equal to it: every in-flight tool call
+# Pool sizes come from ServerSettings (common/config.py), read when a server is
+# built. waitress's own thread pool (see MCPServer.run()) must be sized *larger*
+# than the tool-executor pool, not equal to it: every in-flight tool call
 # occupies one waitress thread (blocked on future.result(...)) *and* one
 # tool-executor thread at once, so if both pools were the same size, N
 # concurrent long-running tool calls would exhaust both simultaneously,
 # leaving zero waitress threads free to answer /health -- exactly the
 # healthcheck-flapping failure mode the timeout/executor split was meant to
-# prevent. This reserve keeps lightweight endpoints (/health, tools/list)
-# responsive regardless of how busy the tool executor is.
-MCP_HEALTH_RESERVE_THREADS = int(os.environ.get("MCP_HEALTH_RESERVE_THREADS", "4"))
-WAITRESS_THREADS = MCP_SERVER_THREADS + MCP_HEALTH_RESERVE_THREADS
+# prevent. The health reserve keeps lightweight endpoints (/health,
+# tools/list) responsive regardless of how busy the tool executor is.
 
 
 class MCPTool:
@@ -87,11 +80,14 @@ class MCPServer(ABC):
     """
     
     def __init__(self, name: str, port: int, host: str = "0.0.0.0"):
+        # First, so a bad environment stops the service at startup
+        # (ConfigError names the variable) before anything is built.
+        self.settings = load_server_settings()
         self.name = name
         self.port = port
         self.host = host
         self.tools: Dict[str, MCPTool] = {}
-        self.tool_timeout_seconds = get_max_tool_runtime_seconds()
+        self.tool_timeout_seconds = self.settings.tool_runtime_seconds
 
         # Runs tool handlers off the request-handling thread so a call that
         # exceeds tool_timeout_seconds can be answered with a timeout error
@@ -103,7 +99,7 @@ class MCPServer(ABC):
         # its run's stop flag), and the subprocess-level timeouts inside
         # individual handlers (moldina_runner's 3600 s per ligand) bound it.
         self._tool_executor = ThreadPoolExecutor(
-            max_workers=MCP_SERVER_THREADS, thread_name_prefix=f"{name}-tool"
+            max_workers=self.settings.tool_threads, thread_name_prefix=f"{name}-tool"
         )
 
         # Setup Flask app
@@ -266,13 +262,13 @@ class MCPServer(ABC):
         # real traffic (single-process, and threaded=True spawns one thread
         # per request with no upper bound). waitress is a production-grade,
         # pure-Python/cross-platform WSGI server with a bounded thread pool —
-        # sized (WAITRESS_THREADS, larger than MCP_SERVER_THREADS) so /health
+        # sized (settings.waitress_threads, larger than the tool pool) so /health
         # can still be served promptly even when every tool-executor slot is
         # busy with a long-running call, without accepting unlimited
         # concurrent requests.
         from waitress import serve
 
-        serve(self.app, host=self.host, port=self.port, threads=WAITRESS_THREADS)
+        serve(self.app, host=self.host, port=self.port, threads=self.settings.waitress_threads)
 
 
 # Standard JSON-RPC error codes

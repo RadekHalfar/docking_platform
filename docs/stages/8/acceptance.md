@@ -1,0 +1,157 @@
+# Stage 8 — acceptance checks
+
+Written by the acceptance-author subagent before implementation; frozen when the owner
+approves the stage. Changes only through `/amend-acceptance 8`.
+
+Spec-test folders: `tests/acceptance/8/` (148 host checks in five files plus
+`stage8_support.py`) and `tests/characterization/8/` (39 checks over the CLI's dispatch, Rerun
+and save paths and the GUI save gate's messages; all pass on today's code). No port contract
+suite (no port changes) and no eval set (no prompt, ranking or agent behaviour changes). No GUI
+tier: `ui/core` runs on the host.
+
+On today's code the acceptance set fails 119 checks, each for the defect or the missing
+interface it names (verified 2026-12-05): a failed, cancelled or declined Rerun clears the pending
+changes and the `rerun` dispatch returns True (so a chain goes on and, when a Step ran, the save
+is allowed); the CLI saves after a run that did not complete; `save_block`, `SaveBlock`,
+`discard_unstarted_job`, `validate_local_file`/`validate_local_folder`, `DEFAULT_BOX_SIZE`,
+`_docking_box_offer`, `configure_cli_logging` and `configure_service_logging` do not exist; the
+GUI gate reads `output_base / job_id`; a `new` whose run was started and failed (with or without a
+Step executed) or was cancelled leaves the Session on the previous Job and returns True; a `new`
+that failed before its run was started leaves the Session on the previous Job, keeps its folder
+and returns True; a failed GUI start leaves its Job folder; an invalid local-file
+flag or an unknown `CLARIFICATION_MODE` builds an LLM client first; the ligand helper returns free
+text upper-cased and takes an out-of-range index as a cancel, and `search ligand` has its own
+copy; ligand names typed during clarification are docked as IDs; the legacy clarification offers
+`[10, 20, 30]`; importing the CLI and building an `MCPServer` call `basicConfig`; the tool
+services' `main()` configure nothing; `compare` raises `UnicodeEncodeError` on a cp1250 pipe and
+reads `--help` as a folder. The 29 that pass are constraints that must stay true: the GUI gate's
+messages, the CLI's existing refusals, a `new` cancelled at confirmation, a completed `new`, a
+single-command failure exiting 1, valid flags and modes not refused, a successful GUI start
+keeping its folder, a listed index or ID taken at once, `compare` with no folder.
+
+Run them:
+
+```sh
+python3 -m pytest tests/acceptance/8 tests/characterization/8 -p no:cacheprovider
+```
+
+The EC9 and EC10 checks start a fresh `python` subprocess (`sys.executable`; no socket, no
+Docker, nothing written outside tmp and `__pycache__`), because the test process's root logger
+already carries pytest's handlers.
+
+## What the checks assume about the interface
+Only the stage's "Public interface" section, plus existing names the CLI keeps:
+`nlp_orchestrator.{main, process_workflow, _dispatch_intent, _run_command_chain,
+_run_interactive_loop, _handle_save_results, _handle_search_ligand, _search_and_select_ligand_id,
+_is_probable_chem_comp_id, _collect_missing_parameters, _docking_box_offer, configure_cli_logging,
+VerbosityFilter, NO_LLM_MESSAGE, CLARIFICATION_MODE_HYBRID, CLARIFICATION_MODE_LEGACY}`, the
+module attributes the existing CLI tests already replace (`parse_workflow_with_llm`,
+`extract_updates_from_command_with_llm`, `create_llm_client`, `WorkflowOrchestrator`,
+`compare_jobs`), and the orchestrator's `output_base`, `services["rcsb_downloader"]`,
+`call_mcp_tool(url, "search_ligands", {"name", "max_results"})` and
+`execute_workflow(workflow, job_id=, state_manager=)`. The fake orchestrator
+(`stage8_support.FakeOrchestrator`) writes one state checkpoint per Step that ran and a merged
+`workflow_results.json`, as the real one does. The tool services' server classes are
+`RCSBDownloaderServer`, `LigandPreparerServer`, `ProteinPreparerServer`, `MoldinaRunnerServer`.
+
+| # | Exit criterion / quality attribute | Check | Expected result |
+|---|---|---|---|
+| A1 | EC1 — "A Rerun that ends `failed` or `cancelled` (a stopped dock), or that the user declines at "Execute partial rerun?", leaves `session.pending_changed_params` unchanged. `state` then shows `Last Status: parameters_changed`" … "The `rerun` dispatch returns False unless the Rerun completed" | `tests/acceptance/8/test_stage8_save_gate.py::test_a_rerun_that_did_not_complete_keeps_the_pending_changes` (failed with nothing run, failed after one Step, cancelled, declined) | Dispatch returns False; `pending_changed_params == {"protein_id"}` as before; `state` prints `Last Status: parameters_changed` |
+| A2 | EC1 — "`save results as <name>` is refused: the message names the pending keys, no bundle folder is written and no question is asked" | `test_stage8_save_gate.py::test_save_after_a_rerun_that_did_not_complete_is_refused_naming_the_pending_keys` (same four endings) | Returns False; output has `❌ Cannot save:` and `protein_id`; no `saved_results/`; `input()` never called |
+| A3 | EC1 — "Only a `completed` Rerun clears the pending changes" | `test_stage8_save_gate.py::test_only_a_completed_rerun_clears_the_pending_changes` | Failed Rerun: False, pending kept; completed Rerun: True, pending empty; then `save results as trial` writes `saved_results/trial` |
+| A4 | EC1 — "… so a command chain stops there" | `test_stage8_save_gate.py::test_a_command_chain_stops_at_a_rerun_that_did_not_complete` | `rerun and save results as trial`: "0/2 steps completed", `Stopped after step 1 ("rerun") failed`, no bundle |
+| A5 | EC1 (design slice 2: "`search_ligand`'s follow-up Rerun uses the same path") | `test_stage8_save_gate.py::test_the_search_ligand_follow_up_rerun_keeps_the_pending_changes_when_it_fails` | After choosing HEM and a failed Rerun: `ligand_ids` still pending; the save is refused naming `ligand_ids`; no bundle |
+| A6 | EC2 — "One save gate, `save_block(session, running=...)`" (public interface: `SAVE_BLOCK_CODES`, frozen `SaveBlock`, re-exported) | `test_stage8_save_gate.py::test_the_save_gate_interface` | The five codes in the design's order; `SaveBlock` fields `code, changed=(), revision=None, status=None`; frozen; `services.llm_orchestrator.save_block`/`SaveBlock` are the same objects |
+| A7 | EC2 — "One shared test table of Session states (no Job; a run going, GUI only; pending changes; Parameters not run; last run `failed`, `cancelled`, or no readable `workflow_results.json`; all clear)", decided in "today's GUI order" | `test_stage8_save_gate.py::test_save_block_decides_each_session_state` (11 rows: the 9 states, plus "a run going and pending changes" and "pending changes after a failed run" for the order) | `no_job`, `running`, `pending_changes` with `changed == ("center", "ph")`, `parameters_not_run` with the Parameters' Revision, `last_run_not_completed` with `status` `failed` / `cancelled` / None / None, None when all clear; the first refusing check wins |
+| A8 | EC2 — "the CLI's `_handle_save_results` … call[s] it … the same allow-or-refuse and the same reason code … The CLI now also refuses when the last run did not complete (new)"; public interface: "refuses via save_block, before any input()" and the CLI's texts | `test_stage8_save_gate.py::test_the_cli_save_refuses_with_the_gate_code_before_any_question` (9 rows; the `running` rows are GUI only) | Each refusal returns False with the design's CLI lines for its code (e.g. `❌ Cannot save: the last run did not complete (status: failed).` / `(status: no results).` and `   Run 'rerun' first.`), asks nothing and leaves the Job folder byte-identical; all clear saves `trial` |
+| A9 | EC2 — "the GUI's `save_block_reason`/`plan_save` call it … The GUI's messages are unchanged" | `test_stage8_save_gate.py::test_the_gui_save_refuses_with_the_gate_code_and_its_unchanged_message` (all 11 rows) | `save_block_reason` equals today's text for the row's code; `plan_save` replies `Cannot save: <text>` with no job; all clear gives a `SaveJob` |
+| A10 | EC2 (design: the gate reads `workflow_results.json` "in `state_manager.job_dir`"; Risks: the GUI no longer reads `output_base / job_id`) | `test_stage8_save_gate.py::test_the_gui_reads_the_last_run_from_the_sessions_own_job_folder` | A Session whose own folder says `failed` is refused even when `output_base / job_id` holds a `completed` result |
+| A11 | EC3 — "A `new` whose run was started (`execute_workflow` returned) and ended `failed` or `cancelled` activates the new Job with that result, whether or not a Step completed … and the `new_workflow` dispatch returns False" | `tests/acceptance/8/test_stage8_failed_new.py::test_a_new_run_that_ends_with_errors_activates_the_new_job` (failed after one Step, failed with no Step executed, cancelled) | The run was started; dispatch False; the Session's `job_id` and state manager are the new folder; `last_results["status"]` is the run's; the new folder stays, with its `workflow_results.json` |
+| A12 | EC3 — "`save results` is refused (EC2)" | `test_stage8_failed_new.py::test_save_is_refused_on_the_new_job_whose_run_ended_with_errors` (same three endings) | Refused before any question with the gate's line for the Job's state: `❌ Cannot save: the last run did not complete (status: failed)` (or `cancelled`) when a Step ran; `… have not been run yet.` when no Step executed (no state checkpoint, so `parameters_not_run` comes first in the gate's order); no bundle in either Job |
+| A13 | EC3 — "the prompt shows its job id" | `test_stage8_failed_new.py::test_the_prompt_shows_the_new_job_after_its_run_failed` (one Step ran; no Step executed) | In the interactive loop after a completed Job and a started `new` that failed, the next prompt is `🧬 [<new job id>] > ` |
+| A14 | EC3 — "A single-command run still exits 1" | `test_stage8_failed_new.py::test_a_single_command_run_that_fails_still_exits_1` | `main()` with a request whose started run fails with no Step executed returns 1 after one run |
+| A15 | EC4 — "A `new` that fails before its run was started (clarification unresolved, ligand selection cancelled, or an exception before `execute_workflow` is called, such as one raised at "Execute this workflow?") leaves the Session on no Job …, makes the dispatch return False, and removes the Job folder it created" | `test_stage8_failed_new.py::test_a_new_that_fails_before_any_step_ran_leaves_no_job` (the three causes; the exception is raised at "Execute this workflow?") | Dispatch False; `job_id` and `state_manager` None; no run; `output_base` holds only the previous Job |
+| A16 | EC4 — "A following `set`/`rerun`/`save`/`undo` answers "No active job" and changes no Job folder: the previous Job's folder is byte-identical before and after" | `test_stage8_failed_new.py::test_after_a_new_that_ran_nothing_no_command_touches_the_previous_job` (the three causes) | Each of the four returns False and prints "No active job"; the previous folder's files and bytes are unchanged; no new folder |
+| A17 | EC4 — "(prompt `🧬 > `)" | `test_stage8_failed_new.py::test_the_prompt_shows_no_job_after_a_new_that_ran_nothing` | In the loop, after a completed Job and a `new` whose ligand choice is blank, the next prompt is `🧬 > `; only the first Job's folder exists |
+| A18 | EC4 — "A `new` cancelled at "Execute this workflow?" behaves as today: it activates the new Job with status `cancelled` and returns True" | `test_stage8_failed_new.py::test_a_new_cancelled_at_the_confirmation_behaves_as_today`; boundary `::test_a_completed_new_activates_its_job_and_returns_true` | True; the new Job is active with `cancelled`; its folder stays; a completed `new` returns True and activates |
+| A19 | EC5 — "`discard_unstarted_job(job_dir)` removes a Job folder only when every entry in it belongs to a Job no Step has run in: `workflow_manifest.json`, `workflow_parameters.json`, `draft_parameters.json`, `job.log`, lock files named `.*.lock`, and `checkpoints/` holding only `rev_<n>_parameters.json` files" | `tests/acceptance/8/test_stage8_discard.py::test_a_folder_no_step_ran_in_is_removed` (4 cases), `::test_the_folder_may_be_given_as_a_string`, `::test_the_folder_guard_is_re_exported` | True and the folder is gone |
+| A20 | EC5 — "Anything else (a `workflow_results.json`, a state checkpoint, `local/`, `docking_results/`, an unknown file), or a folder that does not exist, returns False and changes nothing" | `test_stage8_discard.py::test_a_folder_with_anything_else_is_kept_unchanged` (10 cases, incl. `saved_results/`, an unknown file in `checkpoints/`, a folder named like a parameters checkpoint, `workflow.lock`), `::test_a_folder_that_does_not_exist_returns_false`, `::test_a_file_in_place_of_the_folder_is_kept` | False; the folder byte-identical; nothing created |
+| A21 | EC5 — "An `OSError` while removing is logged and returns False" | `test_stage8_discard.py::test_an_oserror_while_removing_is_logged_and_returns_false` | With `shutil.rmtree` raising `PermissionError`: False and a log record at WARNING or above |
+| A22 | EC5 — "The GUI's `run_docking` calls it when the start fails, so a failed GUI start leaves no folder; Stage 7's EC9 (the GUI state is as before) still holds" (closes Stage 7's issue 01) | `test_stage8_discard.py::test_a_gui_run_whose_start_fails_leaves_no_job_folder` (`RuntimeError`, `OSError`), `::test_a_gui_run_that_starts_keeps_its_job_folder`; Stage 7's EC9: `tests/acceptance/7/test_stage7_guards.py::test_a_new_run_whose_start_fails_leaves_the_state_as_before` | Failed start: `Outcome.error`, `output_base` empty, no active Session; a started run keeps exactly its Job folder; Stage 7's check stays green |
+| A23 | EC6 — "An invalid `--protein-file` (missing, or not `.pdb`/`.cif`/`.mmcif`), `--ligand-files` entry (missing, or not `.sdf`/`.mol`/`.mol2`/`.pdbqt`) or `--ligand-folder` (not a directory) makes `main()` print one message naming the flag and the path and return 1 … before any LLM client is built, before any `input()` and before any Job folder exists, in single-command and `--interactive` mode alike" | `tests/acceptance/8/test_stage8_startup.py::test_an_invalid_local_file_flag_is_one_message_and_exit_1` (6 cases × 2 modes), `::test_one_bad_entry_among_good_ligand_files_is_the_one_named` | Returns 1; stdout+stderr hold exactly one non-empty line, containing the flag and the path; `create_llm_client`, the orchestrator and `input()` are never reached; no output folder content |
+| A24 | EC6, the other side, and design slice 4 ("`WorkflowParser`'s own file rule … public as `validate_local_file(path, kind)`, and a folder check sits next to it") | `test_stage8_startup.py::test_valid_local_file_flags_pass_the_startup_check`, `::test_validate_local_file_is_the_parsers_rule` (7 cases), `::test_validate_local_folder` (4 cases) | Valid flags (an upper-case `.PDB` too) reach today's no-LLM message; the rule gives None, `"missing"` (blank) or `"invalid"` (wrong extension or no such file; protein/ligand extensions per kind; a folder that is not a directory) |
+| A25 | EC7 — "The ligand search-and-select code exists once (`_search_and_select_ligand_id`), and `_handle_search_ligand` calls it" | `tests/acceptance/8/test_stage8_ligand_and_box.py::test_search_ligand_uses_the_one_helper` | With the helper replaced by a stub returning HEM, `_handle_search_ligand(…, "heme")` calls it once with `(orchestrator, "heme")`, checkpoints `ligand_ids == ["HEM"]` and marks `ligand_ids` pending |
+| A26 | EC7 — "An answer that is neither a listed index nor a plausible component ID … is rejected with a message that quotes it, and the question is asked again; an out-of-range index likewise; a blank answer cancels" | `test_stage8_ligand_and_box.py::test_an_answer_that_is_not_a_component_id_is_rejected_quoted_and_asked_again` (3), `::test_an_out_of_range_index_is_rejected_and_asked_again` (0, 3, 7), `::test_a_listed_index_a_component_id_or_a_blank_is_taken_at_once` (3), `::test_search_ligand_never_stores_free_text_as_a_component_id`, `::test_search_ligand_cancelled_with_a_blank_changes_nothing` | Free text: the answer appears in quotes in the output, the same question is asked a second time, then index 1 gives ATP; out of range: asked again, blank gives None; `2` → ADP, `atp` → ATP, blank → None after one question; `search ligand` stores ADP, never the free text; a blank writes no Revision |
+| A27 | EC7 — "Ligand names given during clarification go through the same resolver before the Workflow runs, so no name is stored as a component ID" | `test_stage8_ligand_and_box.py::test_ligand_names_given_during_clarification_are_resolved_before_the_run` | Legacy clarification answer `ATP, aspirin`: one search for `aspirin`; the run's `ligand_ids` are `["ATP", "AIN"]`; exit 0 |
+| A28 | EC8 — "With a valid `--protein-file` (`.pdb`), it offers that file's centre and, for the box size, its covering box, both from `compute_protein_center_and_box`. Otherwise the box-size offer is `DEFAULT_BOX_SIZE` from `services/llm_orchestrator/workflow_definition.py`" | `test_stage8_ligand_and_box.py::test_the_box_size_default_lives_in_the_workflow_definition`, `::test_without_a_protein_file_no_centre_is_offered_and_the_size_is_the_config_default`, `::test_the_box_size_offer_follows_the_checked_in_config`, `::test_with_a_protein_file_the_offer_is_its_centre_and_covering_box`, `::test_an_unusable_protein_file_falls_back_to_no_centre` (missing, no ATOM, `.cif`) | `DEFAULT_BOX_SIZE == [25.0, 30.0, 35.0]`; `_docking_box_offer` gives `(None, DEFAULT_BOX_SIZE)` without a usable PDB, follows a patched config value, and gives exactly `compute_protein_center_and_box(mini_protein.pdb)` with one |
+| A29 | EC8 — "The legacy clarification offers no default centre … A centre must otherwise be typed as numbers" | `test_stage8_ligand_and_box.py::test_legacy_clarification_without_a_protein_file_asks_for_the_centre_as_numbers`, `::test_legacy_clarification_with_a_protein_file_offers_its_centre_and_box`, `::test_legacy_clarification_offers_can_be_declined_for_typed_numbers` | Without a protein file the first answer `1,2,3` is the centre and "y" takes `DEFAULT_BOX_SIZE`, no prompt shows `10, 20, 30]`; with `mini_protein.pdb` "y", "y" take its centre and covering box; "n" then numbers take the numbers |
+| A30 | EC8 — "`nlp_orchestrator.py` holds no Docking box default of its own (no `[10, 20, 30]` default)" | `test_stage8_ligand_and_box.py::test_the_cli_holds_no_docking_box_default_of_its_own` | The source has no bracketed `[10, 20, 30]` or `[25, 30, 35]` list (any `.0` spelling) |
+| A31 | EC9 — "An unknown `CLARIFICATION_MODE` makes `main()` exit 2 with a message naming `CLARIFICATION_MODE` and the value, before any LLM client is built" | `test_stage8_startup.py::test_an_unknown_clarification_mode_exits_2_naming_it` (both modes), `::test_a_known_clarification_mode_passes_the_startup_check` (hybrid, legacy) | `CLARIFICATION_MODE=fancy`: exit code 2, output names `CLARIFICATION_MODE` and `fancy`, `create_llm_client` never called; `hybrid`/`legacy` reach today's no-LLM message |
+| A32 | EC9 — "Importing `nlp_orchestrator` adds no handler to the root logger and leaves its level alone; `main()` configures logging" | `test_stage8_startup.py::test_importing_the_cli_leaves_the_root_logger_alone`, `::test_main_configures_the_cli_logging` | Fresh interpreter: 0 handlers added and the level kept on import; after `main()` (`compare`, exit 1) the root logger has a handler with a `VerbosityFilter`; `configure_cli_logging(debug=True)` sets DEBUG |
+| A33 | EC9 — "Constructing an `MCPServer` configures no logging; each tool service's `main()` does" | `test_stage8_startup.py::test_constructing_an_mcp_server_configures_no_logging`, `::test_each_tool_services_main_configures_logging` (4 services), `::test_configure_service_logging_uses_the_format_mcpserver_used` | Building `RCSBDownloaderServer` adds no root handler and keeps the level; each service's `main()` (server class stubbed, nothing listens) leaves a root handler whose format starts `[<service name>]`, at INFO; `configure_service_logging("demo_service")` gives `[demo_service] %(asctime)s - %(levelname)s - %(message)s` |
+| A34 | EC10 — "With stdout a cp1250 pipe (`PYTHONIOENCODING=cp1250`), `compare <missing folder>` prints its error line (emoji replaced) and exits 1 with no `UnicodeEncodeError`" | `test_stage8_startup.py::test_compare_on_a_cp1250_pipe_prints_its_error_line_and_exits_1` | Subprocess `python nlp_orchestrator.py compare <tmp>/missing_job_folder`: exit 1; no `UnicodeEncodeError` or traceback on stderr; exactly one stdout line names the folder, starting `?` where `❌` was |
+| A35 | EC10 — "`compare --help` prints usage and exits 0 without reading any folder; `compare` with no folder prints usage and exits 1 (as today)" | `test_stage8_startup.py::test_compare_help_prints_usage_and_exits_0_without_reading_a_folder`, `::test_compare_with_no_folder_prints_todays_usage_line_and_exits_1` | `--help`: exit 0, `usage: nlp_orchestrator.py compare … JOB_DIR`, `compare_jobs` never called; no folder: exit 1 and `Usage: python nlp_orchestrator.py compare JOB_DIR [JOB_DIR ...]` |
+| A36 | EC11 — "Characterisation tests over the CLI's dispatch, rerun and save paths, and the GUI save gate's messages, stay green" | `python3 -m pytest tests/characterization/8 -p no:cacheprovider` | 39 passed |
+| A37 | EC "reproduced first" — "Each named defect is reproduced first (a failing test against today's code), then fixed" | Manual (builder, per slice): run the slice's acceptance checks on `stage-8-start` before the fix and record the failing names in the commit message | Each slice's checks fail before its fix and pass after (the verified baseline is the paragraph at the top) |
+| A38 | Q2 State integrity — "no Pose is ever labelled with Parameters that did not produce it" (this stage: the CLI's save) | A1–A5, A8, A12 | After any Rerun or `new` that did not complete, the CLI refuses the save and writes no bundle |
+| A39 | Q3 Front-end parity — "The same Session command yields the same decision in the CLI and the GUI, proven by one shared suite run against both front ends" (this stage: the save gate only; Stage 10 owns the rest) | A7, A8, A9 (one table, run through `save_block`, the CLI and the GUI) | Every row gives the same allow-or-refuse and the same code through both front ends |
+| A40 | Q6 Suite trustworthiness — the default `pytest` run opens no socket and writes no repo state | Manual: `python3 -m pytest -q -p no:cacheprovider` | Green with this stage's folders included (the subprocess checks write only under tmp and `__pycache__`) |
+
+## Real-data run (performed by the owner)
+In a CLI Session against the live stack (or the close's throwaway stack `script-runner` with the
+local Ollama `gemma3:4b` and the LLM environment overridden):
+
+```
+python3 nlp_orchestrator.py --interactive --llm-provider ollama --llm-model gemma3:4b
+🧬 > new Download 6lu7 and ATP, prepare and dock with center 10,20,30 and box size 25,25,25
+Execute this workflow? [Y/n]: y
+🧬 [<job>] > set protein to 9ZZZ
+🧬 [<job>] > rerun
+Execute partial rerun? [Y/n]: y
+🧬 [<job>] > state
+🧬 [<job>] > save results as trial
+🧬 [<job>] > end
+python3 nlp_orchestrator.py --protein-file missing.pdb "dock ATP"; echo "exit $?"
+```
+Expected: the Rerun's download of 9ZZZ fails; `state` shows `Last Status: parameters_changed`;
+`save results as trial` prints `❌ Cannot save: parameters changed since last docking
+(protein_id).` and no `saved_results/trial` folder appears. In the GUI, the same sequence (Protein
+ID 9ZZZ, Run Docking, confirm the redock, then Save results as `trial`) shows "Parameters changed
+since the last completed run (protein_id) — …". The last command prints one line naming
+`--protein-file` and `missing.pdb`, asks nothing, and prints `exit 1`.
+
+## Negative and edge cases
+- A Rerun that failed after a Step ran (so `parameters_ran()` is True) → still refused, by the
+  pending keys (A1, A2: the R0-8 case where today's save goes through).
+- The gate's order: a run going beats pending changes; pending changes beat a failed run (A7).
+- No `workflow_results.json`, or an unreadable one → `last_run_not_completed` with status None;
+  the CLI says `(status: no results)` (A7, A8).
+- A `new` cancelled at "Execute this workflow?" keeps today's behaviour (A18).
+- A started `new` whose run fails with no Step executed (the first download fails) → the new Job
+  is activated and kept, the dispatch returns False, and the save is refused as Parameters not
+  run (A11–A14).
+- After a `new` that ran nothing, every Job command is refused and the previous folder stays
+  byte-identical (A16).
+- Folder guard: a `.lock` name without the leading dot, a directory named like a parameters
+  checkpoint, an unknown file inside `checkpoints/`, `saved_results/`, a path that is a file, a
+  folder that does not exist → all kept (A20); `rmtree` failing → False and logged (A21).
+- One bad `--ligand-files` entry among good ones → only that one named (A23); an upper-case `.PDB`
+  is valid (A24).
+- Ligand answers: `ATP!`, `HEME5` (five characters), indices 0 and past the end → re-asked (A26).
+- An unusable `--protein-file` for the box offer (missing, no ATOM records, `.cif`) → no centre
+  offered (A28).
+
+## Not covered
+- A real terminal or Windows console (only a cp1250 pipe is in scope); Ctrl+C during a Rerun
+  (today's goodbye, unchanged by the design).
+- A real orchestrator run, a real RCSB download failure and a real stopped dock: the fake
+  orchestrator stands in (the real-data run covers them once).
+- The hybrid clarification's ligand names (A27 drives the legacy collector, which needs no LLM;
+  the design runs the same resolver after either collector).
+- `process_workflow` raising `ValueError` for an unknown mode (design slice 7): not an exit
+  criterion; `main()`'s refusal (A31) is what the user sees.
+- The tool services' logging inside their real images (the stand-in server class replaces the
+  Flask app); the services' log lines in a live stack are seen in the real-data run's logs only.
+- A permission error on the shared volume itself (simulated by patching `rmtree`).
+- Docs (`docs/LLM_ORCHESTRATION.md`, `docs/VERBOSITY_LEVELS.md`, `GLOSSARY.md` **Save gate**):
+  checked by the close review, not by tests.

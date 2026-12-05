@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: run the acceptance checks in docs/stages/6b/acceptance.md, then /accept-stage 6b accepted or /accept-stage 6b findings: … (also: rotate the OpenAI key in `.env`, see `.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`). Open item: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
+**Next step:** owner: `/plan-stage 7` (B2 — GUI form and run guards). Open items: rotate the OpenAI key in `.env` and fix the harness's LLM override (`.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`); rebuild the `:latest` images (they predate Stage 3's chemistry dependencies); `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -254,7 +254,7 @@ adds mutation testing on each stage's changed files.
 | 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | DONE (2026-12-04) | [stage](stages/5/stage.md) |
 | 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | DONE (2026-12-04; spec amended 2026-12-05) | [stage](stages/6/stage.md) |
 | R2 | Review: Stages 4–6 (Tier 2) | DONE (2026-12-04) | [stage](stages/R2/stage.md) |
-| 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | AWAITING ACCEPTANCE | [stage](stages/6b/stage.md) |
+| 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | DONE (2026-12-05) | [stage](stages/6b/stage.md) |
 | 7 | B2 — GUI form and run guards (defect) | NOT STARTED | [stage](stages/7/stage.md) |
 | 8 | B3 — CLI gates and Session commands (defect) | NOT STARTED | [stage](stages/8/stage.md) |
 | R3 | Review: Stages 6b–8 (Tier 2) | NOT STARTED | [stage](stages/R3/stage.md) |

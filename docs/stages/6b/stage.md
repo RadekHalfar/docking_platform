@@ -1,6 +1,6 @@
 # Stage 6b — B1b: orchestrator inputs, config bounds and tolerant readers
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-05)
 
 Kind: **defect** · Module: M2 · Closes: R0-22, R0-53, R0-55, R0-60, R0-63, R0-65, R0-67
 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`)
@@ -378,6 +378,7 @@ None.
 Design approved 2026-12-05 (by /approve-stage; no owner notes).
 Acceptance amended 2026-12-05: the map-wide rerun closure check (A22) exempts the sibling preparer below `get_input_files`, keeping the minimal `protein_id` and ligand-input plans (owner decision during the build).
 Design re-approved 2026-12-05 after the amendment (by /approve-stage; no owner notes).
+Accepted 2026-12-05 (owner: /accept-stage 6b accepted).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/6b/`
@@ -538,7 +539,7 @@ a8a99fd test(acceptance): amend stage 6
 c2d05b7 fix(config): check every server variable against its bounds at startup
 0badabc fix(orchestrator): keep every input distinct on the way in
 ```
-Status: AWAITING ACCEPTANCE
+Status at close: AWAITING ACCEPTANCE; accepted 2026-12-05
 
 Decisions during the build:
 - 2026-12-05, owner decision: `tests/acceptance/6b/test_stage6b_small_fixes.py::test_every_mapped_parameter_invalidates_a_downstream_closed_set`

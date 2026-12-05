@@ -1,6 +1,6 @@
 # Stage 6b — B1b: orchestrator inputs, config bounds and tolerant readers
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 
 Kind: **defect** · Module: M2 · Closes: R0-22, R0-53, R0-55, R0-60, R0-63, R0-65, R0-67
 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`)
@@ -374,6 +374,8 @@ None.
 - **Config at startup is still read in `MCPServer.__init__`, not injected.** Stage 13 moves it to
   the composition roots; `load_server_settings` is the seam it will use.
 - Open questions: none.
+
+Design approved 2026-12-05 (by /approve-stage; no owner notes).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/6b/`

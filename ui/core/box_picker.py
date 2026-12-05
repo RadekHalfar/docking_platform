@@ -18,12 +18,14 @@ from common.path_utils import from_container_path
 from common.pdb_geometry import compute_protein_center_and_box
 from common.utils import generate_job_id
 from services.llm_orchestrator.interactive_session import resolve_prepared_protein_pdb_path
+from services.llm_orchestrator.workflow_parser import WorkflowParser
 from ui.core.form import (
     BOX_FORM_KEYS,
     apply_parsed_params,
     clear_box_picker_state,
+    form_ph,
+    form_source,
     read_box_fields,
-    sync_form_into_params,
 )
 from ui.core.state import reply
 
@@ -92,14 +94,21 @@ def start_box_picker_prep(state, output_base: Path, bridge_factory: Callable) ->
     ``message``/``severity`` ("error" or "warning") describe why, for the
     caller to surface however fits its UI (an inline error/warning for the
     button, a chat reply for the geometry auto-fetch).
+
+    Prep needs only a protein source: it reads the form without syncing it
+    (a Docking Box or Exhaustiveness field being edited does not refuse
+    it; the pH field is used when it is a number), and validates with a
+    parser of its own, so the client's parser keeps the docking Workflow a
+    chat follow-up merges onto (and still reports a missing Docking Box).
     """
-    params = sync_form_into_params(state)
+    params = {**state.params, **form_source(state)}
+    ph = form_ph(state)
+    if ph is not None:
+        params["ph"] = ph
 
     try:
-        # A copy: validate_workflow() keeps the list in this client's parser,
-        # and the module-level one is shared by every client.
-        validated = state.parser.validate_workflow({"services": list(PREP_SERVICES), "parameters": params})
-    except Exception as exc:
+        validated = WorkflowParser().validate_workflow({"services": list(PREP_SERVICES), "parameters": params})
+    except ValueError as exc:
         return False, f"Validation error: {exc}", "error"
 
     missing = validated.get("missing_required", [])

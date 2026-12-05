@@ -117,8 +117,11 @@ def test_prep_without_a_protein_source_warns_and_starts_nothing(state, tmp_path)
     assert made == [] and state.box_picker_bridge is None
 
 
-def test_prep_validation_error_is_reported(state, tmp_path):
-    state.parser = None
+def test_prep_validation_error_is_reported(state, tmp_path, monkeypatch):
+    def invalid(self, parsed):
+        raise ValueError("Invalid workflow")
+
+    monkeypatch.setattr(WorkflowParser, "validate_workflow", invalid)
     started, message, severity = box_picker.start_box_picker_prep(state, tmp_path, FakeBridge)
     assert (started, severity) == (False, "error")
     assert message.startswith("Validation error")
@@ -137,18 +140,21 @@ def test_prep_starts_the_prep_services_and_clears_the_old_picker_state(state, tm
     assert args[1].startswith("job_") and args[2] == str(tmp_path)
     assert kwargs == {"services": ["get_input_files", "prepare_protein"]}
     assert state.box_picker_receptor_pdb is None and state.pending_geometry_targets is None
-    assert state.params["protein_id"] == "6lu7"
+    assert args[0]["parameters"]["protein_id"] == "6lu7"
+    assert state.params == {}  # prep reads the form, it does not sync it
 
 
-def test_prep_gives_each_client_its_own_services_list(state, tmp_path):
-    # validate_workflow() keeps the list in the client's parser; the
-    # module-level PREP_SERVICES is shared by every client.
+def test_prep_leaves_the_clients_parser_and_the_shared_services_list(state, tmp_path):
+    # The client's parser keeps the docking Workflow a chat follow-up merges
+    # onto; the module-level PREP_SERVICES is shared by every client.
     state.form.update(input_mode="rcsb", param_protein_id="6lu7")
 
     box_picker.start_box_picker_prep(state, tmp_path, FakeBridge)
 
-    assert state.parser.parsed_workflow["services"] == box_picker.PREP_SERVICES
-    assert state.parser.parsed_workflow["services"] is not box_picker.PREP_SERVICES
+    assert state.parser.parsed_workflow is None
+    workflow = state.box_picker_bridge.started_with[0][0]
+    assert workflow["services"] == box_picker.PREP_SERVICES
+    assert workflow["services"] is not box_picker.PREP_SERVICES
     assert state.box_picker_bridge.started_with[1]["services"] is not box_picker.PREP_SERVICES
 
 

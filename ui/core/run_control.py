@@ -19,7 +19,7 @@ from services.llm_orchestrator.rerun_planner import compute_rerun_steps, missing
 from services.llm_orchestrator.step_outcome import outcome_notes
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, with_default_parameters
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
-from ui.core.form import clear_box_picker_state, sync_form_into_params
+from ui.core.form import FormError, clear_box_picker_state, sync_form_into_params
 from ui.core.state import BUSY_REASONS, Outcome, reply
 from ui.job_history import JOB_NAME_MAX_CHARS, escape_markdown
 
@@ -102,7 +102,10 @@ def run_docking(state, output_base: Path, bridge_factory: BridgeFactory) -> Outc
     # results bundle click (save_results.plan_save's save_block_reason) do
     # the same kind of reads inline, ~55 ms for the largest (1.2 MB)
     # session; the same fix and trigger apply.
-    params = sync_form_into_params(state)
+    try:
+        params = sync_form_into_params(state)
+    except FormError as exc:
+        return Outcome(error=str(exc))
 
     session = state.interactive_session
     if session.has_active_job():
@@ -186,12 +189,21 @@ def plan_redock(state, params: dict) -> Outcome:
         reply(state, "No parameter changes detected — nothing to redock.")
         return Outcome()
 
+    planned = set(compute_rerun_steps(rerun_keys, original_services=executed | unfinished)) | unfinished
+    steps = [s for s in WORKFLOW_STEPS if s in planned]
+
+    # Checked before the checkpoint: a refused redock writes no revision
+    # (e.g. a cleared Docking Box, which the params no longer carry).
+    missing = missing_required_params(steps, params)
+    if missing:
+        return Outcome(
+            error="Cannot redock — required parameters are missing: " + ", ".join(sorted(set(missing)))
+        )
+
     if changed:
         session.state_manager.save_parameters_checkpoint(params, source="interactive_update")
         session.state_manager.clear_draft_parameters()
 
-    planned = set(compute_rerun_steps(rerun_keys, original_services=executed | unfinished)) | unfinished
-    steps = [s for s in WORKFLOW_STEPS if s in planned]
     if not steps:
         reply(state, "Parameters updated, but no steps need to be re-executed.")
         # Not for the reply: the checkpoint above is a new revision, which
@@ -199,17 +211,9 @@ def plan_redock(state, params: dict) -> Outcome:
         return Outcome()
 
     # The checkpoint above now runs ahead of the results on disk until a
-    # run completes (process_docking_bridge() clears this) -- Cancel or the
-    # error return below must not lose that.
+    # run completes (process_docking_bridge() clears this) -- Cancel must
+    # not lose that.
     session.pending_changed_params |= changed
-
-    # params is what the checkpoint holds -- reuse it instead of a
-    # redundant round trip back through the checkpoint file.
-    missing = missing_required_params(steps, params)
-    if missing:
-        return Outcome(
-            error="Cannot redock — required parameters are missing: " + ", ".join(sorted(set(missing)))
-        )
 
     state.pending_rerun = {"job_id": session.job_id, "steps": steps, "params": params}
     return Outcome()
@@ -285,7 +289,10 @@ def save_session(state) -> Outcome:
     session = state.interactive_session
     if not session.has_active_job():
         return Outcome()
-    params = sync_form_into_params(state)
+    try:
+        params = sync_form_into_params(state)
+    except FormError as exc:
+        return Outcome(error=str(exc))
     checkpointed = session.state_manager.load_latest_parameters() or {}
     if not compute_changed_params(checkpointed, params):
         session.state_manager.clear_draft_parameters()

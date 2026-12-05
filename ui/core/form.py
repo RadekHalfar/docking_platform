@@ -29,6 +29,22 @@ BOX_FORM_KEYS = (
     "param_box_x", "param_box_y", "param_box_z",
 )
 
+# The label each checked form field shows, which a FormError names.
+FIELD_LABELS = {
+    "param_center_x": "Center X", "param_center_y": "Center Y", "param_center_z": "Center Z",
+    "param_box_x": "Box X", "param_box_y": "Box Y", "param_box_z": "Box Z",
+    "param_ph": "pH", "param_exhaustiveness": "Exhaustiveness",
+}
+
+
+class FormError(ValueError):
+    """A form field that cannot become a Parameter: *field* is its label
+    ("Center Y", "pH", ...), and the message starts with it."""
+
+    def __init__(self, field: str, problem: str) -> None:
+        super().__init__(f"{field}: {problem}")
+        self.field = field
+
 
 def selected_docking_algorithm(state) -> str:
     """The algorithm the form's selector has chosen."""
@@ -60,7 +76,7 @@ def max_workers(state) -> int:
     after raising CPUs per ligand) is clamped to it here, as the server
     would clamp it anyway."""
     upper = max_workers_for(state.worker_cap, effective_cpu(state))
-    if state.form.get("param_max_workers", 1) > upper:
+    if (whole_number(state.form.get("param_max_workers")) or 1) > upper:
         state.form["param_max_workers"] = upper
     return upper
 
@@ -169,6 +185,35 @@ def load_session_params(state, loaded_params: dict) -> None:
         )
 
 
+def _box_group(state, keys: tuple) -> Optional[list[float]]:
+    """One Docking Box group (Center or Box size) as three numbers, None
+    when all three fields are empty; raises FormError naming the first
+    field that is empty or not a number while the others are set."""
+    texts = [str(state.form.get(k) or "").strip() for k in keys]
+    if not any(texts):
+        return None
+    values = []
+    for key, text in zip(keys, texts, strict=True):
+        if not text:
+            raise FormError(FIELD_LABELS[key], "empty while the other fields of its group are set.")
+        try:
+            values.append(float(text))
+        except ValueError:
+            raise FormError(FIELD_LABELS[key], f"{text!r} is not a number.") from None
+    return values
+
+
+def _number_field(state, key: str, cast):
+    text = str(state.form.get(key) or "").strip()
+    if not text:
+        raise FormError(FIELD_LABELS[key], "enter a value.")
+    try:
+        return cast(text)
+    except ValueError:
+        kind = "a whole number" if cast is int else "a number"
+        raise FormError(FIELD_LABELS[key], f"{text!r} is not {kind}.") from None
+
+
 def read_box_fields(state) -> tuple[Optional[list[float]], Optional[list[float]]]:
     """``(center, box_size)`` from the Docking Box fields; each is None
     unless all three of its fields parse as numbers."""
@@ -181,8 +226,9 @@ def read_box_fields(state) -> tuple[Optional[list[float]], Optional[list[float]]
     return triple(BOX_FORM_KEYS[:3]), triple(BOX_FORM_KEYS[3:])
 
 
-def collect_form_params(state) -> dict:
-    """Read the form and return a params dict for validation/execution."""
+def form_source(state) -> dict:
+    """The protein and ligand IDs the form's ID fields give in the current
+    input mode (uploads are already in ``state.params``)."""
     form = state.form
     params: dict = {}
     mode = form.get("input_mode", "local_files")
@@ -202,21 +248,36 @@ def collect_form_params(state) -> dict:
         # ligand_files are already in state.params, written on upload.
 
     # local_files: protein_file / ligand_files are already in state.params, written on upload.
+    return params
 
-    center, box_size = read_box_fields(state)
+
+def form_ph(state) -> Optional[float]:
+    """The pH field as a number, or None while it is empty or not a number."""
+    try:
+        return float(str(state.form.get("param_ph") or "").strip())
+    except ValueError:
+        return None
+
+
+def collect_form_params(state) -> dict:
+    """Read the form and return a params dict for validation/execution.
+
+    Raises FormError for a partly filled or unparsable Docking Box group, or
+    an empty or unparsable pH / Exhaustiveness field; an all-empty group is
+    simply absent."""
+    form = state.form
+    params: dict = form_source(state)
+    # A group whose three fields are all empty is left out (the caller
+    # removes it from the Parameters); anything else unusable is refused.
+    center = _box_group(state, BOX_FORM_KEYS[:3])
     if center is not None:
         params["center"] = center
+    box_size = _box_group(state, BOX_FORM_KEYS[3:])
     if box_size is not None:
         params["box_size"] = box_size
 
-    for key, default, cast in [
-        ("ph", "7.4", float),
-        ("exhaustiveness", "8", int),
-    ]:
-        try:
-            params[key] = cast(form.get(f"param_{key}", default))
-        except (ValueError, TypeError):
-            pass
+    params["ph"] = _number_field(state, "param_ph", float)
+    params["exhaustiveness"] = _number_field(state, "param_exhaustiveness", int)
     params["docking_algorithm"] = selected_docking_algorithm(state)
     params["cpu"] = effective_cpu(state)
 
@@ -228,8 +289,16 @@ def collect_form_params(state) -> dict:
 
 def sync_form_into_params(state) -> dict:
     """Fold the form into ``state.params`` (which also holds upload paths
-    and chat-parsed values the form doesn't) and return a copy."""
-    state.params.update(collect_form_params(state))
+    and chat-parsed values the form doesn't) and return a copy.
+
+    A Docking Box group whose fields are all empty is removed, so a cleared
+    box never keeps its previous value. Raises FormError (see
+    :func:`collect_form_params`) before ``state.params`` is changed."""
+    collected = collect_form_params(state)
+    for key in ("center", "box_size"):
+        if key not in collected:
+            state.params.pop(key, None)
+    state.params.update(collected)
     return state.params.copy()
 
 

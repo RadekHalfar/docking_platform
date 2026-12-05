@@ -256,8 +256,14 @@ def test_collect_form_params_rcsb_mode(state):
     assert params["parallel"] is False
 
 
-def test_collect_form_params_omits_incomplete_box_and_clamps_workers(state):
-    state.form.update(param_center_x="1", param_center_y="", param_max_workers=0)
+def test_collect_form_params_refuses_a_partly_filled_box(state):
+    state.form.update(param_center_x="1", param_center_y="")
+    with pytest.raises(form.FormError, match="^Center Y: "):
+        form.collect_form_params(state)
+
+
+def test_collect_form_params_omits_an_empty_box_and_clamps_workers(state):
+    state.form.update(param_max_workers=0)
     params = form.collect_form_params(state)
     assert "center" not in params and "box_size" not in params
     assert params["max_workers"] == 1

@@ -1,0 +1,191 @@
+# Stage 6b — acceptance checks
+
+Written by the acceptance-author subagent before implementation; frozen when the owner
+approves the stage. Changes only through `/amend-acceptance 6b`.
+
+Spec-test folders: `tests/acceptance/6b/` (203 host checks, one of which runs only on Linux, and
+3 GUI-tier checks) and `tests/characterization/6b/` (56 checks over input copying, `common.config`,
+`job_comparator`, `ui/job_history`, `ui/settings.load_settings` and the four status producers;
+all pass on today's code, on Windows and in the UI image on Linux). No port contract suite (no new
+port) and no eval set (no prompt, ranking or agent behaviour changes).
+
+On today's code the acceptance set fails 174 checks, each for the defect it names (verified on
+2026-12-05: stem clashes collide or are refused, also case-only ones, the receptor PDBQT replaces
+`prepared/ATP.pdbqt`, a missing protein fails at Step 3, `ConfigError`/`step_outcome`/`batch_status`
+do not exist, readers raise on damaged content, ✅ and "WORKFLOW COMPLETED SUCCESSFULLY" are
+printed for a run with `partial` Steps). The 28 that already pass are negative cases and ceilings
+that must stay true (malformed listing content that does not break the listing today, the
+`except Exception` ceilings, the unchanged clean-run messages of the GUI, the orchestrator and the
+CLI partial rerun).
+
+Run them:
+
+```sh
+python3 -m pytest tests/acceptance/6b tests/characterization/6b -p no:cacheprovider        # host tier
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace \
+  -e PYTHONPATH=/workspace mcp-docking-ui:<tag> python -m pytest \
+  tests/acceptance/6b tests/characterization/6b -p no:cacheprovider                         # the same set on Linux (EC5's mode bits)
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace \
+  -e PYTHONPATH=/workspace mcp-docking-ui:<tag> python -m pytest -c ui_nice/pytest.ini \
+  tests/acceptance/6b/test_stage6b_gui.py -p no:cacheprovider --fail-on-skip                 # GUI tier
+```
+
+The GUI file belongs in the CI `gui-tier` job's file list and in the GUI-tier command of
+`CLAUDE.md` (it skips on the host).
+
+## What the checks assume about the interface
+
+1. **The orchestrator seam** is `WorkflowOrchestrator.execute_workflow` with `call_mcp_tool`
+   replaced by `stage6b_support.FakeServices`. The fake preparers write `<output_dir>/<input
+   stem>.pdbqt` — the real services' naming — embedding the input's bytes, and the fake dock reads
+   every file it is handed; so an overwritten or mixed-up file shows up in what the dock receives.
+2. **A Step's messages** are the `on_message` lines (at `VERBOSITY_LOW`) emitted from that Step's
+   tool call up to the next Step's tool call, minus the run's closing `WORKFLOW …` lines. The checks
+   do not depend on the Step header wording.
+3. **"Fails at `get_input_files`"** (EC3) is read as: `status: failed`, an error naming both
+   `protein_id` and `protein_file`, no Step checkpoint written through the `state_manager`, no tool
+   other than the download called, and `get_input_files` not in `services_executed`.
+4. **The port variables** (EC4) are the four the criterion names (`RCSB_DOWNLOADER_PORT`,
+   `LIGAND_PREPARER_PORT`, `PROTEIN_PREPARER_PORT`, `MOLDINA_RUNNER_PORT`): `load_server_settings`
+   checks all of them, so `MCPServer(...)` refuses a bad one at construction. The import check runs a child interpreter
+   (`PYTHONDONTWRITEBYTECODE=1`), so the import really happens under the bad value.
+5. **"Logged"** is checked with `caplog` at WARNING or above, on the logger records' text; the
+   failed restore (EC9) is injected at `os.rename`/`os.replace` (what `Path.rename`/`Path.replace`
+   call), keyed on the destination being the bundle's final path.
+6. **"A refused ligand by name"** (EC11) is satisfied by the file's stem (`sodium_acetate` for
+   `/app/downloads/sodium_acetate.sdf`), as the preparer reports a path, not an id. The preparer
+   fixtures are the contract examples in `contracts/`; the dock and download fixtures are the
+   examples in `docs/contracts/moldina-runner.md` and `rcsb-downloader.md`.
+7. **The GUI notes** are compared with markdown escapes (`\`) removed, since the chat and the
+   Results view escape markdown in note text.
+8. **Case-insensitive stems** (EC1): the checks compare ids and destinations with `.lower()`; they
+   accept `atp__2` or `ATP__2` for the suffixed id, since the criterion fixes the clash, not the
+   case of the suffixed id. The orchestrator's end line is read from the same `on_message` lines.
+9. **EC13's literal check** walks the AST of every `.py` in `services/` and `tools/` for a string
+   constant exactly equal to `"partial"`; `services/llm_orchestrator/step_outcome.py` is the
+   carve-out ("outside the interpreter's message text"). Docstrings mentioning `"partial"` inside
+   longer text are not literals equal to it.
+
+## Checklist
+
+| # | Exit criterion / quality attribute | Check | Expected result |
+|---|---|---|---|
+| A1 | EC1 — a local `ATP.sdf` and a downloaded ATP both reach the dock; downloaded keeps `ATP`, local docked as `ATP__2`; the Step's message names the rename | `tests/acceptance/6b/test_stage6b_inputs.py::test_a_local_and_a_downloaded_atp_both_reach_the_dock_distinctly` | dock receives `ATP` (downloaded bytes) and `ATP__2` (local bytes); `input_renames == [{source: <local>, ligand_id: ATP__2, renamed_from: ATP}]`; a Step-1 message contains `ATP__2` and `ATP` |
+| A2 | EC1 (design) — downloads stay in `downloads/`, local files in `local/protein/`, `local/ligands/` | `…::test_local_files_and_downloads_no_longer_share_a_folder` | protein at `local/protein/rec.pdb`, local ligand at `local/ligands/HEM.sdf`, download at `downloads/ATP.sdf`; nothing local in `downloads/` |
+| A3 | EC1 — two local ligands sharing a stem (`a/x.sdf`, `b/x.mol2`; also `a/x.sdf`, `b/x.sdf`) are both kept | `…::test_two_local_ligands_sharing_a_stem_are_both_kept` (×2) | prepared as `x`, `x__2` in input order, own extension and content; run `completed`; one rename recorded |
+| A4 | EC1 — a ligand folder with one basename in two subfolders | `…::test_a_ligand_folder_with_one_basename_in_two_subfolders_docks_both` | both prepared, as `ATP` and `ATP__2`; run `completed` (today: "collision" failure) |
+| A5 | EC1 edge — one file listed twice | `…::test_the_same_local_file_listed_twice_still_maps_to_one_copy` | one id `HEM`; `input_renames == []` |
+| A6 | EC1 — the allocator's order rule and `__<n>` suffixes | `…::test_the_allocator_gives_downloads_their_stem_first_then_locals_in_order` | download keeps `ATP`; locals `ATP__2.sdf`, `ATP__3.mol2`, `HEM.sdf` under `dest_dir`; download's destination is its own path |
+| A7 | EC1 edge — ids never repeat (a local file already named `ATP__2`) | `…::test_the_allocator_never_hands_out_one_id_twice` | 4 distinct ids and destinations; each destination's stem is its id |
+| A7b | EC1 — stems compared case-insensitively (`ATP.sdf` and `atp.sdf` clash) | `…::test_the_allocator_compares_stems_case_insensitively`; `…::test_two_local_ligands_differing_only_by_case_are_both_kept` | download keeps `ATP`; `atp.sdf` → `atp__2`, `Atp.mol2` → `atp__3` (case-folded); no two ids or destinations equal after case-folding; through the Workflow both files reach preparation with their own content and one rename recorded |
+| A8 | EC1 edge — one source spelled two ways | `…::test_the_allocator_maps_one_source_listed_twice_to_one_destination` | one id, one destination, no rename |
+| A9 | EC2 — protein `ATP.pdb` with ligand `ATP.sdf` or `ATP.pdb`: no copy or PDBQT overwritten; dock gets the ligand's own file | `…::test_a_protein_and_a_ligand_named_alike_do_not_overwrite_each_other` (×2) | input copies differ and keep their bytes after the run; dock's ligand file is the ligand's PDBQT, receptor file the receptor's |
+| A10 | EC2 (design) — receptor written to `prepared/receptor/` | `…::test_receptor_preparation_writes_beside_not_over_the_prepared_ligands` | `prepared/ATP.pdbqt` is the ligand, `prepared/receptor/ATP.pdbqt` the receptor |
+| A11 | EC3 — neither `protein_id` nor `protein_file` | `…::test_a_workflow_with_no_protein_at_all_fails_at_get_input_files` | `failed`, error names `protein_id` and `protein_file`, no checkpoint, no tool called |
+| A12 | EC3 — a download without `protein_path` | `…::test_a_download_that_returns_no_protein_path_fails_at_get_input_files` | as A11, only the download called |
+| A13 | EC4 — every bad value of the runtime, threads, reserve and the four ports raises `ConfigError` naming variable and value | `tests/acceptance/6b/test_stage6b_config.py::test_load_server_settings_refuses_each_bad_value_naming_variable_and_value` (×28) | `ConfigError` (a `ValueError`) with `.variable`, `.value`, `.reason`; `str == "<VAR>=<value!r>: <reason>"` |
+| A14 | EC4 — `MCPServer` construction raises it | `…::test_constructing_an_mcp_server_with_a_bad_value_raises_config_error` (×28) | as A13, from `MCPServer(name=…, port=…)` |
+| A15 | EC4 — importing `common.mcp_base` with a bad value raises nothing | `…::test_importing_mcp_base_with_a_bad_value_raises_nothing` (×3) | child interpreter exits 0 |
+| A16 | EC4 — `get_service_port`, `get_max_tool_runtime_seconds` raise `ConfigError` | `…::test_get_service_port_and_runtime_raise_config_error` | as A13 |
+| A17 | EC4 — the stated bounds and defaults | `…::test_the_bounds_are_the_stated_ones` | `(1, 604800)`, `(1, 256)`, `(1, 64)`, `(1, 65535)`; defaults 8 and 4 |
+| A18 | EC4 — valid values behave as today, bounds inclusive | `…::test_valid_values_are_accepted_inclusive_of_the_bounds` (×4); `…::test_a_valid_environment_sizes_the_server_from_its_settings`; `…::test_the_import_time_thread_constants_are_gone`; characterisation A44 | defaults 3600/8/4; edges accepted; waitress threads = tool threads + reserve, read at construction; module constants gone |
+| A19 | EC5 — `append_job_log` creates a missing Job folder with mode 0o777 under umask 022 | `tests/acceptance/6b/test_stage6b_small_fixes.py::test_append_job_log_creates_a_missing_job_folder_shared` (Linux only) | `S_IMODE == 0o777` |
+| A20 | EC5 — through `ensure_shared_directory` (every platform) | `…::test_append_job_log_goes_through_ensure_shared_directory` | `ensure_shared_directory` called with the Job folder |
+| A21 | EC6 — every key of `DEFAULT_PARAMETERS` and `CORE_PARAMS` mapped or exempt | `…::test_every_default_and_core_parameter_is_mapped_or_exempt` | none unaccounted; `PARAM_INVALIDATION_EXEMPT` is a frozenset disjoint from the map |
+| A22 | EC6 — the five keys plan their Steps and everything downstream | `…::test_changing_a_preparation_parameter_plans_its_steps_and_everything_downstream` (×5); `…::test_every_mapped_parameter_invalidates_a_downstream_closed_set` | `add_hydrogens` → ligands, protein, dock, visualize; `remove_waters` → protein, dock, visualize; `generate_3d`/`optimize` → ligands, dock, visualize; `formats` → all five; every map value downstream-closed |
+| A23 | EC7 — a damaged results file: listed among the failed, `damaged`, reason, WARNING | `tests/acceptance/6b/test_stage6b_tolerant_readers.py::test_a_damaged_results_file_is_listed_among_the_failed_marked_damaged` | failed entry with `damaged: True`, `first_error` "Results file is damaged: …"; the good Session still completed; a WARNING names the file or Session |
+| A24 | EC7 — `results: null` and other wrong nested types, an entry without `ligand_id`, a non-numeric affinity do not break the listing | `…::test_malformed_content_does_not_break_the_listing` (×9) | no exception; both Sessions listed |
+| A25 | EC7 — the Comparison leaves out an unreadable or missing job and lists it in `warnings`; logged | `…::test_the_comparison_leaves_out_a_job_it_cannot_read_and_says_so` | only the readable job is a column; a warning names each omitted folder; a WARNING record |
+| A26 | EC7 — a dock entry without a string `ligand_id` or not a dict is skipped and listed | `…::test_the_comparison_skips_a_dock_entry_it_cannot_read` (×5) | the job's other ligands unchanged; a warning names the job; WARNING logged |
+| A27 | EC7 — a non-numeric `best_affinity` in the Comparison | `…::test_the_comparison_survives_a_non_numeric_affinity` (×4) | no exception; no non-numeric cell; best is the other job; a warning names the ligand |
+| A28 | EC7 negative — clean jobs give `warnings == []`; all unreadable → `ValueError` | `…::test_a_readable_comparison_has_no_warnings`; `…::test_the_comparison_raises_only_when_no_job_can_be_read` | as stated |
+| A29 | EC7 — the CLI shows the Comparison's `warnings` | `…::test_the_cli_compare_command_prints_the_omissions` | exit 0; every warning and the table printed |
+| A30 | EC7 — the GUI shows a damaged Session among the failed and the Comparison's `warnings` | GUI tier: `tests/acceptance/6b/test_stage6b_gui.py::test_a_damaged_session_is_listed_among_the_failed`, `…::test_the_comparison_shows_its_warnings` | the damaged row sits in `failed-sessions` and reads "damaged"; after selecting two Sessions and clicking Compare, each warning is on the page |
+| A31 | EC7 — the chart skips malformed entries, each logged | `…::test_the_affinity_chart_skips_malformed_entries_and_logs_them`; `…::test_the_affinity_chart_with_nothing_usable_is_none` | `[("ATP", -8.0), ("HEM", -6)]`; WARNING text names `BADAFF` and `LISTAFF`; all-malformed → `None` |
+| A32 | EC8 — `rename_job` reads UTF-8 | `…::test_rename_job_reads_and_writes_utf8` | other non-ASCII fields intact (fails today on the Windows host) |
+| A33 | EC8 — damaged file → `JsonFileError` naming it; missing → `FileNotFoundError` | `…::test_rename_job_on_a_damaged_file_raises_json_file_error_naming_it` (×3); `…::test_rename_job_on_a_missing_file_raises_file_not_found` | `.path` is the file, message contains `workflow_results.json`; file unchanged |
+| A34 | EC9 — a damaged `docking_box.json` still saves from the Parameters, logged | `…::test_a_damaged_docking_box_file_still_saves_from_the_parameters` (×3) | `success`; box from Parameters, `source: parameters_snapshot`; a WARNING mentions `docking_box.json` |
+| A35 | EC9 — a failed restore inside the `OSError` handler is logged and in `error` | `…::test_a_failed_restore_of_the_replaced_bundle_is_reported_not_raised` | no exception; `success: False`; `error` contains both injected messages; WARNING+ log has the restore failure |
+| A36 | EC10 — saved empty `model`/`base_url` win over env | `tests/acceptance/6b/test_stage6b_small_fixes.py::test_a_saved_empty_model_and_base_url_override_the_environment` | both `""` |
+| A37 | EC10 — saved non-string values ignored | `…::test_a_saved_non_string_model_or_base_url_is_ignored` (×5) | env values kept |
+| A38 | EC10 — empty `provider`/`endpoint` still fall back | `…::test_a_saved_empty_provider_or_endpoint_still_falls_back` | env values kept |
+| A39 | EC11 — the interpreter names each problem kind | `tests/acceptance/6b/test_stage6b_step_outcomes.py::test_a_refused_ligand_is_named_with_its_reason`, `…failed_ligand_batch…`, `…receptor_fallback_reason…`, `…failed_dock_ligand…`, `…download_failures_name_resolutions_and_renames…`, `…pose_conversion_error…` | `status` from the result; `ok` False; each name and reason in the notes |
+| A40 | EC11 — `partial` naming nothing gets one line; ok/skipped has none; status not re-decided | `…::test_a_partial_result_that_names_nothing_still_gets_one_line` (×3); `…::test_an_ok_result_has_no_notes` (×6); `…::test_the_interpreter_reads_the_status_it_does_not_redecide_it` | one note containing "partial"; `ok` True, `notes == ()`; an `ok` result stays `ok` |
+| A41 | EC11 — `outcome_notes`: "<Step label>: <note>", Workflow order, `[]` when nothing | `…::test_outcome_notes_are_labelled_and_in_workflow_order`; `…::test_outcome_notes_is_empty_for_nothing_to_say` | equals the per-Step notes prefixed with `STEP_LABELS`, in `WORKFLOW_STEPS` order |
+| A42 | EC11 — the orchestrator prints no ✅ for a Step that is not ok; ⚠️, `partial` and every name instead; stored `status` stays `completed` | `…::test_a_step_that_is_not_ok_prints_a_warning_naming_its_problems_not_success` (×6: ligands, receptor, dock, dock naming nothing, poses, download) | as stated; the other ok Steps still print ✅ |
+| A42b | EC11 — the orchestrator's end line reads `WORKFLOW COMPLETED WITH WARNINGS` when the run has a note | `…::test_a_run_with_notes_ends_workflow_completed_with_warnings`; `…::test_a_clean_run_still_ends_workflow_completed_successfully` | with a `partial` dock: "WORKFLOW COMPLETED WITH WARNINGS", no "WORKFLOW COMPLETED SUCCESSFULLY"; clean run: the reverse |
+| A43 | EC12 — GUI outcome message and Results view, both CLI post-run summaries, through `outcome_notes`; "completed with warnings" | `…::test_the_gui_outcome_message_lists_every_note_and_ends_with_warnings`, `…without_notes_is_unchanged`, `…::test_the_results_view_reads_the_notes_through_outcome_notes`, `…::test_the_cli_post_run_summary_lists_every_note_and_ends_with_warnings`, `…::test_the_cli_partial_rerun_summary_lists_every_note_and_ends_with_warnings`, `…::test_the_cli_partial_rerun_summary_without_notes_still_succeeds`, `…::test_skipped_ligand_notes_is_gone`; GUI tier `test_stage6b_gui.py::test_the_results_view_shows_each_outcome_note` | every `outcome_notes` line in the GUI reply, the Results view, the `process_workflow` summary and the `_execute_partial_rerun` summary; "completed with warnings", not "completed successfully"; a clean run's GUI reply and partial-rerun summary unchanged |
+| A44 | EC13 — the rule once, in `common/batch_status.py` | `…::test_the_shared_rule_on_hand_computed_cases`; `…::test_is_usable_is_true_for_ok_and_partial_only` (×8); `…::test_each_producer_and_the_redocking_tool_use_the_shared_rule` (×4); `…::test_no_partial_literal_remains_in_services_or_tools` | hand-computed ok/partial/failed; `is_usable` true for ok/partial only; the three producer modules and `tools/redocking_run.py` import `common.batch_status`; no `"partial"` literal outside `step_outcome.py` |
+| A45 | EC13 — "same values as today for the same inputs" | `tests/characterization/6b/test_6b_status_unchanged.py` (all 29) | today's statuses for ligand, pose, receptor and docking inputs |
+| A46 | EC14 — the import-linter exception deleted; results tab imports no orchestrator module | `…::test_the_results_tab_exception_is_deleted_from_the_import_contract`; `…::test_the_results_tab_no_longer_imports_the_orchestrator` | line absent from every `ignore_imports`; neither `orchestrator` nor `step_outcome` imported by `ui_nice/results_tab.py` |
+| A47 | EC14 — the import contract holds | Manual: `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/w:ro" -w /w python:3.12-slim sh -c "pip install -q import-linter==2.15 && lint-imports --no-cache"` | every contract "KEPT", exit 0 |
+| A48 | EC15 — no new `except Exception`; the `docking_box.json` catch gone | `tests/acceptance/6b/test_stage6b_throughout.py::test_no_new_broad_catch_in_a_file_this_stage_changes` (×21) | each changed file at or below today's count; `interactive_session.py`, `batch_status.py`, `step_outcome.py` at 0 |
+| A49 | EC15 — each narrowed catch logs what it swallows | A34, A35 (the two catches the design names); any other catch narrowed during the build: Manual review at close (`git diff stage-6b-start..HEAD` for `except` lines) | each narrowed handler logs at WARNING or above |
+| A50 | EC16 — characterisation stays green | `python3 -m pytest tests/characterization/6b -p no:cacheprovider` (56) | all pass |
+| A51 | EC16 nlp import by hand (design) — `nlp_orchestrator.py` imports `outcome_notes` from `services.llm_orchestrator.step_outcome` only | Manual: `grep -n "step_outcome\|skipped_ligand_notes" nlp_orchestrator.py` | one import from `services.llm_orchestrator.step_outcome`; no `skipped_ligand_notes` |
+
+## Real-data run (performed by the owner)
+
+On the owner's stack, after the stage's images are built (`./docker_build.sh --tag <tag>`):
+
+```
+1. CLI (local files and RCSB ids combine there): with a copy of 6LU7 saved as ATP.pdb and any
+   single-molecule SDF saved as ATP.sdf,
+   python3 nlp_orchestrator.py --protein-file <dir>/ATP.pdb --ligand-files <dir>/ATP.sdf \
+     "dock ligand ATP, centre 10 20 30, box 25 25 25"
+   then open the Session in the GUI's Results.
+2. Edit one Session's workflow_results.json by hand: delete its last 40 bytes. Open Sessions.
+3. A Workflow whose ligand list includes a salt the ligand preparer refuses
+   (contracts/ligand-preparer/examples: sodium acetate as one SDF), run from the GUI, then the
+   same request from the CLI: python3 nlp_orchestrator.py "dock ... into 6lu7".
+```
+
+Expected:
+1. Step 1 reports the rename (`ATP` → `ATP__2`); the Job folder has `downloads/ATP.sdf`,
+   `local/ligands/ATP__2.sdf`, `local/protein/ATP.pdb`, `prepared/ATP.pdbqt`,
+   `prepared/ATP__2.pdbqt`, `prepared/receptor/ATP.pdbqt`; Results shows two docked ligands,
+   `ATP` and `ATP__2`.
+2. The Sessions list renders; the damaged Session is among the failed ones, its line saying
+   "Results file is damaged: …"; every other Session is listed as before.
+3. The ligand Step prints ⚠️ with "partial" and the salt's file name and reason (no ✅ for that
+   Step); the GUI's outcome message and Results view name the salt; the run log ends
+   "WORKFLOW COMPLETED WITH WARNINGS" and the run ends "completed with warnings" in the GUI and in
+   the CLI summary; `workflow_results.json` still has
+   `"status": "completed"`.
+
+## Negative and edge cases
+
+- The same local file listed twice → one copy, no `__2` (A5, A8).
+- A local file already named `ATP__2.sdf` beside a renamed `ATP` → ids stay distinct (A7).
+- Same stem with different extensions, and same basename in two folders (A3, A4).
+- Stems differing only by case, against a download and between two local files (A7b).
+- A download that returns `protein_path: null` while ligands download fine → fails at Step 1, no
+  later Step (A12).
+- Config bounds: each lower and upper bound accepted, one past each refused, non-numeric and
+  non-integer (`4.5`, `1e9`, `8001.0`) refused (A13, A18).
+- A saved `None`, list, dict, number or boolean for `model`/`base_url` → ignored (A37).
+- Listing: `results` null or a list, `dock` null or a string, `dock.results` null, `errors` a string
+  (A24).
+- Comparison: missing results file, invalid JSON, dock entry null/string/without id/id not a string,
+  affinity a string, list or dict; all unreadable → `ValueError` (A25–A28).
+- Bundle: `docking_box.json` truncated, a JSON list, or not UTF-8 (A34).
+- A `partial` result that names nothing (A40, A42); a `skipped` pose conversion is ok (A40).
+- A clean run keeps "Workflow completed successfully!" in the GUI, "WORKFLOW COMPLETED
+  SUCCESSFULLY" in the orchestrator and the success line of the CLI partial rerun (A42b, A43).
+
+## Not covered
+
+- **What the real preparers write.** EC2's overwrite is shown with fake services that copy the real
+  `<stem>.pdbqt` naming; the real services' output (and the receptor preparer's own `__<n>`
+  disambiguation) is covered by the real-data run and the existing chemistry tiers.
+- **`name_resolutions` end to end**: the orchestrator calls the downloader with
+  `enable_name_resolution: False`, so a real run never has one; the interpreter is checked on the
+  field directly (A39).
+- **The case of a suffixed id** (`atp__2` or `ATP__2`) is left open by EC1; the checks accept
+  either.
+- **EC5's mode bits on Windows**: A19 skips on the Windows host; it runs in the UI image and the CI
+  Linux job.
+- **Catches narrowed beyond the two the design names**: only review at close shows whether each logs
+  (A49).
+- **`lint-imports` itself** runs only in a container (A47); the host checks read `.importlinter`
+  and the results tab's imports.

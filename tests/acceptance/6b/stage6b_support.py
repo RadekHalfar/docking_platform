@@ -1,0 +1,205 @@
+"""Shared stand-ins for the Stage 6b acceptance checks (not a test module).
+
+The seam is the one the stage design names ("Test seams"): `WorkflowOrchestrator.execute_workflow`
+with `call_mcp_tool` replaced by a fake that records its arguments and plays the tool services.
+The fake services behave like the real ones where the checks depend on it, and only there:
+
+- the downloader writes `<id>.sdf` / `<protein_id>.pdb` into the `save_dir` it is given;
+- each preparer writes `<output_dir>/<input stem>.pdbqt` (the real services' naming), embedding
+  the input's own bytes, so an overwrite or a mixed-up file is visible in what the dock receives;
+- the dock reads every file it is handed, so the checks see what really reached it.
+
+Step messages are captured through `on_message` at `VERBOSITY_LOW` (every Step message goes there)
+and split per Step by *when* they were emitted relative to the tool calls, so the checks do not
+depend on the Step header wording.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+TOOL_OF_STEP = {
+    "get_input_files": "download_structures",
+    "prepare_ligands": "prepare_ligands",
+    "prepare_protein": "prepare_proteins",
+    "dock": "run_docking",
+    "visualize": "convert_docked_poses",
+}
+ALL_STEPS = ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"]
+BOX = {"center": [10.0, 20.0, 30.0], "box_size": [25.0, 25.0, 25.0]}
+
+#: The refused-salt error, verbatim from `contracts/ligand-preparer/examples/prepare_ligands.partial.json`.
+SALT_ERROR = (
+    "the ligand is 2 fragments. Must have 1: a salt or counter-ion pair has no single-molecule "
+    "PDBQT; split it or give the ion-free molecule"
+)
+#: The receptor fallback reason, verbatim from `contracts/protein-preparer/examples/prepare_proteins.fallback.json`.
+FALLBACK_REASON = "pdb2pqr exited 1: RuntimeError"
+
+
+def same_path(a: Any, b: Any) -> bool:
+    try:
+        return os.path.normcase(os.path.abspath(os.fspath(a))) == os.path.normcase(os.path.abspath(os.fspath(b)))
+    except TypeError:
+        return False
+
+
+def read(path: Any) -> str:
+    return Path(os.fspath(path)).read_text(encoding="utf-8")
+
+
+class FakeServices:
+    """`call_mcp_tool` stand-in. ``overrides[tool]`` may post-process the default result
+    (``lambda arguments, result: new_result``)."""
+
+    def __init__(self, messages: List[str], overrides: Optional[Dict[str, Callable]] = None,
+                 protein_path_missing: bool = False):
+        self.messages = messages
+        self.overrides = dict(overrides or {})
+        self.protein_path_missing = protein_path_missing
+        self.calls: List[Dict[str, Any]] = []  # {"tool", "arguments", "message_index", "inputs"}
+
+    # -- the call ------------------------------------------------------------------------------
+    def __call__(self, service_url: str, tool_name: str, arguments: Dict[str, Any], **kwargs: Any):
+        record = {"tool": tool_name, "arguments": dict(arguments), "message_index": len(self.messages)}
+        self.calls.append(record)
+        handler = getattr(self, "_" + tool_name)
+        result = handler(arguments, record)
+        if tool_name in self.overrides:
+            result = self.overrides[tool_name](arguments, result)
+        return result
+
+    def tools_called(self) -> List[str]:
+        return [c["tool"] for c in self.calls]
+
+    def call(self, tool: str) -> Dict[str, Any]:
+        found = [c for c in self.calls if c["tool"] == tool]
+        assert found, f"{tool} was never called; calls: {self.tools_called()}"
+        return found[-1]
+
+    # -- the services --------------------------------------------------------------------------
+    def _download_structures(self, arguments, record):
+        save_dir = Path(arguments["save_dir"])
+        save_dir.mkdir(parents=True, exist_ok=True)
+        protein_path = None
+        if arguments.get("protein_id") and not self.protein_path_missing:
+            protein = save_dir / f"{arguments['protein_id']}.pdb"
+            protein.write_text(f"DOWNLOADED PROTEIN {arguments['protein_id']}\n", encoding="utf-8")
+            protein_path = protein.as_posix()
+        ligand_paths = []
+        for ligand_id in arguments.get("ligand_ids") or []:
+            ligand = save_dir / f"{ligand_id}.sdf"
+            ligand.write_text(f"DOWNLOADED LIGAND {ligand_id}\n", encoding="utf-8")
+            ligand_paths.append(ligand.as_posix())
+        return {
+            "protein_path": protein_path,
+            "ligand_paths": ligand_paths,
+            "failed_ligands": [],
+            "name_resolutions": [],
+            "status": "ok",
+        }
+
+    def _prepare_ligands(self, arguments, record):
+        out = Path(arguments["output_dir"])
+        out.mkdir(parents=True, exist_ok=True)
+        record["inputs"] = {p: read(p) for p in arguments["ligand_paths"]}
+        prepared = []
+        for path in arguments["ligand_paths"]:
+            stem = Path(path).stem
+            pdbqt = out / f"{stem}.pdbqt"
+            pdbqt.write_text(f"LIGAND {stem} FROM {record['inputs'][path].strip()}\n", encoding="utf-8")
+            prepared.append({"id": stem, "input_path": path, "pdbqt_path": pdbqt.as_posix(),
+                             "conversion_method": "meeko"})
+        return {"prepared_ligands": prepared, "errors": [], "total": len(prepared),
+                "successful": len(prepared), "failed": 0, "status": "ok"}
+
+    def _prepare_proteins(self, arguments, record):
+        out = Path(arguments["output_dir"])
+        out.mkdir(parents=True, exist_ok=True)
+        record["inputs"] = {p: read(p) for p in arguments["protein_paths"]}
+        prepared = []
+        for path in arguments["protein_paths"]:
+            stem = Path(path).stem
+            pdbqt = out / f"{stem}.pdbqt"
+            pdbqt.write_text(f"RECEPTOR {stem} FROM {record['inputs'][path].strip()}\n", encoding="utf-8")
+            pdb = out / f"{stem}_prepared.pdb"
+            pdb.write_text("RECEPTOR PDB\n", encoding="utf-8")
+            prepared.append({"id": stem, "input_path": path, "pdbqt_path": pdbqt.as_posix(),
+                             "pdb_path": pdb.as_posix(), "conversion_method": "meeko_polymer"})
+        return {"prepared_proteins": prepared, "errors": [], "total": len(prepared),
+                "successful": len(prepared), "failed": 0, "status": "ok"}
+
+    def _run_docking(self, arguments, record):
+        record["inputs"] = {p: read(p) for p in arguments["ligand_paths"]}
+        record["receptor"] = read(arguments["receptor_path"])
+        out = Path(arguments["output_dir"])
+        out.mkdir(parents=True, exist_ok=True)
+        results = []
+        for path in arguments["ligand_paths"]:
+            stem = Path(path).stem
+            pose = out / f"{stem}_out.pdbqt"
+            pose.write_text("MODEL 1\n", encoding="utf-8")
+            results.append({"ligand_id": stem, "ligand_path": path, "output_path": pose.as_posix(),
+                            "best_affinity": -7.0, "modes": [{"mode": 1, "affinity": -7.0}]})
+        return {"status": "ok", "stopped": False, "results": results, "errors": [], "failed_ligands": [],
+                "total": len(results), "successful": len(results), "failed": 0, "skipped": 0,
+                "docking_algorithm": arguments.get("docking_algorithm")}
+
+    def _convert_docked_poses(self, arguments, record):
+        converted = [{"ligand_id": r.get("ligand_id"), "sdf_path": "/x/" + str(r.get("ligand_id")) + ".sdf",
+                      "conversion_method": "meeko"} for r in arguments["pose_results"]]
+        return {"converted": converted, "errors": [], "status": "ok"}
+
+
+class SpyStateManager:
+    """The `state_manager` the orchestrator checkpoints through, recording each Step checkpoint."""
+
+    def __init__(self):
+        self.checkpointed_steps: List[str] = []
+
+    def load_latest_parameters(self):
+        return None
+
+    def load_latest_state(self):
+        return None
+
+    def save_execution_state_checkpoint(self, state, step=None, **kwargs):
+        self.checkpointed_steps.append(step)
+
+
+def run_workflow(tmp_path: Path, parameters: Dict[str, Any], services: Optional[List[str]] = None,
+                 overrides: Optional[Dict[str, Callable]] = None, protein_path_missing: bool = False,
+                 job_id: str = "job_6b"):
+    """Run `execute_workflow` against the fake services.
+
+    Returns ``(results, fake, messages, state_manager)``."""
+    from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, WorkflowOrchestrator
+
+    messages: List[str] = []
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), verbosity=VERBOSITY_LOW,
+                                        on_message=messages.append)
+    fake = FakeServices(messages, overrides, protein_path_missing=protein_path_missing)
+    orchestrator.call_mcp_tool = fake
+    state_manager = SpyStateManager()
+    workflow = {"services": list(services or ALL_STEPS), "parameters": dict(parameters)}
+    results = orchestrator.execute_workflow(workflow, job_id=job_id, state_manager=state_manager)
+    return results, fake, messages, state_manager
+
+
+def step_messages(fake: FakeServices, messages: List[str], step: str) -> List[str]:
+    """The messages a Step emitted: from its tool call to the next tool call (the next Step's
+    header is printed just before that call and never carries a ✅ or ⚠️). The run's closing
+    "WORKFLOW …" lines are left out."""
+    tool = TOOL_OF_STEP[step]
+    indexes = [i for i, c in enumerate(fake.calls) if c["tool"] == tool]
+    assert indexes, f"{tool} was never called; calls: {fake.tools_called()}"
+    i = indexes[-1]
+    start = fake.calls[i]["message_index"]
+    end = fake.calls[i + 1]["message_index"] if i + 1 < len(fake.calls) else len(messages)
+    return [m for m in messages[start:end] if "workflow" not in m.lower()]
+
+
+def job_dir(tmp_path: Path, job_id: str = "job_6b") -> Path:
+    return tmp_path / "out" / job_id

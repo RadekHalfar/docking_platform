@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/plan-stage 6b` (B1b — orchestrator inputs, config bounds and tolerant readers; its scope now also carries R2-28 and R2-30). R2 was accepted on 2026-12-04. Open item: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
+**Next step:** owner: review the design and acceptance checks of Stage 6b (`docs/stages/6b/stage.md`, `docs/stages/6b/acceptance.md`), then `/approve-stage 6b`. Open item: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
 eport` and `C:pp\cachealidation` folders a docs-audit run left on the host.
 
 # Context
@@ -255,7 +255,7 @@ adds mutation testing on each stage's changed files.
 | 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | DONE (2026-12-04) | [stage](stages/5/stage.md) |
 | 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | DONE (2026-12-04) | [stage](stages/6/stage.md) |
 | R2 | Review: Stages 4–6 (Tier 2) | DONE (2026-12-04) | [stage](stages/R2/stage.md) |
-| 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | NOT STARTED | [stage](stages/6b/stage.md) |
+| 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | AWAITING APPROVAL | [stage](stages/6b/stage.md) |
 | 7 | B2 — GUI form and run guards (defect) | NOT STARTED | [stage](stages/7/stage.md) |
 | 8 | B3 — CLI gates and Session commands (defect) | NOT STARTED | [stage](stages/8/stage.md) |
 | R3 | Review: Stages 6b–8 (Tier 2) | NOT STARTED | [stage](stages/R3/stage.md) |

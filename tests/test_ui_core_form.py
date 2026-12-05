@@ -156,3 +156,34 @@ def test_a_named_source_no_mode_can_join_leaves_the_mode(state):
     assert form.follow_named_source(state, {"ligand_folder"}) is None
     assert state.form["input_mode"] == "mixed"
     assert "ligand_files" not in state.params
+
+
+def test_mixed_keeps_its_mode_for_a_protein_id_it_shows(state):
+    # Mixed shows a Protein ID: naming one switches nothing, even though RCSB
+    # IDs alone would also fit.
+    state.form.update(input_mode="mixed", param_protein_id="6LU7")
+
+    assert form.follow_named_source(state, {"protein_id"}) is None
+    assert state.form["input_mode"] == "mixed"
+
+
+def test_an_unset_input_mode_keeps_the_uploaded_ligands_in_play(state):
+    state.form.update(input_mode="", param_protein_id="6LU7")
+    state.params.update(protein_file="/u/r.pdb", ligand_files=["/u/a.sdf"])
+
+    form.follow_named_source(state, {"protein_id"})
+
+    assert state.form["input_mode"] == "folder"
+
+
+def test_a_named_source_with_nothing_to_replace(state):
+    state.params["protein_file"] = "/u/r.pdb"
+
+    assert form.follow_named_source(state, {"protein_file"}) is None
+    assert state.params == {"protein_file": "/u/r.pdb"}
+
+
+def test_an_unknown_input_mode_uses_no_source(state):
+    state.form.update(input_mode="bogus", param_protein_id="6lu7")
+
+    assert form.run_source(state) == {}

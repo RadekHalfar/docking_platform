@@ -97,7 +97,7 @@ def run_docking(state, output_base: Path, bridge_factory: BridgeFactory) -> Outc
     # which NiceGUI runs on the event loop every client shares. Fix if the
     # GUI serves more than one user, or a stall is noticed: split each like
     # ui.core.save_results (plan on the loop -> file work in run.io_bound ->
-    # apply on the loop), with PageController.busy holding the session
+    # apply on the loop), with state.busy (GuiSession) holding the session
     # meanwhile. Likewise, NiceGUI's Load (sessions.resume_session) and its Save
     # results bundle click (save_results.plan_save's save_block_reason) do
     # the same kind of reads inline, ~55 ms for the largest (1.2 MB)

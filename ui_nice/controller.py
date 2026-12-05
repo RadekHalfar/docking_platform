@@ -14,7 +14,7 @@ command's receptor read (:meth:`apply_geometry`) and a results bundle copy
 (:meth:`start_save`, from the chat, the Results tab's panel or its conflict
 buttons); those last two take up to 80 ms and 37 s on a Docker Desktop
 bind mount. A save, and a session's delete,
-hold :attr:`PageController.busy` while they run.
+hold :attr:`PageController.busy` (the state's ``busy``) while they run.
 
 When a run finishes, completed or failed, the page switches to the Results
 tab (:attr:`PageController.show_results`); a stopped run leaves it where it is.

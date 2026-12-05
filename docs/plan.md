@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** agent: build Stage 6b test-first, slice 1 (inputs: `allocate_ligand_inputs`, `local/` and `prepared/receptor/` folders, missing protein at Step 1). Open item: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
+**Next step:** owner: `/amend-acceptance 6b` (rerun-map closure check limited to the five new keys), `/amend-acceptance 6` (the listing check accepts a damaged entry) and `/amend-acceptance 1` (at most 7 import-linter exceptions), all decided 2026-12-05 and recorded in the Stage 6b build notes. Then agent: `/close-stage 6b`. All five build slices are committed. Open item: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
 eport` and `C:pp\cachealidation` folders a docs-audit run left on the host.
 
 # Context

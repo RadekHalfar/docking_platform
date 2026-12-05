@@ -25,12 +25,14 @@ from nicegui import run, ui
 from common.docking_algorithm import DOCKING_ALGORITHMS, docking_algorithm_label
 from services.llm_orchestrator.rerun_planner import describe_rerun_plan
 from ui.core import form, results_view, run_control, uploads
+from ui.core.state import INPUT_MODE_LABELS
 from ui.job_history import JOB_NAME_MAX_CHARS
 from ui.worker_cap import describe_worker_cap
 from ui_nice.controller import PageController
 from ui_nice.widgets import markdown
 
-INPUT_MODES = {"rcsb": "RCSB IDs", "local_files": "Local Files", "folder": "Batch Processing"}
+# Mixed shows both kinds of source: a local file combined with RCSB IDs.
+INPUT_MODES = dict(INPUT_MODE_LABELS)
 LIGAND_UPLOAD_LABEL = (
     "Ligand file(s) (.sdf, .mol, .mol2, .pdbqt). Each drop adds to the list; "
     "Clear empties it. A multi-molecule .sdf is split into one ligand per molecule; "
@@ -123,12 +125,8 @@ class SetupView:
                        placeholder="e.g. ATP, HEM, ADP", commit=form.commit_ligand_ids).classes("w-full")
 
         with ui.column().classes("w-full") as self.local_panel:
-            ui.upload(
-                label="Protein file (.pdb, .cif, .mmcif)", auto_upload=True, on_upload=self._on_protein_upload,
-            ).props('accept=".pdb,.cif,.mmcif"').classes("w-full").mark("upload-protein")
-            with ui.row().classes("items-center") as self.protein_row:
-                self.protein_caption = ui.label().classes("text-caption")
-                ui.button("Clear", on_click=self._on_clear_protein).props("flat dense size=sm")
+            self._protein_upload("upload-protein")
+            self.local_protein_row = self._protein_caption_row()
             self._ligand_upload("upload-ligands", folder_mode=False)
             self.local_ligand_row = self._ligand_caption_row()
 
@@ -137,6 +135,29 @@ class SetupView:
                        commit=form.commit_protein_id).classes("w-full")
             self._ligand_upload("upload-folder-ligands", folder_mode=True)
             self.folder_ligand_row = self._ligand_caption_row()
+
+        # Mixed: a Protein ID or a protein upload (not both), and ligand IDs
+        # and ligand uploads together.
+        with ui.column().classes("w-full") as self.mixed_panel:
+            self._text("param_protein_id", "Protein ID (PDB)", placeholder="e.g. 6lu7, or upload a file below",
+                       commit=form.commit_protein_id).classes("w-full")
+            self._protein_upload("upload-mixed-protein")
+            self.mixed_protein_row = self._protein_caption_row()
+            self._text("param_ligand_ids_text", "Ligand IDs (comma-separated)",
+                       placeholder="e.g. ATP, HEM, ADP", commit=form.commit_ligand_ids).classes("w-full")
+            self._ligand_upload("upload-mixed-ligands", folder_mode=False)
+            self.mixed_ligand_row = self._ligand_caption_row()
+
+    def _protein_upload(self, marker: str) -> ui.upload:
+        return ui.upload(
+            label="Protein file (.pdb, .cif, .mmcif)", auto_upload=True, on_upload=self._on_protein_upload,
+        ).props('accept=".pdb,.cif,.mmcif"').classes("w-full").mark(marker)
+
+    def _protein_caption_row(self) -> tuple[ui.row, ui.label]:
+        with ui.row().classes("items-center") as row:
+            caption = ui.label().classes("text-caption")
+            ui.button("Clear", on_click=self._on_clear_protein).props("flat dense size=sm")
+        return row, caption
 
     def _ligand_upload(self, marker: str, *, folder_mode: bool) -> ui.upload:
         return ui.upload(
@@ -255,14 +276,16 @@ class SetupView:
         self.rcsb_panel.set_visibility(mode == "rcsb")
         self.local_panel.set_visibility(mode == "local_files")
         self.folder_panel.set_visibility(mode == "folder")
+        self.mixed_panel.set_visibility(mode == "mixed")
 
         params = self.state.params
         protein_file = params.get("protein_file")
-        self.protein_row.set_visibility(bool(protein_file))
-        if protein_file:
-            self.protein_caption.set_text(f"Protein: {PurePath(protein_file).name}")
+        for row, caption in (self.local_protein_row, self.mixed_protein_row):
+            row.set_visibility(bool(protein_file))
+            if protein_file:
+                caption.set_text(f"Protein: {PurePath(protein_file).name}")
         ligand_files = params.get("ligand_files") or []
-        for row, caption in (self.local_ligand_row, self.folder_ligand_row):
+        for row, caption in (self.local_ligand_row, self.folder_ligand_row, self.mixed_ligand_row):
             row.set_visibility(bool(ligand_files))
             caption.set_text(f"{len(ligand_files)} ligand file(s) ready")
 
@@ -401,7 +424,9 @@ class SetupView:
             return
         if event.value:
             self.state.form["input_mode"] = event.value
+        # The mode decides the source, so the summary changes with it.
         self._sync_inputs()
+        self._sync_summary()
 
     def _on_algorithm(self, event) -> None:
         if self.controller.syncing:

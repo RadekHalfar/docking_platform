@@ -22,6 +22,15 @@ GREETING_MESSAGE = {
     ),
 }
 
+# The parameter form's input modes, in the order mode_for_source tries
+# them (ui.core.form.MODE_SOURCES says which sources each one uses).
+INPUT_MODES = ("rcsb", "local_files", "folder", "mixed")
+INPUT_MODE_LABELS = {
+    "rcsb": "RCSB IDs",
+    "local_files": "Local Files",
+    "folder": "Batch Processing",
+    "mixed": "Mixed",
+}
 DEFAULT_INPUT_MODE = "local_files"
 
 # GuiSession.busy while a results bundle is copied, or a session deleted.

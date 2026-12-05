@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import fields
 from pathlib import Path
-from typing import Optional
+from typing import Mapping, Optional
 
 from common.docking_algorithm import (
     DEFAULT_DOCKING_ALGORITHM,
@@ -21,7 +21,7 @@ from common.docking_algorithm import (
 )
 from common.utils import whole_number
 from services.llm_orchestrator.interactive_session import InteractiveSession
-from ui.core.state import GREETING_MESSAGE, GuiSession, reply
+from ui.core.state import GREETING_MESSAGE, INPUT_MODE_LABELS, INPUT_MODES, GuiSession, reply
 from ui.worker_cap import default_worker_count, max_workers_for
 
 BOX_FORM_KEYS = (
@@ -34,6 +34,21 @@ FIELD_LABELS = {
     "param_center_x": "Center X", "param_center_y": "Center Y", "param_center_z": "Center Z",
     "param_box_x": "Box X", "param_box_y": "Box Y", "param_box_z": "Box Z",
     "param_ph": "pH", "param_exhaustiveness": "Exhaustiveness",
+}
+
+
+# The Parameters that say what is docked.
+SOURCE_KEYS = ("protein_id", "protein_file", "ligand_ids", "ligand_files", "ligand_folder")
+
+# The source keys each input mode uses -- only what the mode shows, so the
+# form never docks a source the user cannot see. protein_id and ligand_ids
+# come from the form's ID fields, the others from state.params (uploads, or
+# a chat-given ligand folder).
+MODE_SOURCES: Mapping[str, frozenset] = {
+    "rcsb": frozenset({"protein_id", "ligand_ids"}),
+    "local_files": frozenset({"protein_file", "ligand_files"}),
+    "folder": frozenset({"protein_id", "ligand_files", "ligand_folder"}),
+    "mixed": frozenset({"protein_id", "protein_file", "ligand_ids", "ligand_files"}),
 }
 
 
@@ -226,29 +241,96 @@ def read_box_fields(state) -> tuple[Optional[list[float]], Optional[list[float]]
     return triple(BOX_FORM_KEYS[:3]), triple(BOX_FORM_KEYS[3:])
 
 
-def form_source(state) -> dict:
-    """The protein and ligand IDs the form's ID fields give in the current
-    input mode (uploads are already in ``state.params``)."""
-    form = state.form
-    params: dict = {}
-    mode = form.get("input_mode", "local_files")
+def _id_list(text: str) -> list[str]:
+    return [part.strip() for part in text.split(",") if part.strip()]
 
-    if mode == "rcsb":
-        pid = form.get("param_protein_id", "").strip()
-        if pid:
-            params["protein_id"] = pid
-        ligand_text = form.get("param_ligand_ids_text", "").strip()
-        if ligand_text:
-            params["ligand_ids"] = [l.strip() for l in ligand_text.split(",") if l.strip()]
 
-    elif mode == "folder":
-        pid = form.get("param_protein_id", "").strip()
-        if pid:
-            params["protein_id"] = pid
-        # ligand_files are already in state.params, written on upload.
+def _source_value(state, key: str):
+    """*key*'s value as the form gives it (None when not set): the ID fields
+    for protein_id / ligand_ids, state.params for the others."""
+    if key == "protein_id":
+        return str(state.form.get("param_protein_id") or "").strip() or None
+    if key == "ligand_ids":
+        return _id_list(str(state.form.get("param_ligand_ids_text") or "")) or None
+    return state.params.get(key) or None
 
-    # local_files: protein_file / ligand_files are already in state.params, written on upload.
-    return params
+
+def _source_conflict(keys) -> Optional[str]:
+    """The field a set of source keys contradicts itself on, or None: the
+    orchestrator would silently prefer one of the two."""
+    if {"protein_id", "protein_file"} <= set(keys):
+        return "Protein"
+    if "ligand_folder" in keys and {"ligand_files", "ligand_ids"} & set(keys):
+        return "Ligands"
+    return None
+
+
+def run_source(state) -> dict:
+    """The source Parameters a run uses: the set keys of the current input
+    mode (:data:`MODE_SOURCES`), and nothing a hidden mode left behind.
+
+    Raises FormError when they contradict each other -- Mixed with both a
+    Protein ID and a protein upload, or a ligand folder with ligand files."""
+    mode = state.form.get("input_mode") or "local_files"
+    source = {}
+    for key in SOURCE_KEYS:
+        if key in MODE_SOURCES.get(mode, ()):
+            value = _source_value(state, key)
+            if value is not None:
+                source[key] = value
+    conflict = _source_conflict(source)
+    if conflict == "Protein":
+        raise FormError("Protein", "both a Protein ID and a protein upload are set — clear one.")
+    if conflict == "Ligands":
+        raise FormError("Ligands", "both a ligand folder and ligand files are set — clear one.")
+    return source
+
+
+def mode_for_source(params: Mapping) -> Optional[str]:
+    """The first input mode (in :data:`~ui.core.state.INPUT_MODES` order)
+    that uses every set source key in *params*, or None when none can show
+    them: no source at all, or a contradiction (a Protein ID with a protein
+    file, a ligand folder with ligand files or IDs)."""
+    keys = {k for k in SOURCE_KEYS if params.get(k)}
+    if not keys or _source_conflict(keys):
+        return None
+    for mode in INPUT_MODES:
+        if keys <= MODE_SOURCES[mode]:
+            return mode
+    return None
+
+
+# A source a chat message named replaces the ones it contradicts.
+_REPLACES = {
+    "protein_id": ("protein_file",),
+    "ligand_folder": ("ligand_files",),
+    "ligand_ids": ("ligand_folder",),
+}
+
+
+def follow_named_source(state, named) -> Optional[str]:
+    """After a chat parse applied *named* parameters: drop the sources they
+    replace (a named Protein ID replaces a protein upload, a ligand folder
+    replaces ligand files, ligand IDs replace a ligand folder) and, if a
+    named source is one the input mode does not use, switch to the mode
+    that uses everything now in play. Returns the reply line saying so, or
+    None when the mode stays."""
+    named_sources = [k for k in SOURCE_KEYS if k in named and _source_value(state, k) is not None]
+    for key in named_sources:
+        for replaced in _REPLACES.get(key, ()):
+            state.params.pop(replaced, None)
+    mode = state.form.get("input_mode") or "local_files"
+    if all(k in MODE_SOURCES.get(mode, ()) for k in named_sources):
+        return None
+    in_use = {
+        k: True for k in set(MODE_SOURCES.get(mode, ())) | set(named_sources)
+        if _source_value(state, k) is not None
+    }
+    new_mode = mode_for_source(in_use)
+    if new_mode is None or new_mode == mode:
+        return None
+    state.form["input_mode"] = new_mode
+    return f"Switched the input to **{INPUT_MODE_LABELS[new_mode]}** to use what you named."
 
 
 def form_ph(state) -> Optional[float]:
@@ -266,7 +348,7 @@ def collect_form_params(state) -> dict:
     an empty or unparsable pH / Exhaustiveness field; an all-empty group is
     simply absent."""
     form = state.form
-    params: dict = form_source(state)
+    params: dict = run_source(state)
     # A group whose three fields are all empty is left out (the caller
     # removes it from the Parameters); anything else unusable is refused.
     center = _box_group(state, BOX_FORM_KEYS[:3])
@@ -287,9 +369,20 @@ def collect_form_params(state) -> dict:
     return params
 
 
+def run_parameters(state, source: dict) -> dict:
+    """``state.params`` with *source* as its only source keys: the
+    uploads a hidden mode keeps stay in state.params, out of the run."""
+    params = {k: v for k, v in state.params.items() if k not in SOURCE_KEYS}
+    params.update(source)
+    return params
+
+
 def sync_form_into_params(state) -> dict:
     """Fold the form into ``state.params`` (which also holds upload paths
-    and chat-parsed values the form doesn't) and return a copy.
+    and chat-parsed values the form doesn't) and return the run's
+    Parameters: a copy carrying only the current mode's source
+    (:func:`run_source`). Uploads stay in ``state.params`` across a mode
+    switch, so switching back finds them.
 
     A Docking Box group whose fields are all empty is removed, so a cleared
     box never keeps its previous value. Raises FormError (see
@@ -298,8 +391,14 @@ def sync_form_into_params(state) -> dict:
     for key in ("center", "box_size"):
         if key not in collected:
             state.params.pop(key, None)
+    source = {k: collected.pop(k) for k in SOURCE_KEYS if k in collected}
     state.params.update(collected)
-    return state.params.copy()
+    # The ID fields' values are kept too (a chat follow-up and the summary
+    # of an older version read them there); the run takes only *source*.
+    for key in ("protein_id", "ligand_ids"):
+        if key in source:
+            state.params[key] = source[key]
+    return run_parameters(state, source)
 
 
 def clear_box_picker_state(state) -> None:
@@ -385,6 +484,10 @@ def params_summary(state) -> Optional[str]:
     """The "Current parameters" summary as markdown, or None while there
     is nothing to show (no parameters and empty Docking Box fields).
 
+    Protein and Ligands are what a run would dock: :func:`run_source`, the
+    current mode's source; a contradiction shows as such, not as one of
+    the two.
+
     The docking box and algorithm come from the form, not from
     ``params["center"]`` / ``params["box_size"]``: the form is what
     :func:`collect_form_params` docks with, and every writer updates it
@@ -392,28 +495,37 @@ def params_summary(state) -> Optional[str]:
     command), whereas the params lists only change on a chat parse or a
     run -- preferring them left the summary stale after a visual pick.
     """
-    params = state.params
     form = state.form
-    if not params and not any(str(form.get(k, "")).strip() for k in BOX_FORM_KEYS):
+    try:
+        source = run_source(state)
+        conflict = None
+    except FormError as exc:
+        source, conflict = {}, exc
+    if not state.params and not source and conflict is None and not any(
+        str(form.get(k, "")).strip() for k in BOX_FORM_KEYS
+    ):
         return None
 
-    if params.get("protein_id"):
-        protein = params["protein_id"]
-    elif params.get("protein_file"):
-        protein = Path(params["protein_file"]).name
+    if conflict is not None and conflict.field == "Protein":
+        protein = "⚠️ both a Protein ID and a protein upload — clear one"
+    elif source.get("protein_id"):
+        protein = source["protein_id"]
+    elif source.get("protein_file"):
+        protein = Path(source["protein_file"]).name
     else:
         protein = "—"
 
-    if params.get("ligand_ids"):
-        ligands = ", ".join(params["ligand_ids"])
-    elif params.get("ligand_files"):
+    if conflict is not None and conflict.field == "Ligands":
+        ligands = "⚠️ both a ligand folder and ligand files — clear one"
+    elif source.get("ligand_folder"):
+        ligands = f"every file in folder `{source['ligand_folder']}`"
+    else:
         # NOTE (known limitation): every file is listed, and the summary is redrawn on each Docking Box
         # keystroke -- about 30 KB of markdown per keystroke with 1000 files.
         # Fix if a large Batch Processing drop makes typing in the box fields
         # lag: list the first few and "(+N more)".
-        ligands = ", ".join(Path(p).name for p in params["ligand_files"])
-    else:
-        ligands = "—"
+        names = list(source.get("ligand_ids") or []) + [Path(p).name for p in source.get("ligand_files") or []]
+        ligands = ", ".join(names) or "—"
 
     def coord(keys: tuple) -> str:
         parts = [str(form.get(k, "")).strip() for k in keys]

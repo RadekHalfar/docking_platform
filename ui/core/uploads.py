@@ -47,9 +47,13 @@ def save_upload(name: str, data: bytes, upload_dir: Path) -> Path:
 
 
 def apply_protein_upload(state, name: str, path: Path) -> None:
-    """Dock against the uploaded protein file instead of a PDB ID."""
+    """Dock against the uploaded protein file instead of a PDB ID. In Mixed,
+    which shows both, the Protein ID field is cleared too, so the upload
+    alone is the protein."""
     state.params["protein_file"] = str(path)
     state.params.pop("protein_id", None)
+    if state.form.get("input_mode") == "mixed":
+        state.form["param_protein_id"] = ""
     reply(state, f"Local protein file set: **{name}**")
 
 

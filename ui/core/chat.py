@@ -33,7 +33,7 @@ from services.llm_orchestrator.workflow_llm_parser import (
     parse_workflow_with_llm,
 )
 from ui.core import box_picker, sessions
-from ui.core.form import apply_parsed_params, selected_docking_algorithm
+from ui.core.form import apply_parsed_params, follow_named_source, selected_docking_algorithm
 from ui.core.state import reply
 
 # Starts the box picker's receptor prep: () -> (started, message, severity).
@@ -272,6 +272,7 @@ def apply_parsed_message(state, parsed: dict, named: set, *, context: Optional[t
         missing.remove("docking_algorithm")
         named.discard("docking_algorithm")
     apply_parsed_params(state, {k: v for k, v in p.items() if k in named})
+    switched = follow_named_source(state, named)
 
     lines = ["Got it! Here's what I extracted:"]
     if p.get("protein_id"):
@@ -294,6 +295,8 @@ def apply_parsed_message(state, parsed: dict, named: set, *, context: Optional[t
             f"{docking_algorithm_label(p['docking_algorithm'])} stays selected. "
             "Use Moldina (PSO) or Vina (Monte Carlo)."
         )
+    if switched:
+        lines.append(f"\n{switched}")
     if missing:
         lines.append(f"\nStill needed: **{', '.join(missing)}** — please fill them in.")
     elif state.interactive_session.has_active_job():

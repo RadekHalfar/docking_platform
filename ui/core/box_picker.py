@@ -24,8 +24,9 @@ from ui.core.form import (
     apply_parsed_params,
     clear_box_picker_state,
     form_ph,
-    form_source,
     read_box_fields,
+    run_parameters,
+    run_source,
 )
 from ui.core.state import reply
 
@@ -101,12 +102,11 @@ def start_box_picker_prep(state, output_base: Path, bridge_factory: Callable) ->
     parser of its own, so the client's parser keeps the docking Workflow a
     chat follow-up merges onto (and still reports a missing Docking Box).
     """
-    params = {**state.params, **form_source(state)}
-    ph = form_ph(state)
-    if ph is not None:
-        params["ph"] = ph
-
     try:
+        params = run_parameters(state, run_source(state))
+        ph = form_ph(state)
+        if ph is not None:
+            params["ph"] = ph
         validated = WorkflowParser().validate_workflow({"services": list(PREP_SERVICES), "parameters": params})
     except ValueError as exc:
         return False, f"Validation error: {exc}", "error"

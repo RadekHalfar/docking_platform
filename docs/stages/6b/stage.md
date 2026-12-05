@@ -1,6 +1,6 @@
 # Stage 6b — B1b: orchestrator inputs, config bounds and tolerant readers
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 
 Kind: **defect** · Module: M2 · Closes: R0-22, R0-53, R0-55, R0-60, R0-63, R0-65, R0-67
 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`)
@@ -377,6 +377,7 @@ None.
 
 Design approved 2026-12-05 (by /approve-stage; no owner notes).
 Acceptance amended 2026-12-05: the map-wide rerun closure check (A22) exempts the sibling preparer below `get_input_files`, keeping the minimal `protein_id` and ligand-input plans (owner decision during the build).
+Design re-approved 2026-12-05 after the amendment (by /approve-stage; no owner notes).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/6b/`

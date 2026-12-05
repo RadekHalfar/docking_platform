@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/amend-acceptance 6` (the listing check accepts a damaged entry) and `/amend-acceptance 1` (at most 7 import-linter exceptions), as decided 2026-12-05. Then agent: `/close-stage 6b` (all five slices are built; the 6b checks pass). Open item: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
+**Next step:** owner: review the amended Stage 6 listing check (A38, `docs/stages/6/acceptance.md`) and `/approve-stage 6`; then `/amend-acceptance 1` (at most 7 import-linter exceptions), as decided 2026-12-05. Then agent: `/close-stage 6b`. Open item: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
 eport` and `C:pp\cachealidation` folders a docs-audit run left on the host.
 
 # Context
@@ -253,7 +253,7 @@ adds mutation testing on each stage's changed files.
 | R1 | Review: Stages 1–3 (Tier 2) | DONE (2026-12-03) | [stage](stages/R1/stage.md) |
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | DONE (2026-12-03) | [stage](stages/4/stage.md) |
 | 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | DONE (2026-12-04) | [stage](stages/5/stage.md) |
-| 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | DONE (2026-12-04) | [stage](stages/6/stage.md) |
+| 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | AWAITING APPROVAL (amended 2026-12-05; was DONE 2026-12-04) | [stage](stages/6/stage.md) |
 | R2 | Review: Stages 4–6 (Tier 2) | DONE (2026-12-04) | [stage](stages/R2/stage.md) |
 | 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | IN PROGRESS | [stage](stages/6b/stage.md) |
 | 7 | B2 — GUI form and run guards (defect) | NOT STARTED | [stage](stages/7/stage.md) |

@@ -1,8 +1,9 @@
 # Stage 6 — B1: file I/O and Revision allocation
 
-Status: DONE (2026-12-04)
+Status: AWAITING APPROVAL
 
 Design approved 2026-12-04 (owner, no changes requested). Accepted 2026-12-04 (owner).
+Acceptance amended 2026-12-05: the Sessions listing check (A38) accepts a corrupt results file listed among the failed, marked `damaged`, as Stage 6b's EC7 requires (owner decision during Stage 6b's build).
 
 Kind: **defect** · Module: M2 (plus the `moldina-runner` input check, M1) · Closes: R0-4, R0-11,
 R0-12, R0-15, R0-19 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`)
@@ -79,7 +80,8 @@ its files in one locked section.
   starting `❌` that names the manifest path, and write nothing.
 - The five tolerant readers (`orchestrator` results merge, `ui/core/sessions.load_workflow_results`,
   `ui/core/results_view`, `ui/job_history`, `ui/settings`) behave as before on a corrupt file
-  (`None`, now with a logged warning).
+  (`None`, or for the Sessions listing a failed entry marked `damaged`, never completed; now with
+  a logged warning).
 - Characterisation tests over `file_io` and `workflow_state_manager` stay green.
 
 ## Real-data example

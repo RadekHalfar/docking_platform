@@ -399,10 +399,10 @@ Build notes (kept until close):
   (`/amend-acceptance 6b`: closure for the five new keys, or the input Step's sibling preparer
   exempt), keeping today's minimal plans. Done 2026-12-05: the sibling preparer is exempt.
 - 2026-12-05, owner decision: Stage 6's frozen
-  `tests/acceptance/6/test_stage6_tolerant_readers.py::test_the_session_listing_skips_a_corrupt_results_file_and_warns`
+  `tests/acceptance/6/test_stage6_tolerant_readers.py::test_the_session_listing_skips_a_corrupt_results_file_and_warns` (renamed `…_never_lists_a_corrupt_results_file_as_completed_and_warns`)
   asserts a corrupt results file is left out of the listing (`failed == []`), which contradicts
   EC7 (listed among the failed, marked damaged). The owner chose EC7: `/amend-acceptance 6` lets
-  that check accept the damaged entry (still warned, still not completed). Red until then.
+  that check accept the damaged entry (still warned, still not completed). Done 2026-12-05.
 - 2026-12-05, owner decision: Stage 1's frozen
   `tests/acceptance/1/test_stage1_ratchet_and_lint.py::test_ratchet_on_this_repository_counts_seven_importlinter_ignores`
   pins exactly 7 import-linter exceptions; EC14 deletes one (6 now). The owner chose

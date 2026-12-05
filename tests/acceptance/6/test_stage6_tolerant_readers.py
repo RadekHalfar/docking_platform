@@ -75,7 +75,10 @@ def test_read_docking_progress_returns_none_for_a_corrupt_file_and_warns(tmp_pat
     assert _warned_about(caplog, progress)
 
 
-def test_the_session_listing_skips_a_corrupt_results_file_and_warns(tmp_path, caplog):
+def test_the_session_listing_never_lists_a_corrupt_results_file_as_completed_and_warns(tmp_path, caplog):
+    """The listing does not raise, keeps the good Session, never counts the corrupt one as
+    completed, and warns naming the file. The corrupt Session may be left out or listed among
+    the failed (Stage 6b EC7: `damaged: True`, so the owner can see and delete it)."""
     from ui.job_history import list_completed_and_failed_jobs
 
     good = tmp_path / "job_20261204_000004_dddddd"
@@ -89,7 +92,9 @@ def test_the_session_listing_skips_a_corrupt_results_file_and_warns(tmp_path, ca
         completed, failed = list_completed_and_failed_jobs(str(tmp_path))
 
     assert [job["job_id"] for job in completed] == [good.name]
-    assert failed == []
+    for job in failed:  # only the corrupt Session, and only when marked damaged
+        assert job["job_id"] == bad.name
+        assert job.get("damaged") is True
     assert _warned_about(caplog, bad / "workflow_results.json")
 
 

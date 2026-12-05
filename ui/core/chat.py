@@ -313,9 +313,9 @@ def apply_parsed_message(state, parsed: dict, named: set, *, context: Optional[t
 def parse_failed(state, exc: Exception) -> None:
     """The reply to any failure of the LLM parse: the GUI's boundary for it.
 
-    The failure is logged with its traceback: as a warning for a domain or
-    I/O error (an unreadable reply, a lost connection), as an error for
-    anything else, which is likely a programming error."""
-    level = logging.WARNING if isinstance(exc, (ValueError, OSError)) else logging.ERROR
-    logger.log(level, "parsing a chat message failed", exc_info=exc)
+    The failure is logged as a warning with its traceback, whatever its
+    type: the LLM adapters raise RuntimeError for an outage, so the type
+    cannot yet tell a programming error from a lost connection (the LLM
+    port's typed errors will)."""
+    logger.warning("parsing a chat message failed", exc_info=exc)
     reply(state, f"Sorry, I couldn't parse that: {exc}")

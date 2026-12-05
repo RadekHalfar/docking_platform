@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/plan-stage 7` (B2 — GUI form and run guards). Open items: rotate the OpenAI key in `.env` and fix the harness's LLM override (`.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`); rebuild the `:latest` images (they predate Stage 3's chemistry dependencies); `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
+**Next step:** owner: review the design and acceptance checks of Stage 7 (`docs/stages/7/stage.md`, `docs/stages/7/acceptance.md`), then `/approve-stage 7`. Open items: rotate the OpenAI key in `.env` and fix the harness's LLM override (`.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`); rebuild the `:latest` images (they predate Stage 3's chemistry dependencies); `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -159,7 +159,7 @@ first, then state integrity, then the ports and contracts an L3 system owes.
 | ID | Attribute | Target | Proven by |
 |---|---|---|---|
 | Q1 | Scientific integrity | No tool reports success for output its own validator would reject; a parameter that is not applied says so in the result; the receptor PDBQT carries real AutoDock atom types and partial charges | Stages 2, 3, 4 exit criteria; Stage 5 redocking (best pose ≤ 2.0 Å in-place RMSD, affinity within the recorded tolerance); correctness pass of every Tier-2; R11 |
-| Q2 | State integrity | A corrupt, concurrent or interrupted write never loses Revision history, and no Pose is ever labelled with Parameters that did not produce it | Stages 6, 6b, 8, 9, 10 exit criteria; R2, R3; R9 |
+| Q2 | State integrity | A corrupt, concurrent or interrupted write never loses Revision history, and no Pose is ever labelled with Parameters that did not produce it | Stages 6, 6b, 7, 8, 9, 10 exit criteria; R2, R3; R9 |
 | Q3 | Front-end parity | The same Session command yields the same decision in the CLI and the GUI, proven by one shared suite run against both front ends | Stages 10, 20 exit criteria; R10 |
 | Q4 | Portability | Adding an LLM provider or faking the tool services is a new adapter, a passing contract suite and a config entry — no use-case change | Stages 11, 13, 14, 22 exit criteria; architecture pass of every Tier-2 |
 | Q5 | Localhost-desktop security | No unauthenticated caller can write outside its own Job folder; no stored credential reaches a browser client; every base image and action is pinned | Stages 13, 16, 17, 18 exit criteria; R6; R11 |
@@ -255,7 +255,7 @@ adds mutation testing on each stage's changed files.
 | 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | DONE (2026-12-04; spec amended 2026-12-05) | [stage](stages/6/stage.md) |
 | R2 | Review: Stages 4–6 (Tier 2) | DONE (2026-12-04) | [stage](stages/R2/stage.md) |
 | 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | DONE (2026-12-05) | [stage](stages/6b/stage.md) |
-| 7 | B2 — GUI form and run guards (defect) | NOT STARTED | [stage](stages/7/stage.md) |
+| 7 | B2 — GUI form and run guards (defect) | AWAITING APPROVAL | [stage](stages/7/stage.md) |
 | 8 | B3 — CLI gates and Session commands (defect) | NOT STARTED | [stage](stages/8/stage.md) |
 | R3 | Review: Stages 6b–8 (Tier 2) | NOT STARTED | [stage](stages/R3/stage.md) |
 | 9 | D3 — persisted Job run record: the Revision each completed run used (structural) | NOT STARTED | [stage](stages/9/stage.md) |

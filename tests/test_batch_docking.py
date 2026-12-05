@@ -213,10 +213,10 @@ def test_empty_ligand_folder_raises_runtime_error(tmp_path):
     assert any("No ligand files found" in e for e in results["errors"])
 
 
-def test_ligand_folder_same_basename_in_different_subdirs_raises(tmp_path):
+def test_ligand_folder_same_basename_in_different_subdirs_keeps_both(tmp_path):
     """A recursive scan can find two files sharing a basename in different
-    subdirectories -- execute_workflow must raise rather than silently let
-    one overwrite the other in the shared downloads dir."""
+    subdirectories: both are copied, the second under ``ATP__2``, so neither
+    overwrites the other and both can be docked."""
     ligand_dir = tmp_path / "ligands"
     sub_a = ligand_dir / "batch_a"
     sub_b = ligand_dir / "batch_b"
@@ -239,6 +239,11 @@ def test_ligand_folder_same_basename_in_different_subdirs_raises(tmp_path):
     }
     results = orchestrator.execute_workflow(workflow, job_id="folder_collision_test")
 
-    assert results["status"] == "failed"
-    assert any("collision" in e.lower() for e in results["errors"])
+    assert results["status"] == "completed", results["errors"]
+    local = output_base / "folder_collision_test" / "local" / "ligands"
+    assert (local / "ATP.sdf").read_text() == "FROM_A\n"
+    assert (local / "ATP__2.sdf").read_text() == "FROM_B\n"
+    step = results["results"]["get_input_files"]
+    assert [Path(p).name for p in step["ligand_paths"]] == ["ATP.sdf", "ATP__2.sdf"]
+    assert [(r["ligand_id"], r["renamed_from"]) for r in step["input_renames"]] == [("ATP__2", "ATP")]
     assert not (output_base / "folder_collision_test" / "downloads" / "ATP.sdf").exists()

@@ -13,8 +13,9 @@ import time
 import traceback
 import uuid
 import requests
-from typing import Any, Callable, Dict, List, Optional
-from pathlib import Path
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Optional, Sequence
+from pathlib import Path, PurePath
 
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM
 from common.docking_stop import (
@@ -113,6 +114,65 @@ def skipped_ligand_notes(results: Optional[Dict[str, Any]]) -> List[str]:
     """
     step = ((results or {}).get("results") or {}).get("get_input_files") or {}
     return _skipped_ligand_lines(step.get("failed_ligands") or [])
+
+
+@dataclass(frozen=True)
+class LigandAllocation:
+    """Where one ligand input goes and the id it is docked as.
+
+    ``destination`` is ``Path(source)`` for a downloaded ligand (it is already in the Job
+    folder); ``renamed_from`` is the source's own stem when ``ligand_id`` had to differ from it.
+    """
+
+    source: str
+    destination: Path
+    ligand_id: str
+    renamed_from: Optional[str]
+
+
+def allocate_ligand_inputs(
+    downloaded: Sequence[str], local: Sequence[str], dest_dir: Path
+) -> List[LigandAllocation]:
+    """One allocation per entry of *downloaded*, then of *local*, in that order.
+
+    Every ligand is docked under its file's stem, and the preparer and moldina-runner refuse two
+    ligands sharing one, so the Workflow decides the ids before anything is copied. Downloaded
+    ligands claim their stems first: they are the ids the user typed. A local file whose stem is
+    already taken by a different source gets ``__2``, ``__3``, ... (the receptor preparer's
+    convention), and its copy in *dest_dir* is named after that id. Stems are compared
+    case-insensitively, because the shared volume can sit on a case-insensitive filesystem.
+    The same resolved source listed twice maps to one allocation.
+    """
+    taken: set = set()
+    by_source: Dict[str, LigandAllocation] = {}
+    allocations: List[LigandAllocation] = []
+
+    def claim(stem: str) -> str:
+        name, n = stem, 1
+        while name.casefold() in taken:
+            n += 1
+            name = f"{stem}__{n}"
+        taken.add(name.casefold())
+        return name
+
+    for kind, sources in (("downloaded", downloaded), ("local", local)):
+        for source in sources:
+            key = source if kind == "downloaded" else str(Path(source).resolve())
+            if key not in by_source:
+                stem = PurePath(source).stem
+                ligand_id = claim(stem)
+                if kind == "downloaded":
+                    destination = Path(source)
+                else:
+                    destination = Path(dest_dir) / f"{ligand_id}{PurePath(source).suffix}"
+                by_source[key] = LigandAllocation(
+                    source=source,
+                    destination=destination,
+                    ligand_id=ligand_id,
+                    renamed_from=stem if ligand_id != stem else None,
+                )
+            allocations.append(by_source[key])
+    return allocations
 
 
 class WorkflowOrchestrator:
@@ -259,27 +319,30 @@ class WorkflowOrchestrator:
         return self.normalize_path(str(dest))
 
     def _copy_local_inputs(self, source_paths: List[str], dest_dir: Path) -> List[str]:
-        """Copy multiple user-supplied local files into the job's downloads dir.
+        """Copy local ligand files into *dest_dir*; return their container paths, in order.
 
-        Raises RuntimeError if two *different* source files would collide on
-        the same destination basename -- silently letting one overwrite the
-        other would corrupt the docking inputs with no indication anything
-        went wrong. The same source path appearing twice (e.g. the user
-        intentionally lists one file twice) is not a collision -- it copies
-        to the same destination idempotently.
+        Two different sources sharing a stem are both kept: the later one is copied under
+        ``<stem>__<n>`` (:func:`allocate_ligand_inputs`). The same source listed twice is
+        copied once and returned twice.
         """
-        claimed: Dict[str, str] = {}  # basename -> resolved source path that claimed it
-        for source_path in source_paths:
-            name = Path(source_path).name
-            resolved = str(Path(source_path).resolve())
-            if name in claimed and claimed[name] != resolved:
-                raise RuntimeError(
-                    f"Local ligand filename collision: both {claimed[name]} and "
-                    f"{source_path} would be copied to the same destination "
-                    f"filename '{name}'. Rename one of the files and try again."
-                )
-            claimed[name] = resolved
-        return [self._copy_local_input(f, dest_dir) for f in source_paths]
+        return self._copy_allocated(allocate_ligand_inputs([], source_paths, dest_dir))
+
+    def _copy_allocated(self, allocations: Sequence[LigandAllocation]) -> List[str]:
+        """Copy each local allocation to its destination; downloads stay where they are."""
+        paths: List[str] = []
+        copied: set = set()
+        for allocation in allocations:
+            if Path(allocation.source) == allocation.destination:
+                paths.append(allocation.source)
+                continue
+            if allocation.destination not in copied:
+                src = Path(allocation.source)
+                if not src.is_file():
+                    raise RuntimeError(f"Local input file not found: {allocation.source}")
+                shutil.copy(src, allocation.destination)
+                copied.add(allocation.destination)
+            paths.append(self.normalize_path(str(allocation.destination)))
+        return paths
 
     def normalize_path(self, path: str) -> str:
         """
@@ -414,10 +477,16 @@ class WorkflowOrchestrator:
                     logger.info("STEP 1: Getting input files")
                     logger.info("="*80)
                 
+                # RCSB downloads and local copies live apart, and the protein apart from the
+                # ligands, so no input can overwrite another on the way in.
                 download_dir = job_dir / "downloads"
                 ensure_shared_directory(download_dir)
 
                 local_protein_file = params.get("protein_file")
+                if not local_protein_file and not params.get("protein_id"):
+                    raise RuntimeError(
+                        "No protein given: set protein_id (an RCSB PDB ID) or protein_file (a local file)"
+                    )
 
                 ligand_folder = params.get("ligand_folder")
                 if ligand_folder:
@@ -462,10 +531,35 @@ class WorkflowOrchestrator:
                 skipped = _skipped_ligand_lines(download_result.get("failed_ligands") or []) if needs_remote_ligands else []
 
                 if local_protein_file:
-                    protein_path = self._copy_local_input(local_protein_file, download_dir)
+                    local_protein_dir = ensure_shared_directory(job_dir / "local" / "protein")
+                    protein_path = self._copy_local_input(local_protein_file, local_protein_dir)
+                if not protein_path:
+                    raise RuntimeError(
+                        f"The download returned no protein for protein_id {params.get('protein_id')!r}; "
+                        "check the PDB ID or give protein_file instead"
+                    )
 
-                local_ligand_paths = self._copy_local_inputs(local_ligand_files, download_dir)
-                ligand_paths = downloaded_ligand_paths + local_ligand_paths
+                local_ligand_dir = job_dir / "local" / "ligands"
+                if local_ligand_files:
+                    ensure_shared_directory(local_ligand_dir)
+                allocations = allocate_ligand_inputs(downloaded_ligand_paths, local_ligand_files, local_ligand_dir)
+                ligand_paths = self._copy_allocated(allocations)
+                input_renames: List[Dict[str, str]] = []
+                for allocation in allocations:
+                    rename = {
+                        "source": allocation.source,
+                        "ligand_id": allocation.ligand_id,
+                        "renamed_from": allocation.renamed_from,
+                    }
+                    if allocation.renamed_from and rename not in input_renames:
+                        input_renames.append(rename)
+                for rename in input_renames:
+                    note = (
+                        f"{rename['source']} is docked as {rename['ligand_id']}: another input "
+                        f"already uses the name {rename['renamed_from']}"
+                    )
+                    self._step_print(f"   ⚠️ {note}")
+                    append_job_log(job_dir, "WARNING", note)
                 if skipped and not ligand_paths:
                     raise RuntimeError("No ligand could be downloaded from RCSB: " + "; ".join(skipped))
                 if skipped:
@@ -477,6 +571,7 @@ class WorkflowOrchestrator:
                     **download_result,
                     "protein_path": protein_path,
                     "ligand_paths": ligand_paths,
+                    "input_renames": input_renames,
                     "status": download_result.get("status", "ok"),
                 }
                 results["services_executed"].append("get_input_files")
@@ -568,12 +663,15 @@ class WorkflowOrchestrator:
                 if not self.workflow_state.get("protein_file"):
                     raise RuntimeError("No protein file available for preparation")
                 
+                # Its own folder: a receptor sharing a stem with a ligand would otherwise
+                # replace that ligand's prepared/<stem>.pdbqt.
+                receptor_dir = ensure_shared_directory(prepared_dir / "receptor")
                 prepare_protein_result = self.call_mcp_tool(
                     self.services["protein_preparer"],
                     "prepare_proteins",
                     {
                         "protein_paths": [self.workflow_state["protein_file"]],  # Already in container format
-                        "output_dir": self.normalize_path(prepared_dir),
+                        "output_dir": self.normalize_path(receptor_dir),
                         "ph": params.get("ph", 7.4),
                         "add_hydrogens": params.get("add_hydrogens", True),
                         "remove_waters": params.get("remove_waters", True)

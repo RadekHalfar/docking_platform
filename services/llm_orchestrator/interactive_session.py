@@ -73,7 +73,7 @@ SAVED_RESULTS_DIRNAME = "saved_results"
 _MAX_BUNDLE_NAME_LEN = 64
 _VALID_BUNDLE_NAME_RE = re.compile(rf"^[A-Za-z0-9][A-Za-z0-9._-]{{0,{_MAX_BUNDLE_NAME_LEN - 1}}}$")
 _RESERVED_NAMES: frozenset = frozenset(
-    {"checkpoints", "latest", "downloads", "prepared", "docking_results", "visualization"}
+    {"checkpoints", "latest", "downloads", "local", "prepared", "docking_results", "visualization"}
 )
 
 

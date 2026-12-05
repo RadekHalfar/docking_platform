@@ -286,7 +286,7 @@ def test_local_protein_copied_to_job_dir(tmp_path):
     }
     orchestrator.execute_workflow(workflow, job_id="copy_test")
 
-    copied = output_base / "copy_test" / "downloads" / "6lu7.pdb"
+    copied = output_base / "copy_test" / "local" / "protein" / "6lu7.pdb"
     assert copied.exists()
     assert copied.read_text() == "HEADER\n"
 
@@ -309,9 +309,9 @@ def test_missing_local_protein_file_raises_runtime_error(tmp_path):
     assert any("not found" in e for e in results["errors"])
 
 
-def test_ligand_basename_collision_raises_instead_of_overwriting(tmp_path):
-    """Two different source files sharing a basename must never silently
-    overwrite one another in the shared downloads dir."""
+def test_ligand_basename_collision_keeps_both_files(tmp_path):
+    """Two different source files sharing a basename never overwrite one
+    another: the second is copied as ATP__2 and the rename is recorded."""
     dir_a = tmp_path / "a"
     dir_b = tmp_path / "b"
     dir_a.mkdir()
@@ -323,7 +323,7 @@ def test_ligand_basename_collision_raises_instead_of_overwriting(tmp_path):
 
     output_base = tmp_path / "out"
     orchestrator = WorkflowOrchestrator(output_base=str(output_base))
-    orchestrator.call_mcp_tool = Mock(return_value={"protein_path": None, "ligand_paths": []})
+    orchestrator.call_mcp_tool = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
 
     workflow = {
         "services": ["get_input_files"],
@@ -335,11 +335,14 @@ def test_ligand_basename_collision_raises_instead_of_overwriting(tmp_path):
     }
     results = orchestrator.execute_workflow(workflow, job_id="collision_test")
 
-    assert results["status"] == "failed"
-    assert any("collision" in e.lower() for e in results["errors"])
-    assert any(str(ligand_a) in e and str(ligand_b) in e for e in results["errors"])
-    # Neither file should have been copied -- the collision check runs before any copy.
-    assert not (output_base / "collision_test" / "downloads" / "ATP.sdf").exists()
+    assert results["status"] == "completed", results["errors"]
+    local = output_base / "collision_test" / "local" / "ligands"
+    assert (local / "ATP.sdf").read_text() == "FROM_A\n"
+    assert (local / "ATP__2.sdf").read_text() == "FROM_B\n"
+    renames = results["results"]["get_input_files"]["input_renames"]
+    assert [(r["source"], r["ligand_id"], r["renamed_from"]) for r in renames] == [
+        (str(ligand_b), "ATP__2", "ATP")
+    ]
 
 
 def test_same_ligand_path_listed_twice_is_not_a_collision(tmp_path):
@@ -349,7 +352,7 @@ def test_same_ligand_path_listed_twice_is_not_a_collision(tmp_path):
 
     output_base = tmp_path / "out"
     orchestrator = WorkflowOrchestrator(output_base=str(output_base))
-    orchestrator.call_mcp_tool = Mock(return_value={"protein_path": None, "ligand_paths": []})
+    orchestrator.call_mcp_tool = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
 
     workflow = {
         "services": ["get_input_files"],
@@ -362,7 +365,7 @@ def test_same_ligand_path_listed_twice_is_not_a_collision(tmp_path):
     results = orchestrator.execute_workflow(workflow, job_id="duplicate_path_test")
 
     assert results["status"] == "completed"
-    copied = output_base / "duplicate_path_test" / "downloads" / "ATP.sdf"
+    copied = output_base / "duplicate_path_test" / "local" / "ligands" / "ATP.sdf"
     assert copied.exists()
     assert copied.read_text() == "$$$$\n"
 
@@ -376,7 +379,7 @@ def test_distinct_ligand_basenames_are_unaffected(tmp_path):
 
     output_base = tmp_path / "out"
     orchestrator = WorkflowOrchestrator(output_base=str(output_base))
-    orchestrator.call_mcp_tool = Mock(return_value={"protein_path": None, "ligand_paths": []})
+    orchestrator.call_mcp_tool = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
 
     workflow = {
         "services": ["get_input_files"],
@@ -389,6 +392,7 @@ def test_distinct_ligand_basenames_are_unaffected(tmp_path):
     results = orchestrator.execute_workflow(workflow, job_id="distinct_names_test")
 
     assert results["status"] == "completed"
-    downloads = output_base / "distinct_names_test" / "downloads"
-    assert (downloads / "ATP.sdf").exists()
-    assert (downloads / "HEM.sdf").exists()
+    local = output_base / "distinct_names_test" / "local" / "ligands"
+    assert (local / "ATP.sdf").exists()
+    assert (local / "HEM.sdf").exists()
+    assert results["results"]["get_input_files"]["input_renames"] == []

@@ -100,7 +100,8 @@ def interpret_step(step: str, result: Optional[Mapping[str, Any]]) -> StepOutcom
     """
     if not isinstance(result, Mapping):
         return StepOutcome(step=step, status=OK, notes=())
-    status = result.get("status") if isinstance(result.get("status"), str) else OK
+    raw_status = result.get("status")
+    status = raw_status if isinstance(raw_status, str) else OK
     if step == "get_input_files":
         notes = _download_notes(result)
     elif step in _ENTRIES_KEY:

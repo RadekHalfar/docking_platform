@@ -548,7 +548,7 @@ class WorkflowOrchestrator:
                     ensure_shared_directory(local_ligand_dir)
                 allocations = allocate_ligand_inputs(downloaded_ligand_paths, local_ligand_files, local_ligand_dir)
                 ligand_paths = self._copy_allocated(allocations)
-                input_renames: List[Dict[str, str]] = []
+                input_renames: List[Dict[str, Optional[str]]] = []
                 for allocation in allocations:
                     rename = {
                         "source": allocation.source,
@@ -560,13 +560,14 @@ class WorkflowOrchestrator:
                 if skipped and not ligand_paths:
                     raise RuntimeError("No ligand could be downloaded from RCSB: " + "; ".join(skipped))
 
-                results["results"]["get_input_files"] = {
+                input_step: Dict[str, Any] = {
                     **download_result,
                     "protein_path": protein_path,
                     "ligand_paths": ligand_paths,
                     "input_renames": input_renames,
                     "status": download_result.get("status", "ok"),
                 }
+                results["results"]["get_input_files"] = input_step
                 results["services_executed"].append("get_input_files")
 
                 self.workflow_state["protein_file"] = protein_path
@@ -580,7 +581,7 @@ class WorkflowOrchestrator:
                 else:
                     ligand_source = "RCSB download"
                 self._report_step(
-                    "get_input_files", results["results"]["get_input_files"],
+                    "get_input_files", input_step,
                     f"Got protein ({protein_source}) and "
                     f"{len(self.workflow_state['ligand_files'])} ligand(s) ({ligand_source})",
                     job_dir,

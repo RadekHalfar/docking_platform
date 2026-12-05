@@ -43,7 +43,7 @@ def ensure_directory(path: str) -> Path:
     return dir_path
 
 
-def ensure_shared_directory(path: str) -> Path:
+def ensure_shared_directory(path: "str | os.PathLike[str]") -> Path:
     """Ensure a directory exists and is writable by every service container.
 
     Use this (instead of :func:`ensure_directory`) only for directories under

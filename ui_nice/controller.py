@@ -30,21 +30,14 @@ from nicegui import background_tasks, run
 
 from ui import orchestrator_bridge
 from ui.core import box_picker, run_control, save_results
-from ui.core.state import GuiSession, Outcome, reply
+from ui.core.state import DELETING, SAVING, GuiSession, Outcome, reply
+
+__all__ = ["DELETING", "SAVING", "PageController", "View"]
 
 logger = logging.getLogger(__name__)
 
 # How often a client's timer checks its background jobs. Tests shorten it.
 POLL_INTERVAL_S = 1.0
-
-# controller.busy while a save copies the results, or a session is deleted.
-SAVING = "Saving results..."
-DELETING = "Deleting session..."
-# Why the actions that change the session are off while busy.
-_BUSY_REASONS = {
-    SAVING: "Results are being saved — wait for that",
-    DELETING: "A session is being deleted — wait for that",
-}
 
 # The chat's reply when a run command staged a redock plan: the button has
 # only the dialog, but a chat message should get an answer.
@@ -75,13 +68,6 @@ class PageController:
         # Why the box picker's last Load didn't start, (message, severity),
         # shown under its button until the next action.
         self.picker_message: Optional[tuple[str, str]] = None
-        # What runs in the background (SAVING, DELETING), or None. While
-        # set, the chat input and the actions that would change the session
-        # it works on are off: Run, New Session and Reset, and the Sessions
-        # tab's Load, Delete and Restore revision (blocked_reason) -- else a
-        # Delete during a save removes the job dir under the copy, and a Load
-        # swaps the session it reports to.
-        self.busy: Optional[str] = None
         # True while views write the state into their widgets: NiceGUI fires
         # a widget's change handler on a programmatic change too, and the
         # handlers ignore those (the state already holds the value).
@@ -91,6 +77,21 @@ class PageController:
         self.show_results: Optional[Callable[[], None]] = None
         # Geometry commands are applied one at a time, in the order sent.
         self._geometry_lock = asyncio.Lock()
+
+    @property
+    def busy(self) -> Optional[str]:
+        """What runs in the background (SAVING, DELETING), or None: the
+        state's ``busy``. While set, the chat input and the actions that
+        would change the session it works on are off: Run, Confirm redock,
+        Save Session, New Session and Reset, and the Sessions tab's Load,
+        Delete and Restore revision (blocked_reason) -- else a Delete during
+        a save removes the job dir under the copy, and a Load swaps the
+        session it reports to."""
+        return self.state.busy
+
+    @busy.setter
+    def busy(self, value: Optional[str]) -> None:
+        self.state.busy = value
 
     def bridge_factory(self):
         """A new docking bridge. Looked up at call time, so a test that swaps
@@ -111,11 +112,7 @@ class PageController:
     def blocked_reason(self) -> Optional[str]:
         """Why the actions that change or replace the session are off -- a
         run going in this client, or background work (:attr:`busy`) -- or None."""
-        if run_control.active_bridge_job_id(self.state) is not None:
-            return "A session is running — Stop it"
-        if self.busy is not None:
-            return _BUSY_REASONS[self.busy]
-        return None
+        return run_control.blocked_reason(self.state)
 
     def start_action(self) -> None:
         """Called first by every action handler: an earlier action's

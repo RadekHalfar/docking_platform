@@ -24,6 +24,15 @@ GREETING_MESSAGE = {
 
 DEFAULT_INPUT_MODE = "local_files"
 
+# GuiSession.busy while a results bundle is copied, or a session deleted.
+SAVING = "Saving results..."
+DELETING = "Deleting session..."
+# Why the actions that change the session are off while busy.
+BUSY_REASONS = {
+    SAVING: "Results are being saved — wait for that",
+    DELETING: "A session is being deleted — wait for that",
+}
+
 
 def form_defaults(worker_cap: WorkerCap) -> Dict[str, Any]:
     """The parameter form's fields and their empty values, under the
@@ -102,6 +111,10 @@ class GuiSession:
     # Geometry chat commands ("center", "box_size") waiting for a receptor
     # prep job, in the order given; None when nothing is waiting.
     pending_geometry_targets: Optional[Tuple[str, ...]] = None
+    # Background work on this client's sessions (SAVING, DELETING), or None.
+    # While set, the actions that would change the session it works on are
+    # refused (ui.core.run_control.blocked_reason).
+    busy: Optional[str] = None
 
     def __post_init__(self) -> None:
         for key, default in {**self.form_defaults, "input_mode": DEFAULT_INPUT_MODE}.items():

@@ -9,6 +9,7 @@ GUI tests swap it for a fake, and the GUI owns which class it runs.
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -19,10 +20,14 @@ from services.llm_orchestrator.step_outcome import outcome_notes
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, with_default_parameters
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
 from ui.core.form import clear_box_picker_state, sync_form_into_params
-from ui.core.state import Outcome, reply
+from ui.core.state import BUSY_REASONS, Outcome, reply
 from ui.job_history import JOB_NAME_MAX_CHARS, escape_markdown
 
+logger = logging.getLogger(__name__)
+
 BridgeFactory = Callable[[], Any]
+
+RUNNING_REASON = "A session is running — Stop it"
 
 
 def active_bridge_job_id(state) -> Optional[str]:
@@ -51,9 +56,41 @@ def any_bridge_running(state) -> bool:
     return any(b is not None and b.is_running() for b in (state.bridge, state.box_picker_bridge))
 
 
+def blocked_reason(state) -> Optional[str]:
+    """Why the actions that change or replace the session are refused -- a
+    run going in this client, or background work (``state.busy``) -- or
+    None. Run, Confirm redock and Save Session check it themselves; the GUI
+    also disables their buttons with it."""
+    bridge = state.bridge
+    if bridge is not None and bridge.is_running():
+        return RUNNING_REASON
+    if state.busy is not None:
+        return BUSY_REASONS[state.busy]
+    return None
+
+
+def _start(bridge_factory: BridgeFactory, workflow: dict, job_id: str, output_base: Path, **kwargs):
+    """A started bridge, or None when the start failed (logged with its
+    traceback). Only a failed thread start (RuntimeError) or I/O (OSError)
+    is caught; anything else is a programming error and propagates."""
+    bridge = bridge_factory()
+    try:
+        bridge.start_workflow(workflow, job_id, str(output_base), **kwargs)
+    except (RuntimeError, OSError):
+        logger.exception("could not start the run of %s", job_id)
+        return None
+    return bridge
+
+
 def run_docking(state, output_base: Path, bridge_factory: BridgeFactory) -> Outcome:
     """"Run Docking": start a new job, or -- with a session active -- stage
-    a redock plan for confirmation (:func:`plan_redock`)."""
+    a redock plan for confirmation (:func:`plan_redock`). Refused while
+    :func:`blocked_reason` gives a reason. The run state (job id, the
+    session's activation, the bridge) is assigned only once the run has
+    started."""
+    blocked = blocked_reason(state)
+    if blocked is not None:
+        return Outcome(error=f"{blocked} before docking again.")
     # NOTE (known limitation): this, confirm_redock() and save_session() do their file work
     # (validation's file checks, WorkflowStateManager init, checkpoint,
     # job.log) inline: 150-600 ms per click on a Docker Desktop bind mount,
@@ -71,13 +108,6 @@ def run_docking(state, output_base: Path, bridge_factory: BridgeFactory) -> Outc
     if session.has_active_job():
         return plan_redock(state, params)
 
-    # A brand-new job is about to start -- any box-picker receptor loaded
-    # for a previous (unrelated) protein/session no longer applies. Without
-    # this, a geometry chat command would keep preferring that stale path
-    # over this new job's own prepare_protein result once it completes,
-    # silently computing geometry from the wrong protein.
-    clear_box_picker_state(state)
-
     # Always include visualization — it runs after docking and produces the PNG.
     services = list(WORKFLOW_STEPS)
     try:
@@ -92,21 +122,31 @@ def run_docking(state, output_base: Path, bridge_factory: BridgeFactory) -> Outc
 
     job_id = generate_job_id()
     job_name = state.form.get("param_job_name", "").strip()[:JOB_NAME_MAX_CHARS]
+
+    state_manager = WorkflowStateManager(Path(output_base) / job_id)
+    state_manager.save_parameters_checkpoint(validated["parameters"], source="initial_parse")
+    state_manager.clear_draft_parameters()
+
+    bridge = _start(
+        bridge_factory, validated, job_id, output_base, job_name=job_name, state_manager=state_manager
+    )
+    if bridge is None:
+        # The new Job folder keeps its one checkpoint; with no
+        # workflow_results.json the Sessions listing never shows it.
+        return Outcome(error="Could not start the run — see the log for details.")
+
+    # A brand-new job has started -- any box-picker receptor loaded for a
+    # previous (unrelated) protein/session no longer applies. Without this,
+    # a geometry chat command would keep preferring that stale path over
+    # this new job's own prepare_protein result once it completes, silently
+    # computing geometry from the wrong protein.
+    clear_box_picker_state(state)
     state.job_id = job_id
     state.job_name = job_name
     state.viewed_job_id = job_id
     state.job_done = False
     state.run_log = []
-
-    state_manager = WorkflowStateManager(Path(output_base) / job_id)
-    state_manager.save_parameters_checkpoint(validated["parameters"], source="initial_parse")
-    state_manager.clear_draft_parameters()
     session.activate(job_id, state_manager)
-
-    bridge = bridge_factory()
-    bridge.start_workflow(
-        validated, job_id, str(output_base), job_name=job_name, state_manager=state_manager
-    )
     state.bridge = bridge
 
     reply(state, f"Starting docking session `{job_id}`...")
@@ -176,7 +216,11 @@ def plan_redock(state, params: dict) -> Outcome:
 
 
 def confirm_redock(state, output_base: Path, bridge_factory: BridgeFactory) -> Outcome:
-    """"Confirm redock": run the staged plan."""
+    """"Confirm redock": run the staged plan. Refused while
+    :func:`blocked_reason` gives a reason; the plan then stays staged."""
+    blocked = blocked_reason(state)
+    if blocked is not None:
+        return Outcome(error=f"{blocked} before redocking.")
     pending = state.pending_rerun
     state.pending_rerun = None
     if not pending:
@@ -193,18 +237,18 @@ def confirm_redock(state, output_base: Path, bridge_factory: BridgeFactory) -> O
 
     rerun_workflow = {"services": pending["steps"], "parameters": pending["params"]}
 
+    bridge = _start(
+        bridge_factory, rerun_workflow, session.job_id, output_base,
+        job_name=state.job_name, state_manager=session.state_manager,
+    )
+    if bridge is None:
+        # The plan is gone, but its checkpoint stays and
+        # pending_changed_params keeps it plannable on the next Run.
+        return Outcome(error="Could not start the redock — see the log for details.")
+
     state.job_done = False
     state.run_log = []
     state.viewed_job_id = session.job_id
-
-    bridge = bridge_factory()
-    bridge.start_workflow(
-        rerun_workflow,
-        session.job_id,
-        str(output_base),
-        job_name=state.job_name,
-        state_manager=session.state_manager,
-    )
     state.bridge = bridge
 
     reply(state, f"Redocking `{session.job_id}` — steps: {', '.join(pending['steps'])}...")
@@ -233,7 +277,11 @@ def save_session(state) -> Outcome:
 
     With nothing changed against the checkpoint, any earlier draft is
     dropped: Load prefers a draft, so a stale one would bring back an edit
-    the form has since been set back from."""
+    the form has since been set back from. Refused while
+    :func:`blocked_reason` gives a reason."""
+    blocked = blocked_reason(state)
+    if blocked is not None:
+        return Outcome(error=f"{blocked} before saving the session.")
     session = state.interactive_session
     if not session.has_active_job():
         return Outcome()

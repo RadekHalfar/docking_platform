@@ -310,7 +310,9 @@ class SetupView:
             "Start docking, or redock the active session with the changed parameters."
             if idle else f"{blocked} before docking again."
         )
-        self.save_button.set_enabled(has_job)
+        # Save Session writes a draft into the session's folder: off while a
+        # run, a save or a delete works on it (run_control refuses it too).
+        self.save_button.set_enabled(has_job and idle)
         self.new_button.set_enabled(has_job and idle)
         self.new_tip.set_text(
             "Keep your parameters, start a fresh session."

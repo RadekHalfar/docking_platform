@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 8 IN PROGRESS: build slices 1–8 test-first until `tests/acceptance/8` passes, then /close-stage 8. Open items: rotate the OpenAI key in `.env` and fix the harness's LLM override (`.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`); rebuild the `:latest` images (they predate Stage 3's chemistry dependencies); `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`; `.scratch/stage7-findings/issues/01-failed-start-leaves-a-job-folder.md` (taken into Stage 8's scope).
+**Next step:** Stage 8 IN PROGRESS: all 8 slices built and committed; `tests/acceptance/8` and `tests/characterization/8` pass (187). Blocked on the owner: Stage 6's frozen `test_the_cli_box_size_prompt_refuses_a_non_positive_size` scripts the `[10, 20, 30]` default centre that Stage 8 removes (R0-48), so it fails; proposed fix needs `/amend-acceptance 6`. Then /close-stage 8. Open items: rotate the OpenAI key in `.env` and fix the harness's LLM override (`.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`); rebuild the `:latest` images (they predate Stage 3's chemistry dependencies); `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`; `.scratch/stage7-findings/issues/01-failed-start-leaves-a-job-folder.md` (taken into Stage 8's scope).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

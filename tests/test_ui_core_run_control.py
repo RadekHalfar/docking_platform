@@ -367,10 +367,11 @@ def test_a_completed_run_names_the_ligands_it_could_not_download(state):
     )
 
 
-def test_finished_bridge_with_unknown_status_waits(state):
+def test_finished_bridge_with_unknown_status_ends_as_failed(state):
     state.bridge = FakeBridge(result={"status": "running"})
     run_control.process_docking_bridge(state)
-    assert state.job_done is False
+    assert state.job_done is True
+    assert state.messages[-1]["content"] == "Workflow failed: the run ended with status 'running'."
 
 
 @pytest.mark.parametrize("status, cleared", [("completed", True), ("cancelled", False), ("failed", False)])

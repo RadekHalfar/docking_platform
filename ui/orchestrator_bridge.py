@@ -1,10 +1,13 @@
 """Thread-safe wrapper for running execute_workflow() in the background."""
+import logging
 import queue
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from common.docking_stop import request_docking_stop
+
+logger = logging.getLogger(__name__)
 
 
 class OrchestratorBridge:
@@ -87,8 +90,15 @@ class OrchestratorBridge:
                 cancel_event=cancel_event,
             )
             self._result = result
-        except Exception as exc:
-            self._error = str(exc)
+        except BaseException as exc:
+            # The thread's boundary: every failure is recorded with a message
+            # that is never empty (an empty one would read as "no error") and
+            # logged with its traceback. SystemExit / KeyboardInterrupt are
+            # re-raised once recorded.
+            logger.exception("workflow %s failed", job_id)
+            self._error = str(exc) or type(exc).__name__
+            if not isinstance(exc, Exception):
+                raise
 
     def _log_message(self, message: str) -> None:
         """Queue *message* one line at a time -- the same lines ``print()``
@@ -134,4 +144,5 @@ class OrchestratorBridge:
         return self._result
 
     def get_error(self) -> Optional[str]:
+        """Why the run failed -- never empty once it raised -- or None."""
         return self._error

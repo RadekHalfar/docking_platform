@@ -304,8 +304,12 @@ def process_docking_bridge(state) -> bool:
         outcome_message = "Session stopped."
     elif status == "failed":
         outcome_message = "Workflow failed: " + ("; ".join(result.get("errors", [])) or "unknown error")
+    elif result is None:
+        # Finished with neither a result nor an error: still an ending the
+        # user must see, never a run left looking "running".
+        outcome_message = "Workflow failed: the run ended without a result."
     else:
-        return bool(lines)
+        outcome_message = f"Workflow failed: the run ended with status {status!r}."
     state.job_done = True
     reply(state, outcome_message)
     return True

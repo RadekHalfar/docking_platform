@@ -225,13 +225,16 @@ def process_box_picker_bridge(
         failure_detail = "; ".join(result.get("errors", [])) or "unknown error"
         panel_error = "Could not prepare receptor: " + failure_detail
         failure = f"Could not fetch the protein: {failure_detail}"
-    # NOTE (known gap): any other ending -- "cancelled", or no result and no
-    # error -- clears a pending geometry command without a chat reply,
-    # though the user was told "I'll set this". Unreachable today: nothing
-    # stops the prep job, so it never ends "cancelled", and a missing result
-    # always comes with an error. Fix if a Stop is added for the prep
-    # job: add an else branch that sets *failure* (e.g. "Receptor
-    # preparation was stopped -- could not set this.") and test it.
+    elif result and result.get("status") == "cancelled":
+        panel_error = "Receptor preparation was stopped."
+        failure = "Receptor preparation was stopped -- could not set this."
+    elif result is None:
+        panel_error = "Receptor preparation ended without a result."
+        failure = "Receptor preparation ended without a result -- could not set this."
+    else:
+        status = result.get("status")
+        panel_error = f"Receptor preparation ended with status {status!r}."
+        failure = f"Receptor preparation ended with status {status!r} -- could not set this."
     if panel_error:
         state.box_picker_error = panel_error
     if pending_targets and failure:

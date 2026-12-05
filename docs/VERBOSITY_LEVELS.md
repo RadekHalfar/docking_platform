@@ -48,6 +48,9 @@ python nlp_orchestrator.py --verbose low "Download 6lu7 and ATP, prepare and doc
 - Brief success/failure messages
 - No internal service logging
 - Ideal for production workflows and demos
+- A Step that reports problems (a `partial` or `failed` status, skipped ligands, a fallback)
+  prints `⚠️` with one indented line per problem instead of `✅`, and the run then ends with
+  `⚠️ WORKFLOW COMPLETED WITH WARNINGS`
 
 ## Normal Verbosity
 

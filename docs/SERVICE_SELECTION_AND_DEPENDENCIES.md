@@ -155,7 +155,7 @@ User: "Show results of docking"
   "protein_paths": [                   // From get_input_files service
     "/app/downloads/6lu7.pdb"
   ],
-  "output_dir": "/app/prepared",       // Where to save prepared file
+  "output_dir": "/app/prepared/receptor", // The orchestrator keeps the receptor apart from the ligands
   "ph": 7.4,                           // Protonation pH
   "add_hydrogens": true,               // Add explicit hydrogens
   "remove_waters": true                // Remove water molecules
@@ -169,8 +169,8 @@ User: "Show results of docking"
     {
       "id": "6lu7",
       "input_path": "/app/downloads/6lu7.pdb",
-      "pdb_path": "/app/prepared/6lu7_prepared.pdb",
-      "pdbqt_path": "/app/prepared/6lu7.pdbqt",
+      "pdb_path": "/app/prepared/receptor/6lu7_prepared.pdb",
+      "pdbqt_path": "/app/prepared/receptor/6lu7.pdbqt",
       "initial_atoms": 2367,
       "final_atoms": 4897,
       "conversion_method": "manual_rigid",
@@ -192,7 +192,7 @@ User: "Show results of docking"
 **Input Parameters:**
 ```json
 {
-  "receptor_path": "/app/prepared/6lu7.pdbqt",     // From protein preparation
+  "receptor_path": "/app/prepared/receptor/6lu7.pdbqt", // From protein preparation
   "ligand_paths": [                                // From ligand preparation
     "/app/prepared/ATP.pdbqt",
     "/app/prepared/HEM.pdbqt"

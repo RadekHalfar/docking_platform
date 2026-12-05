@@ -1,8 +1,9 @@
 # Stage 1 — T: tooling and test foundations
 
-Status: AWAITING APPROVAL
+Status: DONE (2026-12-02)
 Accepted 2026-12-02 (owner: /accept-stage 1 accepted, after F1 was fixed and the real-data check rerun on 33721cb)
 Acceptance amended 2026-12-05: the ratchet count check (A31) asserts at most 7 import-linter exceptions, not exactly 7 (Q6 "can only shrink"; Stage 6b deleted one; owner decision).
+Design re-approved 2026-12-05 (owner: /approve-stage 1 after the amendment; nothing to build, the amended check passes, so the stage returns to DONE).
 <!-- NOT STARTED · DESIGNING · AWAITING APPROVAL · IN PROGRESS · AWAITING ACCEPTANCE · BLOCKED (reason) · DONE (YYYY-MM-DD) -->
 
 Kind: **tooling** · Module: M4 · Closes: R0-10, R0-40, R0-42, R0-49, R0-80, R0-81, R0-82, R0-84
@@ -87,7 +88,7 @@ playbook's Stage-0 role.
   vars (`MCP_SERVER_THREADS`, `MCP_HEALTH_RESERVE_THREADS`, `MOLDINA_WSL_DISTRO`, `MOLDINA_PATH`,
   the `MCP_*_URL` set); `docs/security.md` lists every open security surface with the stage that
   closes it, including SEC-02's unconfined path arguments (open until Stage 17).
-- `lint-imports`: 7 kept, 0 broken, 7 ignored (unchanged by this stage).
+- `lint-imports`: 7 kept, 0 broken, at most 7 ignored (none added by this stage).
 - Smaller fixes: `build-installer.yml` runs each built binary with `--dry-run` before upload;
   `.coveragerc` exists and `pytest.ini` has no `--disable-warnings`; `tests/test_http_retry.py`
   drives one request through urllib3's retry loop per session, and the LLM session's

@@ -11,6 +11,7 @@ from services.llm_orchestrator.workflow_llm_parser import (
     generate_llm_follow_up_question,
 )
 import nlp_orchestrator as cli
+from services.llm_orchestrator.workflow_definition import DEFAULT_BOX_SIZE
 
 
 def test_collect_missing_parameters_manual_defaults(monkeypatch, tmp_path):
@@ -25,14 +26,16 @@ def test_collect_missing_parameters_manual_defaults(monkeypatch, tmp_path):
         }
     )
 
-    answers = iter(["y", "y"])
+    # No centre is offered (one that ignores the protein docks into empty
+    # space, R0-48): it is typed. The box size offer is the checked-in default.
+    answers = iter(["1,2,3", "y"])
     monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
 
     cli._collect_missing_parameters(parser)
 
     params = parser.parsed_workflow["parameters"]
-    assert params["center"] == [10.0, 20.0, 30.0]
-    assert params["box_size"] == [25.0, 30.0, 35.0]
+    assert params["center"] == [1.0, 2.0, 3.0]
+    assert params["box_size"] == DEFAULT_BOX_SIZE
 
 
 def test_collect_missing_parameters_hybrid_updates_with_llm(monkeypatch, tmp_path, llm_client):
@@ -1845,9 +1848,8 @@ def test_legacy_box_prompts_take_typed_coordinates(monkeypatch, capsys):
     parser = _parser_for(["dock"], protein_id="6lu7", ligand_ids=["ATP"])
     _script(
         monkeypatch,
-        "maybe", "n",                    # center: re-asked, then declines the default
-        "1,2", "a,b,c", "[1, 2, 3]",     # two bad triplets, then a good one
-        "no",                            # box size: declines the default
+        "1,2", "a,b,c", "[1, 2, 3]",     # center (no default offered): two bad triplets, then a good one
+        "maybe", "no",                   # box size: re-asked, then declines the default
         "(30, 30, 30)",
     )
 

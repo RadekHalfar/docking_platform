@@ -41,6 +41,7 @@ from services.llm_orchestrator import (
     discard_unstarted_job,
 )
 from services.llm_orchestrator.workflow_llm_parser import _deterministic_intent
+from services.llm_orchestrator import workflow_definition
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_parser import LOCAL_FILE_EXTENSIONS, validate_local_file, validate_local_folder
 from services.llm_orchestrator.workflow_state_manager import ManifestMissingError, describe_revision
@@ -348,46 +349,9 @@ def _handle_search_ligand(
         print("No search query provided.")
         return False
 
-    try:
-        result = orchestrator.call_mcp_tool(
-            orchestrator.services["rcsb_downloader"],
-            "search_ligands",
-            {"name": query, "max_results": 10},
-        )
-    except Exception as exc:
-        print(f"❌ Ligand search failed: {exc}")
-        return False
-
-    candidates = result.get("candidates", []) if isinstance(result, dict) else []
-    if not candidates:
-        print(f"No ligands found for '{query}'.")
-        return False
-
-    print(f"\nFound {len(candidates)} ligand candidate(s) for '{query}':")
-    for idx, cand in enumerate(candidates, start=1):
-        comp_id = str(cand.get("component_id", "")).strip() or "?"
-        name = str(cand.get("name", "")).strip() or "(no name)"
-        score = cand.get("score")
-        score_text = f" score={score:.3f}" if isinstance(score, (int, float)) else ""
-        print(f"  {idx}. {comp_id} - {name}{score_text}")
-
-    selection = input(
-        "Choose ligand by index or component ID (blank to cancel): "
-    ).strip()
-    if not selection:
-        print("Search cancelled.")
-        return False
-
-    selected_id: Optional[str] = None
-    if selection.isdigit():
-        index = int(selection)
-        if 1 <= index <= len(candidates):
-            selected_id = str(candidates[index - 1].get("component_id", "")).strip().upper() or None
-    else:
-        selected_id = selection.upper()
-
+    selected_id = _search_and_select_ligand_id(orchestrator, query)
     if not selected_id:
-        print("Invalid ligand selection.")
+        print("Search cancelled.")
         return False
 
     latest = session.state_manager.load_latest_parameters() or {}
@@ -410,7 +374,11 @@ def _search_and_select_ligand_id(
     orchestrator: WorkflowOrchestrator,
     query_name: str,
 ) -> Optional[str]:
-    """Search ligands by name and return a selected component ID."""
+    """Search ligands by name and return the component ID the user chose, or
+    None (nothing found, the search failed, or a blank answer). The one
+    search-and-select for the ``search ligand`` command and for ligand names
+    in a request; an answer that is neither a listed number nor a plausible
+    component ID is refused and asked again."""
     query = (query_name or "").strip()
     if not query:
         return None
@@ -438,19 +406,23 @@ def _search_and_select_ligand_id(
         score_text = f" score={score:.3f}" if isinstance(score, (int, float)) else ""
         print(f"  {idx}. {comp_id} - {name}{score_text}")
 
-    selection = input(
-        "Choose ligand by index or component ID (blank to cancel workflow): "
-    ).strip()
-    if not selection:
-        return None
-
-    if selection.isdigit():
-        idx = int(selection)
-        if 1 <= idx <= len(candidates):
-            return str(candidates[idx - 1].get("component_id", "")).strip().upper() or None
-        return None
-
-    return selection.upper()
+    while True:
+        selection = input("Choose ligand by index or component ID (blank to cancel): ").strip()
+        if not selection:
+            return None
+        if selection.isdigit():
+            idx = int(selection)
+            if 1 <= idx <= len(candidates):
+                chosen = str(candidates[idx - 1].get("component_id", "")).strip().upper()
+                if chosen:
+                    return chosen
+            print(f"'{selection}' is not one of the listed numbers (1-{len(candidates)}).")
+            continue
+        if _is_probable_chem_comp_id(selection):
+            return selection.upper()
+        # A free-text answer stored as an ID would only fail at download.
+        print(f"'{selection}' is not a component ID (1-4 letters or digits). "
+              "Choose a listed number or type an ID, blank to cancel.")
 
 
 def _auto_resolve_named_ligands_for_workflow(
@@ -1434,7 +1406,7 @@ def _ask_yes_no(question: str, default_yes: bool = True) -> bool:
 
 
 def _parse_coordinate_triplet(value: str) -> Optional[List[float]]:
-    """Parse coordinates from formats like '10,20,30' or '[10, 20, 30]'"""
+    """Parse coordinates from formats like '10,20,30', '(10, 20, 30)' or a bracketed list."""
     normalized = value.strip().strip("[]()").replace(" ", "")
     if not normalized:
         return None
@@ -1509,11 +1481,29 @@ def _default_clarification_mode(mode: str) -> str:
     return CLARIFICATION_MODE_HYBRID
 
 
+def _docking_box_offer(parameters: Dict[str, Any]) -> tuple:
+    """The Docking box the legacy clarification offers: ``(centre, size)``.
+
+    With a readable local PDB (``protein_file``), its centre and a box
+    covering it (``compute_protein_center_and_box``). Otherwise no centre
+    (none is meaningful before the protein is known) and the checked-in
+    ``DEFAULT_BOX_SIZE``.
+    """
+    path = parameters.get("protein_file")
+    if isinstance(path, str) and Path(path).suffix.lower() == ".pdb":
+        try:
+            center, box_size = compute_protein_center_and_box(
+                Path(path).read_text(encoding="utf-8", errors="replace")
+            )
+            return center, box_size
+        except (OSError, ValueError):
+            pass
+    return None, list(workflow_definition.DEFAULT_BOX_SIZE)
+
+
 def _collect_missing_parameters(parser_obj: WorkflowParser) -> None:
     """Collect missing or invalid required fields in short step-by-step prompts."""
     prompt_order = ["protein_id", "ligand_ids", "center", "box_size"]
-    center_default = [10.0, 20.0, 30.0]
-    box_size_default = [25.0, 30.0, 35.0]
 
     while parser_obj.has_missing_parameters():
         missing = parser_obj.get_missing_parameters()
@@ -1543,11 +1533,11 @@ def _collect_missing_parameters(parser_obj: WorkflowParser) -> None:
                 print("I need at least one ligand ID.")
 
         elif current_param == "center":
-            use_default = _ask_yes_no(
-                "I am missing docking box center [x, y, z]. Do you want to use default [10, 20, 30]? [Y/n]: "
-            )
-            if use_default:
-                parser_obj.update_parameters({"center": center_default})
+            center_offer, _ = _docking_box_offer(parser_obj.parsed_workflow["parameters"])
+            if center_offer is not None and _ask_yes_no(
+                f"I am missing docking box center. Use the protein's center {center_offer}? [Y/n]: "
+            ):
+                parser_obj.update_parameters({"center": center_offer})
             else:
                 while True:
                     value = input("Please enter docking box center as x,y,z (e.g., 10,20,30): ").strip()
@@ -1558,11 +1548,9 @@ def _collect_missing_parameters(parser_obj: WorkflowParser) -> None:
                     print("Center format is invalid. Please use exactly 3 numbers, for example: 10,20,30")
 
         elif current_param == "box_size":
-            use_default = _ask_yes_no(
-                "I am missing docking box size [x, y, z]. Do you want to use default [25, 30, 35]? [Y/n]: "
-            )
-            if use_default:
-                parser_obj.update_parameters({"box_size": box_size_default})
+            _, size_offer = _docking_box_offer(parser_obj.parsed_workflow["parameters"])
+            if _ask_yes_no(f"I am missing docking box size. Use {size_offer}? [Y/n]: "):
+                parser_obj.update_parameters({"box_size": size_offer})
             else:
                 while True:
                     value = input("Please enter docking box size as x,y,z (e.g., 25,30,35): ").strip()
@@ -1699,6 +1687,17 @@ def process_workflow(
                 return 1
 
             workflow = parser_obj.parsed_workflow
+            # Ligand names typed during clarification get the same search
+            # and choice as names in the request (IDs are left as they are).
+            ligands_before = list(workflow["parameters"].get("ligand_ids") or [])
+            if not _auto_resolve_named_ligands_for_workflow(orchestrator, workflow):
+                _end_unstarted_new(session, state_manager)
+                return 1
+            if workflow["parameters"].get("ligand_ids") != ligands_before:
+                # Checkpoint the resolved IDs: the run reads the latest checkpoint.
+                parser_obj.update_parameters(
+                    {"ligand_ids": workflow["parameters"]["ligand_ids"]}, source="ligand_search"
+                )
             
             print("\n" + parser_obj.get_workflow_summary())
         

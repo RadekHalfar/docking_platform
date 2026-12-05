@@ -27,6 +27,11 @@ WORKFLOW_STEPS: List[str] = [
 ]
 
 
+# The Docking box size the CLI's legacy clarification offers when the
+# request gives none (Angstroms). There is no default centre: one that
+# ignores the protein docks into empty space.
+DEFAULT_BOX_SIZE: List[float] = [25.0, 30.0, 35.0]
+
 DEFAULT_PARAMETERS: Dict[str, object] = {
     "ph": 7.4,
     "exhaustiveness": 8,

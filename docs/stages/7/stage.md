@@ -1,6 +1,6 @@
 # Stage 7 — B2: GUI form and run guards
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-05)
 
 Kind: **defect** · Module: M3 · Closes: R0-5, R0-6, R0-7, R0-31, R0-32, R0-36, R0-68, R0-69, R0-70,
 R0-71
@@ -331,7 +331,7 @@ None.
 - Open questions: none. The owner decided the source rule (option C, with Mixed), view-only Load,
   and refusal for a cleared field (2026-12-05).
 
-Design approved 2026-12-05 (owner, no requested changes).
+Design approved 2026-12-05 (owner, no requested changes). Accepted 2026-12-05 (owner).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/7/`

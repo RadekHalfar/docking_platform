@@ -13,8 +13,23 @@ docking platform, served at http://localhost:3000 by the `ui` service in
   session's revision history, and every session on disk).
 
 The Setup tab takes its inputs as **RCSB IDs**, **Local Files** (a protein
-`.pdb`, `.cif` or `.mmcif`, plus `.sdf`/`.mol`/`.mol2`/`.pdbqt` ligands) or
-**Batch Processing** (a drop of many ligand files). Uploaded files are each
+`.pdb`, `.cif` or `.mmcif`, plus `.sdf`/`.mol`/`.mol2`/`.pdbqt` ligands),
+**Batch Processing** (a PDB ID with a drop of many ligand files) or **Mixed**
+(a PDB ID or an uploaded protein, with ligand IDs and uploaded ligands
+together). The input mode decides what is docked: a run uses only the
+sources the selected mode shows, and the "Current parameters" summary shows
+exactly those. Uploads are kept when you switch modes, so switching back to
+Local Files finds them again. In Mixed, a protein upload clears the Protein
+ID field; a Protein ID typed next to an upload is refused until one is
+cleared. A chat message that names a source the current mode does not show
+(e.g. "dock 6lu7" in Local Files) switches the mode, and the reply says so.
+A cleared or invalid Docking Box, pH or Exhaustiveness field is refused,
+naming the field, instead of keeping its earlier value.
+
+Loading a session that has no saved parameters (e.g. a box-picker receptor
+preparation) or whose sources no input mode can show shows its results
+**view only**: no session is active afterwards, and **Run Docking** starts
+a new one with the form as it is. Uploaded files are each
 saved in a folder of their own under `orchestrator_output/uploads/`, so uploading another file with the same
 name, from another browser tab, never changes the file an earlier session
 docked. Each drop of ligand files adds to the list ("N ligand file(s)
@@ -807,10 +822,12 @@ The GUI's logic lives in framework-free `ui/core/`, and `ui_nice/` draws it:
       receptor read and a save's copy in `run.io_bound`. A save can come
       from the chat (`run_save()`), the Results tab's panel or its
       conflict buttons. While a save runs, or a session is deleted,
-      `busy` holds the session: chat input, Run, New
-      Session, Reset, the save buttons, and the Sessions tab's Load,
-      Delete and Restore revision. `blocked_reason()` says why they are
-      off, for the views that check it.
+      `busy` (the `GuiSession`'s `busy`) holds the session: chat input,
+      Run, Confirm redock, Save Session, New Session, Reset, the save
+      buttons, and the Sessions tab's Load, Delete and Restore revision.
+      `blocked_reason()` (`ui.core.run_control.blocked_reason`) says why
+      they are off; Run, Confirm redock and Save Session also refuse in
+      `ui/core` itself.
     - `syncing` is set while views write widgets: NiceGUI fires change
       handlers on those writes too, and the handlers ignore them.
   - `box_picker_panel.py`: the box picker on the Setup tab's

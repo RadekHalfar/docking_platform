@@ -21,6 +21,13 @@ A local directory whose structure files are each taken as one **Ligand** of a ba
 **PDB ID**:
 The four-character RCSB identifier of a **Receptor** structure.
 
+**Input mode**:
+The GUI form's choice of where the **Receptor** and **Ligands** come from: RCSB IDs (a **PDB
+ID** and ligand IDs), Local Files (uploads), Batch Processing (a PDB ID with uploaded ligands or
+a **Ligand folder**) or Mixed (a PDB ID or an uploaded receptor, with ligand IDs and uploads
+together). A run docks only the sources its input mode shows.
+_Avoid_: source mode, input type
+
 **Prepared structure**:
 A **Receptor** or **Ligand** converted to PDBQT (hydrogens, atom types, torsions) so the
 **Docking engine** can read it.

@@ -285,6 +285,10 @@ Instead of **RCSB IDs**, choose:
   is split into one ligand per molecule.
 - **Batch Processing** — a protein from the PDB by its ID, plus many ligand
   files dropped at once (a screening set).
+- **Mixed** — a PDB ID or your own protein file, with ligand IDs and ligand
+  files together.
+
+Only the inputs the selected mode shows are docked.
 
 Then set the docking box and click **Run Docking** as above. Tips on
 preparing input files: [PROTEIN_PREPARATION.md](PROTEIN_PREPARATION.md) and

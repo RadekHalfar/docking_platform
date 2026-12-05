@@ -1,6 +1,6 @@
 # Stage 7 — B2: GUI form and run guards
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Kind: **defect** · Module: M3 · Closes: R0-5, R0-6, R0-7, R0-31, R0-32, R0-36, R0-68, R0-69, R0-70,
 R0-71
@@ -340,8 +340,145 @@ Design approved 2026-12-05 (owner, no requested changes).
 - Port contract suite: not needed (no port changes)
 - Eval set: not needed (no prompt, ranking or agent behaviour changes)
 
-## Close report
+## Close report (2026-12-05)
+
+**Delivered:** see "Delivered" below.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `2947 passed, 126 skipped, 102 deselected in 363.87s` (final run, all Stage 7 commits). The repo-write guard flagged one new file, `.scratch/stage7-findings/issues/01-failed-start-leaves-a-job-folder.md`. I wrote that issue file during the run myself; no test created it. The run before it had 2912 passed and 1 failed, the locked-section test in item 2 · GUI tier (the
+`CLAUDE.md` command, now with `tests/acceptance/7/test_stage7_gui.py`, `--fail-on-skip`, image
+`mcp-docking-ui:stage7`) → 239 passed · spec tests: `tests/acceptance/7` and
+`tests/characterization/7` pass on the host, together with the GUI file in the GUI tier.
+Characterisation: 55 passed · `pre-commit run --all-files` → all hooks pass · ratchet
+`check --base stage-7-start`: ruff 106 → 106, importlinter 6 → 6 · `tools/check_contracts.py` →
+valid · mypy: not run. It is not installed on the host, and its scope (`common/`,
+`services/llm_orchestrator/`) has no changes this stage. Chemistry and receptor tiers: not run,
+because no file they cover changed (`git diff --name-only stage-7-start..HEAD` touches only
+`ui/`, `ui_nice/`, tests and docs). Spec files: `git diff stage-7-start..HEAD --
+tests/acceptance/7 tests/characterization/7 docs/stages/7/acceptance.md` is empty.
+
+**Mutation testing:** I used a scratch copy of `tools/mutate.sh --tag stage6b` that also runs
+`tests/acceptance/7`, because `mcp-docking-base:latest` does not exist on this machine. It
+covered 8 changed files: `ui/core/{form,state,run_control,box_picker,sessions,chat,uploads}.py`
+and `ui/orchestrator_bridge.py`. The `ui_nice/` files need NiceGUI, which the base image lacks.
+- First run: 1890/2235 killed (84.6%).
+- After the tests in f04f7e1: 2022/2235 killed (90.5%), with 208 survived, 4 not covered and
+  1 timeout.
+- 8ce0898 adds four tests aimed at 12 more survivors in `follow_named_source` and
+  `run_source`. I did not re-measure after it.
+
+The remaining survivors in code this stage wrote or changed are equivalent:
+- `zip(..., strict=True)` → `strict=False`/removed. The key tuples have equal length by
+  construction.
+- `.get(key, default)` default swaps where the key is always present. `state.form` always holds
+  the Docking box keys and `MODE_SOURCES` holds every mode `INPUT_MODES` offers.
+- `""` ↔ `None` swaps on values that are only tested for truth.
+- `form_ph`'s fallback string "XXXX" mutants. Any unparsable text gives None.
+- `_has_revision_history`'s manifest-name mutants. A manifest without checkpoints holds no
+  Parameters, so both answers load view only.
+- `_source_conflict`'s `ligand_ids` term. No mode's source contains both `ligand_ids` and a
+  folder.
+
+The rest, about 150, sit in lines this stage did not change. The largest groups:
+- `chat.apply_parsed_message` (28)
+- `run_control.plan_redock`'s unchanged lines (21)
+- `chat.parse_message` (14)
+- `uploads.save_upload` (8)
+- `state.form_defaults` (8)
+
+They are recorded in Future Work. Survivors in `orchestrator_bridge` are in log-queue draining
+(`break` → `return` at the end of the loop, which is equivalent).
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| Stage 6's locked-section acceptance test failed once in the final host run (2912 passed, 1 failed), while a GUI-tier container loaded the CPU. Alone, right after, it passed. The assertion text was lost | `tests/acceptance/6/test_stage6_one_locked_section.py::test_concurrent_writers_allocate_gapless_revisions_with_their_files` | Close run, item 1 | Reproduce under load with full output (`-rA`). It is the first failure on the Windows host. Stage 7 did not touch the state manager | `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md` (comment) |
+| A run whose start fails leaves a new Job folder with one parameter checkpoint. The Sessions listing does not show it | `ui/core/run_control.py` `run_docking` (checkpoint before `_start`) | Reading the code for EC9; A20 checks only the GUI state | Defer to Stage 8: remove the folder or write a failed result | `.scratch/stage7-findings/issues/01-failed-start-leaves-a-job-folder.md` |
+| Design deviation: `chat.parse_failed` logs at WARNING for every exception type, not ERROR for those other than `ValueError`/`OSError` | `ui/core/chat.py` `parse_failed` | GUI tier: the LLM adapters raise `RuntimeError` for an outage (`services/llm_orchestrator/llm_adapters.py:64-67`), so ERROR failed NiceGUI's error-log check and would report every outage as an error | Keep. The traceback is still logged. Stage 11's typed LLM errors can split the levels | da8cc1c; this report |
+| Design deviation: the box picker's prep also passes the form's pH when it parses. The design said "the source only" | `ui/core/box_picker.py` `start_box_picker_prep` | Slice 3: protonation needs the pH the user set, and an unparsable pH is dropped, not refused (EC11 holds) | Keep | this report |
+| `mcp-docking-base:latest` is missing on this machine, so `tools/mutate.sh` without `--tag` fails | local images | `docker image ls` | Rebuild the `:latest` images (open item in the plan's Next step) | plan Next step (existing) |
+| `tools/mutate.sh` still cannot add a stage's acceptance folder. This close used a scratch copy again | `tools/mutate.sh` | Item 1 | Add `--acceptance <id>` the next time the tool changes | Future Work row "576 surviving mutants…" (updated) |
+| About 150 mutation survivors in `ui/core` lines this stage did not change | `ui/core/chat.py`, `run_control.py`, `uploads.py`, `state.py` | Item 1 | Work them when Stage 10 moves those functions | Future Work row "208 surviving mutants in Stage 7…" |
+
+One risk from the design is settled without code. NiceGUI 3.17.1 hands handler exceptions,
+sync and async, to `app.handle_exception`, which logs them with `log.exception`. I verified
+this in the UI image. A programming error that now propagates from `run_docking` or the prep is
+therefore logged with its traceback, and no wrapper was needed.
+
+**3. Docs updated:**
+- `GLOSSARY.md`: "Input mode".
+- `docs/GUI_GUIDE.md`: the four modes, the mode decides what is docked, Mixed, refused fields
+  by name, view-only Load, `busy` in `GuiSession`.
+- `docs/GETTING_STARTED.md`: Mixed.
+- `CLAUDE.md` and `.github/workflows/tests.yml`: the GUI-tier file list.
+- Comments in `ui_nice/controller.py` and `ui/core/run_control.py`.
+- `docs/plan.md`: stage table, Q2 row, Next step, Future Work.
+
+Pre-existing drift fixed: `ui_nice/controller.py`'s docstring described `busy` as the
+controller's own flag. GLOSSARY: Input mode.
+
+**4. Acceptance run sheet** (the manual rows of acceptance.md, run by the agent first; the owner
+repeats them):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A6 | As in the real-data run | Done as Playwright-in-Docker against throwaway stack `dockingtest-0079fef7` (`:stage7` images), steps 1–4; see item 5 |
+| A26 | Both green (the GUI tier with `--fail-on-skip`) | GUI tier: 239 passed. Host tier: 2947 passed (final run; see item 1) |
+| A27 | Each slice's checks fail before its fix and pass after (the verified baseline is the paragraph at the top) | The pre-fix failures are those of acceptance.md's baseline paragraph, verified on `stage-7-start` when the spec tests were written. I relied on that paragraph and did not re-run each slice's checks on the tag. Deviation: the commit messages name the R0 items each fix closes (296c1b2 R0-5; c119f78 R0-31/36/68; 5832338 R0-7/69/70; cab5abb R0-6; 7c1a87e R0-32; 15a0726 R0-71), not the failing test names. All checks pass after |
+| Real-data run | (owner, live stack) | Done in a throwaway stack instead (item 5). The owner repeats it in the live stack |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/7 tests/characterization/7`
+(host) plus `tests/acceptance/7/test_stage7_gui.py` (GUI tier). All pass. Acceptance files
+unchanged since approval: yes.
+
+**5. Real-data example:** two Playwright-in-Docker scripts (`--network container:<ui
+container>`) against throwaway stack `dockingtest-0079fef7`, built from `:stage7` images, with
+the LLM overridden to local Ollama. The stack was torn down afterwards (0 containers left).
+```
+Steps 1-4 (Local Files upload → RCSB IDs 6LU7 / ATP, Center Y cleared):
+  summary after the switch: Protein 6LU7, Ligands ATP (not the upload)
+  Run → refused: "Center Y: empty while the other fields of its group are set."
+  Center Y filled, Run → job_20261205_171248_878281
+  checkpoints: rev_000001_parameters.json … rev_000006_state.json
+  rev_000001: {'protein_id': '6LU7', 'protein_file': None, 'ligand_ids': ['ATP'],
+               'ligand_files': None, 'ligand_folder': None,
+               'center': [-10.7, 12.4, 68.9], 'box_size': [20.0, 20.0, 20.0]}
+  completed ['get_input_files', 'prepare_ligands', 'prepare_protein', 'dock', 'visualize']
+  [('ATP', -4.5)]   inputs: 6LU7.pdb, 6LU7_download_meta.json, ATP.sdf
+Step 5 (Mixed, uploaded 6LU7 as upload_6lu7.pdb, Ligand IDs ATP):
+  summary: Protein upload_6lu7.pdb, Ligands ATP
+  Run → job_20261205_172400_4c4fe6
+  rev_000001: protein_file …/upload_6lu7.pdb, ligand_ids ['ATP'], no protein_id
+  inputs: local/protein/upload_6lu7.pdb; only ATP downloaded
+  completed (all five steps), [('ATP', -4.4)]
+```
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-7-start..HEAD"` (8.18) → no leaks found.
+`git diff stage-7-start..HEAD | grep -nE 'key|token|secret|…'` → only dict-key names in code
+and tests. `.gitignore` covers `.env`.
+
+**7. Commits in this stage:** see the hand-over message; `git log --oneline stage-7-start..HEAD`.
 
 ## Acceptance findings
 
 ## Delivered
+Stage 7 made the Setup form say what is docked and made every run end visibly.
+- **Source.** The input mode decides the source. `MODE_SOURCES` lists the source keys each mode
+  uses, and Run, the redock plan, Save Session, the box picker's prep and the summary all read
+  `run_source`. A hidden upload no longer beats the Protein ID the form shows. A fourth mode,
+  Mixed, combines a Protein ID or protein upload with ligand IDs and ligand uploads. A
+  contradiction is refused by name.
+- **Chat.** A chat message that names a source the mode does not use switches the mode and says
+  so. A Load sets the mode from the Job's Parameters.
+- **Form fields.** A cleared or invalid field is refused with its label (`FormError`) and never
+  keeps its old value. An all-empty Docking box group is removed, so Run reports it missing.
+- **Run endings.** A run ending with an empty-message exception, a `BaseException`, no result
+  or an unknown status ends as failed with a reply. So does the box picker's prep.
+- **Guards.** Run, Confirm redock and Save Session are refused in core while a run, save or
+  delete is in progress (`blocked_reason`, `GuiSession.busy`). A failed start changes no GUI
+  state.
+- **View-only Load.** A Job without showable Parameters loads view only.
+- **Error handling.** Only validation and I/O errors become messages; programming errors
+  propagate with their traceback.
+
+Closed R0-5, R0-6, R0-7, R0-31, R0-32, R0-36, R0-68, R0-69, R0-70 and R0-71.

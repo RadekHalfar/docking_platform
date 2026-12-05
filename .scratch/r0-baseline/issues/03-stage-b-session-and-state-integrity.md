@@ -42,3 +42,8 @@ Source: `docs/reviews/R0-baseline-2026-12-01.md` · 29 findings (5 high, 12 low,
   this group stays with Stages 6b, 7 and 8. R0-89's emoji crash showed up again during Stage 6's
   real-data run under a cp1250 pipe, which is how it was reported.
 - 2026-12-04: the owner accepted Stage 6, so R0-4, R0-11, R0-12, R0-15 and R0-19 are closed.
+- 2026-12-05, Stage 7 close: R0-5, R0-6, R0-7, R0-31, R0-32, R0-36, R0-68, R0-69, R0-70 and R0-71
+  are fixed with regression tests (`docs/stages/7/stage.md`, Close report). They close when the
+  owner accepts Stage 7. R0-6 was fixed with the owner's option C (2026-12-05): the input mode
+  decides the source, and a fourth mode, Mixed, combines a local file with RCSB IDs. Stage 8
+  takes the rest of this group.

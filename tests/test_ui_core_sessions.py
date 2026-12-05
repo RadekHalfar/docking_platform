@@ -310,3 +310,45 @@ def test_a_load_refused_for_a_corrupt_manifest_leaves_the_gui_on_its_session(sta
 
     assert state.viewed_job_id is None
     assert state.interactive_session.job_id is None
+
+
+# ---------------------------------------------------------------------------
+# A Load the form cannot carry on: view only
+# ---------------------------------------------------------------------------
+
+def _results_only(tmp_path, job_id):
+    job_dir = tmp_path / job_id
+    job_dir.mkdir()
+    (job_dir / "workflow_results.json").write_text(json.dumps({"status": "completed"}))
+    return {"job_id": job_id, "job_dir": str(job_dir), "job_name": ""}
+
+
+def test_a_job_without_parameters_loads_view_only_and_says_why(state, tmp_path):
+    job = _results_only(tmp_path, "job_prep")
+
+    assert sessions.resume_session(state, job, tmp_path) is False
+
+    assert state.messages[-1]["content"] == sessions.NO_PARAMETERS_REPLY.format(job_id="job_prep")
+    assert "`job_prep`" in state.messages[-1]["content"]
+    # Nothing written into it: no manifest, no checkpoints folder.
+    assert sorted(p.name for p in (tmp_path / "job_prep").iterdir()) == ["workflow_results.json"]
+
+
+def test_a_job_whose_source_no_mode_shows_loads_view_only_and_says_why(state, tmp_path):
+    WorkflowStateManager(tmp_path / "job_cli").save_parameters_checkpoint(
+        {"protein_id": "6lu7", "protein_file": "/x/r.pdb", "ligand_ids": ["ATP"]}, source="initial_parse"
+    )
+    job = {"job_id": "job_cli", "job_dir": str(tmp_path / "job_cli"), "job_name": ""}
+
+    assert sessions.resume_session(state, job, tmp_path) is False
+
+    assert state.messages[-1]["content"] == sessions.UNSHOWABLE_SOURCE_REPLY.format(job_id="job_cli")
+
+
+def test_checkpoints_without_a_manifest_are_still_refused(state, tmp_path, job):
+    from services.llm_orchestrator.workflow_state_manager import ManifestMissingError
+
+    (tmp_path / JOB_ID / "workflow_manifest.json").unlink()
+
+    with pytest.raises(ManifestMissingError):
+        sessions.resume_session(state, job, tmp_path)

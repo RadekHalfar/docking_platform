@@ -428,3 +428,42 @@ class TestConcurrentRuns:
         WorkflowOrchestrator(output_base=str(tmp_path), verbosity=VERBOSITY_LOW)._step_print("STEP 1")
 
         assert capsys.readouterr().out == "STEP 1\n"
+
+
+class TestFailure:
+    """The thread boundary: what a raising run leaves behind."""
+
+    @staticmethod
+    def _run(monkeypatch, exc, tmp_path):
+        built = []
+
+        class Raising:
+            def __init__(self, **kwargs):
+                built.append(kwargs)
+
+            def execute_workflow(self, *args, **kwargs):
+                raise exc
+
+        monkeypatch.setattr("services.llm_orchestrator.orchestrator.WorkflowOrchestrator", Raising)
+        escaped = []
+        monkeypatch.setattr(threading, "excepthook", lambda args: escaped.append(args.exc_value))
+        bridge = OrchestratorBridge()
+        bridge.start_workflow({"services": [], "parameters": {}}, "job_x", str(tmp_path))
+        bridge._thread.join(5)
+        return bridge, built, escaped
+
+    def test_an_exception_is_recorded_logged_and_kept_in_the_thread(self, monkeypatch, tmp_path, caplog):
+        bridge, built, escaped = self._run(monkeypatch, ValueError("bad"), tmp_path)
+
+        assert bridge.get_error() == "bad"
+        assert escaped == []
+        [record] = [r for r in caplog.records if r.name == "ui.orchestrator_bridge"]
+        assert record.getMessage() == "workflow job_x failed"
+
+    def test_the_orchestrator_gets_the_output_base_and_low_verbosity(self, monkeypatch, tmp_path):
+        from services.llm_orchestrator.orchestrator import VERBOSITY_LOW
+
+        bridge, built, _escaped = self._run(monkeypatch, ValueError("bad"), tmp_path)
+
+        assert built[0]["output_base"] == str(tmp_path)
+        assert built[0]["verbosity"] == VERBOSITY_LOW

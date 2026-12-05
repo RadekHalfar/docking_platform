@@ -407,3 +407,15 @@ def test_parse_dropped_after_a_new_session(state):
 
     assert state.params == {}
     assert _contents(state)[-1] == chat.STALE_PARSE_REPLY
+
+
+def test_parse_failed_logs_what_failed(caplog):
+    from ui.core import chat
+    from ui.core.state import GuiSession
+    from ui.worker_cap import WorkerCap
+
+    state = GuiSession(worker_cap=WorkerCap(10, "compose"))
+    chat.parse_failed(state, RuntimeError("LLM offline"))
+
+    [record] = [r for r in caplog.records if r.name == "ui.core.chat"]
+    assert record.getMessage() == "parsing a chat message failed"

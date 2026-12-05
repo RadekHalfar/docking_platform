@@ -312,3 +312,35 @@ def test_read_and_set_protein_geometry_split_apply_protein_geometry(state, recep
     box_picker.set_protein_geometry(state, "center", center, box_size)
     assert state.params["center"] == center
     assert state.messages[-1]["content"].startswith("Protein center set to")
+
+
+# ---------------------------------------------------------------------------
+# A prep job that did not complete
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(("result", "panel", "chat"), [
+    ({"status": "cancelled"}, "Receptor preparation was stopped.",
+     "Receptor preparation was stopped -- could not set this."),
+    (None, "Receptor preparation ended without a result.",
+     "Receptor preparation ended without a result -- could not set this."),
+    ({"status": "odd"}, "Receptor preparation ended with status 'odd'.",
+     "Receptor preparation ended with status 'odd' -- could not set this."),
+    ({"status": "failed"}, "Could not prepare receptor: unknown error",
+     "Could not fetch the protein: unknown error"),
+])
+def test_a_prep_that_did_not_complete_says_how_it_ended(state, tmp_path, result, panel, chat):
+    state.box_picker_bridge = FakeBridge(result=result)
+    state.pending_geometry_targets = ("center",)
+
+    box_picker.process_box_picker_bridge(state, tmp_path)
+
+    assert state.box_picker_error == panel
+    assert state.messages[-1]["content"] == chat
+
+
+def test_prep_uses_the_ph_field_when_it_is_a_number(state, tmp_path):
+    state.form.update(input_mode="rcsb", param_protein_id="6lu7", param_ph="6.5")
+
+    box_picker.start_box_picker_prep(state, tmp_path, FakeBridge)
+
+    assert state.box_picker_bridge.started_with[0][0]["parameters"]["ph"] == 6.5

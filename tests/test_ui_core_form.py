@@ -1,0 +1,158 @@
+"""ui.core.form: the source rule, the field checks and the summary.
+
+Pure state functions on a plain GuiSession; no files except where an upload path is needed.
+"""
+from __future__ import annotations
+
+import pytest
+
+from ui.core import form
+from ui.core.form import FormError
+from ui.core.state import GuiSession
+from ui.worker_cap import WorkerCap
+
+
+@pytest.fixture
+def state():
+    return GuiSession(worker_cap=WorkerCap(10, "compose"))
+
+
+def _fill_box(state, values=("1", "2", "3", "20", "20", "20")):
+    state.form.update(zip(form.BOX_FORM_KEYS, values, strict=True))
+
+
+def _summary_line(summary: str, label: str) -> str:
+    line = next(line for line in summary.splitlines() if line.startswith(f"**{label}:**"))
+    return line[len(f"**{label}:**"):].strip()
+
+
+# ---------------------------------------------------------------------------
+# Field checks: the exact messages
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(("key", "value", "message"), [
+    ("param_center_y", "", "Center Y: empty while the other fields of its group are set."),
+    ("param_box_x", "1,5", "Box X: '1,5' is not a number."),
+    ("param_ph", "", "pH: enter a value."),
+    ("param_ph", None, "pH: enter a value."),
+    ("param_ph", "neutral", "pH: 'neutral' is not a number."),
+    ("param_exhaustiveness", "8.5", "Exhaustiveness: '8.5' is not a whole number."),
+])
+def test_a_bad_field_names_itself_and_the_problem(state, key, value, message):
+    _fill_box(state)
+    state.form[key] = value
+
+    with pytest.raises(FormError) as raised:
+        form.collect_form_params(state)
+
+    assert str(raised.value) == message
+
+
+def test_form_ph_reads_the_field_as_a_number(state):
+    state.form["param_ph"] = " 6.5 "
+    assert form.form_ph(state) == 6.5
+    for value in ("", None, "acid"):
+        state.form["param_ph"] = value
+        assert form.form_ph(state) is None
+
+
+# ---------------------------------------------------------------------------
+# run_source and mode_for_source
+# ---------------------------------------------------------------------------
+
+def test_an_unset_input_mode_reads_as_local_files(state, tmp_path):
+    state.form["input_mode"] = ""
+    state.form["param_protein_id"] = "6lu7"
+    state.params.update(protein_file="/u/r.pdb", ligand_files=["/u/a.sdf"])
+
+    assert form.run_source(state) == {"protein_file": "/u/r.pdb", "ligand_files": ["/u/a.sdf"]}
+
+
+def test_batch_refuses_a_ligand_folder_beside_ligand_files(state):
+    state.form.update(input_mode="folder", param_protein_id="6lu7")
+    state.params.update(ligand_folder="/data/ligs", ligand_files=["/u/a.sdf"])
+
+    with pytest.raises(FormError) as raised:
+        form.run_source(state)
+
+    assert raised.value.field == "Ligands"
+    assert str(raised.value) == "Ligands: both a ligand folder and ligand files are set — clear one."
+    assert _summary_line(form.params_summary(state), "Ligands") == (
+        "⚠️ both a ligand folder and ligand files — clear one"
+    )
+
+
+def test_mixed_refuses_a_protein_id_beside_an_upload_and_says_so(state):
+    state.form.update(input_mode="mixed", param_protein_id="6lu7")
+    state.params["protein_file"] = "/u/r.pdb"
+
+    with pytest.raises(FormError) as raised:
+        form.run_source(state)
+
+    assert str(raised.value) == "Protein: both a Protein ID and a protein upload are set — clear one."
+    assert _summary_line(form.params_summary(state), "Protein") == (
+        "⚠️ both a Protein ID and a protein upload — clear one"
+    )
+
+
+def test_a_protein_id_with_a_protein_file_alone_fits_no_mode():
+    assert form.mode_for_source({"protein_id": "6lu7", "protein_file": "/u/r.pdb"}) is None
+
+
+def test_the_summary_shows_dashes_for_a_missing_source(state):
+    state.form["input_mode"] = "rcsb"
+    _fill_box(state)
+
+    summary = form.params_summary(state)
+
+    assert _summary_line(summary, "Protein") == "—"
+    assert _summary_line(summary, "Ligands") == "—"
+
+
+# ---------------------------------------------------------------------------
+# sync_form_into_params
+# ---------------------------------------------------------------------------
+
+def test_sync_keeps_the_id_fields_in_the_params(state):
+    state.form.update(input_mode="rcsb", param_protein_id="6LU7", param_ligand_ids_text="ATP, HEM")
+    _fill_box(state)
+
+    form.sync_form_into_params(state)
+
+    assert state.params["protein_id"] == "6LU7"
+    assert state.params["ligand_ids"] == ["ATP", "HEM"]
+
+
+# ---------------------------------------------------------------------------
+# follow_named_source
+# ---------------------------------------------------------------------------
+
+def test_nothing_named_changes_nothing(state):
+    state.params.update(protein_file="/u/r.pdb", ligand_folder="/data/ligs")
+    state.form["param_protein_id"] = "6lu7"
+
+    assert form.follow_named_source(state, set()) is None
+    assert state.params == {"protein_file": "/u/r.pdb", "ligand_folder": "/data/ligs"}
+    assert state.form["input_mode"] == "local_files"
+
+
+def test_an_unset_input_mode_reads_as_local_files_for_a_named_source(state):
+    state.form.update(input_mode="", param_protein_id="6LU7")
+    state.params["protein_file"] = "/u/r.pdb"
+
+    line = form.follow_named_source(state, {"protein_id"})
+
+    assert "protein_file" not in state.params
+    assert state.form["input_mode"] == "rcsb"
+    assert line == "Switched the input to **RCSB IDs** to use what you named."
+
+
+def test_a_named_source_no_mode_can_join_leaves_the_mode(state):
+    # Mixed with an uploaded protein; a named ligand folder replaces the ligand
+    # files, but no mode shows a protein file with a folder.
+    state.form["input_mode"] = "mixed"
+    state.params.update(protein_file="/u/r.pdb", ligand_files=["/u/a.sdf"], ligand_folder="/data/ligs")
+
+    assert form.follow_named_source(state, {"ligand_folder"}) is None
+    assert state.form["input_mode"] == "mixed"
+    assert "ligand_files" not in state.params

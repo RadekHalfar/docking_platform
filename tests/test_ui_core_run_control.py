@@ -419,3 +419,46 @@ def test_process_docking_bridge_reports_whether_the_state_changed(state):
     state.bridge = FakeBridge(result={"status": "completed", "results": {}})
     assert run_control.process_docking_bridge(state) is True
     assert run_control.process_docking_bridge(state) is False  # already handled
+
+
+# ---------------------------------------------------------------------------
+# A failed start
+# ---------------------------------------------------------------------------
+
+class _StartFails(FakeBridge):
+    def start_workflow(self, *args, **kwargs):
+        raise RuntimeError("can't start new thread")
+
+
+def test_a_failed_start_is_logged_with_the_job_and_reported(state, tmp_path, caplog):
+    _fill_form(state)
+
+    outcome = run_control.run_docking(state, tmp_path, _StartFails)
+
+    assert outcome.error == "Could not start the run — see the log for details."
+    [record] = [r for r in caplog.records if r.name == "ui.core.run_control"]
+    job_id = next(p.name for p in tmp_path.iterdir())
+    assert record.getMessage() == f"could not start the run of {job_id}"
+    assert record.exc_info is not None
+
+
+def test_a_failed_redock_start_is_reported(state, tmp_path, factory):
+    _active_completed_session(state, tmp_path)
+    state.form["param_center_x"] = "9"
+    assert run_control.run_docking(state, tmp_path, factory).error is None
+    assert state.pending_rerun
+
+    outcome = run_control.confirm_redock(state, tmp_path, _StartFails)
+
+    assert outcome.error == "Could not start the redock — see the log for details."
+
+
+def test_a_redock_runs_in_the_sessions_output_base(state, tmp_path, factory):
+    _active_completed_session(state, tmp_path)
+    state.form["param_center_x"] = "9"
+    run_control.run_docking(state, tmp_path, factory)
+
+    run_control.confirm_redock(state, tmp_path, factory)
+
+    args, _kwargs = factory.made[-1].started_with
+    assert args[1] == JOB_ID and args[2] == str(tmp_path)

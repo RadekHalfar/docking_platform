@@ -2090,9 +2090,20 @@ def test_main_dispatches_the_sub_commands(monkeypatch, sub, handler):
     assert seen == [["job_a", "--flag"]]
 
 
+def _make_local_inputs(monkeypatch, tmp_path):
+    """r.pdb, a.sdf, b.sdf and ligs/ in a working folder: main() checks the
+    local-file flags name real inputs before anything else."""
+    inputs = tmp_path / "inputs"
+    (inputs / "ligs").mkdir(parents=True)
+    for name in ("r.pdb", "a.sdf", "b.sdf"):
+        (inputs / name).write_text("x\n")
+    monkeypatch.chdir(inputs)
+
+
 def test_main_interactive_forwards_the_local_files(monkeypatch, tmp_path, an_llm):
     seen = {}
     monkeypatch.setattr(cli, "_run_interactive_loop", lambda **kw: seen.update(kw) or 0)
+    _make_local_inputs(monkeypatch, tmp_path)
 
     assert _main(
         monkeypatch, tmp_path, "--interactive", "--protein-file", "r.pdb",
@@ -2113,6 +2124,7 @@ def test_main_runs_a_single_command_and_returns_its_code(monkeypatch, tmp_path, 
         return 3
 
     monkeypatch.setattr(cli, "process_workflow", fake_process)
+    _make_local_inputs(monkeypatch, tmp_path)
 
     assert _main(monkeypatch, tmp_path, "dock ATP into 6lu7", "--protein-file", "r.pdb") == 3
     assert seen["command"] == "dock ATP into 6lu7"
@@ -2363,3 +2375,14 @@ def test_a_failed_new_halts_the_dispatch(monkeypatch, tmp_path, llm_client):
                               session, cli.CLARIFICATION_MODE_HYBRID, None, None, None)
 
     assert ok is False
+
+
+def test_local_input_problems_names_each_bad_flag_once(tmp_path):
+    good = tmp_path / "r.pdb"
+    good.write_text("ATOM\n")
+    problems = cli._local_input_problems(str(good), [str(tmp_path / "gone.sdf")], str(good))
+
+    assert len(problems) == 2
+    assert problems[0].startswith("❌ --ligand-files ") and "gone.sdf" in problems[0]
+    assert problems[1].startswith("❌ --ligand-folder ")
+    assert cli._local_input_problems(str(good), None, None) == []

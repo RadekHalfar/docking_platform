@@ -42,6 +42,7 @@ from services.llm_orchestrator import (
 )
 from services.llm_orchestrator.workflow_llm_parser import _deterministic_intent
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
+from services.llm_orchestrator.workflow_parser import LOCAL_FILE_EXTENSIONS, validate_local_file, validate_local_folder
 from services.llm_orchestrator.workflow_state_manager import ManifestMissingError, describe_revision
 from services.llm_orchestrator.interactive_session import compute_changed_params, resolve_prepared_protein_pdb_path
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, VERBOSITY_NORMAL, VERBOSITY_MCP_DEMO
@@ -1291,7 +1292,15 @@ Examples:
     )
     
     args = parser.parse_args()
-    
+
+    # A bad local-file flag would only surface later as a clarification
+    # question no answer can fix; report it before any LLM call or prompt.
+    problems = _local_input_problems(args.protein_file, args.ligand_files, args.ligand_folder)
+    if problems:
+        for problem in problems:
+            print(problem)
+        return 1
+
     # Set verbosity level
     global current_verbosity
     if args.verbose == "low":
@@ -1366,6 +1375,24 @@ Examples:
     else:
         parser.print_help()
         return 1
+
+
+def _local_input_problems(
+    protein_file: Optional[str], ligand_files: Optional[List[str]], ligand_folder: Optional[str]
+) -> List[str]:
+    """One line per local-file flag that names no usable input, with the flag
+    and its path (the parser's own rule: ``validate_local_file``)."""
+    problems: List[str] = []
+    if protein_file is not None and validate_local_file(protein_file, "protein"):
+        allowed = "/".join(sorted(LOCAL_FILE_EXTENSIONS["protein"]))
+        problems.append(f"❌ --protein-file {protein_file}: not an existing {allowed} file.")
+    for path in ligand_files or []:
+        if validate_local_file(path, "ligand"):
+            allowed = "/".join(sorted(LOCAL_FILE_EXTENSIONS["ligand"]))
+            problems.append(f"❌ --ligand-files {path}: not an existing {allowed} file.")
+    if ligand_folder is not None and validate_local_folder(ligand_folder):
+        problems.append(f"❌ --ligand-folder {ligand_folder}: not an existing folder.")
+    return problems
 
 
 def _check_health(llm_client: Optional[BaseLLMClient], args: argparse.Namespace, orchestrator: WorkflowOrchestrator) -> int:

@@ -44,6 +44,33 @@ def _normalize_cpu_in_place(params: Dict[str, Any]) -> None:
             params["cpu"] = cpu
 
 
+# Local input files each kind accepts (the CLI flags and the parser share it).
+LOCAL_FILE_EXTENSIONS: Dict[str, frozenset] = {
+    "protein": frozenset({".pdb", ".cif", ".mmcif"}),
+    "ligand": frozenset({".sdf", ".mol", ".mol2", ".pdbqt"}),
+}
+
+
+def validate_local_file(path: Any, kind: str) -> Optional[str]:
+    """None for a usable local *kind* file ("protein" or "ligand"),
+    "missing" for no path, "invalid" for a wrong extension or no such file."""
+    if not isinstance(path, str) or not path.strip():
+        return "missing"
+    p = Path(path)
+    if p.suffix.lower() not in LOCAL_FILE_EXTENSIONS[kind]:
+        return "invalid"
+    if not p.is_file():
+        return "invalid"
+    return None
+
+
+def validate_local_folder(path: Any) -> Optional[str]:
+    """None for an existing directory, "missing" for no path, "invalid" otherwise."""
+    if not isinstance(path, str) or not path.strip():
+        return "missing"
+    return None if Path(path).is_dir() else "invalid"
+
+
 class WorkflowParser:
     """Validates and enriches parsed workflow data."""
     
@@ -65,9 +92,7 @@ class WorkflowParser:
 
         if param == "protein_id":
             if params.get("protein_file"):
-                return self._validate_local_file_param(
-                    params["protein_file"], allowed_extensions={".pdb", ".cif", ".mmcif"}
-                )
+                return validate_local_file(params["protein_file"], "protein")
             if value is None or not isinstance(value, str) or not value.strip():
                 return "missing"
             if not self.validate_protein_id(value.strip()):
@@ -76,20 +101,13 @@ class WorkflowParser:
 
         if param == "ligand_ids":
             if params.get("ligand_folder"):
-                folder = params["ligand_folder"]
-                if not isinstance(folder, str) or not folder.strip():
-                    return "missing"
-                if not Path(folder).is_dir():
-                    return "invalid"
-                return None
+                return validate_local_folder(params["ligand_folder"])
             if params.get("ligand_files"):
                 files = params["ligand_files"]
                 if not isinstance(files, list) or len(files) == 0:
                     return "missing"
                 for f in files:
-                    issue = self._validate_local_file_param(
-                        f, allowed_extensions={".sdf", ".mol", ".mol2", ".pdbqt"}
-                    )
+                    issue = validate_local_file(f, "ligand")
                     if issue is not None:
                         return issue
                 return None
@@ -109,18 +127,6 @@ class WorkflowParser:
             valid = self.validate_coordinates(value) if param == "center" else self.validate_box_size(value)
             return None if valid else "invalid"
 
-        return None
-
-    @staticmethod
-    def _validate_local_file_param(path: str, allowed_extensions: set) -> Optional[str]:
-        """Return 'invalid' if a local file path doesn't exist or has the wrong extension."""
-        if not isinstance(path, str) or not path.strip():
-            return "missing"
-        p = Path(path)
-        if p.suffix.lower() not in allowed_extensions:
-            return "invalid"
-        if not p.is_file():
-            return "invalid"
         return None
 
     def validate_workflow(self, parsed: Dict[str, Any]) -> Dict[str, Any]:

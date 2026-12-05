@@ -1,6 +1,6 @@
 # Stage 6b — B1b: orchestrator inputs, config bounds and tolerant readers
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Kind: **defect** · Module: M2 · Closes: R0-22, R0-53, R0-55, R0-60, R0-63, R0-65, R0-67
 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`)
@@ -389,9 +389,158 @@ Design re-approved 2026-12-05 after the amendment (by /approve-stage; no owner n
 - Port contract suite: not needed (no new port)
 - Eval set: not needed (no prompt, ranking or agent behaviour changes)
 
-## Close report
+## Close report (2026-12-05)
 
-Build notes (kept until close):
+**Delivered:** see "Delivered" below.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `2707 passed, 125 skipped, 102
+deselected in 454.09s` (before the close's test commit; the three changed test files then ran 104
+passed). Spec tests: `python3 -m pytest tests/acceptance/6b tests/characterization/6b` →
+`258 passed, 2 skipped` (the GUI module, run in the GUI tier, and the Linux-only EC5 check).
+Docker tiers, on images built from this stage (`./docker_build.sh --tag stage6b`):
+- GUI tier (`mcp-docking-ui:stage6b`, the CLAUDE.md file list, `--fail-on-skip`): `235 passed`
+- chemistry tier (`mcp-ligand-preparer:stage6b`): `225 passed`
+- receptor tier (`mcp-protein-preparer:stage6b`): `108 passed`
+
+On this host's `:latest` images (3 to 4 weeks old) the chemistry tier fails 61 checks with
+`No module named 'dimorphite_dl'`: those images predate Stage 3, so it is the image, not the
+code (owner: rebuild `latest` when convenient).
+
+Lint: `pre-commit run --all-files`, every hook Passed. Architecture: `lint-imports --no-cache` in
+`python:3.12-slim`: `Contracts: 7 kept, 0 broken.` (1 + 5 ignored imports). Ratchet:
+`ratchet.py check --base stage-6b-start`: `ruff_baseline: 106 -> 106`,
+`importlinter_ignores: 7 -> 6`. Contracts: `check_contracts.py` all valid; `ci_guard.py` clean.
+Types (reporting): mypy 2.4.1 in a container counted 70 errors at `stage-6b-start` and 80 at the
+build's end. The 10 the stage added (a `Path` passed to `ensure_shared_directory`, the input
+Step's result typed through the merged results dict, `StepOutcome.status` from `Any`) were fixed in
+`44f9628`. That also cleared 10 older errors of the same `Path` kind, so the count is now 60 in a
+bare container and 61 in CI's environment (`requirements.txt` installed). The baseline in
+`pyproject.toml` follows, 71 → 61.
+Spec files: `git diff stage-6b-start..HEAD -- tests/acceptance/6b tests/characterization/6b
+docs/stages/6b/acceptance.md` holds only the recorded amendment `06ddfbd`.
+
+**Mutation testing:** `tools/mutate.sh --tag r2` on the seven files with the stage's logic
+(`common/batch_status.py`, `common/config.py`, `services/llm_orchestrator/step_outcome.py`,
+`job_comparator.py`, `ui/job_history.py`, `services/ligand_preparer/status.py`, `ui/settings.py`).
+`mcp-docking-base:latest` is the old image; `r2` has the same dependencies as this stage.
+- `mutate.sh` as checked in (no acceptance tests): 666/886 killed (75.2%), 200 survived, 20 no tests.
+- The same run with `tests/acceptance/6b` included (a scratch copy of `mutate.sh` that ignores the
+  other stages' acceptance folders only): **766/887 killed (86.4%)**, 111 survived, 10 no tests
+  (`mutate.sh` prints survivors only, so the 10 are not named).
+- Of the 111, 87 were on lines this stage wrote (by `git blame`). The tests in `3ab8687` pin the
+  exact note, warning, log and error texts. The three reader files' re-run then went from 87 + 7
+  older to **614/625 killed**, and every stage-written survivor left is equivalent:
+  - `_affinities`: `problem = None` → `""` (both falsy at the only use).
+  - `_listing_entry`: the damaged entry's `"failed"` → `"XXfailedXX"`/`"FAILED"`. The caller
+    sorts on `kind == "completed"` only, so any other label is the failed list.
+  - `common.config.load_server_settings`: a port's default → `None`. The ports are checked and
+    then discarded there, and a missing variable returns the default unchecked.
+- Older code, not changed by the stage (recorded in Future Work):
+  - `ui/settings.build_llm_client` (12: its `endpoint`/`model`/`api_key`/`base_url` arguments are
+    not checked by any test).
+  - `list_completed_and_failed_jobs`'s cache pruning (4) and its `stat()` race `continue` (1).
+  - `_listing_entry`'s `kind = "failed"` (3, equivalent as above).
+  - The two places `__affinities`/`_load_results` messages were older lines (killed now).
+- Not mutated, as in earlier closes: `orchestrator.py` (its 4,000+ mutants exceed a close's
+  budget; the stage's paths there are pinned by A1–A12, A42, A42b), `nlp_orchestrator.py`,
+  `mcp_base.py`, the two producers' one-line changes, `ui/core/*`, `ui/results.py`,
+  `interactive_session.py`, `workflow_definition.py` (a table), `tools/redocking_run.py`.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| A throwaway stack's `script-runner` takes `LLM_PROVIDER`/`LLM_API_KEY` from `.env`, so the CLI there calls the paid provider; the close's first real-data runs did (two `gpt-4o-mini` parses, not approved) and the key was printed into the session | `docker/compose.harness.yml` (no LLM override for `script-runner`) | the run's own "Parsing with LLM" and the container's environment | Fix soon: override as for `ui`, plus a config test; owner: rotate the key | `.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md` |
+| `:latest` images on this host lack `dimorphite_dl`; the CLAUDE.md tier commands name `:latest` | the owner's images | chemistry tier on `:latest`: 61 failed | Rebuild `latest` (owner action; the tag is the owner's) | this report |
+| 17 survivors in code older than the stage (`build_llm_client` arguments, Sessions cache pruning) | `ui/settings.py`, `ui/job_history.py` | mutation run above | Defer: not this stage's behaviour | Future Work (Stage 4's mutation row, updated) |
+| `mutate.sh` cannot include a stage's acceptance folder, so its score understates the stage (75% vs 86% here) | `tools/mutate.sh`, `pyproject.toml` | the two runs above | Defer: the existing Future Work row's trigger fired; this close did it with a scratch copy | Future Work (Stage 4's mutation row, updated) |
+
+**3. Docs updated:** in the build: `docs/install.md`, `.env.example`, `GLOSSARY.md` (Partial,
+Step outcome), `docs/architecture.md`, `GETTING_STARTED.md`, `GUI_GUIDE.md`,
+`LLM_ORCHESTRATION.md`, `SERVICE_SELECTION_AND_DEPENDENCIES.md`, CLAUDE.md (GUI tier list),
+`.github/workflows/tests.yml`. At close: `docs/SERVICE_SELECTION_AND_DEPENDENCIES.md` (the
+receptor's `prepared/receptor/` folder in the protein-preparer and docking examples),
+`docs/VERBOSITY_LEVELS.md` (the ⚠️ Step line and the `WORKFLOW COMPLETED WITH WARNINGS` end
+line). Swept for `skipped_ligand_notes`, `WAITRESS_THREADS`, `results-skipped-ligand`,
+`prepared/<protein>.pdbqt`: none left outside history. Pre-existing drift fixed: none found.
+
+**4. Acceptance run sheet** (rows from acceptance.md, run by the agent first):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A47 | every contract "KEPT", exit 0 | `Contracts: 7 kept, 0 broken.`; the results-tab contract now lists 5 ignored imports |
+| A49 | each narrowed handler logs at WARNING or above | four narrowed handlers in the stage diff: `interactive_session.py` restore (`OSError`, `logger.warning`), `docking_box.json` (`JsonFileError`, `logger.warning`), `job_comparator.compare_jobs` (`OSError, ValueError`, `logger.warning`), `job_history._listing_entry` (`JsonFileError`, `logger.warning`) |
+| A51 | one import from `services.llm_orchestrator.step_outcome`; no `skipped_ligand_notes` | `nlp_orchestrator.py:45: from services.llm_orchestrator.step_outcome import outcome_notes`; no `skipped_ligand_notes` |
+| Real-data 1 | Step 1 reports the rename (`ATP` → `ATP__2`); the Job folder has `downloads/ATP.sdf`, `local/ligands/ATP__2.sdf`, `local/protein/ATP.pdb`, `prepared/ATP.pdbqt`, `prepared/ATP__2.pdbqt`, `prepared/receptor/ATP.pdbqt`; Results shows two docked ligands, `ATP` and `ATP__2`. | CLI: as expected, see 5 below (two docked); the GUI's Results view was not opened by the agent |
+| Real-data 2 | The Sessions list renders; the damaged Session is among the failed ones, its line saying "Results file is damaged: …"; every other Session is listed as before. | `list_completed_and_failed_jobs` (the GUI's reader) in the stack: the damaged Session moved to the failed list, `damaged`, "Results file is damaged: is not valid JSON (…)"; a WARNING "Sessions listing: …"; the other Session still completed. The page itself was not opened by the agent |
+| Real-data 3 | The ligand Step prints ⚠️ with "partial" and the salt's file name and reason (no ✅ for that Step); the GUI's outcome message and Results view name the salt; the run log ends "WORKFLOW COMPLETED WITH WARNINGS" and the run ends "completed with warnings" in the GUI and in the CLI summary; `workflow_results.json` still has `"status": "completed"`. | CLI half as expected, see 5 below; GUI half not run by the agent |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/6b tests/characterization/6b
+-p no:cacheprovider` → `258 passed, 2 skipped`; GUI tier `test_stage6b_gui.py` passed within the
+235 above · acceptance files changed since approval: amended on 2026-12-05 (`06ddfbd`).
+
+**5. Real-data example:** a throwaway stack on the `stage6b` images (`stack_harness.py up --tag
+stage6b`), the CLI in its `script-runner`. 6LU7 from RCSB saved as `ATP.pdb`, the benzene fixture
+saved as `ATP.sdf`:
+```
+python nlp_orchestrator.py --protein-file /tmp/in/ATP.pdb --ligand-files /tmp/in/ATP.sdf \
+  "dock ligand ATP, centre 10 20 30, box 25 25 25"
+📥 STEP 1: Getting input files...
+   ⚠️ Got protein (local file) and 2 ligand(s) (local files + RCSB download) (with warnings):
+🧪 STEP 2: Preparing ligands...       ✅ Prepared 2 ligand(s)
+🧬 STEP 3: Preparing protein...       ✅ Protein prepared
+⚛️ STEP 4: Running molecular docking... ✅ Docking completed: 2 successful
+⚠️ WORKFLOW COMPLETED WITH WARNINGS
+⚠️ Warnings:
+  - Get input files: /tmp/in/ATP.sdf is docked as ATP__2: another input already uses the name ATP
+downloads/ATP.sdf  local/ligands/ATP__2.sdf  local/protein/ATP.pdb
+prepared/ATP.pdbqt  prepared/ATP__2.pdbqt  prepared/receptor/ATP.pdbqt  prepared/receptor/ATP_prepared.pdb
+```
+This run parsed through the `.env`'s OpenAI provider (issue 01 above). Parts 2 and 3 ran with the
+local Ollama (`gemma3:4b`) passed explicitly:
+```
+python nlp_orchestrator.py --ligand-files /tmp/in/sodium_acetate.sdf --ligand-files /tmp/in/benzene.sdf \
+  "dock these ligands into 6lu7, centre -10 15 65, box 25 25 25"
+🧪 STEP 2: Preparing ligands...
+   ⚠️ Prepared 1 ligand(s) (partial):
+      - sodium_acetate: the ligand is 2 fragments. Must have 1: a salt or counter-ion pair has no single-molecule PDBQT; split it or give the ion-free molecule
+⚠️ WORKFLOW COMPLETED WITH WARNINGS
+⚠️ Workflow completed with warnings (above).
+workflow_results status: completed | prepare_ligands status: partial
+
+(a second Session's workflow_results.json cut by 40 bytes, then the Sessions reader)
+Sessions listing: orchestrator_output/job_20261205_140125_26ac98/workflow_results.json: is not valid JSON (Expecting property name enclosed in double quotes: line 239 column 2 (char 7603))
+completed ['job_20261205_140206_b0cfee']
+failed job_20261205_140125_26ac98 damaged | Results file is damaged: is not valid JSON (Expecting proper…
+```
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-6b-start..HEAD"` → `no leaks found`
+(12 commits at the time; rerun on the final range before hand-over: see below). The diff grep
+for key/token/secret patterns matched only identifiers (`key`, `monkeypatch`). `.gitignore`
+covers `.env`, `.env.*`, `*.pem`, `*.key`. Separately, the real-data run printed the `.env`'s
+OpenAI key into the agent session (not into any commit): owner action, rotate it.
+
+**7. Commits in this stage** (plus this close's `docs(plan): close stage 6b`):
+```
+3ab8687 test: pin the exact notes, warnings and log lines the readers produce
+64b5a49 docs: receptor folder and the warnings end line
+44f9628 fix(types): clear the mypy errors the stage added
+d32ed75 docs(plan): approve stage 1
+f86d1f2 test(acceptance): amend stage 1
+96a8522 docs(plan): approve stage 6
+a8a99fd test(acceptance): amend stage 6
+81ae818 docs(plan): approve stage 6b
+06ddfbd test(acceptance): amend stage 6b
+6ecfa9f docs(plan): stage 6b built; three spec amendments pending
+17268dc feat: one step-outcome interpreter and one batch-status rule
+382b916 fix: readers survive damaged results files
+728022d fix: shared job folder, complete rerun map, clearable settings
+c2d05b7 fix(config): check every server variable against its bounds at startup
+0badabc fix(orchestrator): keep every input distinct on the way in
+```
+Status: AWAITING ACCEPTANCE
+
+Decisions during the build:
 - 2026-12-05, owner decision: `tests/acceptance/6b/test_stage6b_small_fixes.py::test_every_mapped_parameter_invalidates_a_downstream_closed_set`
   asks for downstream closure over the whole map, which contradicts the deliberate minimal plans of
   `protein_id` (no `prepare_ligands`) and `ligand_ids`/`ligand_files`/`ligand_folder` (no
@@ -411,3 +560,24 @@ Build notes (kept until close):
 ## Acceptance findings
 
 ## Delivered
+Inputs no longer overwrite each other on the way in. Ligands are allocated before any copy:
+downloads keep their names, and a local file whose stem is taken (case-insensitively) is docked
+as `<stem>__<n>`, which Step 1 names. Local files are copied into `local/protein/` and
+`local/ligands/`, apart from `downloads/`. The receptor is prepared into `prepared/receptor/`, so a
+protein and a ligand with one stem no longer share a PDBQT. A Workflow with no protein, or a
+download that returns none, fails at Step 1.
+
+Every tool service checks its runtime, thread and port variables against bounds when it starts
+(`ServerSettings`, `ConfigError` naming the variable). The job log creates a shared folder. The
+rerun map covers every parameter. A saved empty model or base URL wins over the environment.
+
+The Sessions list, the Comparison, the affinity chart, renaming and bundle saving survive damaged
+or mistyped results files. A damaged Session is listed among the failed, marked damaged, and the
+Comparison lists what it left out.
+
+One interpreter (`step_outcome`) turns each Step's result into plain notes, and one rule
+(`common/batch_status`) decides `ok`/`partial`/`failed` for every producer. A refused ligand, a
+receptor fallback, a failed dock or a rename now reaches the orchestrator's Step lines, the GUI
+and the CLI as a warning, instead of a ✅ and "completed successfully". One import-linter
+exception was deleted (7 → 6).
+

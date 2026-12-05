@@ -27,3 +27,11 @@ timeout through the design (`/amend-acceptance 6` if the spec changes). If it fa
 assertion about Revisions, treat it as a Q2 defect.
 
 ## Comments
+
+- 2026-12-05, Stage 7 close: failed once on the **Windows host** in the full host run
+  (`python3 -m pytest -q -p no:cacheprovider`, 2912 passed, this one failed). A GUI-tier
+  container was running at the same time, loading the CPU. The run kept only its last three
+  lines, so the assertion text is lost again. Alone, right after, it passed (with the Stage 7
+  checks, 50 passed). This is the first failure on Windows, so "never fails on the Windows host"
+  above no longer holds. Load from a second process remains the common factor (unverified).
+  Next time: keep the full output (`-rA`, no `tail`).

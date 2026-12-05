@@ -29,6 +29,10 @@ DEFAULT_ENDPOINT = "http://localhost:11434"
 
 # Always persisted to disk; api_key only when remember_api_key is set.
 _PERSISTABLE_KEYS = ("provider", "model", "endpoint", "base_url")
+# A saved value of these wins even when empty: clearing one in the dialog
+# must override the env value. An empty provider or endpoint means nothing,
+# so those two fall back instead.
+_CLEARABLE_KEYS = ("model", "base_url")
 
 
 def load_settings() -> Dict[str, Any]:
@@ -54,8 +58,11 @@ def load_settings() -> Dict[str, Any]:
     # A missing, unreadable or non-object file counts as nothing saved.
     saved = load_json_dict_or_none(SETTINGS_FILE) or {}
     for key in _PERSISTABLE_KEYS:
-        if saved.get(key):
-            settings[key] = saved[key]
+        value = saved.get(key)
+        if not isinstance(value, str):
+            continue
+        if value or key in _CLEARABLE_KEYS:
+            settings[key] = value
     if saved.get("remember_api_key") is True:
         settings["remember_api_key"] = True
         if saved.get("api_key"):

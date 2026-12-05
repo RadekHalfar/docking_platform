@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from common.file_io import FileLock
+from common.utils import ensure_shared_directory
 
 _LOG_FILENAME = "job.log"
 _LOCK_FILENAME = ".job_log.lock"
@@ -30,7 +31,9 @@ def append_job_log(job_dir: "str | Path", level: str, message: str) -> None:
     interleave partial lines when both touch the same job_dir mid-run.
     """
     job_dir = Path(job_dir)
-    job_dir.mkdir(parents=True, exist_ok=True)
+    # Shared, not a plain mkdir: a Job folder first created here by a root
+    # writer must stay writable for the uid-1000 GUI and services.
+    ensure_shared_directory(job_dir)
     line = f"{datetime.now(timezone.utc).isoformat()} [{level}] {message}\n"
     log_path = job_dir / _LOG_FILENAME
 

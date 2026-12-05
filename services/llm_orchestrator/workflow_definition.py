@@ -83,7 +83,19 @@ PARAM_INVALIDATION_MAP: Dict[str, FrozenSet[str]] = {
     "parallel": frozenset({"dock", "visualize"}),
     "max_workers": frozenset({"dock", "visualize"}),
     "docking_algorithm": frozenset({"dock", "visualize"}),
+    # Read by both preparers.
+    "add_hydrogens": frozenset({"prepare_ligands", "prepare_protein", "dock", "visualize"}),
+    "remove_waters": frozenset({"prepare_protein", "dock", "visualize"}),
+    "generate_3d": frozenset({"prepare_ligands", "dock", "visualize"}),
+    "optimize": frozenset({"prepare_ligands", "dock", "visualize"}),
+    # Read by the download, so it changes every input file.
+    "formats": frozenset({"get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"}),
 }
+
+# Parameters that change no Step's output. A new parameter goes either into
+# PARAM_INVALIDATION_MAP or here, deliberately: a test over DEFAULT_PARAMETERS
+# and CORE_PARAMS fails while one is in neither.
+PARAM_INVALIDATION_EXEMPT: FrozenSet[str] = frozenset()
 
 # File-based inputs invalidate exactly what their ID counterparts do --
 # without these, swapping ligand files only redocked the *old* prepared

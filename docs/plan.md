@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 8 accepted 2026-12-06. Next: R3, the review of Stages 6b–8 (/review-stage R3). Open items: fix the harness's LLM override (`.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`; the owner rotated the OpenAI key on 2026-12-06 and one test call with it succeeded); rebuild the `:latest` images (`mcp-docking-base:latest` is missing; the close used `:stage8`); `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md` (failed again in this close, now with its text: a lock timeout under load); `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`.
+**Next step:** Stage 8 accepted 2026-12-06. Next: R3, the review of Stages 6b–8 (/review-stage R3). Open items: fix the harness's LLM override (`.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`; the owner rotated the OpenAI key on 2026-12-06 and one test call with it succeeded); `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md` (failed again in this close, now with its text: a lock timeout under load); `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

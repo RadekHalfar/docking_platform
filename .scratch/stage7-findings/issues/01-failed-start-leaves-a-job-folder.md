@@ -1,6 +1,6 @@
 # A run whose start fails leaves a new Job folder with one parameter checkpoint
 
-Status: open (deferred; low)
+Status: fixed in Stage 8 (awaiting acceptance)
 Found in: Stage 7 close, 2026-12-05, while checking EC9 (a failed start leaves the state as before).
 Severity: low. Nothing is docked and the GUI state is unchanged. The Sessions listing does not
 show the Job (it has no `workflow_results.json`), but the folder stays in `OUTPUT_BASE`.
@@ -19,3 +19,10 @@ is hard to provoke there).
 Defer. Options: remove the new Job folder when the start fails, or write a failed result so that the
 folder says why it holds no results. Stage 8 (session and state integrity, the rest of
 `.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`) is the natural owner.
+
+## Comments
+- 2026-12-06, Stage 8 close: fixed by removing the folder. `run_docking` calls
+  `discard_unstarted_job(state_manager.job_dir)` when the start fails, and that removes the folder
+  only when nothing but parameters, the manifest, the log and lock files are in it. Checked by
+  `tests/acceptance/8/test_stage8_discard.py::test_a_gui_run_whose_start_fails_leaves_no_job_folder`
+  and `tests/test_ui_core_run_control.py`.

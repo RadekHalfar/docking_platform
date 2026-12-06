@@ -28,3 +28,5 @@ whose destination is its own target (needs `/amend-acceptance 6`). This is the s
 `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`.
 
 ## Comments
+- 2026-12-06, Stage 8 close: did not fail in the close's full host run (3156 passed; the one
+  failure was the locked-section check, `.scratch/r2-findings/issues/01`). Still open.

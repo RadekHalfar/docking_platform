@@ -35,3 +35,11 @@ assertion about Revisions, treat it as a Q2 defect.
   checks, 50 passed). This is the first failure on Windows, so "never fails on the Windows host"
   above no longer holds. Load from a second process remains the common factor (unverified).
   Next time: keep the full output (`-rA`, no `tail`).
+- 2026-12-06, Stage 8 close: failed again on the **Windows host** in the full host run (3156
+  passed, this one failed), while a `docker_build.sh` and a mutmut container loaded the machine.
+  This time the text was kept: `run 9: ["thread 1: TimeoutError('Could not acquire lock
+  …\job_run_9\.workflow_manifest.lock within 10.0s; a lock left by a crashed holder clears after
+  30.0s')"]`. So it is lock starvation under load, as suspected, not a Revision assertion (no Q2
+  defect seen). Alone right after, under the same mutmut load, the file passed 3 runs out of 3 (2 passed each, 91–96 s).
+  Recommendation unchanged: make the waiters fair or give the test a longer lock timeout through
+  `/amend-acceptance 6`.

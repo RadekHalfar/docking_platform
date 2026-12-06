@@ -1,6 +1,6 @@
 # Stage 8 — B3: CLI gates and Session commands
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Kind: **defect** · Module: M3 · Closes: R0-8, R0-33, R0-34, R0-35, R0-48, R0-88, R0-89
 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`), and Stage 7's
@@ -105,9 +105,9 @@ Unchanged:
 
 ## Real-data example
 On a real Session in the CLI: change the protein to an ID that RCSB does not have
-(`set protein to 9ZZZ`), then `rerun`. The download fails, `state` shows
+(`set protein to 9ZZX`; 9ZZZ became a real entry in January 2026), then `rerun`. The download fails, `state` shows
 `Last Status: parameters_changed`, and `save results as trial` is refused, naming
-`protein_id`. The same sequence in the GUI (Protein ID 9ZZZ, Run Docking, confirm the redock)
+`protein_id`. The same sequence in the GUI (Protein ID 9ZZX, Run Docking, confirm the redock)
 gives the same refusal. Then a single-command run,
 `python3 nlp_orchestrator.py --protein-file missing.pdb "dock ATP"`, exits 1 with one line and
 no prompt.
@@ -319,6 +319,191 @@ Design approved 2026-12-05 (owner, no requested changes).
 
 ## Close report
 
+(2026-12-06)
+
+**Delivered:** see "Delivered" below. In short: one save gate for both front ends; pending
+changes kept until a Rerun completes; a failed `new` either becomes the active Job (its run
+started) or leaves no Job and no folder (it did not); invalid local-file flags and an unknown
+`CLARIFICATION_MODE` stop the CLI at startup; one ligand chooser that refuses free text; no
+default Docking box centre; logging configured only by entry points; `compare` safe on a cp1250
+pipe and with `--help`.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider -rfE` → `1 failed, 3156 passed, 126
+skipped, 102 deselected in 514.89s`. The failure is Stage 6's
+`test_concurrent_writers_allocate_gapless_revisions_with_their_files`, a lock `TimeoutError`
+while a `docker_build.sh` and a mutmut container loaded the machine; the file then passed 3 runs
+out of 3 (`2 passed` each). It is the open `.scratch/r2-findings/issues/01` (comment added, with the
+failure text this time). No Stage 8 code is in that path.
+· Spec tests: `python3 -m pytest tests/acceptance/8 tests/characterization/8 -p no:cacheprovider` →
+`187 passed`; all acceptance folders ran in the full suite above.
+· GUI tier (`mcp-docking-ui:stage8`, the CLAUDE.md file list) → `239 passed`; chemistry tier
+(`mcp-ligand-preparer:stage8`) → `225 passed`; receptor tier (`mcp-protein-preparer:stage8`) →
+`108 passed`.
+· Lint and architecture: `pre-commit run --all-files` → all passed (ruff, import-linter); ratchet
+`ruff_baseline: 106 -> 106`, `importlinter_ignores: 6 -> 6`; `tools/check_contracts.py` → all valid;
+`tools/ci_guard.py` → no paid LLM in CI. Types: mypy 2.4.1 with `requirements.txt` in a container →
+`Found 61 errors in 6 files` at both `stage-8-start` and HEAD (baseline 61). `nlp_orchestrator.py`'s
+imports reviewed by hand: it imports `save_block`, `discard_unstarted_job`, `validate_local_file`,
+`validate_local_folder`, `LOCAL_FILE_EXTENSIONS` and `workflow_definition` from
+`services.llm_orchestrator`, nothing from `ui`.
+· Spec files: `git diff stage-8-start..HEAD -- tests/acceptance/8 tests/characterization/8
+docs/stages/8/acceptance.md` is empty.
+
+**Mutation testing:** a scratch copy of `tools/mutate.sh --tag stage8` that also runs
+`tests/acceptance/8` (`mcp-docking-base:latest` does not exist here), on the 13 changed source
+files → `3107/5712 killed` (54.4%; 1897 survived, 586 no tests, 122 timeout). Almost all
+survivors are in code Stage 8 did not change (Future Work row "1897 surviving mutants in Stage 8's
+13 changed files").
+Re-run on the 19 functions Stage 8 wrote or changed, after the tests in b94cb54, 26ff871 and
+e90c11f: `655 killed + 20 timeout of 807` (83.6%), 128 survived, 4 no tests. Survivors killed by
+the new tests: `configure_cli_logging` (10) and `_reconfigure_streams` (9), which only subprocess
+checks reached; the extension list in `_local_input_problems` (4); `_docking_box_offer`'s
+`errors="replace"` (4); `save_block`'s non-text status (1); the candidate listing, question and
+search call of `_search_and_select_ligand_id` (43); the `compare` usage and help texts (10).
+The 128 left:
+- equivalent: `cast(None, …)` in `save_block` (no run-time effect); `read_text(encoding=None |
+  "UTF-8" | default)` in `_docking_box_offer` (the image's locale is UTF-8); the candidate
+  `component_id`/`name` `.get` defaults (RCSB candidates always carry both). Text only: `compare`'s
+  description and help strings wrapped in `XX` (the test matches them as substrings);
+- message strings and arguments in lines older than Stage 8: `_handle_save_results`' bundle
+  writing (40), `_handle_search_ligand`'s checkpoint and prompts (31),
+  `_collect_missing_parameters`' prompts (30), `compare`'s warnings loop (5). Recorded in the Future
+  Work row; the ones with logic are the bundle's `revision`/`scope`/`overwrite` arguments and
+  `coords or validate_coordinates(...)`.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| The concurrent-writers check timed out on a lock under load | `tests/acceptance/6/test_stage6_one_locked_section.py` | full host run above; failure text kept | Make the lock waiters fair or give the test a longer lock timeout (`/amend-acceptance 6`), because it is the second Windows failure and both were under load | `.scratch/r2-findings/issues/01` (comment) |
+| The atomic-write temp-file check that failed once during the build | `tests/acceptance/6/test_stage6_atomic_write.py` | did not fail in this close's full run | Leave open until it repeats with its text | `.scratch/stage8-findings/issues/01` (comment) |
+| The frozen real-data run names `9ZZZ` as missing from RCSB; it is a real entry since January 2026, so that Rerun completes and the save goes through | `docs/stages/8/acceptance.md`, "Real-data run" | the close's first real-data session (below) | Run it with `9ZZX`; amend the text if wanted (`/amend-acceptance 8`) | `.scratch/stage8-findings/issues/02` |
+| 1897 mutation survivors, nearly all in code older than Stage 8 | `nlp_orchestrator.py`, `services/*/server.py`, `workflow_parser.py`, `interactive_session.py` | mutation run above | Test them when Stage 10 moves the save and prompt code | Future Work row (new) |
+| `tools/mutate.sh` still cannot add the stage's acceptance folder, and `mcp-docking-base:latest` is missing, so the close used a scratch copy and `:stage8` images | `tools/mutate.sh`; local images | as in Stages 6b and 7 | As recorded | Future Work row "576 surviving mutants…"; plan Next step (rebuild `:latest`) |
+| Local Ollama `gemma3:4b` timed out (120 s) on the first parse while mutmut loaded the CPU; a warm-up call fixed it | `services/llm_orchestrator/llm_adapters.py` (fixed 120 s timeout) | the close's first real-data session | Leave: a cold model on a loaded machine; the CLI reported it and went on | not recorded (environment) |
+
+Deviations from the design and the build rules:
+- Slices 1–3, 5–6 and 7–8 were committed together (they share `nlp_orchestrator.py`), not one
+  commit per slice.
+- The red step for slices 2, 3 and 5–8 was the frozen acceptance checks; the unit tests in
+  `tests/test_nlp_orchestrator.py`, `tests/test_save_gate.py` and `tests/test_job_cleanup.py` were
+  written after the code.
+- A37 asks for each slice's failing check names in its commit message; the messages name the
+  defects (R0-…), not the checks. The reproduction is shown here instead: on a `git archive
+  stage-8-start` copy, `tests/acceptance/8 tests/characterization/8` → `119 failed, 68 passed`
+  (save gate 28, failed new 15, discard 21, startup 36, ligand and box 19), the baseline in
+  `acceptance.md`; at HEAD all 187 pass.
+- Existing unit tests changed (each named in its commit): six fake Jobs now write
+  `workflow_results.json`; `test_process_workflow_exits_1_when_the_job_reports_errors` and
+  `test_a_failed_start_is_logged_with_the_job_and_reported` pinned R0-33 and Stage 7 issue 01;
+  `test_collect_missing_parameters_manual_defaults` and
+  `test_legacy_box_prompts_take_typed_coordinates` pinned the `[10, 20, 30]` default; two `main()`
+  forwarding tests passed made-up paths.
+- Stage 6's frozen box-size prompt check scripted the removed default centre; amended
+  (`5ce4125`) and re-approved (`6ced769`) by the owner on 2026-12-06.
+
+**3. Docs updated:** `docs/LLM_ORCHESTRATION.md` (startup check of local-file flags and
+`CLARIFICATION_MODE`, a failed `new`, the ligand chooser's refusal and clarification names, Reruns
+keeping pending changes, the save refusals, the legacy Docking box offers) · `docs/STATE_PERSISTENCE_STRATEGY.md`
+(the save gate's codes and order, the CLI's new refusal, `compare --help`) · `docs/VERBOSITY_LEVELS.md`
+(logging configured only by entry points; replaced characters on a narrow console) ·
+pre-existing drift fixed: `docs/LLM_ORCHESTRATION.md` Troubleshooting said an unparsable centre
+falls back to `[10.0, 20.0, 30.0]` · GLOSSARY: **Save gate** · issue files:
+`.scratch/stage7-findings/issues/01` → fixed in Stage 8.
+
+**4. Acceptance run sheet** (manual rows; the owner repeats them):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A37 | Each slice's checks fail before its fix and pass after (the verified baseline is the paragraph at the top) | On a `stage-8-start` export: `119 failed, 68 passed`, the baseline's numbers; at HEAD `187 passed`. The commit messages do not list the check names (deviation above) |
+| A40 | Green with this stage's folders included (the subprocess checks write only under tmp and `__pycache__`) | `1 failed, 3156 passed, 126 skipped`: the one failure is the Stage 6 lock-timeout flake (item 2); the repo-write and socket guards raised nothing |
+| Real-data run | The Rerun's download of 9ZZZ fails; `state` shows `Last Status: parameters_changed`; `save results as trial` prints `❌ Cannot save: parameters changed since last docking (protein_id).` and no `saved_results/trial` folder appears. In the GUI, the same sequence … shows "Parameters changed since the last completed run (protein_id) — …". The last command prints one line naming `--protein-file` and `missing.pdb`, asks nothing, and prints `exit 1`. | With `9ZZZ` the Rerun completed (RCSB has it), so the save went through: correct, but not the case the row means. With `9ZZX`: as expected in the CLI and in the GUI chat (item 5). In the GUI, Save results as… is hidden after a failed run (documented in `GUI_GUIDE.md`), so the refusal shows in the chat's `save results as trial` |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/8 tests/characterization/8
+-p no:cacheprovider` → `187 passed` · acceptance files unchanged since approval: yes (Stage 6's
+amended on 2026-12-06).
+
+**5. Real-data example:** throwaway stack `dockingtest-11f8d7ca` on the `:stage8` images, the CLI
+in its `script-runner` with the LLM overridden to local Ollama `gemma3:4b`, the GUI driven by
+Playwright in Docker (`--network container:<ui>`); torn down afterwards (0 containers, 0 volumes).
+```
+🧬 > Download 6lu7 and ATP, prepare and dock with center 10,20,30 and box size 25,25,25
+   ✅ Docking completed: 1 successful
+Job ID: job_20261206_083131_e1b55b
+Status: completed
+🧬 [job_20261206_083131_e1b55b] > set protein to 9ZZX
+  protein_id: 9ZZX
+🧬 [job_20261206_083131_e1b55b] > rerun
+Execute partial rerun? [Y/n]: y
+📥 STEP 1: Getting input files...
+Partial rerun status: failed
+  ❌ MCP Error: Tool execution failed: Failed to download 9ZZX: 404 Client Error: Not Found for url: https://files.rcsb.org/download/9ZZX.pdb
+🧬 [job_20261206_083131_e1b55b] > state
+  Last Status: parameters_changed
+🧬 [job_20261206_083131_e1b55b] > save results as trial
+❌ Cannot save: parameters changed since last docking (protein_id).
+   Run 'rerun' first, or 'undo' to revert parameters.
+$ ls -d orchestrator_output/*/saved_results/*     # only the earlier 9ZZZ Job's bundle
+orchestrator_output/job_20261206_082501_789482/saved_results/trial
+
+$ python nlp_orchestrator.py --protein-file missing.pdb "dock ATP"; echo "exit $?"
+❌ --protein-file missing.pdb: not an existing .cif/.mmcif/.pdb file.
+exit 1
+
+GUI (RCSB IDs 6lu7/ATP, Run Docking; Protein ID 9ZZX, Run Docking, Confirm redock):
+results tab: Session job_20261206_084009_1f6497 failed. | MCP Error: … Failed to download 9ZZX: 404 …
+chat: save results as trial
+  → Cannot save: Parameters changed since the last completed run (protein_id) — click Run Docking first, or restore a revision.
+job_20261206_084009_1f6497/saved_results: (empty)
+```
+Also seen: the services log in the new format (`[rcsb_downloader] 2026-12-06 08:08:51,466 - INFO -
+Registered tool: search_ligands`). In the first session, two `new`s that failed before their run
+(an LLM timeout, then a closed stdin at "Execute this workflow?") left `orchestrator_output`
+empty.
+
+**6. Secrets scan:** gitleaks 8.18 `detect --log-opts="stage-8-start..HEAD"` → `no leaks found`;
+the diff grep matched only ordinary uses of "key" (`pending keys`, `runtime_state.keys()`, the
+plan's line about rotating the `.env` key); `.gitignore` covers `.env`, `.env.*`, `*.pem`, `*.key`.
+
+**7. Commits in this stage:**
+```
+(this commit) docs(plan): close stage 8
+e90c11f test(cli): match the failed-new and discard messages exactly
+26ff871 test(cli): pin the ligand chooser's listing, question and search call
+b94cb54 test(cli): pin what the mutation run found unchecked in Stage 8's code
+6ced769 docs(plan): approve stage 6
+5ce4125 test(acceptance): amend stage 6
+98b51e1 docs(plan): stage 8 built; Stage 6 box-prompt check needs an amendment
+9c98396 fix(cli): check CLARIFICATION_MODE and configure logging at startup; survive non-UTF-8 pipes; argparse for compare
+df2b69f fix(cli): one ligand chooser that refuses free text; no Docking box centre default
+4b9a145 fix(cli): report an invalid local-file flag at startup and exit 1
+5e35bf9 fix(cli): share the save gate, keep pending changes until a rerun completes, end a failed new on its own Job
+```
+
+Status: AWAITING ACCEPTANCE
+
 ## Acceptance findings
 
 ## Delivered
+- The CLI and the GUI decided whether results may be saved with one function, `save_block`
+  (`services/llm_orchestrator/interactive_session.py`): no Job, a run going, pending changes,
+  Parameters not run, last run not completed, in that order. The CLI gained the last refusal; the
+  GUI's texts stayed as they were and it read the result from the Session's own Job folder.
+- A Rerun that failed, was stopped or was declined kept its pending changes and stopped a command
+  chain; only a completed Rerun cleared them (R0-8).
+- A `new` whose run started became the active Job whatever its ending, and its dispatch returned
+  False; a `new` that failed before its run left no active Job and removed the folder it made,
+  through `discard_unstarted_job` (`job_cleanup.py`), which the GUI's failed start also used
+  (R0-33, Stage 7 issue 01).
+- An invalid `--protein-file`, `--ligand-files` or `--ligand-folder` printed one line and exited 1
+  at startup, with the parser's own rule (`validate_local_file`, `validate_local_folder`) (R0-34);
+  an unknown `CLARIFICATION_MODE` exited 2 (R0-88).
+- One ligand chooser served `search` and names in a request; it refused free text and
+  out-of-range numbers and asked again, and names typed during clarification went through it
+  (R0-35).
+- The legacy clarification offered no default centre; with a `.pdb` `--protein-file` it offered that
+  protein's centre and covering box, otherwise the box size `DEFAULT_BOX_SIZE` from
+  `workflow_definition.py` (R0-48, the owner's choice).
+- Logging was configured only in `main()` (`configure_cli_logging`) and in each tool service's
+  `main()` (`configure_service_logging`); stdout and stderr replaced what a cp1250 console cannot
+  show, and `compare` gained its own argument parser with `--help` (R0-89).

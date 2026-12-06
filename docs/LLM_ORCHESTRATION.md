@@ -186,8 +186,10 @@ python nlp_orchestrator.py --protein-file /data/6lu7.pdb --ligand-files /data/AT
 
 Accepted protein extensions: `.pdb`, `.cif`, `.mmcif` (mmCIF is converted to PDB with
 gemmi during protein preparation). Accepted ligand extensions: `.sdf`, `.mol`, `.mol2`,
-`.pdbqt`. An invalid extension or a path that doesn't exist is reported as a
-missing/invalid parameter the same way an unresolvable PDB ID would be. A multi-model
+`.pdbqt`. The CLI checks these flags at startup, before it connects to an LLM, asks
+anything or creates a Job folder: a path that doesn't exist, a wrong extension, or a
+`--ligand-folder` that is not a directory prints one line naming the flag and the path, and
+the CLI exits with code 1. A multi-model
 protein file (an NMR entry) is docked against its first model.
 
 A single `.sdf` path given to `--ligand-files` may itself contain multiple molecules
@@ -235,7 +237,13 @@ Then type commands interactively:
 1. First natural-language request starts the active session job.
 2. After completion the CLI blocks and waits for a follow-up command.
 3. Use `state` to inspect the active job (disk-backed parameters).
-4. Use `new <request>` to explicitly start a fresh workflow in the same session.
+4. Use `new <request>` to explicitly start a fresh workflow in the same session. A `new` whose
+   run starts and then fails or is stopped still becomes the active Job (the prompt shows its
+   ID, and `state` shows the failure). A `new` that fails before its run starts (the
+   clarification is not resolved, the ligand choice is cancelled, or an error before the run)
+   leaves the session with no active Job and removes the empty Job folder it created; Job
+   commands then answer "No active job" until the next `new`. In a command chain, either case
+   stops the chain.
 5. Use `end`/`quit`/`exit` or "end session" to stop. Ctrl+C, Ctrl+D, or the end of piped input (`printf '<request>\n' | python nlp_orchestrator.py -i`) also ends the session, with exit code 0.
 
 #### Multi-intent command sequencing
@@ -391,16 +399,19 @@ Found 10 ligand candidate(s) for 'adenosine':
   3. AMP - AMP score=0.917
   ...
  10. 5FA - 5FA score=0.879
-Choose ligand by index or component ID (blank to cancel workflow): 2
+Choose ligand by index or component ID (blank to cancel): 2
 ```
 
 At most 10 candidates are listed, best first; RCSB returns only the IDs, so
 each one's "name" is its ID again. Answer with the number or a component ID
-typed directly. A blank answer, or
+typed directly. Any other answer (a number not in the list, or text that is not a
+component ID of 1–4 letters or digits) is refused with a message quoting it, and the
+question is asked again. A blank answer, or
 a name with no match, cancels the workflow. The same name used twice is
 asked once. IDs in the same request (`ATP`) are used as they are. Newer
 five-character IDs (such as `A1II9`) count as names here, so they go
-through the list too; type the ID at the prompt to keep it.
+through the list too; type the ID at the prompt to keep it. Ligand names typed as an
+answer during clarification go through the same search and choice before the run.
 
 **A follow-up `search`.** In an active session, `search <name>`,
 `find <name>` or `lookup <name>` (optionally `search for ligand named …`)
@@ -491,6 +502,9 @@ selected") and is not carried into later follow-ups.
 4. On success the executed set is updated; `last_status` returns to `completed`.
 
 `last_status` shows `parameters_changed` whenever parameters have been updated but not yet re-executed.
+Only a Rerun that completes clears the pending changes. A Rerun that fails, is stopped, or is
+declined at `Execute partial rerun?` keeps them (and stops a command chain), so `save` stays
+refused until a Rerun completes.
 
 #### Revision history and undo
 
@@ -532,7 +546,7 @@ orchestrator_output/job_<id>/saved_results/<name>/
   docking_box.json        ← generated from current parameters
 ```
 
-**Save is blocked** when parameters have been changed but not yet re-executed (`last_status = parameters_changed`). This prevents saving results that don't match the current parameter state. Run `rerun` first, or `undo` to revert.
+**Save is blocked**, before any question, when there is no active Job, when parameters have been changed but not yet re-executed (`last_status = parameters_changed`), when the current parameters have not been run, or when the last run did not complete (`❌ Cannot save: the last run did not complete (status: failed).`). This prevents saving results that don't match the current parameter state. Run `rerun` first, or `undo` to revert. The CLI and the GUI use the same check (`save_block`; see [STATE_PERSISTENCE_STRATEGY.md](STATE_PERSISTENCE_STRATEGY.md#interactive-guardrails)).
 
 Save scope keywords:
 
@@ -574,6 +588,9 @@ Environment variable alternative:
 ```bash
 CLARIFICATION_MODE=legacy python nlp_orchestrator.py "Download 6lu7 and ATP, prepare and dock"
 ```
+
+An unknown `CLARIFICATION_MODE` value stops the CLI at startup with a usage error naming it
+(exit code 2).
 
 ---
 
@@ -706,7 +723,11 @@ Legacy behavior characteristics:
 
 - No LLM follow-up question generation for missing fields.
 - No LLM JSON extraction from clarification replies.
-- Docking box path uses deterministic menu/default prompts.
+- Docking box prompts: with a `--protein-file` (`.pdb`), the CLI offers that protein's centre
+  and a box covering it; otherwise there is no centre default and the centre must be typed as
+  three numbers. The box-size offer without a protein file is `DEFAULT_BOX_SIZE`
+  (`services/llm_orchestrator/workflow_definition.py`, `[25, 30, 35]`); declining an offer
+  asks for numbers.
 
 ---
 
@@ -977,9 +998,7 @@ Accepted input format at the prompt:
 [10,20,30]
 ```
 
-If parsing fails, safe defaults are applied:
-- Center: `[10.0, 20.0, 30.0]`
-- Box size: `[25.0, 30.0, 35.0]`
+If an answer cannot be parsed, the question is asked again. There is no default centre.
 
 ### Invalid Protein ID Clarification
 

@@ -329,6 +329,16 @@ This means `show state` always reflects whether the current parameters match the
 
 ### Save blocked when parameters are pending
 
+The CLI and the GUI decide whether a save may go ahead with one function, the save gate
+`save_block(session, *, running=False)` (`services/llm_orchestrator/interactive_session.py`).
+It returns `None` when the save may go ahead, or a `SaveBlock` whose `code` is the first
+refusing check, in this order: `no_job`, `running` (the GUI's own run; the CLI passes
+`running=False`), `pending_changes` (with the `changed` keys), `parameters_not_run` (with the
+Parameters' `revision`), `last_run_not_completed` (with the run's `status`, or `None` when
+`workflow_results.json` is missing or unreadable). It reads `workflow_results.json` from the
+Session's own Job folder. Each front end maps the code to its own text; the GUI's texts are
+listed below.
+
 `save results as <name>` is refused when `pending_changed_params` is non-empty:
 
 ```
@@ -337,6 +347,13 @@ This means `show state` always reflects whether the current parameters match the
 ```
 
 This prevents saving a bundle where the metadata parameters do not match the docking results on disk.
+The pending changes are cleared only by a Rerun that completes; a failed, stopped or declined
+Rerun keeps them. The CLI also refuses when the last run did not complete:
+
+```
+❌ Cannot save: the last run did not complete (status: failed).
+   Run 'rerun' first.
+```
 
 The CLI also checks `WorkflowStateManager.parameters_ran()`: its `pending`
 is per-process, so a revision restored in the GUI or in an earlier CLI
@@ -347,7 +364,7 @@ results as <name>` share `ui/core/save_results.py`: `plan_save()` (or
 `plan_chat_save()`) plans the save on the event loop, `write_bundle()` copies
 the files off it, and `finish_save()` reports the result. Like the CLI, it reads
 the bundle's revision from `get_current_revision()` and its parameters from
-`load_latest_parameters()`. Its guard, `save_block_reason()`, refuses:
+`load_latest_parameters()`. Its guard, `save_block_reason()`, maps the save gate's code to these texts; it refuses:
 
 - with no active session;
 - while the tab's own bridge is running;
@@ -431,7 +448,8 @@ python nlp_orchestrator.py compare orchestrator_output/job_abc orchestrator_outp
 
 This is handled as a special case at the very top of `main()`, before the LLM client or
 orchestrator are constructed — comparing jobs needs no LLM and no MCP services, only
-local files, so neither is initialized for this subcommand.
+local files, so neither is initialized for this subcommand. `compare --help` prints its
+usage and exits 0; `compare` with no folder prints the usage line and exits 1.
 
 ### How to interpret the table
 

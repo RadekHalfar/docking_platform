@@ -222,10 +222,22 @@ The verbosity system uses a custom `VerbosityFilter` in `nlp_orchestrator.py` th
 - Adds formatted JSON output for MCP demo mode
 
 ### Service Logging
+Logging is configured only by a process's entry point, never on import or in a constructor:
+- The CLI: `main()` calls `configure_cli_logging()` (`nlp_orchestrator.py`). It adds a root
+  handler carrying the `VerbosityFilter` at INFO (`--debug`: DEBUG), unless the root logger
+  already has handlers (an embedding program or a test runner keeps its own). Importing
+  `nlp_orchestrator` changes no logging.
+- Each tool service: `services/*/server.py::main()` calls
+  `configure_service_logging(<service name>)` (`common/mcp_bootstrap.py`), which sets INFO with
+  the format `[<service name>] %(asctime)s - %(levelname)s - %(message)s`. Building an
+  `MCPServer` configures nothing.
+
 Service `__init__` modules (`ligand_preparer`, `protein_preparer`, `moldina_runner`,
-`rcsb_downloader`) do **not** call `logging.basicConfig()`. That call belongs only to application
-entry points (`nlp_orchestrator.py`, `*/server.py`). This prevents service libraries from silently
-overriding the logging configuration set by the caller.
+`rcsb_downloader`) do **not** call `logging.basicConfig()` either. This prevents service
+libraries from silently overriding the logging configuration set by the caller.
+
+The CLI's output replaces characters its console encoding cannot show (for example the emoji
+on a cp1250 pipe) instead of failing with `UnicodeEncodeError`.
 
 ### Environment Variables
 No variable sets the verbosity or the log level; use `--verbose` and

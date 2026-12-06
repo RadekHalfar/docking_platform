@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 8 IN PROGRESS: all 8 slices built and committed; `tests/acceptance/8` and `tests/characterization/8` pass (187). Stage 6's box-size prompt check amended 2026-12-06 to type a centre (R0-48 removed the default centre); re-approved and frozen again the same day. Next: /close-stage 8. Open items: rotate the OpenAI key in `.env` and fix the harness's LLM override (`.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`); rebuild the `:latest` images (they predate Stage 3's chemistry dependencies); `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`; `.scratch/stage7-findings/issues/01-failed-start-leaves-a-job-folder.md` (taken into Stage 8's scope).
+**Next step:** owner: run the acceptance checks in docs/stages/8/acceptance.md (in the real-data run use protein `9ZZX`, not `9ZZZ`, which RCSB now has: `.scratch/stage8-findings/issues/02`), then /accept-stage 8 accepted or /accept-stage 8 findings: … Open items: rotate the OpenAI key in `.env` and fix the harness's LLM override (`.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`); rebuild the `:latest` images (`mcp-docking-base:latest` is missing; the close used `:stage8`); `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md` (failed again in this close, now with its text: a lock timeout under load); `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -256,7 +256,7 @@ adds mutation testing on each stage's changed files.
 | R2 | Review: Stages 4–6 (Tier 2) | DONE (2026-12-04) | [stage](stages/R2/stage.md) |
 | 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | DONE (2026-12-05) | [stage](stages/6b/stage.md) |
 | 7 | B2 — GUI form and run guards (defect) | DONE (2026-12-05) | [stage](stages/7/stage.md) |
-| 8 | B3 — CLI gates and Session commands (defect) | IN PROGRESS | [stage](stages/8/stage.md) |
+| 8 | B3 — CLI gates and Session commands (defect) | AWAITING ACCEPTANCE | [stage](stages/8/stage.md) |
 | R3 | Review: Stages 6b–8 (Tier 2) | NOT STARTED | [stage](stages/R3/stage.md) |
 | 9 | D3 — persisted Job run record: the Revision each completed run used (structural) | NOT STARTED | [stage](stages/9/stage.md) |
 | 10 | D1 — one Session module for both front ends (structural) | NOT STARTED | [stage](stages/10/stage.md) |
@@ -368,6 +368,7 @@ rule for every defect stage rather than owned by one stage.
 | Configurable padding percentage via chat | Unrequested scope; the signature already accepts `padding_fraction` | The owner asks for it | archive (Phase 12) |
 | One module-level `runner` fixture in `tests/test_moldina_runner.py` (six copies) | No defect behind it | The file is restructured, or a seventh copy is about to be added | archive (Phase 15) |
 | Cross-container MCP service log aggregation into `job.log` | Needs a shared writer in every service and cross-container append coordination; per-ligand docking logs cover the failures actually seen | A failure is traced that the per-ligand logs cannot explain | archive (Phase 11) |
+| 1897 surviving mutants in Stage 8's 13 changed files (3107/5712 killed, 586 no tests): almost all in code Stage 8 did not change. The largest groups: `nlp_orchestrator.process_workflow` (169), `main` (156), `_execute_partial_rerun` (90), `_print_interactive_help` (71), `_dispatch_intent` (64), the tool services' `setup_tools` (moldina 156, rcsb 119), `WorkflowParser.format_missing_prompt` (63), `interactive_session._write_bundle_contents` (59) and `save_results_bundle` (52). In the functions Stage 8 wrote or changed, a re-run after the close's tests left 128 of 807 (675 killed or timed out): message strings, plus a few with logic in older lines, `_handle_save_results`' bundle arguments (`revision`, `scope`, `overwrite`) and `_collect_missing_parameters`' `coords or validate_coordinates(...)` | Reported, not a gate. The changed behaviour is pinned by the acceptance and unit tests; the surviving logic mutants sit in save and prompt code older than Stage 8 | Stage 10 (one Session core for both front ends) moves `_handle_save_results` and the prompts; test the bundle's metadata `revision`/`scope` there | Stage 8 close report |
 
 Absorbed, not deferred: the archive's `FileLock` stale-lock item is R0-11 (Stage 6), and its
 `workflow_results.json` merge-staleness and `execute_workflow()` cancellation-guard items are

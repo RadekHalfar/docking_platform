@@ -194,6 +194,13 @@ Parameters and trigger **Reruns**.
 A named copy of a **Job**'s outputs that the user keeps apart from later **Reruns**.
 _Avoid_: bundle (in user-facing text), export
 
+**Save gate**:
+The one check, shared by the CLI and the GUI, that decides whether the current **Job**'s
+results may become **Saved results**: there is an active **Job**, no run of it is going, no
+**Parameters** change is waiting for a **Rerun**, the current **Parameters** have been run, and
+the last run completed.
+_Avoid_: save guard, save check
+
 **Comparison**:
 A side-by-side view of the best **Affinities** of the same **Ligands** across several **Jobs**.
 

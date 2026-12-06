@@ -2368,7 +2368,7 @@ def test_a_new_that_fails_before_its_run_clears_the_session_and_its_folder(monke
     assert code == 1
     assert not session.has_active_job()
     assert sorted(p.name for p in Path(tmp_path).iterdir()) == ["job_previous"]
-    assert "No active job now: start one with 'new <request>'." in capsys.readouterr().out
+    assert "No active job now: start one with 'new <request>'." in capsys.readouterr().out.splitlines()
 
 
 def test_a_failed_new_halts_the_dispatch(monkeypatch, tmp_path, llm_client):

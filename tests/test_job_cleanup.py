@@ -205,4 +205,4 @@ def test_discard_reports_a_removal_error_as_false(tmp_path, monkeypatch, caplog)
 
     monkeypatch.setattr("shutil.rmtree", refuse)
     assert discard_unstarted_job(sm.job_dir) is False
-    assert f"Could not remove the unstarted Job folder {sm.job_dir}: denied" in caplog.text
+    assert [r.getMessage() for r in caplog.records] == [f"Could not remove the unstarted Job folder {sm.job_dir}: denied"]

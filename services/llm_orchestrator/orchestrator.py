@@ -82,18 +82,19 @@ def _after_failed_dock_call(docking_dir: Path, run_id: Optional[str], previous_r
     pointer back to the run it named before, so the GUI's Stop and progress
     still reach the live run.
 
-    Failures here are logged, never raised: the caller re-raises the dock
-    error, which is the one the user needs to see.
+    I/O failures and an invalid run id are logged, never raised: the caller
+    re-raises the dock error, which is the one the user needs to see. Any
+    other error is a bug and propagates.
     """
     try:
         request_docking_stop(docking_dir, run_id)
-    except Exception as exc:
+    except (OSError, ValueError) as exc:
         logger.warning(f"Could not write the stop flag of docking run {run_id}: {exc}")
     if run_id is None or previous_run_id is None or run_file_path(docking_dir, "center", run_id).exists():
         return
     try:
         write_current_run(docking_dir, previous_run_id)
-    except Exception as exc:
+    except (OSError, ValueError) as exc:
         logger.warning(f"Could not point {docking_dir} back at docking run {previous_run_id}: {exc}")
 
 

@@ -92,3 +92,23 @@ def test_a_failing_stop_write_does_not_hide_the_dock_error(tmp_path, monkeypatch
     assert results["status"] == "failed"
     assert any("timed out" in error for error in results["errors"]), results["errors"]
     assert not any("Permission denied" in error for error in results["errors"]), results["errors"]
+
+
+def test_a_programming_error_in_the_cleanup_is_not_logged_away(tmp_path, monkeypatch):
+    # Only I/O failures (and a bad run id) are expected here; anything else is
+    # a bug and must surface, not become a one-line warning.
+    def broken(docking_dir, run_id=None):
+        raise TypeError("unexpected keyword")
+
+    monkeypatch.setattr(orchestrator_module, "request_docking_stop", broken)
+
+    import pytest
+
+    with pytest.raises(TypeError):
+        orchestrator_module._after_failed_dock_call(tmp_path, "run1", None)
+
+
+def test_an_invalid_run_id_in_the_cleanup_is_logged_not_raised(tmp_path, caplog):
+    orchestrator_module._after_failed_dock_call(tmp_path, "bad/id", None)
+
+    assert "Could not write the stop flag of docking run bad/id" in caplog.text

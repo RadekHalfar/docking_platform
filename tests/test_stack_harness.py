@@ -183,3 +183,28 @@ def test_the_owner_snapshot_asks_docker_exactly_this():
         ["docker", "inspect", "--format", "{{.Name}} {{.Id}} {{.State.StartedAt}}", "mcp-ui"],
     ]
     assert all(kw == {"capture_output": True, "text": True, "timeout": 120} for _, kw in seen)
+
+
+@pytest.mark.docker
+def test_no_throwaway_service_inherits_an_llm_provider_or_key_from_the_env_file(tmp_path):
+    """The repository's `.env` may name a paid provider and its key; a throwaway stack must not
+    pass either to any service (a run that needs an LLM passes the local one with `-e`).
+    `docker compose config` renders the stack without starting anything."""
+    import json
+
+    env_file = tmp_path / "paid.env"
+    env_file.write_text("LLM_PROVIDER=openai\nLLM_MODEL=gpt-4o-mini\nLLM_API_KEY=sk-test-not-a-key\n")
+    argv = ["docker", "compose", "-p", PROJECT, "--env-file", str(env_file)]
+    for file in harness.COMPOSE_FILES:
+        argv += ["-f", str(harness.REPO / file)]
+    argv += ["--profile", "*", "config", "--format", "json"]
+    rendered = subprocess.run(argv, cwd=harness.REPO, capture_output=True, text=True, timeout=60, check=True)
+
+    services = json.loads(rendered.stdout)["services"]
+    assert {"script-runner", "chem-runner", "ui"} <= set(services)
+    leaks = {
+        name: {k: v for k, v in (svc.get("environment") or {}).items()
+               if (k == "LLM_API_KEY" and v) or (k == "LLM_PROVIDER" and v != "none")}
+        for name, svc in services.items()
+    }
+    assert {name: found for name, found in leaks.items() if found} == {}

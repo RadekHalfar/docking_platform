@@ -103,7 +103,10 @@ There is no single composition root; each process wires itself:
 
 ## Test and validation tooling
 `tools/stack_harness.py` brings up a throwaway compose project (`dockingtest-<id>`, its own
-volumes, ephemeral 127.0.0.1 ports) for the tiers that need real services.
+volumes, ephemeral 127.0.0.1 ports) for the tiers that need real services. No service in it
+takes an LLM provider or key from the repository's `.env`: `ui`, `script-runner` and
+`chem-runner` get `LLM_PROVIDER=none` and an empty key, and a run that needs an LLM passes the
+local Ollama with `-e` (`LLM_PROVIDER=ollama`, `LLM_ENDPOINT`, `LLM_MODEL`).
 
 The `validation` tier (`tests/validation/`, opt-in, never in CI) is the redocking validation: it
 re-docks the crystal ligand of 1HSG, 6W63 and 1STP through the real services and measures each

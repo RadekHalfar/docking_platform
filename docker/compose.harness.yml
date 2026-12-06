@@ -3,6 +3,11 @@
 # so a second stack can run beside the owner's: no fixed container names, ephemeral host ports
 # on 127.0.0.1, and project-scoped named volumes instead of the repository's bind mounts
 # (`down -v` removes them). Needs Compose >= 2.24 for !reset / !override.
+#
+# No service gets an LLM provider or key from the repository's `.env` (it may name a paid
+# provider): `ui`, `script-runner` and `chem-runner` are reset to `LLM_PROVIDER: none` with an
+# empty key. A run that needs an LLM passes the local one with `-e`, e.g.
+#   -e LLM_PROVIDER=ollama -e LLM_ENDPOINT=http://host.docker.internal:11434 -e LLM_MODEL=gemma3:4b
 
 x-harness-volumes: &harness-volumes
   volumes: !override
@@ -58,6 +63,9 @@ services:
       - ./:/workspace:ro
       - harness-cache:/workspace/cache
       - harness-output:/workspace/orchestrator_output
+    environment:
+      LLM_PROVIDER: none
+      LLM_API_KEY: ""
 
   chem-runner:
     container_name: !reset null
@@ -65,6 +73,9 @@ services:
       - ./:/workspace:ro
       - harness-cache:/app/cache
       - harness-output:/app/orchestrator_output
+    environment:
+      LLM_PROVIDER: none
+      LLM_API_KEY: ""
 
 volumes:
   harness-cache:

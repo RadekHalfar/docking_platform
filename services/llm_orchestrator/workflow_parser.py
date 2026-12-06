@@ -9,6 +9,7 @@ from typing import Dict, Any, List, Optional
 
 from common.docking_algorithm import normalize_docking_algorithm
 from common.docking_box import box_size_issue, center_issue
+from common.file_utils import LIGAND_EXTENSIONS
 from common.utils import whole_number
 from services.llm_orchestrator.workflow_definition import (
     REQUIRED_PARAMETERS_BY_STEP,
@@ -47,7 +48,7 @@ def _normalize_cpu_in_place(params: Dict[str, Any]) -> None:
 # Local input files each kind accepts (the CLI flags and the parser share it).
 LOCAL_FILE_EXTENSIONS: Dict[str, frozenset] = {
     "protein": frozenset({".pdb", ".cif", ".mmcif"}),
-    "ligand": frozenset({".sdf", ".mol", ".mol2", ".pdbqt"}),
+    "ligand": frozenset(LIGAND_EXTENSIONS),
 }
 
 

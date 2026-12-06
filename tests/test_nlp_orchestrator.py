@@ -1751,20 +1751,44 @@ def test_undo_restores_the_parameters_of_an_earlier_revision(tmp_path, capsys):
     assert (restored["protein_id"], restored["ligand_ids"]) == ("6lu7", ["ATP"])
 
 
-def test_undo_of_a_state_only_revision_leaves_the_parameters_alone(tmp_path, capsys):
+def test_undo_of_a_state_only_revision_is_refused_and_changes_nothing(tmp_path, capsys):
+    # Restoring only the runtime state would roll workflow_state.json back under
+    # Parameters it no longer matches, with nothing marked to rerun: a later
+    # partial rerun would dock the old prepared inputs under the new Parameters.
     session, sm = _algo_session(tmp_path, "job_undo_state")
     revision = sm.save_execution_state_checkpoint(
         {"prepared_protein": "/app/6lu7.pdbqt", "ligand_files": ["/app/ATP.sdf"]}, step="prepare_protein"
     )
+    sm.save_execution_state_checkpoint(
+        {"prepared_protein": "/app/1abc.pdbqt", "ligand_files": ["/app/HEM.sdf"]}, step="prepare_protein"
+    )
     session.pending_changed_params = set()
+    current = sm.get_current_revision()
+    capsys.readouterr()
 
-    assert cli._handle_undo_revision(str(revision), session) is True
+    assert cli._handle_undo_revision(str(revision), session) is False
 
     out = capsys.readouterr().out
-    assert "No parameter checkpoint at that revision — parameters unchanged." in out
-    assert "Runtime state restored (ligand_files, prepared_protein)." in out
-    assert "rerun" not in out
+    assert (
+        f"❌ Revision {revision} has no parameter checkpoint — only revisions marked "
+        "[params] in 'history' can be restored." in out
+    )
+    assert sm.get_current_revision() == current
+    assert sm.load_latest_state()["prepared_protein"] == "/app/1abc.pdbqt"
     assert session.pending_changed_params == set()
+
+
+def test_undo_clears_the_draft_so_a_later_load_shows_the_restored_revision(tmp_path):
+    session, sm = _algo_session(tmp_path, "job_undo_draft")
+    sm.save_parameters_checkpoint(
+        {"protein_id": "1abc", "ligand_ids": ["HEM"], "center": [1, 2, 3], "box_size": [20, 20, 20]},
+        source="update",
+    )
+    sm.save_draft_parameters({"protein_id": "9zzz", "ligand_ids": ["XYZ"]})
+
+    assert cli._handle_undo_revision("1", session) is True
+
+    assert sm.load_draft_parameters() is None
 
 
 def test_undo_without_a_number_asks_for_one(monkeypatch, tmp_path, capsys):

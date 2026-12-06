@@ -526,7 +526,7 @@ The number is the revision of the current *parameters*, the same one the
 GUI's `show history` reports. A `state_update` revision (e.g. 2 above)
 doesn't move it.
 
-`undo <revision>` restores that revision's parameters/state to the latest files and creates a new `undo_restore` revision so the action is auditable. After undo all services are marked as needing re-execution; use `rerun` to apply.
+`undo <revision>` restores that revision's parameters/state to the latest files, clears any GUI draft, and creates a new `undo_restore` revision so the action is auditable. After undo all services are marked as needing re-execution; use `rerun` to apply. Only revisions marked `[params]` can be restored: a `state_update` revision alone (e.g. 2 above) is refused, because it would roll the prepared inputs back under Parameters they no longer match, as the GUI's revision panel also refuses.
 
 A Job whose Revision history cannot be read (a corrupt or missing `workflow_manifest.json`, or a
 corrupt checkpoint) is never written over. `show history` and `undo` print one line,

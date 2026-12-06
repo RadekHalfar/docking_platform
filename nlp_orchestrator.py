@@ -652,7 +652,18 @@ def _handle_undo_revision(
             return False
 
     try:
+        if session.state_manager.load_checkpoint(revision)["parameters"] is None:
+            # Restoring only a runtime-state checkpoint would roll
+            # workflow_state.json back under Parameters it no longer matches,
+            # with nothing marked to rerun -- the GUI refuses it too.
+            print(
+                f"❌ Revision {revision} has no parameter checkpoint — only revisions marked "
+                "[params] in 'history' can be restored."
+            )
+            return False
         data = session.state_manager.restore_revision(revision)
+        # A draft would otherwise win over the restored revision on a GUI Load.
+        session.state_manager.clear_draft_parameters()
     except (JsonFileError, ManifestMissingError) as exc:
         print(f"❌ Cannot read the revision history: {exc}")
         return False

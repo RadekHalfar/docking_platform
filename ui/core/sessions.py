@@ -28,7 +28,7 @@ from ui.core.form import (
     start_new_session,
 )
 from ui.core.run_control import active_bridge_job_id
-from ui.core.state import reply
+from ui.core.state import BUSY_REASONS, reply
 from ui.job_history import JOB_NAME_MAX_CHARS, escape_markdown, list_completed_and_failed_jobs, rename_job
 
 # A failed session's first error, as its row shows it.
@@ -234,6 +234,10 @@ def undo_to_revision(state, revision: int) -> str:
         # The orchestrator re-reads the latest parameters before every
         # step, so a restore now would change the running job mid-flight.
         return "A session is running — Stop it before restoring a revision."
+    if state.busy is not None:
+        # A save reads the Revision and Parameters on its worker: a restore
+        # in between would label the bundle with Parameters it did not check.
+        return f"{BUSY_REASONS[state.busy]} before restoring a revision."
 
     try:
         has_parameters = session.state_manager.load_checkpoint(revision)["parameters"] is not None

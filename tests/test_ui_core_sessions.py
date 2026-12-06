@@ -7,7 +7,7 @@ from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_
 from services.llm_orchestrator.workflow_parser import WorkflowParser
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
 from ui.core import sessions
-from ui.core.state import GREETING_MESSAGE, GuiSession
+from ui.core.state import BUSY_REASONS, DELETING, GREETING_MESSAGE, SAVING, GuiSession
 from ui.worker_cap import WorkerCap
 
 JOB_ID = "job_20261008_000001_cafe01"
@@ -257,6 +257,17 @@ def test_undo_refused_while_a_run_is_going(state, tmp_path, job):
     state.bridge = _Bridge(running=True)
 
     assert sessions.undo_to_revision(state, 1) == "A session is running — Stop it before restoring a revision."
+    assert _sm(state).get_parameters_revision() == 2
+
+
+@pytest.mark.parametrize("busy", [SAVING, DELETING])
+def test_undo_refused_while_a_save_or_delete_runs(state, tmp_path, job, busy):
+    # write_bundle reads the Revision and Parameters on its worker: a restore
+    # in between would label the bundle with Parameters from after the gate.
+    sessions.resume_session(state, job, tmp_path)
+    state.busy = busy
+
+    assert sessions.undo_to_revision(state, 1) == f"{BUSY_REASONS[busy]} before restoring a revision."
     assert _sm(state).get_parameters_revision() == 2
 
 

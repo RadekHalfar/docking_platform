@@ -53,3 +53,21 @@ def umask_022():
     old = os.umask(0o022)
     yield
     os.umask(old)
+
+
+@pytest.fixture(autouse=True)
+def _cli_logging_left_as_found():
+    """A test that runs the CLI's ``main()`` in-process configures logging for
+    this process: the verbosity filter lands on pytest's own capture handlers,
+    which live for the whole session, and the CLI's verbosity is module state.
+    Put both back, so a later test's caplog sees every record."""
+    import logging
+    import sys
+
+    yield
+    cli = sys.modules.get("nlp_orchestrator")
+    if cli is None:
+        return
+    for handler in logging.getLogger().handlers:
+        handler.removeFilter(cli.verbosity_filter)
+    cli.current_verbosity = cli.VERBOSITY_NORMAL

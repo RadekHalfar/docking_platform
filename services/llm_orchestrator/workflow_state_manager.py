@@ -266,8 +266,10 @@ class WorkflowStateManager:
         details = {"step": step}
 
         def build() -> _RevisionFiles:
-            files: _RevisionFiles = {"state": {"step": step, "state": runtime_state}}
-            return files, self._default_log_message("state_update", details)
+            return (
+                {"state": {"step": step, "state": runtime_state}},
+                self._default_log_message("state_update", details),
+            )
 
         revision = self._commit_revision("state_update", details, build)
         logger.info(f"Saved state checkpoint revision={revision} step={step}")

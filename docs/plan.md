@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: review the Stage 8 acceptance amendment (real-data run uses `9ZZX`; GUI refusal seen in the chat), then /approve-stage 8 to re-freeze it; then run the acceptance checks in docs/stages/8/acceptance.md and /accept-stage 8 accepted or /accept-stage 8 findings: … Open items: rotate the OpenAI key in `.env` and fix the harness's LLM override (`.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`); rebuild the `:latest` images (`mcp-docking-base:latest` is missing; the close used `:stage8`); `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md` (failed again in this close, now with its text: a lock timeout under load); `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`.
+**Next step:** owner: run the acceptance checks in docs/stages/8/acceptance.md and /accept-stage 8 accepted or /accept-stage 8 findings: … Open items: rotate the OpenAI key in `.env` and fix the harness's LLM override (`.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`); rebuild the `:latest` images (`mcp-docking-base:latest` is missing; the close used `:stage8`); `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md` (failed again in this close, now with its text: a lock timeout under load); `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -256,7 +256,7 @@ adds mutation testing on each stage's changed files.
 | R2 | Review: Stages 4–6 (Tier 2) | DONE (2026-12-04) | [stage](stages/R2/stage.md) |
 | 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | DONE (2026-12-05) | [stage](stages/6b/stage.md) |
 | 7 | B2 — GUI form and run guards (defect) | DONE (2026-12-05) | [stage](stages/7/stage.md) |
-| 8 | B3 — CLI gates and Session commands (defect) | AWAITING APPROVAL (acceptance amended 2026-12-06) | [stage](stages/8/stage.md) |
+| 8 | B3 — CLI gates and Session commands (defect) | AWAITING ACCEPTANCE | [stage](stages/8/stage.md) |
 | R3 | Review: Stages 6b–8 (Tier 2) | NOT STARTED | [stage](stages/R3/stage.md) |
 | 9 | D3 — persisted Job run record: the Revision each completed run used (structural) | NOT STARTED | [stage](stages/9/stage.md) |
 | 10 | D1 — one Session module for both front ends (structural) | NOT STARTED | [stage](stages/10/stage.md) |

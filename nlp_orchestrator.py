@@ -501,13 +501,17 @@ def _execute_partial_rerun(
         return None
 
     # Determine which services were originally executed. Steps that were
-    # planned but never ran (the first workflow was cancelled at its
-    # confirmation prompt) must run whatever changed: they have no outputs
-    # to reuse -- the CLI twin of the GUI's rule in
-    # ui/core/run_control.plan_redock().
+    # planned but never ran (the run was cancelled at its confirmation
+    # prompt, or failed or was stopped part-way) must run whatever changed:
+    # they have no outputs to reuse -- the CLI twin of the GUI's rule in
+    # ui/core/run_control.plan_redock(). A run that did not complete and
+    # records no plan (a Job loaded from disk) counts every Step as planned.
     last = session.last_results or {}
     executed = list(last.get("services_executed", []))
-    unfinished = [s for s in last.get("services_planned", []) if s not in executed]
+    run_plan = last.get("services_planned") or (
+        [] if last.get("status") == "completed" else list(WORKFLOW_STEPS)
+    )
+    unfinished = [s for s in run_plan if s not in executed]
     if not executed and not unfinished:
         print("Cannot determine original services; use 'new <request>' instead.")
         return None
@@ -1783,7 +1787,12 @@ def process_workflow(
         # The run started: whatever its ending, the session moves to this
         # Job, so a later set/rerun/save acts on it and not on the previous.
         if session is not None:
-            session.activate(results["job_id"], state_manager, last_results=results)
+            # The plan is kept with the result, so a rerun after a failed or
+            # stopped run also runs the Steps it never reached.
+            session.activate(
+                results["job_id"], state_manager,
+                last_results={**results, "services_planned": list(workflow.get("services", []))},
+            )
         
         # Show results
         print("\n" + "="*80)

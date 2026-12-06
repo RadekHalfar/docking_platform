@@ -851,6 +851,78 @@ def test_execute_partial_rerun_calls_orchestrator(monkeypatch, tmp_path):
     assert workflow_arg["parameters"]["ligand_ids"] == ["HEM"]
 
 
+def _partial_rerun_after(tmp_path, last_results):
+    session = InteractiveSession()
+    state_manager = WorkflowStateManager(Path(tmp_path) / "job_after_failure")
+    state_manager.save_parameters_checkpoint(
+        {"protein_id": "6lu7", "ligand_ids": ["HEM"], "center": [10, 20, 30], "box_size": [25, 30, 35]},
+        source="test",
+    )
+    session.activate("job_after_failure", state_manager, last_results=last_results)
+    orchestrator = Mock()
+    orchestrator.execute_workflow.return_value = {
+        "job_id": "job_after_failure", "status": "completed", "services_executed": [], "results": {}, "errors": [],
+    }
+    return session, orchestrator
+
+
+@pytest.mark.parametrize("status", ["failed", "cancelled"])
+def test_rerun_after_a_run_that_ended_part_way_runs_the_steps_it_never_reached(monkeypatch, tmp_path, status):
+    # A `new` that failed at dock: its Job is active and nothing records the
+    # planned steps, so dock and visualize must still run -- the GUI's rule.
+    session, orchestrator = _partial_rerun_after(tmp_path, {
+        "status": status,
+        "services_executed": ["get_input_files", "prepare_ligands", "prepare_protein"],
+        "results": {},
+    })
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+
+    cli._execute_partial_rerun(session, orchestrator, changed_params=set(cli.CORE_PARAMS))
+
+    workflow_arg = orchestrator.execute_workflow.call_args.args[0]
+    assert workflow_arg["services"] == list(cli.WORKFLOW_STEPS)
+
+
+def test_rerun_after_a_failed_run_with_no_change_still_runs_the_unreached_steps(monkeypatch, tmp_path):
+    session, orchestrator = _partial_rerun_after(tmp_path, {
+        "status": "failed",
+        "services_executed": ["get_input_files", "prepare_ligands", "prepare_protein"],
+        "results": {},
+    })
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+
+    cli._execute_partial_rerun(session, orchestrator, changed_params={"center"})
+
+    workflow_arg = orchestrator.execute_workflow.call_args.args[0]
+    assert workflow_arg["services"] == ["dock", "visualize"]
+
+
+def test_rerun_after_a_failed_run_keeps_to_the_steps_that_run_planned(monkeypatch, tmp_path):
+    session, orchestrator = _partial_rerun_after(tmp_path, {
+        "status": "failed",
+        "services_executed": ["get_input_files"],
+        "services_planned": ["get_input_files", "prepare_ligands"],
+        "results": {},
+    })
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+
+    cli._execute_partial_rerun(session, orchestrator, changed_params={"center"})
+
+    workflow_arg = orchestrator.execute_workflow.call_args.args[0]
+    assert workflow_arg["services"] == ["prepare_ligands"]
+
+
+def test_a_started_new_records_its_planned_steps_for_a_later_rerun(monkeypatch, tmp_path, llm_client):
+    session = _previous_session(tmp_path)
+    monkeypatch.setattr(cli, "parse_workflow_with_llm", lambda _llm, _text: dict(_FULL))
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+
+    cli.process_workflow("dock", llm_client, _new_orchestrator(tmp_path, "failed"), WorkflowParser(),
+                         session=session)
+
+    assert session.last_results["services_planned"] == ["get_input_files", "dock"]
+
+
 def test_execute_partial_rerun_no_active_job(monkeypatch, tmp_path):
     session = InteractiveSession()
     orchestrator = Mock()

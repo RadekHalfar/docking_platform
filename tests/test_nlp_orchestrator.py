@@ -2478,3 +2478,38 @@ def test_compare_help_lists_the_job_dir_argument(capsys):
     assert "usage: nlp_orchestrator.py compare [-h] [JOB_DIR ...]" in out
     assert "Compare the best affinity per ligand across job folders." in out
     assert "A job folder under orchestrator_output/" in out
+
+
+def test_the_ligand_chooser_lists_each_candidate_and_asks_one_question(monkeypatch, capsys):
+    orchestrator = Mock(services={"rcsb_downloader": "http://rcsb"})
+    orchestrator.call_mcp_tool.return_value = {"candidates": [
+        {"component_id": "ADN", "name": "ADENOSINE", "score": 0.95871},
+        {"component_id": " ", "name": "", "score": "n/a"},
+        {"name": "NO ID"},
+    ]}
+    prompts = []
+    answers = iter(["xx!", "1"])
+
+    def ask(prompt):
+        prompts.append(prompt)
+        return next(answers)
+
+    monkeypatch.setattr("builtins.input", ask)
+
+    assert cli._search_and_select_ligand_id(orchestrator, "  adenosine ") == "ADN"
+
+    orchestrator.call_mcp_tool.assert_called_once_with(
+        "http://rcsb", "search_ligands", {"name": "adenosine", "max_results": 10})
+    out = capsys.readouterr().out
+    assert "Found 3 ligand candidate(s) for 'adenosine':\n" in out
+    assert "  1. ADN - ADENOSINE score=0.959\n  2. ? - (no name)\n  3. ? - NO ID\n" in out
+    assert ("'xx!' is not a component ID (1-4 letters or digits). "
+            "Choose a listed number or type an ID, blank to cancel.") in out
+    assert prompts == ["Choose ligand by index or component ID (blank to cancel): "] * 2
+
+
+def test_the_ligand_chooser_asks_nothing_for_a_blank_query(monkeypatch):
+    orchestrator = Mock()
+    monkeypatch.setattr("builtins.input", lambda _p: pytest.fail("asked"))
+    assert cli._search_and_select_ligand_id(orchestrator, "   ") is None
+    orchestrator.call_mcp_tool.assert_not_called()

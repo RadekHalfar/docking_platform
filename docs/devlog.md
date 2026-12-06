@@ -15,7 +15,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 -->
 
 ### 2026-12-06 — fix-harness-llm-override: no throwaway service takes an LLM provider or key from `.env`
-- Status: AWAITING ACCEPTANCE
+- Status: Accepted 2026-12-06
 - Trigger: at the Stage 6b close (2026-12-05), CLI runs in a throwaway stack's `script-runner`
   parsed their requests through the paid OpenAI provider named in the repository's `.env`,
   unapproved, and the key was printed into the session. Issue:

@@ -180,13 +180,17 @@ def _persist_parameter_updates(
     current = session.state_manager.load_latest_parameters() or {}
     old_params = dict(current)
     current.update(updates)
+
+    # The shared diff, so a key an older checkpoint lacks (e.g.
+    # docking_algorithm) reads as its default, not as a change. Nothing
+    # changed writes no Revision: a new one would mark the Parameters as not
+    # run, and save would be refused until a full rerun.
+    changed_keys = compute_changed_params(old_params, current)
+    if not changed_keys:
+        print("No parameter changed — nothing saved.")
+        return set()
     session.state_manager.save_parameters_checkpoint(current, source="interactive_update")
     print("✅ Parameters saved to disk.")
-
-    # Compute what changed and offer partial rerun -- the shared diff, so a
-    # key an older checkpoint lacks (e.g. docking_algorithm) reads as its
-    # default, not as a change.
-    changed_keys = compute_changed_params(old_params, current)
 
     # Keep docking_box.json on disk in sync whenever box coordinates change
     # so that every subsequent read of docking_box.json reflects the current
@@ -377,6 +381,9 @@ def _handle_search_ligand(
         return False
 
     latest = session.state_manager.load_latest_parameters() or {}
+    if latest.get("ligand_ids") == [selected_id]:
+        print(f"{selected_id} is already the ligand — nothing changed.")
+        return True
     latest["ligand_ids"] = [selected_id]
     session.state_manager.save_parameters_checkpoint(latest, source="search_ligand")
     session.pending_changed_params |= {"ligand_ids"}

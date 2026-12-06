@@ -809,6 +809,41 @@ def test_handle_search_ligand_updates_session_parameters(monkeypatch, tmp_path):
     assert session.pending_changed_params == {"ligand_ids"}
 
 
+def test_a_set_that_changes_nothing_writes_no_revision_and_keeps_save_open(monkeypatch, tmp_path, llm_client,
+                                                                           capsys):
+    # A no-op `set` used to write a Revision ahead of every state checkpoint,
+    # so parameters_ran() turned False and save was refused until a full rerun.
+    session, sm = _algo_session(tmp_path, "job_noop_set")
+    sm.save_execution_state_checkpoint({"prepared_protein": "/app/6lu7.pdbqt"}, step="visualize")
+    revision = sm.get_current_revision()
+    monkeypatch.setattr(cli, "extract_updates_from_command_with_llm", lambda _llm, _text: {"protein_id": "6lu7"})
+
+    assert cli._handle_update_parameters("set protein to 6lu7", llm_client, session) == set()
+
+    assert sm.get_current_revision() == revision
+    assert sm.parameters_ran() is True
+    assert "No parameter changed — nothing saved." in capsys.readouterr().out
+
+
+def test_searching_the_ligand_already_in_use_writes_no_revision_and_marks_nothing(monkeypatch, tmp_path, capsys):
+    session, sm = _algo_session(tmp_path, "job_noop_search")
+    revision = sm.get_current_revision()
+    orchestrator = Mock()
+    orchestrator.services = {"rcsb_downloader": "http://rcsb-downloader:8001"}
+    orchestrator.call_mcp_tool.return_value = {
+        "query": "adenosine triphosphate",
+        "candidates": [{"component_id": "ATP", "name": "ATP", "score": 0.99}],
+    }
+    monkeypatch.setattr("builtins.input", lambda _prompt: "1")
+
+    assert cli._handle_search_ligand(orchestrator=orchestrator, session=session,
+                                     query_name="adenosine triphosphate") is True
+
+    assert sm.get_current_revision() == revision
+    assert session.pending_changed_params == set()
+    assert "ATP is already the ligand — nothing changed." in capsys.readouterr().out
+
+
 def test_execute_partial_rerun_calls_orchestrator(monkeypatch, tmp_path):
     """_execute_partial_rerun should invoke orchestrator.execute_workflow with the right subset."""
     session = InteractiveSession()

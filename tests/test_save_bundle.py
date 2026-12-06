@@ -509,3 +509,22 @@ def test_a_run_that_lists_no_poses_puts_no_ligands_files_in_the_bundle(tmp_path,
     assert sorted(p.name for p in (bundle / "docking_results").iterdir()) == ["parameters.txt"]
     assert not (bundle / "visualization").exists()
     assert "visualization" not in result["artifacts"]
+
+
+def test_a_bundle_holds_only_the_last_runs_own_run_files(tmp_path):
+    # Each run writes center_<run>.txt, parameters_<run>.txt and its progress;
+    # an earlier run's would show the old box beside the new Poses.
+    job = _job_with_an_older_runs_poses(tmp_path, _MK1_ONLY)
+    dock = job / "docking_results"
+    for run in ("old1", "new2"):
+        for name in (f"center_{run}.txt", f"parameters_{run}.txt", f"docking_progress_{run}.json",
+                     f"STOP_REQUESTED_{run}"):
+            (dock / name).write_text(run)
+    (dock / "current_docking_run.json").write_text(json.dumps({"run_id": "new2"}))
+
+    result = save_results_bundle(job, "own_run", "docking", 3, {**PARAMS, "ligand_ids": ["MK1"]})
+
+    names = sorted(p.name for p in (Path(result["bundle_path"]) / "docking_results").iterdir())
+    assert not [n for n in names if "old1" in n]
+    assert {"center_new2.txt", "parameters_new2.txt", "docking_progress_new2.json",
+            "current_docking_run.json"} <= set(names)

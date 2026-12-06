@@ -776,3 +776,23 @@ def test_a_bool_revision_is_not_read_as_revision_one(mgr):
     mgr.manifest_file.write_text(_json.dumps(manifest), encoding="utf-8")
 
     assert mgr.load_latest_parameters()["center"] == [9.0, 9.0, 9.0]
+
+
+@pytest.mark.parametrize("kind", ["parameters", "state"])
+def test_a_first_revision_whose_copy_was_never_written_falls_back_to_its_checkpoint(mgr, monkeypatch, kind):
+    # The copy's write failed on the first Revision of its kind, so there is no
+    # copy at all: the recorded Revision's checkpoint is still the truth.
+    latest = mgr.parameters_file if kind == "parameters" else mgr.state_file
+    _fail_latest_write(monkeypatch, mgr, latest)
+    if kind == "parameters":
+        mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    else:
+        mgr.save_execution_state_checkpoint(STATE_A, step="dock")
+    monkeypatch.undo()
+
+    assert not latest.exists()
+    if kind == "parameters":
+        assert mgr.load_latest_parameters()["center"] == PARAMS_A["center"]
+        assert mgr.get_parameters_revision() == 1
+    else:
+        assert mgr.load_latest_state() == STATE_A

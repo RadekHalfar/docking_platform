@@ -195,12 +195,15 @@ class WorkflowStateManager:
 
     def _latest_payload(self, kind: str) -> Optional[Dict[str, Any]]:
         """The "latest" copy of *kind*, or the checkpoint of the newest
-        Revision that wrote *kind* when the copy is older (its write failed
-        after that Revision was recorded). Read tolerantly, like the copy: a
-        missing or unreadable copy is None, as it always was."""
-        payload = load_json_dict_or_none(self._latest_file(kind))
+        Revision that wrote *kind* when the copy is older or missing (its
+        write failed after that Revision was recorded). An unreadable copy
+        reads as None: the derived files keep their tolerant read."""
+        latest = self._latest_file(kind)
+        payload = load_json_dict_or_none(latest)
+        if payload is None and latest.exists():
+            return None
         copied = payload.get("revision") if payload else None
-        if not isinstance(copied, int) or isinstance(copied, bool):
+        if payload is not None and (not isinstance(copied, int) or isinstance(copied, bool)):
             return payload
         manifest = load_json_dict_or_none(self.manifest_file) or {}
         events = manifest.get("events")
@@ -213,7 +216,7 @@ class WorkflowStateManager:
             checkpoint = self._checkpoint_path(revision, kind)
             if not checkpoint.exists():
                 continue
-            if copied < revision:
+            if copied is None or copied < revision:
                 return load_json_dict_or_none(checkpoint) or payload
             return payload
         return payload

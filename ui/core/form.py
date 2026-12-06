@@ -393,8 +393,8 @@ def sync_form_into_params(state) -> dict:
             state.params.pop(key, None)
     source = {k: collected.pop(k) for k in SOURCE_KEYS if k in collected}
     state.params.update(collected)
-    # The ID fields' values are kept too (a chat follow-up and the summary
-    # of an older version read them there); the run takes only *source*.
+    # The ID fields' values stay in the Parameters too; the run takes only
+    # *source*.
     for key in ("protein_id", "ligand_ids"):
         if key in source:
             state.params[key] = source[key]

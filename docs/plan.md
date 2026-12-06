@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** R3 (review of Stages 6b–8) in progress since 2026-12-06: passes running on `9c7150c..1a3ea20`; next, merge the passes into `docs/reviews/R3-2026-12-06.md` and triage with the owner. Open items: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`; `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`.
+**Next step:** R3 (review of Stages 6b–8): every finding fixed or homed except the three the real Session run found after triage (R3-49 → Stage 12, R3-51 → Stage 10, R3-52 needs triage), which wait for the owner; then `/close-stage R3`. Report: `docs/reviews/R3-2026-12-06.md`. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -291,7 +291,8 @@ Fixes between stages: [devlog](devlog.md). Ids are unique in the repo.
 Open defects live in the issue tracker: `.scratch/r0-baseline/issues/` (one file per R0 stage
 group), plus the per-stage folders `.scratch/stage1-findings/`, `.scratch/stage4-findings/`,
 `.scratch/stage5-findings/`, `.scratch/stage6-findings/`, `.scratch/stage6b-findings/`,
-`.scratch/stage7-findings/`, `.scratch/stage8-findings/`, `.scratch/r2-findings/`, and the topic
+`.scratch/stage7-findings/`, `.scratch/stage8-findings/`, `.scratch/r2-findings/`,
+`.scratch/r3-findings/`, and the topic
 folders `.scratch/ci-hygiene/` and `.scratch/image-reproducibility/`. Each stage header names the issue file and the finding ids it closes; the issue file's
 `Status:` line moves when the stage closes.
 

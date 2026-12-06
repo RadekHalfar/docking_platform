@@ -21,7 +21,7 @@ from common.docking_algorithm import (
 )
 from common.utils import whole_number
 from services.llm_orchestrator.interactive_session import InteractiveSession
-from ui.core.state import GREETING_MESSAGE, INPUT_MODE_LABELS, INPUT_MODES, GuiSession, reply
+from ui.core.state import DEFAULT_INPUT_MODE, GREETING_MESSAGE, INPUT_MODE_LABELS, INPUT_MODES, GuiSession, reply
 from ui.worker_cap import default_worker_count, max_workers_for
 
 BOX_FORM_KEYS = (
@@ -271,7 +271,7 @@ def run_source(state) -> dict:
 
     Raises FormError when they contradict each other -- Mixed with both a
     Protein ID and a protein upload, or a ligand folder with ligand files."""
-    mode = state.form.get("input_mode") or "local_files"
+    mode = state.form.get("input_mode") or DEFAULT_INPUT_MODE
     source = {}
     for key in SOURCE_KEYS:
         if key in MODE_SOURCES.get(mode, ()):
@@ -319,7 +319,7 @@ def follow_named_source(state, named) -> Optional[str]:
     for key in named_sources:
         for replaced in _REPLACES.get(key, ()):
             state.params.pop(replaced, None)
-    mode = state.form.get("input_mode") or "local_files"
+    mode = state.form.get("input_mode") or DEFAULT_INPUT_MODE
     if all(k in MODE_SOURCES.get(mode, ()) for k in named_sources):
         return None
     in_use = {

@@ -32,7 +32,7 @@ from ui_nice.controller import PageController
 from ui_nice.widgets import markdown
 
 # Mixed shows both kinds of source: a local file combined with RCSB IDs.
-INPUT_MODES = dict(INPUT_MODE_LABELS)
+INPUT_MODE_CHOICES = dict(INPUT_MODE_LABELS)
 LIGAND_UPLOAD_LABEL = (
     "Ligand file(s) (.sdf, .mol, .mol2, .pdbqt). Each drop adds to the list; "
     "Clear empties it. A multi-molecule .sdf is split into one ligand per molecule; "
@@ -71,7 +71,7 @@ class SetupView:
             with ui.expansion("Current parameters", value=True).classes("w-full") as self.summary_box:
                 self.summary = markdown().mark("params-summary")
 
-            self._radio("input_mode", INPUT_MODES, self._on_input_mode)
+            self._radio("input_mode", INPUT_MODE_CHOICES, self._on_input_mode)
             ui.separator()
             self._build_inputs()
             ui.separator()

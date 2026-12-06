@@ -72,3 +72,10 @@ def test_a_missing_or_corrupt_results_file_is_refused_with_no_status(tmp_path):
     corrupt = _session(tmp_path / "b")
     (corrupt.state_manager.job_dir / "workflow_results.json").write_text("{", encoding="utf-8")
     assert save_block(corrupt).status is None
+
+
+def test_a_status_that_is_not_text_is_refused_with_no_status(tmp_path):
+    session = _session(tmp_path)
+    (session.state_manager.job_dir / "workflow_results.json").write_text('{"status": 5}', encoding="utf-8")
+    block = save_block(session)
+    assert (block.code, block.status) == ("last_run_not_completed", None)

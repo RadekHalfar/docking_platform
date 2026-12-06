@@ -1005,7 +1005,7 @@ def test_run_compare_command_no_args_prints_usage(capsys):
     exit_code = cli._run_compare_command([])
 
     assert exit_code == 1
-    assert "Usage" in capsys.readouterr().out
+    assert capsys.readouterr().out == "Usage: python nlp_orchestrator.py compare JOB_DIR [JOB_DIR ...]\n"
 
 
 def test_run_compare_command_missing_job_dir_reports_error(tmp_path, capsys):
@@ -2352,7 +2352,8 @@ def test_a_new_whose_run_failed_moves_the_session_to_the_new_job(monkeypatch, tm
     assert session.last_results["status"] == "failed"
 
 
-def test_a_new_that_fails_before_its_run_clears_the_session_and_its_folder(monkeypatch, tmp_path, llm_client):
+def test_a_new_that_fails_before_its_run_clears_the_session_and_its_folder(monkeypatch, tmp_path, llm_client,
+                                                                           capsys):
     session = _previous_session(tmp_path)
     monkeypatch.setattr(cli, "parse_workflow_with_llm", lambda _llm, _text: dict(_FULL))
 
@@ -2367,6 +2368,7 @@ def test_a_new_that_fails_before_its_run_clears_the_session_and_its_folder(monke
     assert code == 1
     assert not session.has_active_job()
     assert sorted(p.name for p in Path(tmp_path).iterdir()) == ["job_previous"]
+    assert "No active job now: start one with 'new <request>'." in capsys.readouterr().out
 
 
 def test_a_failed_new_halts_the_dispatch(monkeypatch, tmp_path, llm_client):
@@ -2390,6 +2392,77 @@ def test_local_input_problems_names_each_bad_flag_once(tmp_path):
     assert cli._local_input_problems(str(good), None, None) == []
 
 
+def test_local_input_problems_list_the_extensions_each_flag_takes(tmp_path):
+    problems = cli._local_input_problems(str(tmp_path / "r.txt"), [str(tmp_path / "l.xyz")], None)
+
+    assert problems == [
+        f"❌ --protein-file {tmp_path / 'r.txt'}: not an existing .cif/.mmcif/.pdb file.",
+        f"❌ --ligand-files {tmp_path / 'l.xyz'}: not an existing .mol/.mol2/.pdbqt/.sdf file.",
+    ]
+
+
+def test_the_box_offer_reads_a_pdb_with_a_byte_that_is_not_utf8(tmp_path):
+    pdb = tmp_path / "r.pdb"
+    pdb.write_bytes(
+        b"REMARK   1 caf\xe9\n"
+        b"ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+        b"ATOM      2  CA  ALA A   2      10.000   4.000   2.000  1.00  0.00           C\n"
+    )
+
+    center, box_size = cli._docking_box_offer({"protein_file": str(pdb)})
+
+    assert center == [5.0, 2.0, 1.0]
+    assert len(box_size) == 3
+
+
+def test_configure_cli_logging_adds_one_filtered_handler_at_info(monkeypatch):
+    import logging
+
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", [])
+    monkeypatch.setattr(root, "level", logging.WARNING)
+
+    cli.configure_cli_logging()
+
+    assert len(root.handlers) == 1
+    handler = root.handlers[0]
+    assert isinstance(handler, logging.StreamHandler)
+    assert handler.filters == [cli.verbosity_filter]
+    assert handler.formatter._fmt == "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    assert root.level == logging.INFO
+
+
+def test_configure_cli_logging_keeps_existing_handlers_and_sets_debug_on_request(monkeypatch):
+    import logging
+
+    root = logging.getLogger()
+    existing = logging.NullHandler()
+    monkeypatch.setattr(root, "handlers", [existing])
+    monkeypatch.setattr(root, "level", logging.WARNING)
+
+    cli.configure_cli_logging()
+    assert root.handlers == [existing] and root.level == logging.WARNING
+
+    cli.configure_cli_logging(debug=True)
+    assert root.handlers == [existing] and root.level == logging.DEBUG
+
+
+def test_reconfigure_streams_replaces_what_the_encoding_cannot_show(monkeypatch):
+    import io
+    import sys
+
+    out = io.TextIOWrapper(io.BytesIO(), encoding="cp1250", newline="\n")
+    monkeypatch.setattr(sys, "stdout", out)
+    monkeypatch.setattr(sys, "stderr", io.StringIO())  # a stream that cannot be reconfigured
+
+    cli._reconfigure_streams()
+    print("❌ missing")
+    out.flush()
+
+    assert out.errors == "replace"
+    assert out.buffer.getvalue() == b"? missing\n"
+
+
 def test_process_workflow_refuses_an_unknown_clarification_mode(llm_client, tmp_path):
     with pytest.raises(ValueError, match="fancy"):
         cli.process_workflow("dock", llm_client, Mock(output_base=tmp_path), WorkflowParser(),
@@ -2401,4 +2474,7 @@ def test_compare_help_lists_the_job_dir_argument(capsys):
     with pytest.raises(SystemExit) as exc:
         cli._run_compare_command(["--help"])
     assert exc.value.code == 0
-    assert "JOB_DIR" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "usage: nlp_orchestrator.py compare [-h] [JOB_DIR ...]" in out
+    assert "Compare the best affinity per ligand across job folders." in out
+    assert "A job folder under orchestrator_output/" in out

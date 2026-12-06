@@ -20,6 +20,10 @@ Treat LLM output as untrusted data: normalise and check its shape once at the bo
   `protein_id` with a `protein_file`, or a `ligand_folder` with ligand files or IDs, is refused
   the same way everywhere instead of the parser silently preferring the file. A behaviour change
   for the CLI, hence here and not in structural Stage 10.
+- Carried in from R3 (R3-49, owner 2026-12-06): an LLM-extracted update with duplicate
+  `ligand_ids` (seen: `['ATP', 'ATP']` from `gemma3:4b`) is de-duplicated or refused before a
+  Revision is written, in the CLI and the GUI chat alike
+  (`.scratch/r3-findings/issues/01-llm-update-with-duplicate-ligand-ids-is-saved-unchecked.md`).
 - Out: the LLM port itself (Stage 11); Intent recognition (Stage 20); injecting the orchestrator's
   service URLs and trimming the package `__init__` (R0-85 → Stage 13, which restructures the same
   wiring for the tool-call port).

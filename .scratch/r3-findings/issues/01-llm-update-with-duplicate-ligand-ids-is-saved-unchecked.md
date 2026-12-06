@@ -1,6 +1,6 @@
 # An LLM-extracted update with duplicate ligand IDs is saved unchecked
 
-Status: open (proposed for Stage 12, LLM-boundary validation)
+Status: open, planned into Stage 12 (owner, 2026-12-06)
 Found in: R3's real Session run, 2026-12-06 (`docs/reviews/R3-2026-12-06.md`, R3-49), CLI in a
 throwaway `:r3` stack with local Ollama `gemma3:4b`.
 Severity: medium. No wrong result was saved: the dock refused the run, and the guards held.

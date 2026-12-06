@@ -1,10 +1,11 @@
 # Stage 6 — B1: file I/O and Revision allocation
 
-Status: DONE (2026-12-04)
+Status: AWAITING APPROVAL (acceptance amended 2026-12-06; was DONE 2026-12-04)
 
 Design approved 2026-12-04 (owner, no changes requested). Accepted 2026-12-04 (owner).
 Acceptance amended 2026-12-05: the Sessions listing check (A38) accepts a corrupt results file listed among the failed, marked `damaged`, as Stage 6b's EC7 requires (owner decision during Stage 6b's build).
 Re-approved 2026-12-05 (by /approve-stage; no owner notes). No Stage 6 code changes: the amended check passes on the code Stage 6b delivers, so the stage stays DONE.
+Acceptance amended 2026-12-06: the CLI box-size prompt check (A30) types a centre (`1,2,3`) instead of accepting the `[10, 20, 30]` default centre, which Stage 8 removes (R0-48, owner decision 2026-12-05); what it checks (a non-positive box size is refused and asked again) is unchanged.
 
 Kind: **defect** · Module: M2 (plus the `moldina-runner` input check, M1) · Closes: R0-4, R0-11,
 R0-12, R0-15, R0-19 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`)

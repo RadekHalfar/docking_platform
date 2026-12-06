@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 8 IN PROGRESS: all 8 slices built and committed; `tests/acceptance/8` and `tests/characterization/8` pass (187). Blocked on the owner: Stage 6's frozen `test_the_cli_box_size_prompt_refuses_a_non_positive_size` scripts the `[10, 20, 30]` default centre that Stage 8 removes (R0-48), so it fails; proposed fix needs `/amend-acceptance 6`. Then /close-stage 8. Open items: rotate the OpenAI key in `.env` and fix the harness's LLM override (`.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`); rebuild the `:latest` images (they predate Stage 3's chemistry dependencies); `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`; `.scratch/stage7-findings/issues/01-failed-start-leaves-a-job-folder.md` (taken into Stage 8's scope).
+**Next step:** Stage 8 IN PROGRESS: all 8 slices built and committed; `tests/acceptance/8` and `tests/characterization/8` pass (187). Stage 6's box-size prompt check amended 2026-12-06 to type a centre (R0-48 removed the default centre); owner: review the diff, then /approve-stage 6 to re-freeze it. Then /close-stage 8. Open items: rotate the OpenAI key in `.env` and fix the harness's LLM override (`.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`); rebuild the `:latest` images (they predate Stage 3's chemistry dependencies); `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`; `.scratch/stage7-findings/issues/01-failed-start-leaves-a-job-folder.md` (taken into Stage 8's scope).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -252,7 +252,7 @@ adds mutation testing on each stage's changed files.
 | R1 | Review: Stages 1–3 (Tier 2) | DONE (2026-12-03) | [stage](stages/R1/stage.md) |
 | 4 | A3 — docking runner and RCSB result integrity: terminal states, per-run isolation, cache atomicity (defect) | DONE (2026-12-03) | [stage](stages/4/stage.md) |
 | 5 | A4 — redocking validation harness: 1HSG, 6W63 and 1STP, ≤ 2.0 Å, affinity baseline (defect) | DONE (2026-12-04) | [stage](stages/5/stage.md) |
-| 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | DONE (2026-12-04; spec amended 2026-12-05) | [stage](stages/6/stage.md) |
+| 6 | B1 — file I/O and Revision allocation: corrupt vs missing, lock ownership, one locked section (defect) | AWAITING APPROVAL (DONE 2026-12-04; spec amended 2026-12-05 and 2026-12-06) | [stage](stages/6/stage.md) |
 | R2 | Review: Stages 4–6 (Tier 2) | DONE (2026-12-04) | [stage](stages/R2/stage.md) |
 | 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | DONE (2026-12-05) | [stage](stages/6b/stage.md) |
 | 7 | B2 — GUI form and run guards (defect) | DONE (2026-12-05) | [stage](stages/7/stage.md) |

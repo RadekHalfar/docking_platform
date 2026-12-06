@@ -145,7 +145,7 @@ def test_the_cli_box_size_prompt_refuses_a_non_positive_size(monkeypatch, capsys
     parser = WorkflowParser()
     parser.validate_workflow({"services": ["dock"],
                               "parameters": {"protein_id": "6lu7", "ligand_ids": ["ATP"]}})
-    answers = iter(["y",           # the default center
+    answers = iter(["1,2,3",       # a typed center (no protein file, so no center is offered)
                     "n",           # no default box size
                     "-5,0,1",      # refused
                     "25,30,35"])   # taken

@@ -2502,6 +2502,25 @@ def test_a_new_that_fails_before_its_run_clears_the_session_and_its_folder(monke
     assert "No active job now: start one with 'new <request>'." in capsys.readouterr().out.splitlines()
 
 
+def test_a_ctrl_c_at_the_confirmation_also_removes_the_new_folder(monkeypatch, tmp_path, llm_client):
+    # Ctrl+C is not an Exception: the folder holding only the new Parameters
+    # must still go, and the interrupt still ends the command.
+    session = _previous_session(tmp_path)
+    monkeypatch.setattr(cli, "parse_workflow_with_llm", lambda _llm, _text: dict(_FULL))
+
+    def interrupted(_prompt):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("builtins.input", interrupted)
+
+    with pytest.raises(KeyboardInterrupt):
+        cli.process_workflow("dock", llm_client, _new_orchestrator(tmp_path, "completed"), WorkflowParser(),
+                             session=session)
+
+    assert not session.has_active_job()
+    assert sorted(p.name for p in Path(tmp_path).iterdir()) == ["job_previous"]
+
+
 def test_a_failed_new_halts_the_dispatch(monkeypatch, tmp_path, llm_client):
     session = _previous_session(tmp_path)
     monkeypatch.setattr(cli, "process_workflow", lambda *_a, **_k: 1)

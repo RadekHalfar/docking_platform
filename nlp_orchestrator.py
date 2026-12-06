@@ -1671,7 +1671,11 @@ def process_workflow(
     if clarification_mode not in CLARIFICATION_MODES:
         raise ValueError(f"unknown clarification mode {clarification_mode!r}")
     state_manager: Optional[WorkflowStateManager] = None
+    # The new Job stays when its run started or the user declined it at the
+    # confirmation; on any other way out -- a refusal, an exception or Ctrl+C
+    # -- the finally below removes its folder and leaves no Job active.
     started = False
+    kept = False
     try:
         print("\n" + "="*80)
         print("Processing workflow request...")
@@ -1707,7 +1711,6 @@ def process_workflow(
         workflow = parser_obj.validate_workflow(parsed)
 
         if not _auto_resolve_named_ligands_for_workflow(orchestrator, workflow):
-            _end_unstarted_new(session, state_manager)
             return 1
         parser_obj.validate_workflow(workflow)
 
@@ -1736,7 +1739,6 @@ def process_workflow(
                 print("\n❌ Could not resolve all required parameters.")
                 print(parser_obj.format_missing_prompt())
                 print("Try clarifying your request or run with --clarification-mode legacy.")
-                _end_unstarted_new(session, state_manager)
                 return 1
 
             workflow = parser_obj.parsed_workflow
@@ -1744,7 +1746,6 @@ def process_workflow(
             # and choice as names in the request (IDs are left as they are).
             ligands_before = list(workflow["parameters"].get("ligand_ids") or [])
             if not _auto_resolve_named_ligands_for_workflow(orchestrator, workflow):
-                _end_unstarted_new(session, state_manager)
                 return 1
             if workflow["parameters"].get("ligand_ids") != ligands_before:
                 # Checkpoint the resolved IDs: the run reads the latest checkpoint.
@@ -1759,6 +1760,7 @@ def process_workflow(
         confirm = input("Execute this workflow? [Y/n]: ").strip().lower()
         if confirm and confirm not in ['y', 'yes']:
             print("Workflow cancelled.")
+            kept = True
             # Activate session so parameter-update commands retain context.
             if session is not None:
                 session.activate(
@@ -1833,10 +1835,10 @@ def process_workflow(
                     state_manager.job_dir.name, state_manager,
                     last_results=on_disk or {"status": "failed", "services_executed": [], "results": {}},
                 )
-        else:
-            _end_unstarted_new(session, state_manager)
         return 1
     finally:
+        if not (started or kept):
+            _end_unstarted_new(session, state_manager)
         parser_obj.set_state_manager(None)
 
 

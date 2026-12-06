@@ -1,6 +1,6 @@
 # A run whose start fails leaves a new Job folder with one parameter checkpoint
 
-Status: fixed in Stage 8 (awaiting acceptance)
+Status: fixed in Stage 8 (accepted 2026-12-06)
 Found in: Stage 7 close, 2026-12-05, while checking EC9 (a failed start leaves the state as before).
 Severity: low. Nothing is docked and the GUI state is unchanged. The Sessions listing does not
 show the Job (it has no `workflow_results.json`), but the folder stays in `OUTPUT_BASE`.

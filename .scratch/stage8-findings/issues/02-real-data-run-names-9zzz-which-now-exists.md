@@ -1,6 +1,6 @@
 # Stage 8's real-data run names 9ZZZ as a protein RCSB does not have, but 9ZZZ now exists
 
-Status: fixed by the acceptance amendment of 2026-12-06 (re-approved the same day)
+Status: fixed by the acceptance amendment of 2026-12-06 (accepted with Stage 8)
 Found in: Stage 8 close, 2026-12-06, running the real-data example on a throwaway stack.
 Severity: low. The checks are right; only the example's input is out of date.
 

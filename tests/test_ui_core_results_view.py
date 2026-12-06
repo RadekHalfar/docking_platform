@@ -70,6 +70,12 @@ def test_docked_with_caption(job):
     assert results_view.docked_with_caption({"results": {}}) is None
 
 
+@pytest.mark.parametrize("result", [{"results": None}, {"results": []}, {"results": {"dock": "x"}}],
+                         ids=["results-null", "results-list", "dock-not-a-mapping"])
+def test_docked_with_caption_reads_a_damaged_result_as_no_dock(result):
+    assert results_view.docked_with_caption(result) is None
+
+
 # ---------------------------------------------------------------------------
 # Progress and the job log
 # ---------------------------------------------------------------------------

@@ -55,9 +55,11 @@ def job_label(job_id: str, job_name: Optional[str]) -> str:
 
 
 def docked_with_caption(result: dict) -> Optional[str]:
-    """"Docked with <algorithm>", or None if the result has no dock step."""
-    dock = result.get("results", {}).get("dock")
-    if not dock:
+    """"Docked with <algorithm>", or None if the result has no readable dock
+    step (a damaged results file reads as none)."""
+    steps = result.get("results")
+    dock = steps.get("dock") if isinstance(steps, dict) else None
+    if not dock or not isinstance(dock, dict):
         return None
     return f"Docked with {docking_algorithm_label(docking_algorithm_of(dock))}"
 

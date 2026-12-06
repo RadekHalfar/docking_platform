@@ -225,8 +225,9 @@ The verbosity system uses a custom `VerbosityFilter` in `nlp_orchestrator.py` th
 Logging is configured only by a process's entry point, never on import or in a constructor:
 - The CLI: `main()` calls `configure_cli_logging()` (`nlp_orchestrator.py`). It adds a root
   handler carrying the `VerbosityFilter` at INFO (`--debug`: DEBUG), unless the root logger
-  already has handlers (an embedding program or a test runner keeps its own). Importing
-  `nlp_orchestrator` changes no logging.
+  already has handlers: an embedding program or a test runner keeps its own handlers and level,
+  and each of its handlers gets the `VerbosityFilter`. Importing `nlp_orchestrator` changes no
+  logging.
 - Each tool service: `services/*/server.py::main()` calls
   `configure_service_logging(<service name>)` (`common/mcp_bootstrap.py`), which sets INFO with
   the format `[<service name>] %(asctime)s - %(levelname)s - %(message)s`. Building an

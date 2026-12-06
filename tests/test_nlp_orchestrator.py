@@ -2597,6 +2597,19 @@ def test_configure_cli_logging_keeps_existing_handlers_and_sets_debug_on_request
     assert root.handlers == [existing] and root.level == logging.DEBUG
 
 
+def test_configure_cli_logging_puts_the_verbosity_filter_on_existing_handlers_once(monkeypatch):
+    import logging
+
+    root = logging.getLogger()
+    existing = logging.NullHandler()
+    monkeypatch.setattr(root, "handlers", [existing])
+
+    cli.configure_cli_logging()
+    cli.configure_cli_logging()
+
+    assert existing.filters == [cli.verbosity_filter]
+
+
 def test_reconfigure_streams_replaces_what_the_encoding_cannot_show(monkeypatch):
     import io
     import sys

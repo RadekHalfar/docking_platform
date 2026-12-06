@@ -109,14 +109,17 @@ def configure_cli_logging(debug: bool = False) -> None:
     """Configure logging for the CLI process (called from :func:`main`, never
     on import): INFO, or DEBUG with *debug*, through a root handler that
     carries the verbosity filter. A root logger that already has handlers
-    (an embedding program, a test runner) keeps them as they are."""
+    (an embedding program, a test runner) keeps them and its level; each of
+    them gets the verbosity filter."""
     root = logging.getLogger()
     if not root.handlers:
         handler = logging.StreamHandler()
         handler.setFormatter(logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s"))
-        handler.addFilter(verbosity_filter)
         root.addHandler(handler)
         root.setLevel(logging.INFO)
+    for handler in root.handlers:
+        if verbosity_filter not in handler.filters:
+            handler.addFilter(verbosity_filter)
     if debug:
         root.setLevel(logging.DEBUG)
 

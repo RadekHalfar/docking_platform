@@ -164,7 +164,7 @@ def dispatch(intent: Optional[dict], text: str, session, orchestrator, llm_clien
     )
 
 
-def set_protein(monkeypatch, session, orchestrator, protein: str = "9ZZZ") -> bool:
+def set_protein(monkeypatch, session, orchestrator, protein: str = "9ZZX") -> bool:
     """``set protein to <protein>`` through the dispatch (the LLM's extraction faked)."""
     monkeypatch.setattr(cli, "extract_updates_from_command_with_llm", lambda _llm, _text: {"protein_id": protein})
     return dispatch({"intent": "update_parameters", "name": None}, f"set protein to {protein}", session, orchestrator)

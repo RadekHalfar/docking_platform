@@ -1,6 +1,6 @@
 # Stage 8 — B3: CLI gates and Session commands
 
-Status: AWAITING ACCEPTANCE
+Status: AWAITING APPROVAL (acceptance amended 2026-12-06; was AWAITING ACCEPTANCE)
 
 Kind: **defect** · Module: M3 · Closes: R0-8, R0-33, R0-34, R0-35, R0-48, R0-88, R0-89
 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`), and Stage 7's
@@ -309,6 +309,7 @@ None.
 - Open questions: none. The owner chose the box rule and the folder removal (2026-12-05).
 
 Design approved 2026-12-05 (owner, no requested changes).
+Acceptance amended 2026-12-06: the real-data run uses protein 9ZZX instead of 9ZZZ, which became a real RCSB entry in January 2026, says to check the ID is missing first, and says the GUI's refusal is seen in the chat's `save results as trial` (the Save results as… panel is hidden after a failed run); the `set_protein` helper's default ID in `stage8_support.py` follows. No check's logic changed.
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/8/`

@@ -1,6 +1,6 @@
 # Stage 8's real-data run names 9ZZZ as a protein RCSB does not have, but 9ZZZ now exists
 
-Status: open (owner decision: amend the spec text, or use 9ZZX when running it)
+Status: fixed by the acceptance amendment of 2026-12-06 (awaiting re-approval)
 Found in: Stage 8 close, 2026-12-06, running the real-data example on a throwaway stack.
 Severity: low. The checks are right; only the example's input is out of date.
 
@@ -20,3 +20,5 @@ says `9ZZX`. Any ID can become real later, so a check that needs a missing entry
 confirm with a HEAD request that the ID is missing.
 
 ## Comments
+- 2026-12-06: the owner typed `/amend-acceptance 8`; the acceptance-author replaced 9ZZZ with 9ZZX in
+  `acceptance.md` and `stage8_support.py` and added the check that the ID is missing.

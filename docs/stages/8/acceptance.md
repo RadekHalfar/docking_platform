@@ -99,13 +99,16 @@ module attributes the existing CLI tests already replace (`parse_workflow_with_l
 
 ## Real-data run (performed by the owner)
 In a CLI Session against the live stack (or the close's throwaway stack `script-runner` with the
-local Ollama `gemma3:4b` and the LLM environment overridden):
+local Ollama `gemma3:4b` and the LLM environment overridden). The protein ID must be one RCSB does
+not have: any unused ID can become a real entry (9ZZZ did in January 2026), so check first that
+`https://files.rcsb.org/download/<id>.pdb` answers 404 (9ZZX did on 2026-12-06) and use another
+unused ID if it does not:
 
 ```
 python3 nlp_orchestrator.py --interactive --llm-provider ollama --llm-model gemma3:4b
 🧬 > new Download 6lu7 and ATP, prepare and dock with center 10,20,30 and box size 25,25,25
 Execute this workflow? [Y/n]: y
-🧬 [<job>] > set protein to 9ZZZ
+🧬 [<job>] > set protein to 9ZZX
 🧬 [<job>] > rerun
 Execute partial rerun? [Y/n]: y
 🧬 [<job>] > state
@@ -113,11 +116,13 @@ Execute partial rerun? [Y/n]: y
 🧬 [<job>] > end
 python3 nlp_orchestrator.py --protein-file missing.pdb "dock ATP"; echo "exit $?"
 ```
-Expected: the Rerun's download of 9ZZZ fails; `state` shows `Last Status: parameters_changed`;
+Expected: the Rerun's download of 9ZZX fails; `state` shows `Last Status: parameters_changed`;
 `save results as trial` prints `❌ Cannot save: parameters changed since last docking
 (protein_id).` and no `saved_results/trial` folder appears. In the GUI, the same sequence (Protein
-ID 9ZZZ, Run Docking, confirm the redock, then Save results as `trial`) shows "Parameters changed
-since the last completed run (protein_id) — …". The last command prints one line naming
+ID 9ZZX, Run Docking, confirm the redock) fails the run; the Results tab then hides its "Save
+results as…" panel (it shows only for the active session's completed results), so the refusal is
+seen in the chat: `save results as trial` replies "Cannot save: Parameters changed since the last
+completed run (protein_id) — click Run Docking first, or restore a revision." The last command prints one line naming
 `--protein-file` and `missing.pdb`, asks nothing, and prints `exit 1`.
 
 ## Negative and edge cases

@@ -1,6 +1,6 @@
 # Stage B — Session and state integrity
 
-Status: ready-for-human (needs a planned stage: `/plan-project`, then `/plan-stage`)
+Status: fixed in Stages 6, 6b, 7 and 8, all accepted (last 2026-12-06)
 Source: `docs/reviews/R0-baseline-2026-12-01.md` · 29 findings (5 high, 12 low, 12 medium)
 
 | ID | Sev | Finding (file:line) | Recommendation |
@@ -47,3 +47,7 @@ Source: `docs/reviews/R0-baseline-2026-12-01.md` · 29 findings (5 high, 12 low,
   owner accepts Stage 7. R0-6 was fixed with the owner's option C (2026-12-05): the input mode
   decides the source, and a fourth mode, Mixed, combines a local file with RCSB IDs. Stage 8
   takes the rest of this group.
+- 2026-12-06, R3: the owner accepted Stages 6b (2026-12-05), 7 (2026-12-05) and 8 (2026-12-06), so
+  every finding of this group is closed. R3 (`docs/reviews/R3-2026-12-06.md`) found four further
+  paths where a saved bundle can carry Parameters that did not produce its Poses; they are R3's
+  findings, not reopened R0 ones.

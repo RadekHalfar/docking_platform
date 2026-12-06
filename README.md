@@ -298,7 +298,7 @@ python example_complete_workflow.py
 docking_platform/
 ├── common/                      # Shared utilities used across services/ui/cli
 │   ├── mcp_base.py             # Base MCP server implementation (Flask + JSON-RPC)
-│   ├── mcp_bootstrap.py        # Shared --host/--port/--cache-dir CLI parsing
+│   ├── mcp_bootstrap.py        # Shared --host/--port/--cache-dir CLI parsing; service logging set-up
 │   ├── mcp_client.py           # Shared JSON-RPC MCP client (used by orchestrator + examples)
 │   ├── mcp_tooling.py          # Tool-parameter registration helpers
 │   ├── http_retry.py           # Retry/backoff policies for LLM vs MCP HTTP calls
@@ -309,9 +309,10 @@ docking_platform/
 │   ├── docking_algorithm.py    # Docking algorithm names and aliases (PSO / Vina)
 │   ├── docking_box.py          # The Docking box rule (center, box_size) for parser and runner
 │   ├── docking_stop.py         # Per-run file names and the Stop request flag
+│   ├── batch_status.py         # The ok / partial / failed rule for a Tool's batch result
 │   ├── pdb_geometry.py         # Protein centre and box from PDB coordinates
 │   ├── path_utils.py           # Host<->container path conversion
-│   ├── config.py               # Env-var-backed service port/cache-dir defaults
+│   ├── config.py               # Env-var-backed service settings, checked against their bounds (ConfigError)
 │   ├── schemas.py              # MCP tool-definition models
 │   └── utils.py                # Validation, checksums, misc helpers
 │
@@ -329,10 +330,11 @@ docking_platform/
 │       ├── workflow_definition.py    # Required-parameters-by-step, defaults
 │       ├── workflow_state_manager.py # Revisioned checkpoints, undo/restore
 │       ├── orchestrator.py     # Workflow executor (WorkflowOrchestrator)
-│       ├── interactive_session.py    # CLI interactive session loop
+│       ├── step_outcome.py     # The one reader of a Step's result: its outcome and notes
+│       ├── interactive_session.py    # Session state, the save gate both front ends share, result bundles
 │       ├── rerun_planner.py    # Partial-rerun invalidation planning
 │       ├── job_comparator.py   # Cross-job binding-affinity comparison
-│       └── job_cleanup.py      # Opt-in job-directory retention/cleanup
+│       └── job_cleanup.py      # Job-folder retention clean-up (opt-in); removing a Job folder no run used
 │
 ├── ui/                          # GUI logic and helpers, framework-free (the NiceGUI app is ui_nice/; see docs/GUI_GUIDE.md)
 │   ├── core/                   # GUI logic on a GuiSession: state, form, uploads, run_control, sessions, chat, box_picker, save_results, results_view, llm_settings

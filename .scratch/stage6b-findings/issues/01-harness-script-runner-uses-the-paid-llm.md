@@ -1,6 +1,6 @@
 # A throwaway stack's script-runner calls the paid LLM from the repository's `.env`
 
-Status: fixed in fix-harness-llm-override (awaiting acceptance)
+Status: fixed in fix-harness-llm-override, accepted 2026-12-06
 Found in: Stage 6b close, 2026-12-05. Pre-existing (the override dates from Stage 1).
 Severity: medium. It spends money unasked, and a run's environment holds the API key.
 

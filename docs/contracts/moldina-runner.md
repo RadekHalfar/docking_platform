@@ -88,8 +88,9 @@ when it is absent.
   single-use: a run started with an id whose flag exists stops at its first check.
   `request_docking_stop(dir)` without an id stops the run `current_docking_run.json` names;
   with no readable pointer it writes only the fixed `STOP_REQUESTED`, which no current run
-  polls, so a caller that starts runs without the orchestrator stops them through the
-  server's `stop_live_run` instead.
+  polls. No caller-facing stop exists without the pointer: the service's only MCP tool is
+  `run_docking`, and `MoldinaRunner.stop_live_run` is called only by its own timeout hook, so a
+  caller that starts runs without the orchestrator must write the pointer or pass the run id.
 - **Duplicate stems**: two ligand paths with the same stem are refused before anything is
   written, naming the stem and both paths, because their pose and log files would collide.
 - **Size and rate limits**: one Moldina process per ligand; `parallel` docks up to

@@ -60,7 +60,8 @@ first, then state integrity, then the ports and contracts an L3 system owes.
   and the job-folder tree (owner), because every tool goes through `common/mcp_base`; the producing
   stage writes its own result-field section as those fields land.
 - 2026-12-01 — The import-contract ratchet is an exit criterion, not Future Work (owner): R0-A1's
-  six lines are deleted by Stages 10 and 20, R0-A2's one line by Stage 11, reaching 0 at Stage 20.
+  six lines are deleted by Stages 10 and 20, R0-A2's one line by Stage 11, reaching 0 at Stage 20
+  (Stage 6b deleted one R0-A1 line early, 2026-12-05; R3).
 - 2026-12-01 — Live validation runs as a throwaway compose project with its own output volume,
   never against the owner's running stack (owner).
 - 2026-12-02 — Receptor cofactors (owner, during Stage 2 design): the Meeko `Polymer` path drops
@@ -230,7 +231,7 @@ Decided at Stage 1 (which plays the playbook's Stage-0 role; the rows below are 
   Stage 11 gains fake + contract suite), tool-call port (remote but owned, Stage 13),
   `StructureSource` (true external, Stage 22); composition roots `services/*/server.py`,
   `ui_nice/app.py`, `nlp_orchestrator.py::main`; enforcement `lint-imports` (`.importlinter`,
-  7 ratchet exceptions today, 0 at Stage 20), in pre-commit and the CI `architecture` job, with a
+  6 ratchet exceptions today, 0 at Stage 20), in pre-commit and the CI `architecture` job, with a
   check that the exception count cannot grow
 - Docs tree: README, docs/install.md, docs/architecture.md, docs/security.md, GLOSSARY.md,
   docs/contracts/, docs/adr/, docs/reviews/, docs/stages/, docs/devlog.md, docs/benchmarks/
@@ -289,13 +290,15 @@ Fixes between stages: [devlog](devlog.md). Ids are unique in the repo.
 # Known issues
 Open defects live in the issue tracker: `.scratch/r0-baseline/issues/` (one file per R0 stage
 group), plus the per-stage folders `.scratch/stage1-findings/`, `.scratch/stage4-findings/`,
-`.scratch/stage5-findings/`, `.scratch/stage6-findings/` and `.scratch/r2-findings/`. Each stage header names the issue file and the finding ids it closes; the issue file's
+`.scratch/stage5-findings/`, `.scratch/stage6-findings/`, `.scratch/stage6b-findings/`,
+`.scratch/stage7-findings/`, `.scratch/stage8-findings/`, `.scratch/r2-findings/`, and the topic
+folders `.scratch/ci-hygiene/` and `.scratch/image-reproducibility/`. Each stage header names the issue file and the finding ids it closes; the issue file's
 `Status:` line moves when the stage closes.
 
 Aliases from the R0 report, so no id looks unassigned: SEC-06 is R0-57 and SEC-12 is R0-56 (both
 Stage 17); SEC-04 is Stage 19. Four findings are deliberately split across two stages, each noted
 in the stage headers: R0-8 (symptom in Stage 8, root in Stage 10), R0-76 (protein in Stage 2,
-ligand in Stage 3), R0-A1 (2 ratchet lines in Stage 10, 4 in Stage 20) and SEC-02 (authentication in
+ligand in Stage 3), R0-A1 (2 ratchet lines in Stage 10, 3 in Stage 20) and SEC-02 (authentication in
 Stage 13, path confinement in Stage 17). R0-41 ("a regression test per fix") is discharged by CF-1's
 rule for every defect stage rather than owned by one stage.
 

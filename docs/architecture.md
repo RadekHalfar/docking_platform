@@ -45,7 +45,7 @@ inside the GUI process or the CLI process.
 | `services/moldina_runner/` | Tool `run_docking` (Moldina PSO or Vina search) | `server.py` (MCP) | `common`; Moldina binary (subprocess) |
 | `services/llm_orchestrator/` | Request parsing (LLM and rules), Workflow execution, the one reader of a Step's result (`step_outcome`), Sessions, Revisions, Reruns, Comparison, Job clean-up | — (library) | `common`; requests |
 | `ui/` | Framework-free GUI core (`ui/core/`), the bridge that runs the orchestrator in a thread, Job history, settings, result charts | — (library) | `common`, `services.llm_orchestrator`; pandas, plotly, yaml |
-| `ui_nice/` | NiceGUI web front end | `app.py` (HTTP, port 3000) | `ui`, `ui.core`, `common`, `services.llm_orchestrator` (6 ratchet exceptions); nicegui, fastapi |
+| `ui_nice/` | NiceGUI web front end | `app.py` (HTTP, port 3000) | `ui`, `ui.core`, `common`, `services.llm_orchestrator` (5 ratchet exceptions); nicegui, fastapi |
 | `nlp_orchestrator.py` | Command-line front end, interactive Session loop | `main()` (CLI) | `common`, `services.llm_orchestrator` |
 | `installer/` | One-file installer: installs Docker, builds images, starts the stack | `install.py` (CLI) | stdlib only |
 | Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common` |
@@ -119,7 +119,7 @@ numbers; the host-side tier judges them against `docs/benchmarks/redocking_basel
 
 ## Enforcement
 `lint-imports` reads `.importlinter`. It runs in the pre-commit hook and in the CI job
-`architecture` (`.github/workflows/ci.yml`). Ratchet exceptions remaining: 7, listed in
-`.importlinter` (R0-A1 ×6, R0-A2 ×1); `tools/ratchet.py check` in the CI job `ratchet` fails a
+`architecture` (`.github/workflows/ci.yml`). Ratchet exceptions remaining: 6, listed in
+`.importlinter` (R0-A1 ×5, R0-A2 ×1); `tools/ratchet.py check` in the CI job `ratchet` fails a
 push that grows that count or ruff's baseline. `nlp_orchestrator.py` is a top-level module, which
 import-linter cannot take as a root, so its imports are checked in review only.

@@ -244,7 +244,7 @@ Then type commands interactively:
    leaves the session with no active Job and removes the empty Job folder it created; Job
    commands then answer "No active job" until the next `new`. In a command chain, either case
    stops the chain.
-5. Use `end`/`quit`/`exit` or "end session" to stop. Ctrl+C, Ctrl+D, or the end of piped input (`printf '<request>\n' | python nlp_orchestrator.py -i`) also ends the session, with exit code 0.
+5. Use `end`/`quit`/`exit` or "end session" to stop. Ctrl+C, Ctrl+D, or the end of piped input (`printf '<request>\n' | python nlp_orchestrator.py -i`) also ends the session, with exit code 0. Ctrl+C while a run is going does not stop it: the dock keeps running in moldina-runner, and the Job's `workflow_results.json` keeps the previous run's status until a later run writes it. Use the GUI's **Stop**, or wait for the run, before saving that Job's results.
 
 #### Multi-intent command sequencing
 
@@ -800,6 +800,10 @@ The session files and `checkpoints/` back `state`, `history` and `undo`; see
   "errors": []
 }
 ```
+
+`results.get_input_files.input_renames` lists each ligand that had to be renamed because
+another input already used its id: `source` (the input path), `ligand_id` (the id it is docked
+as, e.g. `ATP__2`) and `renamed_from` (its own stem).
 
 `job_name` is an optional, non-unique display label — `job_id` remains the
 sole unique identifier and is unaffected by it. It defaults to `""` when not

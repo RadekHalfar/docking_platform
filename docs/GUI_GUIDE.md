@@ -152,7 +152,10 @@ message: `run`, `run docking`, `start docking`, `dock`, `redock`, `go ahead`
   dialog, and the chat says so;
 - a refusal is the chat's reply: missing parameters, a run already going
   ("A session is running — Stop it before docking again."), or nothing
-  changed to redock.
+  changed to redock;
+- a run that cannot start (its thread or an I/O step fails) replies "Could
+  not start the run — see the log for details.", leaves the session as it
+  was before the click, and removes the new session's folder.
 
 A message that names anything else ("dock ATP into 6lu7", "run 6lu7") is a
 request, so it only fills the form. The CLI, by contrast, asks to run

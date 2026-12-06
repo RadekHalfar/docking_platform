@@ -3,7 +3,7 @@
 Status: NOT STARTED
 
 Kind: **structural** · Module: M3 · Closes: R0-86
-(`.scratch/r0-baseline/issues/05-stage-c-ports-and-contracts.md`) and R0-A1's remaining 4 ratchet
+(`.scratch/r0-baseline/issues/05-stage-c-ports-and-contracts.md`) and R0-A1's remaining 3 ratchet
 lines
 
 ## Goal

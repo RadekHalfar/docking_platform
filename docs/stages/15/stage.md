@@ -14,6 +14,10 @@ guard, reload, checkpoint and results merge exist once and a sixth Step cannot s
   Stop guard, the checkpoint, the reload and the merge per Step; the five existing Steps expressed
   as table rows; the merge's staleness assumption made explicit now that a services list can come
   from somewhere other than `compute_rerun_steps`.
+- Carried in from R3 (R3-23, owner 2026-12-06): `_report_step` becomes a duty of the step table;
+  input renames are derived on the allocation module; the RCSB-skip message is built from
+  `interpret_step` instead of `_skipped_ligand_lines`; `_copy_local_inputs` (no production
+  caller) is retired with its characterisation row through /amend-acceptance 6b.
 - Out: new Steps; the tool-call port (Stage 13, a prerequisite); Intent recognition (Stage 20).
 
 ## Exit criteria

@@ -19,6 +19,15 @@ of the "pending changes" answer moves.
   revision, services executed, outcome, `preparation_version`); `parameters_ran()` and
   `pending_changed_params` derived from it; the Load path seeding from the record instead of the
   over-approximation; a migration-tolerant read for job folders written before this stage.
+- Carried in from R3 (`docs/reviews/R3-2026-12-06.md`, owner 2026-12-06), for this stage's design:
+  - R3-3 and R3-5: the run record is also written when a run *starts*, and the shared save gate
+    (`save_block`) refuses while the latest record has not ended. That closes an interrupted
+    Rerun (Ctrl+C, a killed process) leaving the previous `completed` on disk, and a save from
+    the other front end during a run. Proposed exit criterion; the Revisit comment is on
+    `save_block`.
+  - R3-19: `WorkflowStateManager` gains a read-only open (`open_existing`) and
+    `discard_if_unstarted`, so `job_cleanup` and `ui/core/sessions` stop re-spelling the Revision
+    file layout before the run record becomes a fourth module that knows it.
 - Out: unifying the CLI and GUI Session logic (Stage 10); the Workflow runner loop (Stage 15).
 
 ## Exit criteria

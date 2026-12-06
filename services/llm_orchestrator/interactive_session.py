@@ -485,6 +485,14 @@ def save_block(session: InteractiveSession, *, running: bool = False) -> Optiona
     the CLI runs in the foreground and passes False). The last run's status
     is read from the Job folder's ``workflow_results.json``, which both
     front ends see, not from the in-memory result.
+
+    Revisit (R3-3, R3-5, docs/reviews/R3-2026-12-06.md): the gate cannot see a
+    run that is going or was interrupted. ``workflow_results.json`` is written
+    only when a run ends, so after Ctrl+C or a killed process it still says
+    the previous run ``completed``, and a save from the other front end (or
+    another tab) during a run passes, since *running* covers this client only.
+    Fix: refuse while the latest run record in the Job folder has not ended.
+    Trigger: Stage 9's run record, whose design takes this as an exit criterion.
     """
     if not session.has_active_job():
         return SaveBlock("no_job")

@@ -20,6 +20,16 @@ two copies can no longer drift (CF-9).
   with one provenance reader shared with the saved bundle (R1-8, R1-11, deepening candidate
   R1-A-1; owner 2026-12-03). It reads every entry rather than the first and compares the
   ligand pH value as well as its method.
+- Carried in from R3 (`docs/reviews/R3-2026-12-06.md`, owner 2026-12-06): starting a new Job
+  (R3-21: build the state manager, checkpoint, start, discard on failure, activate) and the run
+  verdict (R3-18: one `run_outcome(results)` in `step_outcome`) join the Session module; the save
+  gate's codes become an Enum worded through one exhaustive map, and `save_block_reason` loses its
+  unused `output_base` (R3-22); one receptor-geometry helper next to `common/pdb_geometry` for both
+  front ends (R3-26); the CLI-adapter allow-list covers the private imports
+  `_llm_split_command_sequence`/`_deterministic_intent` (R3-27); a CLI undo rewrites
+  `docking_box.json` from the restored Parameters (R3-16); the surviving mutants in
+  `plan_redock`, `_handle_save_results`, `_write_bundle_contents` and `save_results_bundle`
+  re-scored after R3's fixes (R3-10).
 - Out: Intent recognition (Stage 20, which removes the remaining ratchet lines); the Workflow
   runner (Stage 15); new behaviour of any kind, with one declared exception: the CLI's
   `compare` command gains the cross-preparation warning the GUI already shows (R1-8, a Q3

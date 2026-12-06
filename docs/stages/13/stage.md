@@ -24,6 +24,9 @@ is still being authored, so Stage 14 writes an authenticated contract and X1 rev
   installer; the orchestrator taking its service URLs and the secret from the composition root, the
   package `__init__` no longer eagerly importing every adapter, and the CLI no longer reaching into
   `orchestrator.services` (R0-85); the literal JSON-RPC codes replaced by `JSONRPCErrorCodes`.
+- Carried in from R3 (R3-24, owner 2026-12-06): `MCPServer` takes its `ServerSettings` from the
+  composition root (`mcp_bootstrap`) instead of loading them itself; `get_max_tool_runtime_seconds`,
+  which has no production caller, is removed through /amend-acceptance 6b.
 - Out: the contract documents themselves (Stage 14); the Workflow runner loop (Stage 15); path
   confinement and input bounds (Stage 17).
 

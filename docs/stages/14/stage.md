@@ -16,6 +16,10 @@ from the result-field sections Stages 2, 3, 4, 9 and 13 already wrote.
   consumer is checked against; completing the `tools/list` `returns` declarations (D-15); the
   required result fields earlier stages added (`preparation_version`, `charges`, `ph_applied`, the
   terminal progress state, the run record).
+- Carried in from R3 (R3-20, owner 2026-12-06): one Workflow-results reader
+  (`read_results(job_dir, *, strict)` plus typed accessors) that the comparator, the Sessions
+  listing, the Step-outcome reader, the save gate, Load and the CLI use, written with
+  `job-folder.md`; today seven modules spell `workflow_results.json` with three tolerance policies.
 - Out: changing tool behaviour (earlier stages); the compatibility review itself (X1).
 
 ## Exit criteria

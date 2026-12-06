@@ -14,6 +14,9 @@ tested offline instead of by patching `requests` inside the module.
 - In: a `StructureSource` port (search, fetch structure, fetch component), one real adapter over
   the RCSB APIs, an in-memory fake with recorded fixtures, typed errors, and a contract suite both
   pass; `rcsb_downloader` using the port; its tests stopping patching `requests`.
+- Carried in from R3 (R3-25, owner 2026-12-06): the component-ID shape check
+  (`_is_probable_chem_comp_id`, copied in `nlp_orchestrator.py` and `rcsb_downloader`) moves
+  behind the port and is imported by both.
 - Out: changing download or cache behaviour (Stage 4 did that); fetching proper component names
   (Future Work R0-79, unless the port makes it a one-liner).
 

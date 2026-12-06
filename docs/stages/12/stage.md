@@ -15,6 +15,11 @@ Treat LLM output as untrusted data: normalise and check its shape once at the bo
   multisets, word-boundary matching for visualize keywords, `_extract_json_object` using
   `raw_decode` from each `{`, demo verbosity routed through `_on_message`;
   `workflow_parser.update_parameters` recomputing `missing_required` with `get_parameter_issue`.
+- Carried in from R3 (R3-17, owner 2026-12-06): one `resolve_sources(params)` next to
+  `workflow_definition` that the parser (so the CLI), Step 1 and the GUI form all call, so a
+  `protein_id` with a `protein_file`, or a `ligand_folder` with ligand files or IDs, is refused
+  the same way everywhere instead of the parser silently preferring the file. A behaviour change
+  for the CLI, hence here and not in structural Stage 10.
 - Out: the LLM port itself (Stage 11); Intent recognition (Stage 20); injecting the orchestrator's
   service URLs and trimming the package `__init__` (R0-85 → Stage 13, which restructures the same
   wiring for the tool-call port).

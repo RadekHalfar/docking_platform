@@ -71,7 +71,9 @@ _Avoid_: alternative method, backup
 The outcome of a batch -- ligand or receptor preparation, docking, pose conversion -- that
 delivered less than it was asked for: some items failed, or some took a **Fallback**. Between
 *ok* (everything came through the trustworthy path) and *failed* (nothing did, or nothing was
-asked for). One rule decides it for every **Tool** (`common/batch_status.py`).
+asked for). One rule decides it for every preparation, docking and pose-conversion **Tool**
+(`common/batch_status.py`), with two exceptions: a docking call with no ligands reports *ok*, and
+`download_structures` always reports *ok*, listing what it could not fetch in `failed_ligands`.
 
 **Dropped residues**:
 The non-standard residues -- ligands, cofactors, metal ions -- that **Receptor** preparation

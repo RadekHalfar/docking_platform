@@ -973,7 +973,9 @@ size_z = {box_size[2]}
         if was_stopped:
             status = "stopped"
         elif not ligand_paths:
-            status = rule.OK  # nothing was asked for; reported as before
+            # Nothing was asked for: reported ok, an exception to the batch
+            # rule, which counts an empty batch as failed (GLOSSARY: Partial).
+            status = rule.OK
         else:
             # Every ligand that docked is trusted; a failure makes the run partial.
             status = rule.batch_status(results, errors)

@@ -20,3 +20,8 @@ Give `script-runner` (and `chem-runner`, if its scripts ever build an LLM client
 `environment` override as `ui` in `docker/compose.harness.yml`: `LLM_PROVIDER: none`,
 `LLM_API_KEY: ""`. A run that needs an LLM then passes the local Ollama with `-e`. Add a harness
 test that the composed config (`docker compose ... config`) gives no service an LLM key.
+
+## Comments
+- 2026-12-06: the owner rotated the OpenAI key. One minimal test call with the new key (gpt-4o-mini,
+  13 tokens, owner-approved) returned HTTP 200. The harness override is still missing, so this issue
+  stays open.

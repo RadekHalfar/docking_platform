@@ -1,6 +1,6 @@
 # A throwaway stack's script-runner calls the paid LLM from the repository's `.env`
 
-Status: needs-triage
+Status: fixed in fix-harness-llm-override (awaiting acceptance)
 Found in: Stage 6b close, 2026-12-05. Pre-existing (the override dates from Stage 1).
 Severity: medium. It spends money unasked, and a run's environment holds the API key.
 
@@ -25,3 +25,4 @@ test that the composed config (`docker compose ... config`) gives no service an 
 - 2026-12-06: the owner rotated the OpenAI key. One minimal test call with the new key (gpt-4o-mini,
   13 tokens, owner-approved) returned HTTP 200. The harness override is still missing, so this issue
   stays open.
+- 2026-12-06: fixed in `b40598a` (fix-harness-llm-override, `docs/devlog.md`).

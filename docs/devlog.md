@@ -14,6 +14,30 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 - Commits: <short SHAs>
 -->
 
+### 2026-12-06 — fix-harness-llm-override: no throwaway service takes an LLM provider or key from `.env`
+- Status: AWAITING ACCEPTANCE
+- Trigger: at the Stage 6b close (2026-12-05), CLI runs in a throwaway stack's `script-runner`
+  parsed their requests through the paid OpenAI provider named in the repository's `.env`,
+  unapproved, and the key was printed into the session. Issue:
+  `.scratch/stage6b-findings/issues/01-harness-script-runner-uses-the-paid-llm.md`.
+- Root cause and fix: `docker/compose.harness.yml` reset `LLM_PROVIDER` and `LLM_API_KEY` for `ui`
+  only; `docker-compose.yml` gives `script-runner` `${LLM_PROVIDER:-none}` and `${LLM_API_KEY:-}`,
+  which Compose fills from `.env`. `script-runner` and `chem-runner` now get the same reset as `ui`
+  (`LLM_PROVIDER: none`, empty key). A literal override in the harness file rather than a change
+  to `docker-compose.yml`, because the owner's stack must keep reading `.env`; a run that needs an
+  LLM passes the local Ollama with `-e`, which still wins over the override.
+- Files: `docker/compose.harness.yml`, `tests/test_stack_harness.py`, `docs/architecture.md`
+- Regression test: `tests/test_stack_harness.py::test_no_throwaway_service_inherits_an_llm_provider_or_key_from_the_env_file`
+  (`docker` tier): `docker compose config` with an env file naming `openai` and a dummy key gives
+  no service a key or a provider other than `none`. Failed on `script-runner` before the fix.
+- Verified by: `python3 -m pytest -q -p no:cacheprovider -m docker tests/test_stack_harness.py -k inherits`
+  → 1 passed (failed before the fix); with the real `.env`, a one-off `script-runner` in a
+  throwaway project printed `default: provider=none key_set=no` and, with
+  `-e LLM_PROVIDER=ollama -e LLM_ENDPOINT=… -e LLM_MODEL=gemma3:4b`,
+  `with -e: provider=ollama model=gemma3:4b key_set=no`; full host tier `3165 passed, 126 skipped`;
+  gitleaks over the fix commit: no leaks.
+- Commits: b40598a
+
 ### 2026-12-04 — fix-run-docking-tuples: `run_docking` hands the runner tuples again
 - Status: Accepted 2026-12-04
 - Trigger: the CI `chemistry` job after the Stage 6 push (`Tests` run 47346745343).

@@ -453,3 +453,59 @@ class TestBundleRecordsBothPreparationSides:
 
         assert metadata["preparation_version"] == 2
         assert metadata["preparation"]["ligand"]["version"] is None
+
+
+# ---------------------------------------------------------------------------
+# Only the last run's Poses enter a bundle
+# ---------------------------------------------------------------------------
+
+def _job_with_an_older_runs_poses(tmp_path, results):
+    """A Job whose last run docked MK1, beside ATP files an earlier run left."""
+    job = tmp_path / "job_two_runs"
+    dock = job / "docking_results"
+    viz = job / "visualization"
+    dock.mkdir(parents=True)
+    viz.mkdir()
+    for name in ("MK1_out.pdbqt", "MK1_out.log", "MK1_moldina_output.log",
+                 "ATP_out.pdbqt", "ATP_out.log", "ATP_moldina_output.log", "parameters.txt"):
+        (dock / name).write_text(name)
+    for name in ("MK1_poses.sdf", "MK1_poses.pdb", "ATP_poses.sdf"):
+        (viz / name).write_text(name)
+    (job / "workflow_results.json").write_text(json.dumps(results))
+    return job
+
+
+_MK1_ONLY = {
+    "status": "completed",
+    "results": {"dock": {"status": "ok", "results": [{"ligand_id": "MK1", "output_path": "/app/x/MK1_out.pdbqt"}]}},
+}
+
+
+def test_a_bundle_holds_only_the_poses_the_last_run_docked(tmp_path):
+    # An earlier run's ATP Poses stayed in the folder; the bundle is labelled
+    # with Parameters that dock MK1 only, so ATP must not ride along.
+    job = _job_with_an_older_runs_poses(tmp_path, _MK1_ONLY)
+
+    result = save_results_bundle(job, "mk1_only", "all", 3, {**PARAMS, "ligand_ids": ["MK1"]})
+
+    bundle = Path(result["bundle_path"])
+    assert sorted(p.name for p in (bundle / "docking_results").iterdir()) == [
+        "MK1_moldina_output.log", "MK1_out.log", "MK1_out.pdbqt", "parameters.txt",
+    ]
+    assert sorted(p.name for p in (bundle / "visualization").iterdir()) == ["MK1_poses.pdb", "MK1_poses.sdf"]
+
+
+@pytest.mark.parametrize("results", [
+    {"status": "completed", "results": {}},
+    {"status": "completed", "results": {"dock": None}},
+    {"status": "completed", "results": {"dock": {"results": "not a list"}}},
+], ids=["no-dock-step", "dock-null", "dock-results-not-a-list"])
+def test_a_run_that_lists_no_poses_puts_no_ligands_files_in_the_bundle(tmp_path, results):
+    job = _job_with_an_older_runs_poses(tmp_path, results)
+
+    result = save_results_bundle(job, "nothing_docked", "all", 3, PARAMS)
+
+    bundle = Path(result["bundle_path"])
+    assert sorted(p.name for p in (bundle / "docking_results").iterdir()) == ["parameters.txt"]
+    assert not (bundle / "visualization").exists()
+    assert "visualization" not in result["artifacts"]

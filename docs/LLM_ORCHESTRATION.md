@@ -546,6 +546,11 @@ orchestrator_output/job_<id>/saved_results/<name>/
   docking_box.json        ← generated from current parameters
 ```
 
+The job folder keeps every earlier run's output files, so a bundle copies only the per-ligand
+files (`<ligand>_out.pdbqt`, `<ligand>_out.log`, `<ligand>_moldina_output.log`,
+`<ligand>_poses.<format>`) of the ligands the last run's dock Step lists in
+`workflow_results.json`. Other files in those folders are copied as they are.
+
 **Save is blocked**, before any question, when there is no active Job, when parameters have been changed but not yet re-executed (`last_status = parameters_changed`), when the current parameters have not been run, or when the last run did not complete (`❌ Cannot save: the last run did not complete (status: failed).`). This prevents saving results that don't match the current parameter state. Run `rerun` first, or `undo` to revert. The CLI and the GUI use the same check (`save_block`; see [STATE_PERSISTENCE_STRATEGY.md](STATE_PERSISTENCE_STRATEGY.md#interactive-guardrails)).
 
 Save scope keywords:

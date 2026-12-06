@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Set, cast
 from common.file_io import JsonFileError, atomic_write_json, load_json_dict, load_json_dict_or_none
 from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
-from common.utils import ensure_shared_directory
+from common.utils import ensure_shared_directory, sanitize_filename
 from .job_comparator import preparation_of_job
 from .workflow_definition import get_ligand_display_names, get_protein_display_name, with_default_parameters
 from .workflow_state_manager import WorkflowStateManager
@@ -227,6 +227,56 @@ def save_results_bundle(
     }
 
 
+# Files a dock or pose conversion writes per ligand, as "<ligand_id><suffix>".
+_LIGAND_FILE_SUFFIXES = ("_out.pdbqt", "_out.log", "_moldina_output.log")
+_POSE_FILE_RE = re.compile(r"^(?P<ligand>.+)_poses\.[A-Za-z0-9]+$")
+
+
+def _docked_ligand_ids(job_dir: Path) -> Optional[Set[str]]:
+    """The ligands the last run's dock Step lists in ``workflow_results.json``,
+    or None when the file is missing or unreadable (the save gate refuses that
+    case, so only a direct call reaches it)."""
+    data = load_json_dict_or_none(job_dir / "workflow_results.json")
+    if data is None:
+        return None
+    steps = data.get("results")
+    dock = steps.get("dock") if isinstance(steps, dict) else None
+    entries = dock.get("results") if isinstance(dock, dict) else None
+    if not isinstance(entries, list):
+        return set()
+    return {e["ligand_id"] for e in entries if isinstance(e, dict) and isinstance(e.get("ligand_id"), str)}
+
+
+def _ligand_of(name: str) -> Optional[str]:
+    """The ligand a per-ligand output file belongs to, or None for any other file."""
+    for suffix in _LIGAND_FILE_SUFFIXES:
+        if name.endswith(suffix) and len(name) > len(suffix):
+            return name[: -len(suffix)]
+    match = _POSE_FILE_RE.match(name)
+    return match.group("ligand") if match else None
+
+
+def _copy_run_outputs(src: Path, dst: Path, ligands: Optional[Set[str]]) -> bool:
+    """Copy *src* into *dst*, leaving out per-ligand files of ligands the last
+    run did not dock: the folder keeps every earlier run's Poses, and a bundle
+    must hold only those its Parameters produced. *ligands* None copies all.
+    Returns whether anything was copied."""
+    if ligands is None:
+        shutil.copytree(src, dst)
+        return True
+    allowed = ligands | {sanitize_filename(lid) for lid in ligands}
+    kept = [p for p in src.iterdir() if _ligand_of(p.name) is None or _ligand_of(p.name) in allowed]
+    if not kept:
+        return False
+    dst.mkdir()
+    for path in kept:
+        if path.is_dir():
+            shutil.copytree(path, dst / path.name)
+        else:
+            shutil.copy2(path, dst / path.name)
+    return True
+
+
 def _write_bundle_contents(
     job_dir: Path,
     bundle_dir: Path,
@@ -240,19 +290,18 @@ def _write_bundle_contents(
     included: List[str] = []
     include_docking = scope in ("docking", "all")
     include_viz = scope in ("visualization", "all")
+    ligands = _docked_ligand_ids(job_dir)
 
     if include_docking:
         src = job_dir / "docking_results"
-        if src.exists() and any(src.iterdir()):
-            shutil.copytree(src, bundle_dir / "docking_results")
+        if src.exists() and _copy_run_outputs(src, bundle_dir / "docking_results", ligands):
             included.append("docking_results")
         else:
             logger.debug("save_results_bundle: no docking results found in %s", src)
 
     if include_viz:
         src = job_dir / "visualization"
-        if src.exists() and any(src.iterdir()):
-            shutil.copytree(src, bundle_dir / "visualization")
+        if src.exists() and _copy_run_outputs(src, bundle_dir / "visualization", ligands):
             included.append("visualization")
         else:
             logger.debug("save_results_bundle: no visualization artifacts found in %s", src)

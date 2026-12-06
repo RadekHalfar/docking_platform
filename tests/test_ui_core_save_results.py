@@ -36,7 +36,9 @@ def state(tmp_path):
     validated = WorkflowParser().validate_workflow({"services": list(WORKFLOW_STEPS), "parameters": dict(PARAMS)})
     sm.save_parameters_checkpoint(validated["parameters"], source="initial_parse")
     sm.save_execution_state_checkpoint({"protein_file": "/x/6lu7.pdbqt"}, step="visualize")
-    (job_dir / "workflow_results.json").write_text(json.dumps({"status": "completed"}))
+    (job_dir / "workflow_results.json").write_text(json.dumps(
+        {"status": "completed", "results": {"dock": {"results": [{"ligand_id": "ATP"}]}}}
+    ))
     (job_dir / "docking_results").mkdir()
     (job_dir / "docking_results" / "ATP_out.pdbqt").write_text("MODEL 1\n")
     s.interactive_session.activate(JOB_ID, sm)

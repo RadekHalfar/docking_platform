@@ -27,7 +27,9 @@ two copies can no longer drift (CF-9).
   unused `output_base` (R3-22); one receptor-geometry helper next to `common/pdb_geometry` for both
   front ends (R3-26); the CLI-adapter allow-list covers the private imports
   `_llm_split_command_sequence`/`_deterministic_intent` (R3-27); a CLI undo rewrites
-  `docking_box.json` from the restored Parameters (R3-16); the surviving mutants in
+  `docking_box.json` from the restored Parameters (R3-16), and both front ends write (or neither
+  writes) `docking_box.json` on a box change, so a Job folder does not depend on the front end
+  (R3-51); the surviving mutants in
   `plan_redock`, `_handle_save_results`, `_write_bundle_contents` and `save_results_bundle`
   re-scored after R3's fixes (R3-10).
 - Out: Intent recognition (Stage 20, which removes the remaining ratchet lines); the Workflow

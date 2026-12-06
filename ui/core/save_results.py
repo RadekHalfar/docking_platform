@@ -152,6 +152,11 @@ def plan_conflict_save(
     conflict = state.save_conflict
     if not conflict:
         return None, None
+    if conflict["job_id"] != state.interactive_session.job_id:
+        # Raised for a Job no longer active (a Load or New since): its
+        # Overwrite would replace a same-named bundle in the Job now active.
+        state.save_conflict = None
+        return "That name clash was in another session — save again.", None
     name = conflict["name"] if overwrite else conflict["suggested"]
     return plan_save(state, output_base, name, conflict["scope"], overwrite=overwrite)
 

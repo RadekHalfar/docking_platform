@@ -185,6 +185,20 @@ def test_plan_conflict_save_without_a_conflict_or_while_blocked(state, tmp_path)
     assert job is None and message.startswith("Cannot save: A session is running")
 
 
+def test_a_conflict_left_from_another_job_saves_nothing_and_is_dropped(state, tmp_path):
+    # The conflict was raised for another Job; after a Load its Overwrite must
+    # not replace a same-named bundle in the Job now active.
+    _save(state, tmp_path, "trial_a", "all")
+    state.save_conflict = {"job_id": "job_other", "name": "trial_a", "scope": "all", "suggested": "trial_a_1"}
+
+    message, job = save_results.plan_conflict_save(state, tmp_path, overwrite=True)
+
+    assert job is None
+    assert message == "That name clash was in another session — save again."
+    assert state.save_conflict is None
+    assert _bundles(tmp_path) == ["trial_a"]
+
+
 # ---------------------------------------------------------------------------
 # The chat's save results/docking/visualization as <name>
 # ---------------------------------------------------------------------------

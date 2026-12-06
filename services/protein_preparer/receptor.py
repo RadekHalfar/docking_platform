@@ -124,8 +124,8 @@ def dropped_residue_names(source_text: str, pqr_text: str) -> List[str]:
 
     Revisit (R1-24, docs/reviews/R1-2026-12-03.md): compared by name, so a residue dropped
     from one chain only, or one sharing its name with a kept one, is not reported. Fix:
-    compare (chain, number, name) triples, with an altloc and a two-chain test. The trigger
-    (a multi-chain receptor docked) has fired with 1HSG; the fix is filed as
+    compare (chain, number, name) triples, with an altloc and a two-chain test. Trigger: a
+    multi-chain receptor is docked, which 1HSG is, so the fix is filed as
     .scratch/stage5-findings/issues/03-dropped-residues-compares-names-only.md.
 
     Waters are excluded: dropping them is what `remove_waters` asks for, and they are

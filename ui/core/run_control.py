@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from common.utils import generate_job_id
-from services.llm_orchestrator.interactive_session import compute_changed_params
 from services.llm_orchestrator.job_cleanup import discard_unstarted_job
 from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, with_default_parameters
@@ -168,7 +167,7 @@ def plan_redock(state, params: dict) -> Outcome:
     # population, ...): with the defaults filled in, params is what the
     # checkpoint below holds and what the redock runs with.
     params = with_default_parameters(params)
-    changed = compute_changed_params(session.state_manager.load_latest_parameters() or {}, params)
+    changed = session.changed_by(params)
     plan = session.plan_rerun(changed, params)
     if not (plan.steps or changed or session.pending_changed_params):
         reply(state, "No parameter changes detected — nothing to redock.")
@@ -181,21 +180,15 @@ def plan_redock(state, params: dict) -> Outcome:
             error="Cannot redock — required parameters are missing: " + ", ".join(sorted(set(plan.missing)))
         )
 
-    if changed:
-        session.state_manager.save_parameters_checkpoint(params, source="interactive_update")
-        session.state_manager.clear_draft_parameters()
+    # Pending from here until a run completes, so Cancel does not lose it.
+    session.change_parameters(params, replace=True)
 
     if not plan.steps:
         reply(state, "Parameters updated, but no steps need to be re-executed.")
-        # Not for the reply: the checkpoint above is a new revision, which
-        # the revision history panel must show.
         return Outcome()
 
-    # The checkpoint above now runs ahead of the results on disk until a
-    # run completes (process_docking_bridge() clears this) -- Cancel must
-    # not lose that.
+    # Also without a change: another tab may have run what this one has pending.
     session.refresh_pending(changed)
-
     state.pending_rerun = {"job_id": session.job_id, "steps": plan.steps, "params": params}
     return Outcome()
 
@@ -274,8 +267,7 @@ def save_session(state) -> Outcome:
         params = sync_form_into_params(state)
     except FormError as exc:
         return Outcome(error=str(exc))
-    checkpointed = session.state_manager.load_latest_parameters() or {}
-    if not compute_changed_params(checkpointed, params):
+    if not session.changed_by(params):
         session.state_manager.clear_draft_parameters()
         reply(state, "No parameter changes to save.")
     else:

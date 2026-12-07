@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Optional
 
 from common.file_io import load_json_dict_or_none
-from services.llm_orchestrator.interactive_session import save_block
+from services.llm_orchestrator.interactive_session import NoParametersError, save_block
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager, describe_revision
 from ui.core.form import (
@@ -227,28 +227,18 @@ def undo_to_revision(state, revision: int) -> str:
         return f"{BUSY_REASONS[state.busy]} before restoring a revision."
 
     try:
-        has_parameters = session.state_manager.load_checkpoint(revision)["parameters"] is not None
-    except ValueError as exc:
-        return f"Cannot restore revision {revision}: {exc}"
-    if not has_parameters:
-        # Restoring only a runtime-state checkpoint would roll back
-        # workflow_state.json under results it no longer matches, with
-        # nothing marked to rerun -- the revision history panel only offers
-        # parameter revisions, so chat doesn't either.
+        restored = session.undo(revision)["parameters"]
+    except NoParametersError:
+        # The revision history panel only offers parameter revisions too.
         return (
             f"Revision {revision} has no parameter checkpoint — only revisions marked "
             "[params] in `show history` can be restored."
         )
+    except ValueError as exc:
+        return f"Cannot restore revision {revision}: {exc}"
 
-    restored = session.state_manager.restore_revision(revision)["parameters"]
-
-    # A draft would otherwise win over the restored revision on the next Load.
-    session.state_manager.clear_draft_parameters()
     state.pending_rerun = None
     load_params_into_form(state, restored)
-    # The form now matches the checkpoint exactly, so only this tells the
-    # next redock what the results on disk do not come from.
-    session.refresh_pending()
     if save_block(session) is None:
         return f"Restored revision {revision}. The results come from these parameters — nothing to rerun."
     return (

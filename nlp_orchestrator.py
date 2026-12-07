@@ -43,14 +43,14 @@ from services.llm_orchestrator import workflow_definition
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS
 from services.llm_orchestrator.workflow_parser import LOCAL_FILE_EXTENSIONS, validate_local_file, validate_local_folder
 from services.llm_orchestrator.workflow_state_manager import ManifestMissingError, describe_revision
-from services.llm_orchestrator.interactive_session import compute_changed_params, resolve_prepared_protein_pdb_path
+from services.llm_orchestrator.interactive_session import NoParametersError, resolve_prepared_protein_pdb_path
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, VERBOSITY_NORMAL, VERBOSITY_MCP_DEMO
 from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, docking_algorithm_label, normalize_docking_algorithm
 from common.pdb_geometry import compute_protein_center_and_box
 from common.path_utils import from_container_path
 from common.utils import generate_job_id
-from common.file_io import JsonFileError, atomic_write_json, load_json_dict_or_none
+from common.file_io import JsonFileError, load_json_dict_or_none
 
 # Global verbosity setting
 current_verbosity = VERBOSITY_NORMAL
@@ -133,9 +133,6 @@ def _reconfigure_streams() -> None:
             except (ValueError, OSError):  # a closed or detached stream
                 pass
 
-# Parameters that, when changed, require docking_box.json to be refreshed on disk.
-_BOX_PARAMS: frozenset = frozenset({"center", "box_size"})
-
 
 def _print_interactive_help() -> None:
     """Print supported interactive session commands."""
@@ -160,53 +157,15 @@ def _print_interactive_help() -> None:
     print("  - undo <revision>            # Restore parameters/state to a prior revision")
 
 
-def _persist_parameter_updates(
-    updates: Dict[str, Any],
-    session: "InteractiveSession",
-) -> Set[str]:
-    """Merge *updates* onto the session's last-checkpointed parameters, save
-    a new checkpoint revision, and keep docking_box.json in sync.
-
-    Returns the set of keys that actually changed (empty if none did, or if
-    there's no active state manager to persist into). Shared by
-    :func:`_handle_update_parameters` (LLM-extracted updates from a
-    free-text command) and :func:`_handle_set_protein_geometry` (updates
-    computed from the loaded protein's bounding box) -- one definition of
-    "apply and persist a parameter update" instead of two.
-    """
+def _change_parameters(updates: Dict[str, Any], session: "InteractiveSession") -> Set[str]:
+    """Apply *updates* to the session's Parameters, saying whether anything
+    changed; returns the changed keys."""
     if session.state_manager is None:
-        print("\u26a0\ufe0f  No active state manager — parameters could not be persisted.")
+        print("⚠️  No active state manager — parameters could not be persisted.")
         return set()
-
-    current = session.state_manager.load_latest_parameters() or {}
-    old_params = dict(current)
-    current.update(updates)
-
-    # The shared diff, so a key an older checkpoint lacks (e.g.
-    # docking_algorithm) reads as its default, not as a change. Nothing
-    # changed writes no Revision: a new one would mark the Parameters as not
-    # run, and save would be refused until a full rerun.
-    changed_keys = compute_changed_params(old_params, current)
-    if not changed_keys:
-        print("No parameter changed — nothing saved.")
-        return set()
-    session.state_manager.save_parameters_checkpoint(current, source="interactive_update")
-    print("✅ Parameters saved to disk.")
-
-    # Keep docking_box.json on disk in sync whenever box coordinates change
-    # so that every subsequent read of docking_box.json reflects the current
-    # state (e.g. save_results_bundle, the GUI viewer, debug inspection).
-    if changed_keys & _BOX_PARAMS and current.get("center") and current.get("box_size"):
-        _box_payload: Dict[str, Any] = {
-            "job_id": session.state_manager.job_dir.name,
-            "center": current["center"],
-            "box_size": current["box_size"],
-            "source": "interactive_update",
-        }
-        atomic_write_json(session.state_manager.job_dir / "docking_box.json", _box_payload)
-        logger.debug("Updated docking_box.json from interactive parameter change.")
-
-    return changed_keys
+    changed = session.change_parameters(updates)
+    print("✅ Parameters saved to disk." if changed else "No parameter changed — nothing saved.")
+    return changed
 
 
 def _handle_update_parameters(
@@ -224,11 +183,11 @@ def _handle_update_parameters(
     #
     # NOTE (known design debt): this
     # per-key clause exists because this write path (and
-    # _persist_parameter_updates) bypasses WorkflowParser's validation gate,
+    # _change_parameters) bypasses WorkflowParser's validation gate,
     # which already normalises and rejects algorithms; the other
     # LLM-extracted fields here go unvalidated. Fix: a parser-level
     # normalize_parameter_updates(updates) -> (clean, issues) built on
-    # get_parameter_issue, called from _persist_parameter_updates, replacing
+    # get_parameter_issue, called from _change_parameters, replacing
     # this clause. Trigger: the next enum- or alias-valued parameter, or
     # the next LLM-extracted field that needs validation on this path.
     if "docking_algorithm" in updates:
@@ -247,7 +206,7 @@ def _handle_update_parameters(
     for key, value in updates.items():
         print(f"  {key}: {value}")
 
-    return _persist_parameter_updates(updates, session)
+    return _change_parameters(updates, session)
 
 
 def _handle_set_protein_geometry(
@@ -292,7 +251,7 @@ def _handle_set_protein_geometry(
         updates = {"box_size": box_size}
         print(f"Box size to cover the whole protein (+10% margin): {box_size}")
 
-    return _persist_parameter_updates(updates, session)
+    return _change_parameters(updates, session)
 
 
 def _unrecognised_algorithm_message(name: Any) -> str:
@@ -316,7 +275,7 @@ def _handle_set_docking_algorithm(
             print(f"Docking algorithm is already {label}.")
             return set()
     print(f"Docking algorithm: {label}")
-    return _persist_parameter_updates({"docking_algorithm": algorithm}, session)
+    return _change_parameters({"docking_algorithm": algorithm}, session)
 
 
 def _rerun_pending(
@@ -338,18 +297,9 @@ def _rerun_pending(
     return result is not None and result.get("status") == "completed"
 
 
-def _mark_changed_and_hint_rerun(
-    session: "InteractiveSession", changed: Set[str], prefix: str = ""
-) -> None:
-    """If *changed* is non-empty, record it for the next rerun and print a
-    hint. Shared tail of the ``update_parameters``/``set_protein_geometry``
-    branches in :func:`_dispatch_intent` -- both edit parameters via
-    :func:`_persist_parameter_updates` and need the same "nothing to do on
-    a no-op" / "tell the user to rerun" follow-up, differing only in an
-    optional leading confirmation phrase.
-    """
+def _hint_rerun(changed: Set[str], prefix: str = "") -> None:
+    """After a command that *changed* these Parameters (none: no hint)."""
     if changed:
-        session.refresh_pending(changed)
         print(f"\n{prefix}Type 'rerun' or 'dock' to re-execute affected steps.")
 
 
@@ -375,14 +325,9 @@ def _handle_search_ligand(
         print("Search cancelled.")
         return False
 
-    latest = session.state_manager.load_latest_parameters() or {}
-    if latest.get("ligand_ids") == [selected_id]:
+    if not session.change_parameters({"ligand_ids": [selected_id]}, source="search_ligand"):
         print(f"{selected_id} is already the ligand — nothing changed.")
         return True
-    latest["ligand_ids"] = [selected_id]
-    session.state_manager.save_parameters_checkpoint(latest, source="search_ligand")
-    session.refresh_pending({"ligand_ids"})
-
     print(f"✅ Selected ligand: {selected_id}")
     print("Type 'rerun' to continue workflow with the selected ligand.")
     return True
@@ -626,18 +571,13 @@ def _handle_undo_revision(
             return False
 
     try:
-        if session.state_manager.load_checkpoint(revision)["parameters"] is None:
-            # Restoring only a runtime-state checkpoint would roll
-            # workflow_state.json back under Parameters it no longer matches,
-            # with nothing marked to rerun -- the GUI refuses it too.
-            print(
-                f"❌ Revision {revision} has no parameter checkpoint — only revisions marked "
-                "[params] in 'history' can be restored."
-            )
-            return False
-        data = session.state_manager.restore_revision(revision)
-        # A draft would otherwise win over the restored revision on a GUI Load.
-        session.state_manager.clear_draft_parameters()
+        data = session.undo(revision)
+    except NoParametersError:
+        print(
+            f"❌ Revision {revision} has no parameter checkpoint — only revisions marked "
+            "[params] in 'history' can be restored."
+        )
+        return False
     except (JsonFileError, ManifestMissingError) as exc:
         print(f"❌ Cannot read the revision history: {exc}")
         return False
@@ -650,15 +590,10 @@ def _handle_undo_revision(
 
     print(f"\n✅ Revision {revision} restored.")
 
-    # Report what was restored.
-    if data["parameters"] is not None:
-        params = data["parameters"]
-        print("  Parameters restored:")
-        for k in ("protein_id", "ligand_ids", "center", "box_size"):
-            if k in params:
-                print(f"    {k}: {params[k]}")
-    else:
-        print("  No parameter checkpoint at that revision — parameters unchanged.")
+    print("  Parameters restored:")
+    for k in ("protein_id", "ligand_ids", "center", "box_size"):
+        if k in data["parameters"]:
+            print(f"    {k}: {data['parameters'][k]}")
 
     if data["runtime_state"] is not None:
         keys = sorted(data["runtime_state"].keys())
@@ -666,13 +601,10 @@ def _handle_undo_revision(
     else:
         print("  No state checkpoint at that revision — runtime state unchanged.")
 
-    # Mark what the results on disk do not come from, so 'rerun' runs it.
-    if data["parameters"] is not None:
-        session.refresh_pending()
-        if save_block(session) is None:
-            print("\n  The results on disk come from these parameters: nothing to rerun.")
-        else:
-            print("\n  ⚠️  Parameters changed. Type 'rerun' to re-execute affected steps.")
+    if save_block(session) is None:
+        print("\n  The results on disk come from these parameters: nothing to rerun.")
+    else:
+        print("\n  ⚠️  Parameters changed. Type 'rerun' to re-execute affected steps.")
 
     return True
 
@@ -842,13 +774,13 @@ def _dispatch_intent(
 
     if intent == "update_parameters":
         changed = _handle_update_parameters(user_input, llm_client, session)
-        _mark_changed_and_hint_rerun(session, changed, prefix="Parameters updated. ")
+        _hint_rerun(changed, prefix="Parameters updated. ")
         return True
 
     if intent == "set_protein_geometry":
         target = (intent_result or {}).get("name")
         changed = _handle_set_protein_geometry(target, session, orchestrator)
-        _mark_changed_and_hint_rerun(session, changed)
+        _hint_rerun(changed)
         return True
 
     if intent == "set_docking_algorithm":
@@ -865,9 +797,8 @@ def _dispatch_intent(
             # when the session already uses vina (nothing changed), which
             # would otherwise fall back to a full rerun. A switch the rerun
             # doesn't complete stays pending, like any other change.
-            session.refresh_pending(changed)
             return _rerun_pending(session, orchestrator, extra={"docking_algorithm"})
-        _mark_changed_and_hint_rerun(session, changed)
+        _hint_rerun(changed)
         return True
 
     if intent == "search_ligand":

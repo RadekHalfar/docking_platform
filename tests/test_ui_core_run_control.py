@@ -206,6 +206,18 @@ def test_redock_after_a_completed_run_plans_only_the_steps_it_ran(state, tmp_pat
     assert state.pending_rerun["steps"] == ["dock"]
 
 
+def test_a_change_that_needs_no_step_of_the_job_stays_pending(state, tmp_path, factory):
+    _active_completed_session(state, tmp_path)
+    session = state.interactive_session
+    session.last_results = {"status": "completed", "services_executed": ["get_input_files", "prepare_protein"]}
+    state.form["param_center_x"] = "9.0"
+
+    for _click in range(2):
+        assert run_control.run_docking(state, tmp_path, factory) == Outcome()
+        assert _last_reply(state) == "Parameters updated, but no steps need to be re-executed."
+        assert session.pending_changed_params == {"center"} and state.pending_rerun is None
+
+
 def test_confirm_runs_the_staged_plan(state, tmp_path, factory):
     sm = _active_completed_session(state, tmp_path)
     state.job_name = "trial"

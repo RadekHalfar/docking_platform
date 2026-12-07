@@ -387,6 +387,10 @@ def _write_bundle_contents(
     return included
 
 
+class NoParametersError(ValueError):
+    """An undo to a Revision that has no Parameters to restore."""
+
+
 @dataclass(frozen=True)
 class RerunPlan:
     """What a Rerun would do: ``steps`` in Workflow order (none: nothing to
@@ -442,6 +446,50 @@ class InteractiveSession:
             self.pending_changed_params = recorded
         else:
             self.pending_changed_params |= sm.pending_parameters() if changed is None else changed
+
+    def changed_by(self, parameters: Dict[str, Any]) -> Set[str]:
+        """The keys of these full *parameters* that differ from the latest
+        checkpoint, with the defaults filled in on both sides."""
+        latest = cast(WorkflowStateManager, self.state_manager).load_latest_parameters()
+        return compute_changed_params(latest or {}, parameters)
+
+    def change_parameters(
+        self, updates: Dict[str, Any], source: str = "interactive_update", *, replace: bool = False
+    ) -> Set[str]:
+        """Merge *updates* onto the latest Parameters, or with *replace* make
+        them the full Parameters (a key left out is removed); returns the
+        changed keys, which are then pending.
+
+        A change is one new Revision, and a GUI draft older than it is
+        dropped: a Load prefers the draft and would hide the change. Nothing
+        changed writes nothing: a new Revision would mark the Parameters as
+        not run and the save gate would refuse until a full Rerun.
+        """
+        sm = cast(WorkflowStateManager, self.state_manager)
+        parameters = dict(updates) if replace else {**(sm.load_latest_parameters() or {}), **updates}
+        changed = self.changed_by(parameters)
+        if changed:
+            sm.save_parameters_checkpoint(parameters, source=source)
+            sm.clear_draft_parameters()
+            self.refresh_pending(changed)
+        return changed
+
+    def undo(self, revision: int) -> Dict[str, Any]:
+        """Restore *revision*'s Parameters and return what
+        ``WorkflowStateManager.restore_revision`` returns; what the results on
+        disk do not come from is then pending, and a GUI draft is dropped.
+
+        Raises :class:`NoParametersError`, before writing, for a Revision that
+        has only runtime state: restoring that alone would roll it back under
+        Parameters it no longer matches, with nothing marked to rerun.
+        """
+        sm = cast(WorkflowStateManager, self.state_manager)
+        if sm.load_checkpoint(revision)["parameters"] is None:
+            raise NoParametersError(f"Revision {revision} has no parameter checkpoint.")
+        restored = sm.restore_revision(revision)
+        sm.clear_draft_parameters()
+        self.refresh_pending()
+        return restored
 
     def plan_rerun(
         self, changed: AbstractSet[str] = frozenset(), parameters: Optional[Dict[str, Any]] = None

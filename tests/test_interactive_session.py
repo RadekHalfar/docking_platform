@@ -6,6 +6,7 @@ import pytest
 
 from services.llm_orchestrator.interactive_session import (
     InteractiveSession,
+    NoParametersError,
     compute_changed_params,
     resolve_prepared_protein_pdb_path,
 )
@@ -181,3 +182,35 @@ def test_a_rerun_after_a_run_plans_what_it_left_unfinished_and_what_changed(sess
     plan = session.plan_rerun(changed)
 
     assert (plan.steps, plan.missing) == (steps, [])
+
+
+# ---------------------------------------------------------------------------
+# Parameter changes and undo
+# ---------------------------------------------------------------------------
+
+def test_a_change_is_recorded_as_an_interactive_update_unless_its_source_is_named(session):
+    session.change_parameters({"center": [1, 2, 3]})
+    session.change_parameters({"ligand_ids": ["ATP"]}, "search_ligand")
+
+    sources = [r["details"]["source"] for r in session.state_manager.list_revisions()]
+    assert sources == ["test", "interactive_update", "search_ligand"]
+
+
+def test_a_merge_does_not_touch_the_callers_updates(session):
+    updates = {"center": [1, 2, 3]}
+    session.change_parameters(updates)
+    assert updates == {"center": [1, 2, 3]}
+
+
+def test_a_first_change_of_a_job_without_parameters_counts_its_keys(tmp_path):
+    session = InteractiveSession()
+    session.activate("job_b", WorkflowStateManager(tmp_path / "job_b"))
+
+    assert "center" in session.change_parameters({"center": [1, 2, 3]})
+
+
+def test_undo_to_runtime_state_alone_says_which_revision(session):
+    session.state_manager.save_execution_state_checkpoint({"x": 1}, step="dock")
+
+    with pytest.raises(NoParametersError, match="Revision 2 has no parameter checkpoint"):
+        session.undo(2)

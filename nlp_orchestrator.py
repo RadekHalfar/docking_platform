@@ -15,7 +15,6 @@ from services.llm_orchestrator import (
     BaseLLMClient,
     WorkflowOrchestrator,
     WorkflowParser,
-    WorkflowStateManager,
     InteractiveSession,
     SaveBlock,
     save_block,
@@ -36,20 +35,23 @@ from services.llm_orchestrator import (
     compare_jobs,
     find_prunable_jobs,
     delete_jobs,
-    discard_unstarted_job,
 )
 from services.llm_orchestrator.workflow_llm_parser import _deterministic_intent
 from services.llm_orchestrator import workflow_definition
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS
 from services.llm_orchestrator.workflow_parser import LOCAL_FILE_EXTENSIONS, validate_local_file, validate_local_folder
 from services.llm_orchestrator.workflow_state_manager import ManifestMissingError, describe_revision
-from services.llm_orchestrator.interactive_session import NoParametersError, resolve_prepared_protein_pdb_path
+from services.llm_orchestrator.interactive_session import (
+    NewJob,
+    NoParametersError,
+    resolve_prepared_protein_pdb_path,
+    start_job,
+)
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, VERBOSITY_NORMAL, VERBOSITY_MCP_DEMO
 from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, docking_algorithm_label, normalize_docking_algorithm
 from common.pdb_geometry import compute_protein_center_and_box
 from common.path_utils import from_container_path
-from common.utils import generate_job_id
 from common.file_io import JsonFileError, load_json_dict_or_none
 
 # Global verbosity setting
@@ -1532,16 +1534,14 @@ def _collect_missing_parameters(parser_obj: WorkflowParser) -> None:
         )
 
 
-def _end_unstarted_new(
-    session: Optional[InteractiveSession], state_manager: Optional[WorkflowStateManager]
-) -> None:
+def _end_unstarted_new(session: Optional[InteractiveSession], new_job: Optional[NewJob]) -> None:
     """A `new` that failed before its run started: remove the Job folder it
-    made (only if no Step ran in it) and leave the session on no Job."""
-    if state_manager is not None:
-        discard_unstarted_job(state_manager.job_dir)
-    if session is not None:
-        if session.has_active_job():
-            print("No active job now: start one with 'new <request>'.")
+    made and leave the session on no Job."""
+    if session is not None and session.has_active_job():
+        print("No active job now: start one with 'new <request>'.")
+    if new_job is not None:
+        new_job.discard(session)
+    elif session is not None:
         session.clear()
 
 
@@ -1570,7 +1570,7 @@ def process_workflow(
     """
     if clarification_mode not in CLARIFICATION_MODES:
         raise ValueError(f"unknown clarification mode {clarification_mode!r}")
-    state_manager: Optional[WorkflowStateManager] = None
+    new_job: Optional[NewJob] = None
     # The new Job stays when its run started or the user declined it at the
     # confirmation; on any other way out -- a refusal, an exception or Ctrl+C
     # -- the finally below removes its folder and leaves no Job active.
@@ -1615,10 +1615,9 @@ def process_workflow(
         parser_obj.validate_workflow(workflow)
 
         # Persist workflow parameters immediately after parsing/validation.
-        shared_job_id = generate_job_id()
-        state_manager = WorkflowStateManager(orchestrator.output_base / shared_job_id)
+        new_job = start_job(orchestrator.output_base, workflow.get("parameters", {}))
+        state_manager = new_job.state_manager
         parser_obj.set_state_manager(state_manager)
-        state_manager.save_parameters_checkpoint(workflow.get("parameters", {}), source="initial_parse")
         
         # Show summary
         print("\n" + parser_obj.get_workflow_summary())
@@ -1663,9 +1662,8 @@ def process_workflow(
             kept = True
             # Activate session so parameter-update commands retain context.
             if session is not None:
-                session.activate(
-                    shared_job_id,
-                    state_manager,
+                new_job.activate(
+                    session,
                     # Nothing ran: the planned steps are kept apart, so a
                     # later rerun runs them all instead of only the steps
                     # its change invalidates, which have no inputs yet.
@@ -1690,7 +1688,7 @@ def process_workflow(
         started = True
         results = orchestrator.execute_workflow(
             workflow,
-            job_id=shared_job_id,
+            job_id=new_job.job_id,
             state_manager=state_manager,
         )
         # The run started: whatever its ending, the session moves to this
@@ -1698,9 +1696,8 @@ def process_workflow(
         if session is not None:
             # The plan is kept with the result, so a rerun after a failed or
             # stopped run also runs the Steps it never reached.
-            session.activate(
-                results["job_id"], state_manager,
-                last_results={**results, "services_planned": list(workflow.get("services", []))},
+            new_job.activate(
+                session, last_results={**results, "services_planned": list(workflow.get("services", []))}
             )
         
         # Show results
@@ -1718,17 +1715,15 @@ def process_workflow(
     except Exception as e:
         logger.error(f"Failed to process workflow: {e}", exc_info=True)
         print(f"\n❌ Failed to process workflow: {e}")
-        if started and state_manager is not None:
-            if session is not None:
-                on_disk = load_json_dict_or_none(state_manager.job_dir / "workflow_results.json")
-                session.activate(
-                    state_manager.job_dir.name, state_manager,
-                    last_results=on_disk or {"status": "failed", "services_executed": [], "results": {}},
-                )
+        if started and new_job is not None and session is not None:
+            on_disk = load_json_dict_or_none(new_job.state_manager.job_dir / "workflow_results.json")
+            new_job.activate(
+                session, last_results=on_disk or {"status": "failed", "services_executed": [], "results": {}}
+            )
         return 1
     finally:
         if not (started or kept):
-            _end_unstarted_new(session, state_manager)
+            _end_unstarted_new(session, new_job)
         parser_obj.set_state_manager(None)
 
 

@@ -19,7 +19,8 @@ from common.docking_stop import read_current_run
 from common.file_io import JsonFileError, atomic_write_json, load_json_dict, load_json_dict_or_none
 from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
-from common.utils import ensure_shared_directory, sanitize_filename
+from common.utils import ensure_shared_directory, generate_job_id, sanitize_filename
+from .job_cleanup import discard_unstarted_job
 from .job_comparator import preparation_of_job
 from .rerun_planner import compute_rerun_steps, missing_required_params
 from .workflow_definition import (
@@ -578,6 +579,43 @@ class InteractiveSession:
             lines.append("  Runtime State Keys: " + ", ".join(sorted(runtime_state.keys())))
 
         return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Starting a Job
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class NewJob:
+    """A Job :func:`start_job` made and no Step has run in yet: its front end
+    either activates it or discards it."""
+
+    job_id: str
+    state_manager: WorkflowStateManager
+
+    def activate(self, session: InteractiveSession, last_results: Optional[Dict[str, Any]] = None) -> None:
+        """Put *session* on this Job."""
+        session.activate(self.job_id, self.state_manager, last_results=last_results)
+
+    def discard(self, session: Optional[InteractiveSession] = None) -> None:
+        """Remove the Job folder if no Step ran in it, and leave a given
+        *session* on no Job."""
+        discard_unstarted_job(self.state_manager.job_dir)
+        if session is not None:
+            session.clear()
+
+
+def start_job(output_base: "str | Path", parameters: Dict[str, Any]) -> NewJob:
+    """A new Job folder under *output_base* with *parameters* as its first
+    Revision. A folder whose Revision could not be written is removed."""
+    job_id = generate_job_id()
+    job = NewJob(job_id, WorkflowStateManager(Path(output_base) / job_id))
+    try:
+        job.state_manager.save_parameters_checkpoint(parameters, source="initial_parse")
+    except BaseException:
+        job.discard()
+        raise
+    return job
 
 
 # ---------------------------------------------------------------------------

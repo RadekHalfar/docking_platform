@@ -9,6 +9,7 @@ from services.llm_orchestrator.interactive_session import (
     NoParametersError,
     compute_changed_params,
     resolve_prepared_protein_pdb_path,
+    start_job,
 )
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
@@ -214,3 +215,19 @@ def test_undo_to_runtime_state_alone_says_which_revision(session):
 
     with pytest.raises(NoParametersError, match="Revision 2 has no parameter checkpoint"):
         session.undo(2)
+
+
+# ---------------------------------------------------------------------------
+# Starting a Job
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("failure", [OSError("disk full"), KeyboardInterrupt()])
+def test_a_job_whose_first_revision_cannot_be_written_leaves_no_folder(tmp_path, monkeypatch, failure):
+    def fail(*_args, **_kwargs):
+        raise failure
+
+    monkeypatch.setattr(WorkflowStateManager, "save_parameters_checkpoint", fail)
+
+    with pytest.raises(type(failure)):
+        start_job(tmp_path, dict(PARAMS))
+    assert list(tmp_path.iterdir()) == []

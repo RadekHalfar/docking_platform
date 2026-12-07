@@ -13,11 +13,9 @@ import logging
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from common.utils import generate_job_id
-from services.llm_orchestrator.job_cleanup import discard_unstarted_job
+from services.llm_orchestrator.interactive_session import start_job
 from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, with_default_parameters
-from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
 from ui.core.form import FormError, clear_box_picker_state, sync_form_into_params
 from ui.core.state import BUSY_REASONS, Outcome, reply
 from ui.job_history import JOB_NAME_MAX_CHARS, escape_markdown
@@ -124,20 +122,17 @@ def run_docking(state, output_base: Path, bridge_factory: BridgeFactory) -> Outc
         reply(state, f"Cannot start — required parameters missing: **{', '.join(missing)}**.")
         return Outcome()
 
-    job_id = generate_job_id()
     job_name = state.form.get("param_job_name", "").strip()[:JOB_NAME_MAX_CHARS]
 
-    state_manager = WorkflowStateManager(Path(output_base) / job_id)
-    state_manager.save_parameters_checkpoint(validated["parameters"], source="initial_parse")
-    state_manager.clear_draft_parameters()
-
+    new_job = start_job(output_base, validated["parameters"])
+    job_id = new_job.job_id
     bridge = _start(
-        bridge_factory, validated, job_id, output_base, job_name=job_name, state_manager=state_manager
+        bridge_factory, validated, job_id, output_base, job_name=job_name, state_manager=new_job.state_manager
     )
     if bridge is None:
         # Nothing ran in the new Job folder: remove it rather than leave a
         # Job that holds only the Parameters it never ran.
-        discard_unstarted_job(state_manager.job_dir)
+        new_job.discard()
         return Outcome(error="Could not start the run — see the log for details.")
 
     # A brand-new job has started -- any box-picker receptor loaded for a
@@ -151,7 +146,7 @@ def run_docking(state, output_base: Path, bridge_factory: BridgeFactory) -> Outc
     state.viewed_job_id = job_id
     state.job_done = False
     state.run_log = []
-    session.activate(job_id, state_manager)
+    new_job.activate(session)
     state.bridge = bridge
 
     reply(state, f"Starting docking session `{job_id}`...")

@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** build Stage 11 (C1, the LLM port) test-first, then /close-stage 11. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
+**Next step:** owner: run the acceptance checks in docs/stages/11/acceptance.md, then /accept-stage 11 accepted or /accept-stage 11 findings: …. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -261,7 +261,7 @@ adds mutation testing on each stage's changed files.
 | R3 | Review: Stages 6b–8 (Tier 2) | DONE (2026-12-07) | [stage](stages/R3/stage.md) |
 | 9 | D3 — persisted Job run record: the Revision each completed run used (structural) | DONE (2026-12-07) | [stage](stages/9/stage.md) |
 | 10 | D1 — one Session module for both front ends (structural) | DONE (2026-12-07; check amended and re-approved 2026-12-07) | [stage](stages/10/stage.md) |
-| 11 | C1 — LLM port: typed errors, fake, contract suite (structural) | IN PROGRESS | [stage](stages/11/stage.md) |
+| 11 | C1 — LLM port: typed errors, fake, contract suite (structural) | AWAITING ACCEPTANCE | [stage](stages/11/stage.md) |
 | R4 | Review: Stages 9–11 (Tier 2) | NOT STARTED | [stage](stages/R4/stage.md) |
 | 12 | C2 — LLM-boundary validation and parser hardening (defect) | NOT STARTED | [stage](stages/12/stage.md) |
 | 13 | C3 — tool-call port, fake, JSON-RPC error codes, shared secret, injected config (structural) | NOT STARTED | [stage](stages/13/stage.md) |
@@ -312,6 +312,7 @@ rule for every defect stage rather than owned by one stage.
 |---|---|---|---|
 | The GUI upload accept and label strings, and the protein extensions in `services/protein_preparer`, re-state the local-file extension sets (R3-25, rest) | User-facing text that GUI-tier tests may pin; the parser already uses the shared ligand set | The accepted extensions change, or Stage 10 touches the setup tab | `docs/reviews/R3-2026-12-06.md`; `ui_nice/setup_tab.py` (`LIGAND_ACCEPT`, `_protein_upload`) |
 | 70 mutation survivors in `tools/stack_harness.py` (timeout values and message strings the runner seam cannot observe) | The file was never measured: its test imported the module by file path, so mutmut stopped early; Stage 5 changed that import and found them | A tooling pass touches the harness, or a timeout becomes observable | Stage 5 close report; `tools/mutate.sh --tag <tag> tools/stack_harness.py` |
+| 403 mutation survivors in `workflow_llm_parser.py` (380) and `common/mcp_client.py` (23) | Prompts, intent rules and the tool call, which Stage 11 did not change; its own fallbacks are checked by `tests/acceptance/11`, which mutmut does not run | Stage 12 (the parser) and Stage 13 (the tool call) | Stage 11 close report |
 | Vertical slices inside `services/llm_orchestrator` and `ui/core` (the plan's "L2 inside each part" target; CF-11) | The parts have one use-case family each; slices would add structure that nothing varies across | A third inbound adapter, a second docking engine, or a second use-case family in either part | A1/A2, ADR 0001 |
 | Bump the GitHub actions that target Node.js 20 (`actions/checkout@v4`, `actions/setup-python@v5`, `gitleaks/gitleaks-action@v2`) | Only a deprecation warning: the runners force Node 24 and every job runs | A job fails on the forced runtime, or the next change to `.github/workflows/` | `.scratch/stage1-findings/issues/02-ci-red-after-stage1-push.md` |
 | Mutation testing that attributes `tools/*.py` and `tests/suite_plugin.py` (mutmut 3 reports 923 of their 1181 mutants as "no tests" and counts configure-time guard code as survived although the tests kill it, checked by hand at Stage 1's close) | `tools/mutate.sh` works for importable product modules (proven on `common/http_retry.py`: 63/69, 6 equivalent); these files are development tooling | A stage changes `tools/` or the plugin and needs a mutation score for them: make `tools/` importable and test it in-process, or try another runner | Stage 1 close report; `docs/stages/1/mutation-close.txt` |

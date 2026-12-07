@@ -1,6 +1,6 @@
 # Stage 11 — C1: LLM port
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Design approved 2026-12-07 (owner, no changes requested; the two items in "Risks and open questions" stay open, as recommended).
 
@@ -209,6 +209,99 @@ None.
 
 ## Close report
 
+(2026-12-07)
+
+**Delivered:** see "Delivered" below.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` at `b28aa75` → `4817 passed, 126 skipped, 111 deselected in 1035.05s (0:17:15)`
+(includes `tests/acceptance/11`, `tests/contract/11`, every characterisation set and every earlier spec test).
+· Live contract (A2): `6 passed, 2 skipped`. Not exercised live (A3): **`openai`, `anthropic` and
+`metacentrum`**.
+· GUI tier → `239 passed`; chemistry → `225 passed`; receptor → `108 passed` (images `:stage11`).
+· Lint and architecture: `pre-commit run --all-files` all passed; `lint-imports` in its container 8
+contracts kept, 0 broken; ratchet `ruff_baseline: 106 -> 106`, `importlinter_ignores: 4 -> 3`;
+`tools/check_contracts.py` all valid; `tools/ci_guard.py` ok.
+· Types: mypy in a container → 20 errors; the baseline in `pyproject.toml` went from 26 to 20.
+· Spec files: `git diff --stat stage-11-start..HEAD` over the spec folders and `acceptance.md` is empty.
+
+**Mutation testing:** `tools/mutate.sh --tag stage11` on `llm_adapters`, `llm_base`, `llm_factory`,
+`llm_fake`, `workflow_llm_parser` and `common/mcp_client`, without `tests/acceptance` → 967/1505
+killed (64.3%). After the new tests (`b28aa75`), re-run on `llm_adapters` only: **515/580 (88.8%)**,
+which makes 1016/1505 (67.5%) in all. Not measured: `orchestrator.py` (one method changed),
+`nlp_orchestrator.py`, `ui/`.
+- Killed by the new tests (49): reasons and types of unusable replies, the blanked key, timeouts, pull failures.
+- `llm_adapters` (65 left): log and error texts, defaults, and equivalents (`Content-Type`, which
+  `requests` sets itself; `decode_unicode`; the message cut at exactly 300 characters).
+- `llm_fake` (21): texts and defaults. `common/mcp_client` (23): `call_mcp_tool`, not changed here.
+- `workflow_llm_parser` (380): prompts and intent rules older than the stage, and the follow-up
+  question and fallbacks, which `tests/acceptance/11` checks.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| 403 mutation survivors outside the LLM port | `workflow_llm_parser.py`, `common/mcp_client.py` | mutation run | Defer: Stages 12 and 13 rewrite them | Future Work (new row) |
+| `temperature` some models may refuse; unchecked model name in Settings | `llm_adapters.py`, settings dialog | by design (Risks) | Leave open | `.scratch/llm-findings/issues/01` (updated) |
+
+Deviations from the design:
+- `tests/test_nicegui_settings.py` also patched `pull_ollama_model` (twice), which the design's list
+  missed. Both moved to `create_model_server`; no assertion changed.
+- Slices 1 and 2 (errors, Ollama) are one commit: the shared HTTP base needed both.
+- No changelog entry: the only one is `docs/archive/CHANGELOG.md`, which is archived.
+
+**3. Docs updated:** `docs/adr/0002-llm-port.md` (new), `docs/architecture.md`,
+`docs/LLM_ORCHESTRATION.md`, `README.md`, `docs/plan.md` · GLOSSARY: no new terms.
+
+**4. Acceptance run sheet:**
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A1, A4–A14 | executable, see acceptance.md | all passed in the full suite |
+| A2 | Passes through `ollama` and `openai_compatible` on the local Ollama. Exactly two skips: the refused model for `ollama` (it would pull), the model listing for `openai_compatible` | as expected |
+| A3 | It names `openai`, `anthropic` and `metacentrum`, unless the owner asked for one | named in item 1 |
+| A15 | No exception but the three; three at close | three |
+| A16 | Passes; the file is listed; green | as expected; characterisation as part of the full suite |
+| Real-data 1 | The request is parsed and its summary shown; answer `n`, and it says `Workflow cancelled.` | as expected |
+| Real-data 2 | One line beginning `❌ Failed to process workflow: Failed to generate response:`, exit code 1, no traceback. | as expected; the same text also appears once as a log line |
+
+Executable acceptance tests: run as part of the full suite above · acceptance files unchanged since
+approval: yes
+
+**5. Real-data example:** throwaway stack `dockingtest-5842e23f` (images `:stage11`, local Ollama
+gemma3:4b), removed afterwards.
+```
+1. --llm-endpoint http://host.docker.internal:11434 "Download protein 6lu7"
+   Services: get_input_files, prepare_protein
+   Protein: 6lu7
+   Execute this workflow? [Y/n]: Workflow cancelled.
+2. --llm-endpoint http://127.0.0.1:9 "Download protein 6lu7"
+   ❌ Failed to process workflow: Failed to generate response: HTTPConnectionPool(host='127.0.0.1',
+   port=9): Max retries exceeded with url: /api/generate (Caused by NewConnectionError("HTTPConnection(
+   host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 111] Connection refused"))
+   exit code 1
+```
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-11-start..HEAD"` → no leaks found; the keyword
+grep matches only code about keys and made-up test keys; `.env` is ignored.
+
+**7. Commits in this stage** (and this close commit):
+```
+b28aa75 test(llm): pin the failures mutation testing found unpinned
+b790246 docs(llm): record what the LLM port promises
+7e06338 refactor(llm): keep requests inside the LLM adapters
+0fb748f refactor(llm): list and download models through a port
+b1b5a56 feat(llm): fall back on an LLM error only, without a traceback
+6f4c2a7 feat(llm): add the in-memory fakes and the provider registry
+6ef401a feat(llm): raise typed errors from every adapter
+```
+Status: AWAITING ACCEPTANCE
+
 ## Acceptance findings
 
 ## Delivered
+`BaseLLMClient` became a port without HTTP: every adapter returned non-blank text or raised one of five
+`LLMError` types, and never showed the API key. The adapters shared one HTTP base; the Ollama adapter
+honoured its timeout and a trailing `/`, and a failed retry after a pull was typed. Callers fell back on
+an `LLMError` only, and the CLI and the chat reported it without a traceback. `FakeLLMClient`,
+`FakeModelServer` and one contract suite were added, providers became `LLM_PROVIDERS` entries, and
+`ModelServer` took over Ollama's listing and downloads. The import exceptions went from 4 to 3.

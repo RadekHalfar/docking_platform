@@ -186,10 +186,8 @@ text came back, not what it says.
 None.
 
 ### Risks and open questions
-- **Needs the owner: `/amend-acceptance 10`.** The frozen
-  `test_the_ratchet_holds_four_exceptions` asserts exactly four exceptions, so EC8 turns it red.
-  Proposal: assert that the exceptions are *a subset of* those four, as Stage 1's count check was
-  amended on 2026-12-05 to "at most". Needed before slice 5; the other slices do not depend on it.
+- EC8 relies on the amendment of Stage 10's import-exception check (2026-12-07), which allows any
+  subset of its four exceptions.
 - **Question: two items of `.scratch/llm-findings/issues/01-…` beyond the port.** (a) Some models are
   said to refuse our `temperature`; (b) Settings does not check a typed model name. Recommendation:
   leave both open. (a) is unverified without a paid call, and the refusal now reaches the user with

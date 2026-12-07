@@ -1,6 +1,7 @@
 # Stage 10 — D1: one Session module for both front ends
 
-Status: DONE (2026-12-07)
+Status: AWAITING APPROVAL
+Acceptance amended 2026-12-07: the import-exception check (EC10) allows any subset of the four exceptions, as later stages remove them (owner, /amend-acceptance 10).
 
 Design approved 2026-12-07 (owner, no changes requested).
 
@@ -93,7 +94,7 @@ Both front ends decide as before, with these intended differences:
 - EC9. **CLI adapter (CF-9).** `nlp_orchestrator.py` defines no function or class outside the list
   in "Public interface", has at most 1760 lines (1857 today), and imports no underscore name but
   `_llm_split_command_sequence` and `_deterministic_intent` (R3-27; Stage 20 removes both).
-- EC10. **Ratchet.** `.importlinter` has 4 exceptions: the `ui_nice.sessions_tab -> job_comparator`
+- EC10. **Ratchet.** `.importlinter` has at most the 4 exceptions this stage leaves: the `ui_nice.sessions_tab -> job_comparator`
   and `ui_nice.setup_tab -> rerun_planner` lines are gone, and `ui_nice` imports neither module.
 - EC11 (checked at close). The rules are tested on the Session module, with no patched `input()` or
   `print`; CLI tests cover wording and questions only. `lint-imports` passes; every earlier spec

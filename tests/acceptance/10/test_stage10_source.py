@@ -114,20 +114,20 @@ def test_the_cli_imports_no_private_name_but_the_two_allowed():
     assert private <= {"_llm_split_command_sequence", "_deterministic_intent"}
 
 
-def test_the_ratchet_holds_four_exceptions():
-    """EC10."""
+def test_the_ratchet_holds_no_exception_but_the_four():
+    """EC10: any subset of the four, as later stages remove them."""
     config = configparser.ConfigParser()
-    config.read(REPO / ".importlinter", encoding="utf-8")
-    exceptions = [line.strip() for section in config.sections()
+    assert config.read(REPO / ".importlinter", encoding="utf-8"), ".importlinter was not read"
+    exceptions = {line.strip() for section in config.sections()
                   for line in config.get(section, "ignore_imports", fallback="").splitlines()
-                  if "->" in line and not line.strip().startswith("#")]
+                  if "->" in line and not line.strip().startswith("#")}
 
-    assert sorted(exceptions) == [
+    assert exceptions - {
         "ui.ollama_models -> services.llm_orchestrator.llm_adapters",
         "ui_nice.chat_drawer -> services.llm_orchestrator.workflow_llm_parser",
         "ui_nice.results_tab -> services.llm_orchestrator.interactive_session",
         "ui_nice.settings_dialog -> services.llm_orchestrator",
-    ]
+    } == set()
 
 
 def test_the_gui_imports_neither_the_comparator_nor_the_planner():

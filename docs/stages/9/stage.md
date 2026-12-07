@@ -1,6 +1,6 @@
 # Stage 9 — D3: persisted Job run record
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 
 Kind: **structural** · Module: M2 · Enables Stage 10; absorbs the archive's
 `pending_changed_params` vs `parameters_ran()` item (two sources of truth for "have these
@@ -252,6 +252,8 @@ None.
 - Setting a value back in the GUI form and clicking Run Docking still stages a dock plan (the form
   differs from the last checkpoint). Cancelling it leaves nothing pending (EC15).
 - Open questions: none.
+
+Design approved 2026-12-07 (by /approve-stage).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/9/`

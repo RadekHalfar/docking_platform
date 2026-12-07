@@ -495,8 +495,9 @@ class SaveBlock:
 
     ``code`` is one of :data:`SAVE_BLOCK_CODES`. ``changed`` holds the sorted
     pending keys (``pending_changes``), ``revision`` the Parameters' Revision
-    (``parameters_not_run``), ``status`` the last run's status on disk, or
-    None when there is no readable ``workflow_results.json``
+    (``parameters_not_run``), ``status`` the last run's status on disk
+    (``running`` while it has not ended), or None when there is no readable
+    ``workflow_results.json`` or the run record is damaged
     (``last_run_not_completed``).
     """
 
@@ -515,21 +516,22 @@ def save_block(session: InteractiveSession, *, running: bool = False) -> Optiona
     is read from the Job folder's ``workflow_results.json``, which both
     front ends see, not from the in-memory result.
 
-    Revisit (R3-3, R3-5, docs/reviews/R3-2026-12-06.md): the gate cannot see a
-    run that is going or was interrupted. ``workflow_results.json`` is written
-    only when a run ends, so after Ctrl+C or a killed process it still says
-    the previous run ``completed``, and a save from the other front end (or
-    another tab) during a run passes, since *running* covers this client only.
-    Fix: refuse while the latest run record in the Job folder has not ended.
-    Trigger: Stage 9's run record, whose design takes this as an exit criterion.
+    ``workflow_results.json`` is written only when a run ends, so the run
+    record decides first: a latest run that has not ended -- going in any
+    front end, or interrupted, which look the same -- is refused with status
+    ``running``, and a damaged record with none.
     """
     if not session.has_active_job():
         return SaveBlock("no_job")
     if running:
         return SaveBlock("running")
+    sm = cast(WorkflowStateManager, session.state_manager)
+    if sm.run_record_damaged():
+        return SaveBlock("last_run_not_completed")
+    if sm.unended_run() is not None:
+        return SaveBlock("last_run_not_completed", status="running")
     if session.pending_changed_params:
         return SaveBlock("pending_changes", changed=tuple(sorted(session.pending_changed_params)))
-    sm = cast(WorkflowStateManager, session.state_manager)
     if not sm.parameters_ran():
         return SaveBlock("parameters_not_run", revision=sm.get_parameters_revision())
     results = load_json_dict_or_none(Path(sm.job_dir) / "workflow_results.json")

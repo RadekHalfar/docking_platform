@@ -189,6 +189,8 @@ def plan_redock(state, params: dict) -> Outcome:
     last = session.last_results or {}
     executed = set(last.get("services_executed", []))
     unfinished = set() if last.get("status") == "completed" else set(WORKFLOW_STEPS) - executed
+    # Nor did a run that was interrupted: it left no result to see here.
+    unfinished |= set(session.state_manager.steps_to_redo())
     if not rerun_keys and not unfinished:
         reply(state, "No parameter changes detected — nothing to redock.")
         return Outcome()

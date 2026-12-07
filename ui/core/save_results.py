@@ -65,6 +65,11 @@ def save_block_reason(state, output_base: Path) -> Optional[str]:
             "have not been run yet — the results shown come from earlier parameters. "
             "Click **Run Docking** first, or restore the revision the results came from."
         )
+    if block.status == "running":
+        return (
+            "A run of this session has not finished — wait for it, or if it was interrupted, "
+            "click **Run Docking** again."
+        )
     return "The session's last run did not complete — there are no results to save."
 
 

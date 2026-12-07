@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Optional
 
 from common.file_io import load_json_dict_or_none
+from services.llm_orchestrator.interactive_session import save_block
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager, describe_revision
 from ui.core.form import (
@@ -260,7 +261,7 @@ def undo_to_revision(state, revision: int) -> str:
     # The form now matches the checkpoint exactly, so only this tells the
     # next redock what the results on disk do not come from.
     session.refresh_pending()
-    if not session.pending_changed_params:
+    if save_block(session) is None:
         return f"Restored revision {revision}. The results come from these parameters — nothing to rerun."
     return (
         f"Restored revision {revision}. The results panel still shows the last run — "

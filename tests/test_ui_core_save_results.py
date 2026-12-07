@@ -69,6 +69,14 @@ def test_a_running_session_blocks(state, tmp_path):
     assert "A session is running" in save_results.save_block_reason(state, tmp_path)
 
 
+def test_a_run_that_has_not_ended_blocks_naming_both_reasons(state, tmp_path):
+    state.interactive_session.state_manager.begin_run(["dock"])
+    assert save_results.save_block_reason(state, tmp_path) == (
+        "A run of this session has not finished — wait for it, or if it was interrupted, "
+        "click **Run Docking** again."
+    )
+
+
 def test_pending_changes_block_and_are_named(state, tmp_path):
     state.interactive_session.pending_changed_params = {"ph", "center"}
     assert "(center, ph)" in save_results.save_block_reason(state, tmp_path)

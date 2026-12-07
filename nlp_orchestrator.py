@@ -522,6 +522,8 @@ def _execute_partial_rerun(
         [] if last.get("status") == "completed" else list(WORKFLOW_STEPS)
     )
     unfinished = [s for s in run_plan if s not in executed]
+    # An interrupted run left no result to see here; its Steps run again.
+    unfinished += session.state_manager.steps_to_redo()
     if not executed and not unfinished:
         print("Cannot determine original services; use 'new <request>' instead.")
         return None
@@ -709,10 +711,10 @@ def _handle_undo_revision(
     # Mark what the results on disk do not come from, so 'rerun' runs it.
     if data["parameters"] is not None:
         session.refresh_pending()
-        if session.pending_changed_params:
-            print("\n  ⚠️  Parameters changed. Type 'rerun' to re-execute affected steps.")
-        else:
+        if save_block(session) is None:
             print("\n  The results on disk come from these parameters: nothing to rerun.")
+        else:
+            print("\n  ⚠️  Parameters changed. Type 'rerun' to re-execute affected steps.")
 
     return True
 
@@ -730,6 +732,9 @@ def _print_save_refusal(block: SaveBlock) -> None:
         # process) never ran, so the results on disk aren't theirs.
         print(f"❌ Cannot save: the parameters (revision {block.revision}) have not been run yet.")
         print("   Run 'rerun' first, or 'undo' to the revision the results came from.")
+    elif block.status == "running":
+        print("❌ Cannot save: a run of this job has not finished (it is still going, or was interrupted).")
+        print("   Wait for it, or run 'rerun'.")
     else:  # last_run_not_completed ("running" can't happen in the foreground CLI)
         print(f"❌ Cannot save: the last run did not complete (status: {block.status or 'no results'}).")
         print("   Run 'rerun' first.")

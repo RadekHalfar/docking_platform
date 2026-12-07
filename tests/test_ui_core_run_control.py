@@ -176,6 +176,15 @@ def test_redock_of_a_change_set_back_leaves_nothing_pending(state, tmp_path, fac
         assert session.pending_changed_params == pending
 
 
+def test_redock_plans_the_steps_of_a_run_that_has_not_ended(state, tmp_path, factory):
+    sm = _active_completed_session(state, tmp_path)
+    sm.begin_run(["dock", "visualize"])
+
+    assert run_control.run_docking(state, tmp_path, factory) == Outcome()
+
+    assert state.pending_rerun["steps"] == ["dock", "visualize"]
+
+
 def test_redock_after_stopped_first_run_docks_again(state, tmp_path, factory):
     _active_completed_session(state, tmp_path)
     state.interactive_session.last_results = {

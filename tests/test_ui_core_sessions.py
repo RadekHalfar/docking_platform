@@ -394,3 +394,10 @@ def test_undo_marks_only_what_differs_from_the_recorded_run(state, tmp_path, rec
     reply = sessions.undo_to_revision(state, 2)
     assert reply == "Restored revision 2. The results come from these parameters — nothing to rerun."
     assert state.interactive_session.pending_changed_params == set()
+
+
+def test_undo_to_what_ran_does_not_say_nothing_to_rerun_after_an_interrupted_run(state, tmp_path, recorded):
+    sessions.resume_session(state, recorded, tmp_path)
+    _sm(state).begin_run(list(WORKFLOW_STEPS))
+
+    assert "click **Run Docking** to rerun" in sessions.undo_to_revision(state, 2)

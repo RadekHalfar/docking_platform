@@ -1887,6 +1887,7 @@ def test_undo_restores_the_parameters_of_an_earlier_revision(tmp_path, capsys):
 def test_undo_marks_only_what_differs_from_the_recorded_run(tmp_path, capsys):
     session, sm = _algo_session(tmp_path, "job_undo_recorded")
     sm.end_run(sm.begin_run(["dock"]), "completed", ["dock"], {})
+    (sm.job_dir / "workflow_results.json").write_text('{"status": "completed"}', encoding="utf-8")
     changed = sm.save_parameters_checkpoint({**sm.load_latest_parameters(), "center": [1, 2, 3]}, source="update")
 
     assert _dispatch({"intent": "undo_revision", "name": "1"}, session) is True
@@ -1898,6 +1899,28 @@ def test_undo_marks_only_what_differs_from_the_recorded_run(tmp_path, capsys):
     assert _dispatch({"intent": "undo_revision", "name": str(changed)}, session) is True
     assert "Type 'rerun' to re-execute affected steps." in capsys.readouterr().out
     assert session.pending_changed_params == {"center"}
+
+
+def test_an_interrupted_run_is_refused_by_save_and_its_steps_run_again(monkeypatch, tmp_path, capsys):
+    session, sm = _algo_session(tmp_path, "job_interrupted")
+    (sm.job_dir / "workflow_results.json").write_text('{"status": "completed"}', encoding="utf-8")
+    sm.end_run(sm.begin_run(["dock"]), "completed", ["dock"], {})
+    sm.begin_run(["prepare_ligands", "dock", "visualize"])
+
+    assert _dispatch({"intent": "save_results", "name": "trial", "scope": "all"}, session) is False
+    assert capsys.readouterr().out.splitlines() == [
+        "❌ Cannot save: a run of this job has not finished (it is still going, or was interrupted).",
+        "   Wait for it, or run 'rerun'.",
+    ]
+    assert _dispatch({"intent": "undo_revision", "name": "1"}, session) is True
+    out = capsys.readouterr().out
+    assert "Type 'rerun' to re-execute affected steps." in out and "nothing to rerun" not in out
+
+    orchestrator = Mock()
+    orchestrator.execute_workflow.return_value = {"status": "completed", "services_executed": [], "results": {}}
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+    _dispatch({"intent": "set_docking_algorithm", "name": "vina", "rerun": True}, session, orchestrator)
+    assert orchestrator.execute_workflow.call_args.args[0]["services"] == ["prepare_ligands", "dock", "visualize"]
 
 
 def test_a_change_set_back_to_what_ran_is_no_longer_pending(tmp_path, capsys):

@@ -347,7 +347,7 @@ async def test_save_copies_off_the_event_loop_and_holds_the_session_meanwhile(us
     import ui.core.save_results as core_save
 
     where, gate = [], threading.Event()
-    real = core_save.save_results_bundle
+    real = core_save.save_session_results
 
     def save(*args, **kwargs):
         where.append(on_event_loop())
@@ -355,7 +355,7 @@ async def test_save_copies_off_the_event_loop_and_holds_the_session_meanwhile(us
             gate.wait(5)  # the copy is "still running"
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(core_save, "save_results_bundle", save)
+    monkeypatch.setattr(core_save, "save_session_results", save)
     page.seed(lambda state: completed_session_with_artifacts(state, output_base))
     await user.open("/")
 

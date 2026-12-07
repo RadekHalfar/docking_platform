@@ -232,9 +232,9 @@ def preparation_warning(comparison: Dict[str, Any]) -> Optional[str]:
                     for name, sides in differing)
         for index, job in enumerate(jobs)
     )
-    sides = " and ".join(name for name, _ in differing)
+    names = " and ".join(name for name, _ in differing)
     return (
-        f"⚠ These runs used different {sides} preparations, so their affinities are "
+        f"⚠ These runs used different {names} preparations, so their affinities are "
         f"not comparable: {described}."
     )
 

@@ -1,6 +1,8 @@
 # Stage 11 — C1: LLM port
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
+
+Design approved 2026-12-07 (owner, no changes requested; the two items in "Risks and open questions" stay open, as recommended).
 
 Kind: **structural** · Module: M2 · Closes: R0-16, R0-17, R0-43, R0-61, R0-A2 (its 1 ratchet line)
 (`.scratch/r0-baseline/issues/05-stage-c-ports-and-contracts.md`)

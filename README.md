@@ -322,9 +322,10 @@ docking_platform/
 │   ├── protein_preparer/       # Protein preparation service (port 8003)
 │   ├── moldina_runner/         # Molecular docking service (port 8004)
 │   └── llm_orchestrator/       # LLM-based workflow orchestration
-│       ├── llm_base.py         # Provider interface
+│       ├── llm_base.py         # The LLM port: client and model-server interfaces, typed errors
 │       ├── llm_adapters.py     # Provider implementations (Ollama/OpenAI/Anthropic/MetaCentrum/OpenAI-compatible)
-│       ├── llm_factory.py      # Provider factory
+│       ├── llm_factory.py      # Provider registry and factory
+│       ├── llm_fake.py         # In-memory fakes of the LLM port, for tests
 │       ├── workflow_llm_parser.py    # LLM-facing extraction (parse/classify/extract updates)
 │       ├── workflow_parser.py        # Stateful validation/enrichment (WorkflowParser)
 │       ├── workflow_definition.py    # Required-parameters-by-step, defaults

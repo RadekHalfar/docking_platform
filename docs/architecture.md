@@ -81,7 +81,8 @@ reaches them only over MCP (`common/mcp_client.call_mcp_tool`).
 ## External dependencies by A4 category
 | Dependency | Used by | A4 category | Port today |
 |---|---|---|---|
-| LLM providers (Ollama, OpenAI, Anthropic, OpenAI-compatible) | `services/llm_orchestrator/llm_adapters.py` | True external | `BaseLLMClient` (`llm_base.py`), 5 adapters, built by `llm_factory.create_llm_client`. No in-memory fake, no contract suite, untyped errors |
+| LLM providers (Ollama, OpenAI, Anthropic, OpenAI-compatible) | `services/llm_orchestrator/llm_adapters.py` | True external | `BaseLLMClient` (`llm_base.py`), 5 adapters, one `LLM_PROVIDERS` entry each, built by `llm_factory.create_llm_client`; `docs/adr/0002-llm-port.md` |
+| Ollama's model store | `ui/ollama_models.py` | True external | `ModelServer` (`llm_base.py`), 1 adapter, built by `llm_factory.create_model_server` |
 | RCSB PDB API | `services/rcsb_downloader/__init__.py` | True external | none: `requests` called directly; tests mock `requests` |
 | Tool services (MCP over HTTP) | orchestrator via `common/mcp_client.py` | Remote but owned | none: module function `call_mcp_tool`; tests stub it, `tests/test_mcp_contract.py` checks the request shape |
 | Moldina binary, Open Babel, pdb2pqr | `moldina_runner`, `ligand_preparer`, `protein_preparer` | Local executable (in-image) | none; called through `subprocess` |
@@ -91,7 +92,8 @@ reaches them only over MCP (`common/mcp_client.call_mcp_tool`).
 ## Ports
 | Port | A4 category | Adapters | Fake | Contract suite |
 |---|---|---|---|---|
-| `BaseLLMClient` | True external | Ollama, OpenAI, Anthropic, OpenAI-compatible, MetaCentrum | none | none |
+| `BaseLLMClient` | True external | Ollama, OpenAI, Anthropic, OpenAI-compatible, MetaCentrum | `FakeLLMClient` | `tests/contract/11/` |
+| `ModelServer` | True external | Ollama | `FakeModelServer` | `tests/contract/11/` |
 
 ## Composition roots
 There is no single composition root; each process wires itself:
@@ -119,7 +121,7 @@ numbers; the host-side tier judges them against `docs/benchmarks/redocking_basel
 
 ## Enforcement
 `lint-imports` reads `.importlinter`. It runs in the pre-commit hook and in the CI job
-`architecture` (`.github/workflows/ci.yml`). Ratchet exceptions remaining: 4, listed in
-`.importlinter` (R0-A1 ×3, R0-A2 ×1); `tools/ratchet.py check` in the CI job `ratchet` fails a
+`architecture` (`.github/workflows/ci.yml`). Ratchet exceptions remaining: 3, listed in
+`.importlinter` (R0-A1 ×3); `tools/ratchet.py check` in the CI job `ratchet` fails a
 push that grows that count or ruff's baseline. `nlp_orchestrator.py` is a top-level module, which
 import-linter cannot take as a root, so its imports are checked in review only.

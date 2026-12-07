@@ -989,6 +989,13 @@ python nlp_orchestrator.py --llm-provider ollama --llm-model phi3 "..."
 nvidia-smi
 ```
 
+### The LLM Does Not Answer
+
+A failed request is one line beginning `❌ Failed to process workflow: ` in the
+CLI (exit code 1; an interactive session goes on), and a reply beginning
+`Sorry, I couldn't parse that: ` in the GUI chat. After it comes the reason,
+with the provider's own message where it sent one.
+
 ### LLM Returns Invalid JSON
 
 **Try different model:**
@@ -1087,6 +1094,17 @@ results = orchestrator.execute_workflow(workflow, job_id="my_job", job_name="My 
 print(f"Status: {results['status']}")
 print(f"Output: {orchestrator.output_base / results['job_id']}")
 ```
+
+`parse_workflow_with_llm` raises `LLMError` when the provider gives no usable
+reply. Its subtypes, also exported by `services.llm_orchestrator`:
+
+| Error | What the provider did |
+|---|---|
+| `LLMTransportError` | Unreachable, timed out, or HTTP 5xx |
+| `LLMAuthError` | HTTP 401 or 403 |
+| `LLMRequestError` | Any other HTTP 4xx; or the key or URL cannot be sent |
+| `LLMResponseError` | Answered with something other than its API's reply |
+| `LLMEmptyResponseError` | Answered without text |
 
 ---
 

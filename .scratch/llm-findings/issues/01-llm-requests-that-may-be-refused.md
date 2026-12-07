@@ -1,6 +1,6 @@
 # LLM requests the provider may refuse, and one refusal shown raw
 
-Status: open (Stage 11, the LLM port, owns these files)
+Status: open (the third item is fixed in Stage 11; the first two stay open, owner 2026-12-07)
 Found in: fix-llm-error-detail, 2026-12-07, reading `services/llm_orchestrator/llm_adapters.py`.
 Severity: low to medium.
 

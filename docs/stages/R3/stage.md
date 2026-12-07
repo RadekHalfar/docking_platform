@@ -1,6 +1,7 @@
 # Stage R3 - Review: Stages 6b-8 (Tier 2)
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-07)
+Accepted 2026-12-07 (owner, `/accept-stage R3 accepted`, no findings)
 
 Tier: 2 - Covers: Stages 6b, 7, 8 - Target range: R2's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.
@@ -152,4 +153,6 @@ Status: AWAITING ACCEPTANCE
 ## Acceptance findings
 
 ## Delivered
+Accepted 2026-12-07.
+
 A review report with 52 triaged findings; the fixed ones were committed test-first; the four Q2 paths were closed or deferred with a home (R3-3/R3-5 to Stage 9); one real Session sequence was run through both front ends; mutation survivors on the lines R3 wrote were killed or shown equivalent.

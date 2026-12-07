@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 9 (D3, persisted Job run record): owner types /plan-stage 9; its scope carries R3-3/R3-5 (the save gate sees a running or interrupted run). Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
+**Next step:** Stage 9 (D3, persisted Job run record): owner: review the design and acceptance checks, then /approve-stage 9. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -259,7 +259,7 @@ adds mutation testing on each stage's changed files.
 | 7 | B2 — GUI form and run guards (defect) | DONE (2026-12-05) | [stage](stages/7/stage.md) |
 | 8 | B3 — CLI gates and Session commands (defect) | DONE (2026-12-06) | [stage](stages/8/stage.md) |
 | R3 | Review: Stages 6b–8 (Tier 2) | DONE (2026-12-07) | [stage](stages/R3/stage.md) |
-| 9 | D3 — persisted Job run record: the Revision each completed run used (structural) | NOT STARTED | [stage](stages/9/stage.md) |
+| 9 | D3 — persisted Job run record: the Revision each completed run used (structural) | AWAITING APPROVAL | [stage](stages/9/stage.md) |
 | 10 | D1 — one Session module for both front ends (structural) | NOT STARTED | [stage](stages/10/stage.md) |
 | 11 | C1 — LLM port: typed errors, fake, contract suite (structural) | NOT STARTED | [stage](stages/11/stage.md) |
 | R4 | Review: Stages 9–11 (Tier 2) | NOT STARTED | [stage](stages/R4/stage.md) |
@@ -291,7 +291,7 @@ Fixes between stages: [devlog](devlog.md). Ids are unique in the repo.
 Open defects live in the issue tracker: `.scratch/r0-baseline/issues/` (one file per R0 stage
 group), plus the per-stage folders `.scratch/stage1-findings/`, `.scratch/stage4-findings/`,
 `.scratch/stage5-findings/`, `.scratch/stage6-findings/`, `.scratch/stage6b-findings/`,
-`.scratch/stage7-findings/`, `.scratch/stage8-findings/`, `.scratch/r2-findings/`,
+`.scratch/stage7-findings/`, `.scratch/stage8-findings/`, `.scratch/stage9-findings/`, `.scratch/r2-findings/`,
 `.scratch/r3-findings/`, and the topic
 folders `.scratch/ci-hygiene/` and `.scratch/image-reproducibility/`. Each stage header names the issue file and the finding ids it closes; the issue file's
 `Status:` line moves when the stage closes.

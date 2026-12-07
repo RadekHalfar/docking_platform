@@ -6,6 +6,8 @@ Hybrid model:
 - immutable revision checkpoints for audit/recovery
 """
 import logging
+import re
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
@@ -57,6 +59,25 @@ class ManifestMissingError(ValueError):
 # "state") and the job.log line.
 _RevisionFiles = Tuple[Dict[str, Dict[str, Any]], str]
 _CHECKPOINT_KINDS = ("parameters", "state")
+
+# What a Job folder holds before any Step has run in it: the Parameters
+# checkpoints and their manifest, the draft, job.log and lock files.
+_UNSTARTED_FILES = frozenset(
+    {"workflow_manifest.json", "workflow_parameters.json", "draft_parameters.json", "job.log"}
+)
+_LOCK_FILE_RE = re.compile(r"^\..+\.lock$")
+_PARAMETERS_CHECKPOINT_RE = re.compile(r"^rev_\d+_parameters\.json$")
+
+
+def _is_unstarted(job_dir: Path) -> bool:
+    for entry in job_dir.iterdir():
+        if entry.name == "checkpoints" and entry.is_dir():
+            if not all(c.is_file() and _PARAMETERS_CHECKPOINT_RE.match(c.name) for c in entry.iterdir()):
+                return False
+        elif not (entry.is_file() and (entry.name in _UNSTARTED_FILES or _LOCK_FILE_RE.match(entry.name))):
+            return False
+    return True
+
 
 _RUN_STATUSES = ("running", "completed", "failed", "cancelled")
 
@@ -123,6 +144,39 @@ class WorkflowStateManager:
             ensure_shared_directory(self.checkpoints_dir)
             if fresh:
                 self._write_manifest({"current_revision": 0, "events": []})
+
+    @classmethod
+    def open_existing(cls, job_dir: "str | Path") -> "Optional[WorkflowStateManager]":
+        """The manager of a Job that has a Revision history (a manifest or
+        checkpoints); None, writing nothing, for a folder without one, where
+        the constructor would start a history. Raises as the constructor."""
+        job_dir = Path(job_dir)
+        checkpoints = job_dir / "checkpoints"
+        if (job_dir / "workflow_manifest.json").exists() or (checkpoints.is_dir() and any(checkpoints.iterdir())):
+            return cls(job_dir)
+        return None
+
+    @staticmethod
+    def discard_if_unstarted(job_dir: "str | Path") -> bool:
+        """Remove a Job folder that no Step has run in; True when removed.
+
+        For a start that failed (the CLI's ``new``, the GUI's Run Docking): the
+        folder holds only the Parameters it was about to run. The folder is
+        removed only when every entry in it is one a Step-less Job has (see
+        ``_UNSTARTED_FILES``, lock files ``.*.lock``, and ``checkpoints/`` with
+        only ``rev_<n>_parameters.json``); anything a run writes, or anything
+        unknown, keeps it. A folder that doesn't exist, or an ``OSError``
+        (logged), returns False.
+        """
+        job_dir = Path(job_dir)
+        try:
+            if not job_dir.is_dir() or not _is_unstarted(job_dir):
+                return False
+            shutil.rmtree(job_dir)
+        except OSError as exc:
+            logger.warning("Could not remove the unstarted Job folder %s: %s", job_dir, exc)
+            return False
+        return True
 
     @staticmethod
     def _timestamp() -> str:

@@ -76,16 +76,6 @@ UNSHOWABLE_SOURCE_REPLY = (
 )
 
 
-def _has_revision_history(job_dir: Path) -> bool:
-    """Whether *job_dir* has a Revision history (a manifest or checkpoints)
-    -- checked before a WorkflowStateManager is built, which would write a
-    fresh manifest into a Job that never had one."""
-    checkpoints = job_dir / "checkpoints"
-    return (job_dir / "workflow_manifest.json").exists() or (
-        checkpoints.is_dir() and any(checkpoints.iterdir())
-    )
-
-
 def resume_session(state, job: dict, output_base: Path) -> bool:
     """"Load": show a session's results *and* resume it as the active
     interactive session, so redocking can continue immediately instead of
@@ -99,10 +89,8 @@ def resume_session(state, job: dict, output_base: Path) -> bool:
     why; nothing is written into the loaded Job, and the next Run starts a
     new one. Otherwise the input mode follows the loaded source.
 
-    *job* is a ``ui.job_history`` listing entry. Reconstructing a
-    WorkflowStateManager against an existing job_dir is safe -- it only
-    creates the manifest file if missing, never overwrites existing
-    checkpoints (see workflow_state_manager.py). It raises for a Job whose
+    *job* is a ``ui.job_history`` listing entry. Opening its Job never
+    starts a history in one that has none (``open_existing``). It raises for a Job whose
     Revision history cannot be read (``CorruptJsonError``,
     ``UnreadableJsonError``, ``ManifestMissingError`` -- each a ValueError or
     an OSError), before any state changes, so a refused Load leaves the GUI
@@ -110,7 +98,7 @@ def resume_session(state, job: dict, output_base: Path) -> bool:
     (:func:`active_bridge_job_id`).
     """
     job_dir = Path(job["job_dir"])
-    state_manager = WorkflowStateManager(job_dir) if _has_revision_history(job_dir) else None
+    state_manager = WorkflowStateManager.open_existing(job_dir)
     # A draft (saved via "Save Session" without docking) takes priority
     # over the last real checkpoint since it's strictly newer.
     loaded_params = state_manager and (

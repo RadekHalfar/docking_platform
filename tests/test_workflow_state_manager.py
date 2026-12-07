@@ -812,3 +812,22 @@ def test_a_copy_that_is_not_behind_its_revision_is_read_as_it_is(mgr, revision):
     mgr.parameters_file.write_text(_json.dumps(copy), encoding="utf-8")
 
     assert mgr.load_latest_parameters()["center"] == [7.0, 7.0, 7.0]
+
+
+# ---------------------------------------------------------------------------
+# open_existing
+# ---------------------------------------------------------------------------
+
+def test_open_existing_writes_nothing_into_a_folder_without_history(tmp_path):
+    assert WorkflowStateManager.open_existing(tmp_path / "job_none") is None
+    (tmp_path / "job_prep").mkdir()
+    assert WorkflowStateManager.open_existing(tmp_path / "job_prep") is None
+    assert [p.name for p in tmp_path.rglob("*")] == ["job_prep"]
+
+
+def test_open_existing_opens_a_job_and_refuses_one_without_its_manifest(mgr):
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    assert WorkflowStateManager.open_existing(mgr.job_dir).get_current_revision() == 1
+    mgr.manifest_file.unlink()
+    with pytest.raises(ManifestMissingError):
+        WorkflowStateManager.open_existing(mgr.job_dir)

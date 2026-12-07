@@ -197,6 +197,13 @@ def test_discard_keeps_a_folder_with_an_unknown_entry(tmp_path):
     assert (sm.job_dir / "notes.txt").read_text() == "mine"
 
 
+def test_discard_keeps_a_folder_a_run_began_in(tmp_path):
+    sm = _unstarted(tmp_path)
+    sm.begin_run(["dock"])
+    assert discard_unstarted_job(sm.job_dir) is False
+    assert sm.job_dir.is_dir()
+
+
 def test_discard_reports_a_removal_error_as_false(tmp_path, monkeypatch, caplog):
     sm = _unstarted(tmp_path)
 

@@ -4,19 +4,16 @@ Loading and saving the settings file is ``ui.settings``' job.
 """
 from __future__ import annotations
 
-from services.llm_orchestrator import is_llm_configured
+from services.llm_orchestrator import NO_LLM_PROVIDER, is_llm_configured
+from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
 from ui.settings import DEFAULT_ENDPOINT, build_llm_client, save_settings
 
 PROVIDER_LABELS = {
-    "none": "None (forms only)",
-    "ollama": "Ollama (local)",
-    "openai": "OpenAI",
-    "anthropic": "Anthropic",
-    "metacentrum": "MetaCentrum (e-INFRA CZ)",
-    "openai_compatible": "Other local server",
+    NO_LLM_PROVIDER: "None (forms only)",
+    **{name: provider.label for name, provider in LLM_PROVIDERS.items()},
 }
 # The providers that take an API key field.
-API_KEY_PROVIDERS = ("openai", "anthropic", "metacentrum", "openai_compatible")
+API_KEY_PROVIDERS = tuple(name for name, provider in LLM_PROVIDERS.items() if provider.takes_api_key)
 # Apply's refusal of a provider without a model: LLM_MODEL defaults to
 # empty, so nothing else supplies one.
 MODEL_REQUIRED = "Pick or type a model for {provider}."

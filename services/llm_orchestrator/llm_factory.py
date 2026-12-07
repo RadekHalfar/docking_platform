@@ -1,20 +1,59 @@
 """
 LLM factory.
 
-Provides a single place to instantiate provider-specific adapters.
+The one place that builds provider-specific adapters. A provider is an entry
+of :data:`LLM_PROVIDERS`; nothing else lists them.
 """
-from typing import Optional
+from dataclasses import dataclass
+from typing import Callable, Optional
 
 from .llm_adapters import (
     AnthropicAdapter,
     MetaCentrumAdapter,
     OllamaAdapter,
+    OllamaModelServer,
     OpenAIAdapter,
     OpenAICompatibleAdapter,
 )
-from .llm_base import BaseLLMClient
+from .llm_base import BaseLLMClient, ModelServer
 
-KNOWN_PROVIDERS = ("ollama", "openai", "anthropic", "openai_compatible", "metacentrum")
+
+@dataclass(frozen=True)
+class LLMProvider:
+    """One LLM provider: its name in the GUI, whether the GUI asks for an API
+    key, and ``build(*, endpoint, model, api_key, base_url)``."""
+
+    label: str
+    takes_api_key: bool
+    build: Callable[..., BaseLLMClient]
+
+
+# In the order the GUI lists them.
+LLM_PROVIDERS: dict[str, LLMProvider] = {
+    "ollama": LLMProvider(
+        "Ollama (local)", False,
+        lambda *, endpoint, model, api_key, base_url: OllamaAdapter(endpoint=endpoint, model=model, api_key=api_key),
+    ),
+    "openai": LLMProvider(
+        "OpenAI", True,
+        lambda *, endpoint, model, api_key, base_url: OpenAIAdapter(api_key=api_key or "", model=model),
+    ),
+    "anthropic": LLMProvider(
+        "Anthropic", True,
+        lambda *, endpoint, model, api_key, base_url: AnthropicAdapter(api_key=api_key or "", model=model),
+    ),
+    "metacentrum": LLMProvider(
+        "MetaCentrum (e-INFRA CZ)", True,
+        lambda *, endpoint, model, api_key, base_url: MetaCentrumAdapter(
+            api_key=api_key or "", model=model, base_url=base_url or None),
+    ),
+    "openai_compatible": LLMProvider(
+        "Other local server", True,
+        lambda *, endpoint, model, api_key, base_url: OpenAICompatibleAdapter(
+            base_url=base_url or endpoint, model=model, api_key=api_key or ""),
+    ),
+}
+KNOWN_PROVIDERS = LLM_PROVIDERS.keys()
 
 # The default provider: no LLM until the user picks one. The
 # forms, the run and the deterministic chat commands work without it; only
@@ -39,8 +78,7 @@ def create_llm_client(
     """Create an LLM client for the selected provider.
 
     Args:
-        provider: One of 'ollama', 'openai', 'anthropic', 'openai_compatible',
-                  'metacentrum'.
+        provider: A key of LLM_PROVIDERS.
         endpoint: Ollama endpoint URL (used only for the 'ollama' provider).
         model: Model name to use.
         api_key: API key for cloud providers (OpenAI, Anthropic, MetaCentrum)
@@ -50,31 +88,14 @@ def create_llm_client(
                   endpoint when not set. For 'metacentrum', overrides the
                   default https://llm.ai.e-infra.cz/v1 gateway URL.
     """
-    normalized = provider.strip().lower()
-
-    if normalized == "ollama":
-        return OllamaAdapter(endpoint=endpoint, model=model, api_key=api_key)
-
-    if normalized == "openai":
-        return OpenAIAdapter(api_key=api_key or "", model=model)
-
-    if normalized == "anthropic":
-        return AnthropicAdapter(api_key=api_key or "", model=model)
-
-    if normalized == "openai_compatible":
-        return OpenAICompatibleAdapter(
-            base_url=base_url or endpoint,
-            model=model,
-            api_key=api_key or "",
+    entry = LLM_PROVIDERS.get(provider.strip().lower())
+    if entry is None:
+        raise ValueError(
+            f"Unsupported LLM provider: {provider!r}. Choose from: {', '.join(KNOWN_PROVIDERS)}"
         )
+    return entry.build(endpoint=endpoint, model=model, api_key=api_key, base_url=base_url)
 
-    if normalized == "metacentrum":
-        return MetaCentrumAdapter(
-            api_key=api_key or "",
-            model=model,
-            base_url=base_url or None,
-        )
 
-    raise ValueError(
-        f"Unsupported LLM provider: {provider!r}. Choose from: {', '.join(KNOWN_PROVIDERS)}"
-    )
+def create_model_server(endpoint: str) -> ModelServer:
+    """The Ollama at *endpoint*, to list and download its models."""
+    return OllamaModelServer(endpoint)

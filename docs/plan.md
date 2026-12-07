@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** R3 (review of Stages 6b–8): every finding fixed or homed except the three the real Session run found after triage (R3-49 → Stage 12, R3-51 → Stage 10, R3-52 needs triage), which wait for the owner; then `/close-stage R3`. Report: `docs/reviews/R3-2026-12-06.md`. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
+**Next step:** owner: R3 is closed: check the report `docs/reviews/R3-2026-12-06.md` and the close report in docs/stages/R3/stage.md (review stages have no acceptance.md), then /accept-stage R3 accepted or /accept-stage R3 findings: …. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -258,7 +258,7 @@ adds mutation testing on each stage's changed files.
 | 6b | B1b — orchestrator inputs, config bounds and tolerant readers (defect) | DONE (2026-12-05) | [stage](stages/6b/stage.md) |
 | 7 | B2 — GUI form and run guards (defect) | DONE (2026-12-05) | [stage](stages/7/stage.md) |
 | 8 | B3 — CLI gates and Session commands (defect) | DONE (2026-12-06) | [stage](stages/8/stage.md) |
-| R3 | Review: Stages 6b–8 (Tier 2) | IN PROGRESS | [stage](stages/R3/stage.md) |
+| R3 | Review: Stages 6b–8 (Tier 2) | AWAITING ACCEPTANCE | [stage](stages/R3/stage.md) |
 | 9 | D3 — persisted Job run record: the Revision each completed run used (structural) | NOT STARTED | [stage](stages/9/stage.md) |
 | 10 | D1 — one Session module for both front ends (structural) | NOT STARTED | [stage](stages/10/stage.md) |
 | 11 | C1 — LLM port: typed errors, fake, contract suite (structural) | NOT STARTED | [stage](stages/11/stage.md) |

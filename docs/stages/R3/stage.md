@@ -1,6 +1,6 @@
 # Stage R3 - Review: Stages 6b-8 (Tier 2)
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Tier: 2 - Covers: Stages 6b, 7, 8 - Target range: R2's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.
@@ -80,8 +80,76 @@ be committed in this stage.
 ## Spec tests
 None: a review stage has no acceptance folder.
 
-## Close report
+## Close report (2026-12-07)
+
+**Delivered:** The review of Stages 6b, 7 and 8 found 52 findings (4 high, 20 medium, 28 low), reported in
+`docs/reviews/R3-2026-12-06.md`. The owner triaged every one. The fixed ones were fixed test-first, one commit each.
+They close the four paths where what ran could differ from what was shown or saved:
+- old Poses and old per-run files no longer ride along in a bundle (R3-1, R3-50)
+- CLI undo refuses a state-only Revision (R3-2)
+- a CLI Rerun after a failed `new` runs the steps it never reached (R3-4)
+- a no-op `set` or ligand search no longer writes a Revision that blocks saving (R3-6)
+
+Two of the four paths are deferred to Stage 9 by the owner: an interrupted Rerun (R3-3) and a save during a run (R3-5).
+The reviewer drove one real Session sequence through both front ends: CLI, then GUI by Playwright, on a throwaway stack with local Ollama.
+Both bundles held only what their Parameters produced. The run found R3-49 to R3-52.
+
+**1. Full suite:**
+- Host tier: `python3 -m pytest -q -p no:cacheprovider` → `3197 passed, 126 skipped, 103 deselected in 425.81s`.
+- GUI tier (`mcp-docking-ui:latest`, current tree mounted) → `239 passed`.
+- Chemistry (225) and receptor (108) tiers passed on `:r3` during the review. The fixes touch no chemistry code, only a comment in `receptor.py`.
+- `docker ps` was the same before and after.
+- Spec tests: a review stage has no acceptance folder. `git diff 9716502^..HEAD -- tests/acceptance tests/characterization tests/contract evals` is empty: no frozen spec test changed.
+- `pre-commit run --all-files` passed (ruff, gitleaks, import-linter).
+- `tools/ratchet.py check --base 9716502`: ruff 106 → 106, import-linter ignores 6 → 6. `lint-imports` (2.15, container): 7 kept, 0 broken.
+- mypy 2.4.1 with `requirements.txt` (container): 61, equal to the baseline. The first close run counted 63: the R3-29 rewrite had annotated a dict with the tuple alias. Fixed in a64d2d3.
+- `tools/check_contracts.py`: all valid. `tools/ci_guard.py`: no paid provider or key.
+
+**Mutation testing:** `tools/mutate.sh --tag r3` on the 12 changed source files.
+- Whole files: 6097/10056 killed (60.6%), 2744 survived, 1090 with no tests, 125 timeouts. Almost all survivors are in code R3 did not write.
+- Scored on the lines R3 wrote (`git blame`): 24 survivors. d8f1501 kills 20 of them. I checked one mutant per line by applying it by hand; the new test fails on each.
+  - Bundle filtering: sanitised ids `|`→`&`, malformed dock entries `and`→`or`, `copytree` of a subfolder (5), the bare-suffix name `>`→`>=`.
+  - `_latest_payload`: `or`→`and`, `<`→`<=`.
+  - The `set` Revision's source label (4).
+  - The completed-run fallback in `_execute_partial_rerun` (6).
+- Equivalent (4):
+  - `kept = None` for `kept = False`: only its truth value is read.
+  - `workflow.get("services", None)` and `workflow.get("services")` (2): `process_workflow` sets `services` with `setdefault` before this line, so the default is never used.
+  - `_run_of`'s `next(..., None)` without its default: `_RUN_FILE_RE` matches only with exactly one non-empty group, so `next` always finds one.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| The save gate cannot see a run that is going or was interrupted (R3-3, R3-5) | `save_block`, `services/llm_orchestrator/interactive_session.py` | review probes | defer: Stage 9's run record is the marker the fix needs (owner) | Future Work row; Stage 9 scope; Revisit comment |
+| An LLM update with duplicate `ligand_ids` is saved unchecked (R3-49) | CLI `set` and GUI chat, LLM boundary | real CLI run with `gemma3:4b` (`['ATP', 'ATP']`) | defer to Stage 12's LLM-boundary validation (owner) | `.scratch/r3-findings/issues/01-…`; Stage 12 scope |
+| R3-51 (with R3-16): Parameter persistence | see the report | review | defer to Stage 10 (owner) | Stage 10 scope |
+| A dock whose box touches no receptor atom reports success at score 0 (R3-52) | moldina runner / dock step | real Session run | keep open; decide refuse or mark (owner) | `.scratch/r3-findings/issues/02-…` |
+| Upload accept strings and protein extensions re-state the extension sets (R3-25, rest) | `ui_nice/setup_tab.py`, `services/protein_preparer` | review | leave until the extensions change or Stage 10 touches the setup tab | Future Work row |
+| Other deferred findings, each with its home | — | review | as triaged | Triage column of `docs/reviews/R3-2026-12-06.md` |
+| 2744 surviving mutants in older code of the 12 files (e.g. `process_workflow`, `_write_bundle_contents`, `MoldinaRunner._run_claimed`) | those files | `tools/mutate.sh` | leave: not R3's code; Stage 10 rewrites the Session paths | this report |
+| Known flaky tests (r2-findings/01, stage8-findings/01) | — | did not recur in the R3 runs | leave open | their issue files |
+
+**3. Docs updated:** each fix commit updated its own docs:
+- `docs/LLM_ORCHESTRATION.md`: undo, bundle contents and per-run files, Ctrl+C, `input_renames`.
+- `VERBOSITY_LEVELS.md`, `GUI_GUIDE.md`, README, `docs/architecture.md`, `contracts/moldina-runner.md`.
+- `docs/plan.md`, and the scopes of Stages 9, 10, 12, 13, 14, 15, 20 and 22.
+
+Sweep at close: no stale reference to a renamed or removed symbol. `INPUT_MODES` in `ui/core/state.py` is still the intended name; only the duplicate in `setup_tab` was renamed. GLOSSARY: the Partial entry.
+
+**4. Acceptance run sheet:** a review stage has no `acceptance.md`. Its exit criteria are the report, the triage and the mechanical runs, all recorded in `docs/reviews/R3-2026-12-06.md`. That includes the real Session sequence table, which the owner can repeat.
+
+**5. Real-data example:** none: a review stage adds no behaviour. The real Session run took its place; its outcome and files on disk are in the review report.
+
+**6. Secrets scan:**
+- gitleaks 8.18 `detect --log-opts="9716502^..HEAD"`: 26 commits, no leaks. The stage has no `stage-R3-start` tag: `/review-stage` opened it at 9716502.
+- The keyword grep over the diff found only prose and test names. `.env` is ignored.
+
+**7. Commits in this stage:** see `git log --oneline 9716502^..HEAD` (listed in the handover).
+
+Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
 
 ## Delivered
+A review report with 52 triaged findings; the fixed ones were committed test-first; the four Q2 paths were closed or deferred with a home (R3-3/R3-5 to Stage 9); one real Session sequence was run through both front ends; mutation survivors on the lines R3 wrote were killed or shown equivalent.

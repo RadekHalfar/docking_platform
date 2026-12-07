@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from services.llm_orchestrator.interactive_session import start_job
+from services.llm_orchestrator.rerun_planner import describe_rerun_plan  # noqa: F401 -- re-exported for ui_nice
 from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, with_default_parameters
 from ui.core.form import FormError, clear_box_picker_state, sync_form_into_params

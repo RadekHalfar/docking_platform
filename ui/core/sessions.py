@@ -19,6 +19,7 @@ from typing import Optional
 
 from common.file_io import load_json_dict_or_none
 from services.llm_orchestrator.interactive_session import NoParametersError, save_block
+from services.llm_orchestrator.job_comparator import compare_jobs  # noqa: F401 -- re-exported for ui_nice
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager, describe_revision
 from ui.core.form import (

@@ -205,3 +205,14 @@ class TestSurvivorsMutationTestingFound:
         assert "job 1 — receptor version 2" in warning, warning
         assert "job 2 — receptor before versioning" in warning, warning
         assert "job 0" not in warning and "job 3" not in warning, warning
+
+    def test_the_whole_warning(self):
+        acid = with_ligand({**V2, "ph": 6.5}, {**LIGAND_V2, "ph": 6.5})
+        none = with_ligand(V2, LIGAND_PRE)
+
+        assert comparison_preparation_warning(_comparison(acid, none, jobs=["acid", "old"])) == (
+            "⚠ These runs used different receptor and ligand preparations, so their affinities are not comparable: "
+            "acid — receptor version 2 (meeko_polymer, amber, pH 6.5), "
+            "ligand version 2 (meeko, gasteiger, dimorphite-dl, pH 6.5); "
+            "old — receptor version 2 (meeko_polymer, amber), ligand before versioning (meeko, no charges)."
+        )

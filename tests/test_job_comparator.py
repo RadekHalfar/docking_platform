@@ -343,8 +343,7 @@ class TestPreparationLookupPrecisely:
                    "ph_method": None},
     }
 
-    def test_only_the_first_receptor_is_described(self):
-        """A batch's receptors all come from one pipeline, so the first one speaks for it."""
+    def test_receptors_prepared_differently_are_all_described(self):
         entry = self._compare(
             {
                 "prepare_protein": {
@@ -357,8 +356,27 @@ class TestPreparationLookupPrecisely:
             }
         )
 
-        assert entry["method"] == "meeko_polymer"
-        assert entry["charges"] == "amber"
+        assert entry["method"] == "manual_rigid + meeko_polymer"
+        assert entry["charges"] == "amber + none"
+
+    @pytest.mark.parametrize("entry, ph", [
+        ({"ph_applied": True, "preparation_params": {"ph": 7.4}}, 7.4),
+        ({"ph_applied": True, "preparation_params": {"ph": 7}}, 7.0),
+        ({"ph_applied": False, "preparation_params": {"ph": 7.4}}, None),
+        ({"ph_applied": "yes", "preparation_params": {"ph": 7.4}}, None),
+        ({"ph_applied": True, "preparation_params": {}}, None),
+        ({"ph_applied": True}, None),
+        ({"preparation_params": {"ph": 7.4}}, None),
+    ])
+    def test_the_ph_is_the_one_that_was_applied(self, entry, ph):
+        side = self._compare({"prepare_ligands": {"prepared_ligands": [entry]}})["ligand"]
+
+        assert side.get("ph") == ph and ("ph" in side) is (ph is not None)
+
+    def test_a_whole_number_ph_mixes_as_a_decimal(self):
+        entries = [{"ph_applied": True, "preparation_params": {"ph": ph}} for ph in (7, 7.0, 6.5)]
+
+        assert self._compare({"prepare_protein": {"prepared_proteins": entries}})["ph"] == "6.5 + 7.0"
 
 
 class TestAResultsFileMissingItsResultsKey:

@@ -106,9 +106,5 @@ ignore_imports =
     ui_nice.chat_drawer -> services.llm_orchestrator.workflow_llm_parser
     # R0-A1: results tab imports SAVED_RESULTS_DIRNAME directly
     ui_nice.results_tab -> services.llm_orchestrator.interactive_session
-    # R0-A1: sessions tab runs compare_jobs directly
-    ui_nice.sessions_tab -> services.llm_orchestrator.job_comparator
     # R0-A1: settings dialog imports the NO_LLM_PROVIDER constant (whole-package exemption)
     ui_nice.settings_dialog -> services.llm_orchestrator
-    # R0-A1: setup tab calls describe_rerun_plan directly
-    ui_nice.setup_tab -> services.llm_orchestrator.rerun_planner

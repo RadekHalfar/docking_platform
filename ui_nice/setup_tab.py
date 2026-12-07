@@ -23,7 +23,6 @@ from typing import Any, Callable, Optional, Sequence
 from nicegui import run, ui
 
 from common.docking_algorithm import DOCKING_ALGORITHMS, docking_algorithm_label
-from services.llm_orchestrator.rerun_planner import describe_rerun_plan
 from ui.core import form, results_view, run_control, uploads
 from ui.core.state import INPUT_MODE_LABELS
 from ui.job_history import JOB_NAME_MAX_CHARS
@@ -397,7 +396,7 @@ class SetupView:
     def _sync_redock_dialog(self) -> None:
         pending = self.state.pending_rerun
         if pending:
-            self.redock_plan.set_text(describe_rerun_plan(pending["steps"]))
+            self.redock_plan.set_text(run_control.describe_rerun_plan(pending["steps"]))
             if not self.redock_dialog.value:
                 self.redock_dialog.open()
         elif self.redock_dialog.value:

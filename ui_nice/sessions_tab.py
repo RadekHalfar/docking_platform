@@ -32,8 +32,8 @@ from typing import Callable, Optional
 
 from nicegui import background_tasks, run, ui
 
-from services.llm_orchestrator.job_comparator import compare_jobs
 from ui.core import results_view, run_control, sessions
+from ui.core.sessions import compare_jobs
 from ui.core.state import reply
 from ui.job_history import JOB_NAME_MAX_CHARS
 from ui_nice.controller import DELETING, PageController

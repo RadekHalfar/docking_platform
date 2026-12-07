@@ -89,10 +89,28 @@ def _affinities(data: Dict[str, Any], label: str, warnings: List[str]) -> Dict[s
     return affinities
 
 
-def _side_of(
-    step: Dict[str, Any], entries_key: str, *, with_ph: bool = False
-) -> Dict[str, Any]:
-    """One preparation step's identity: its version, converter, charge model and pH method.
+def _value_of(values: List[Any]) -> Any:
+    """What a Job's entries say about one field: their value when they agree,
+    else their distinct values as text, sorted and joined with " + "."""
+    if not values:
+        return None
+    if all(value == values[0] for value in values):
+        return values[0]
+    return " + ".join(sorted({"none" if value is None else str(value) for value in values}))
+
+
+def _ph_of(entry: Dict[str, Any]) -> Any:
+    """The pH a prepared entry was protonated at; None when none was applied."""
+    params = entry.get("preparation_params")
+    if entry.get("ph_applied") is not True or not isinstance(params, dict):
+        return None
+    ph = params.get("ph")
+    return float(ph) if isinstance(ph, int) else ph
+
+
+def _side_of(step: Any, entries_key: str, fields: Dict[str, str]) -> Dict[str, Any]:
+    """One preparation step's identity: its version, the *fields* (name: entry
+    key) of all its prepared entries, and the pH, left out when none was applied.
 
     Read from the step result rather than the run's timestamp, because
     `workflow_results.json` merges steps across runs and can hold a `prepare_protein` or
@@ -103,15 +121,15 @@ def _side_of(
     """
     if not isinstance(step, dict):
         step = {}
-    entries = step.get(entries_key)
-    first = entries[0] if isinstance(entries, list) and entries and isinstance(entries[0], dict) else {}
-    side = {
-        "version": step.get("preparation_version", first.get("preparation_version")),
-        "method": first.get("conversion_method"),
-        "charges": first.get("charges"),
-    }
-    if with_ph:
-        side["ph_method"] = first.get("ph_method")
+    listed = step.get(entries_key)
+    entries = [e for e in listed if isinstance(e, dict)] if isinstance(listed, list) else []
+    version = _value_of([e.get("preparation_version") for e in entries])
+    side = {"version": step.get("preparation_version", version)}
+    for name, key in fields.items():
+        side[name] = _value_of([e.get(key) for e in entries])
+    ph = _value_of([_ph_of(e) for e in entries])
+    if ph is not None:
+        side["ph"] = ph
     return side
 
 
@@ -125,11 +143,12 @@ def _preparation_of(data: Dict[str, Any]) -> Dict[str, Any]:
     use `.get()` for both, since a comparison dict may carry no ligand key at all.
     """
     steps = _steps(data)
-    receptor = _side_of(steps.get("prepare_protein") or {}, "prepared_proteins")
+    fields = {"method": "conversion_method", "charges": "charges"}
+    receptor = _side_of(steps.get("prepare_protein"), "prepared_proteins", fields)
     # The ligand side carries its pH method: a ligand protonated by a different method is
     # a different molecule to the docking engine.
     ligand = _side_of(
-        steps.get("prepare_ligands") or {}, "prepared_ligands", with_ph=True
+        steps.get("prepare_ligands"), "prepared_ligands", {**fields, "ph_method": "ph_method"}
     )
     return {**receptor, "ligand": ligand}
 
@@ -147,6 +166,79 @@ def preparation_of_job(job_dir: Any) -> Optional[Dict[str, Any]]:
     return _preparation_of(data)
 
 
+def _describe_preparation(side: Any) -> str:
+    """One side of one job's preparation, in words."""
+    side = side if isinstance(side, dict) else {}
+    version = side.get("version")
+    parts = [side.get("method") or "unknown method", side.get("charges") or "no charges"]
+    if side.get("ph_method"):
+        parts.append(str(side["ph_method"]))
+    if side.get("ph") is not None:
+        parts.append(f"pH {side['ph']}")
+    label = f"version {version}" if version else "before versioning"
+    return f"{label} ({', '.join(map(str, parts))})"
+
+
+def _receptor_side(entry: Any) -> Any:
+    """The receptor's keys, which live at the top of the entry."""
+    if not isinstance(entry, dict):
+        return entry
+    return {key: entry.get(key) for key in ("version", "method", "charges", "ph")}
+
+
+def _ligand_side(entry: Any) -> Any:
+    """The ligand's keys, nested under `"ligand"`; absent from a comparison built without
+    ligand preparation data."""
+    if not isinstance(entry, dict):
+        return None
+    side = entry.get("ligand")
+    return side if isinstance(side, dict) else None
+
+
+#: The two sides a comparison can differ on, each named as the warning names it.
+_PREPARATION_SIDES = (("receptor", _receptor_side), ("ligand", _ligand_side))
+
+
+def preparation_warning(comparison: Dict[str, Any]) -> Optional[str]:
+    """The caveat for a comparison whose jobs were not prepared the same way, or None.
+
+    Each preparation version changes every affinity the pipeline produces, so runs
+    prepared by different versions or methods are not comparable even though both are
+    kcal/mol. The warning names the side that
+    differs, because "the ligands were protonated differently" and "the receptor was
+    built differently" send a reader to different places.
+
+    Two runs of the same pipeline give identical sides and are not warned about, and a
+    comparison built without preparation data at all is left alone.
+
+    Returns plain text: a front end that shows it as HTML escapes it itself.
+    """
+    preparation = comparison.get("preparation")
+    if not preparation or len(preparation) < 2:
+        return None
+
+    differing = []
+    for name, read in _PREPARATION_SIDES:
+        sides = [read(entry) for entry in preparation]
+        if any(side != sides[0] for side in sides[1:]):
+            differing.append((name, sides))
+    if not differing:
+        return None
+
+    jobs = comparison.get("jobs") or [f"job {index + 1}" for index in range(len(preparation))]
+    described = "; ".join(
+        f"{job} — "
+        + ", ".join(f"{name} {_describe_preparation(sides[index])}"
+                    for name, sides in differing)
+        for index, job in enumerate(jobs)
+    )
+    sides = " and ".join(name for name, _ in differing)
+    return (
+        f"⚠ These runs used different {sides} preparations, so their affinities are "
+        f"not comparable: {described}."
+    )
+
+
 def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
     """
     Compare binding affinities across multiple completed job runs.
@@ -160,8 +252,10 @@ def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
                    basename appended, so every column is distinct),
           "algorithms": docking_algorithm per job, aligned with "jobs",
           "preparation": per job, aligned with "jobs": the receptor's
-                   {version, method, charges} with the ligand's
-                   {version, method, charges, ph_method} under "ligand". A run
+                   {version, method, charges, ph} with the ligand's
+                   {version, method, charges, ph_method, ph} under "ligand"
+                   ("ph" only where a pH was applied; a field the job's
+                   entries disagree on joins their values). A run
                    from before either fix reads as version None on that side,
                    so a cross-version comparison is visible whichever side
                    changed,

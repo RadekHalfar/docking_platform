@@ -6,6 +6,7 @@ import logging
 from typing import Any, Dict
 
 from common.docking_algorithm import docking_algorithm_label
+from services.llm_orchestrator.job_comparator import preparation_warning as comparison_preparation_warning
 
 logger = logging.getLogger(__name__)
 
@@ -75,80 +76,6 @@ def build_comparison_dataframe(comparison: Dict[str, Any]):
         comparison["affinities"],
         index=comparison["ligands"],
         columns=comparison["jobs"],
-    )
-
-
-def _describe_preparation(side: Any) -> str:
-    """One side of one job's preparation, in words."""
-    side = side if isinstance(side, dict) else {}
-    version = side.get("version")
-    parts = [side.get("method") or "unknown method", side.get("charges") or "no charges"]
-    if side.get("ph_method"):
-        parts.append(str(side["ph_method"]))
-    label = f"version {version}" if version else "before versioning"
-    return f"{label} ({', '.join(parts)})"
-
-
-def _receptor_side(entry: Any) -> Any:
-    """The receptor's keys, which live at the top of the entry: a comparison dict built by
-    hand carries these three and nothing else."""
-    if not isinstance(entry, dict):
-        return entry
-    return {key: entry.get(key) for key in ("version", "method", "charges")}
-
-
-def _ligand_side(entry: Any) -> Any:
-    """The ligand's keys, nested under `"ligand"`; absent from a comparison built without
-    ligand preparation data."""
-    if not isinstance(entry, dict):
-        return None
-    side = entry.get("ligand")
-    return side if isinstance(side, dict) else None
-
-
-#: The two sides a comparison can differ on, each named as the warning names it.
-_PREPARATION_SIDES = (("receptor", _receptor_side), ("ligand", _ligand_side))
-
-
-def comparison_preparation_warning(comparison: Dict[str, Any]) -> str | None:
-    """The caveat for a comparison whose jobs were not prepared the same way, or None.
-
-    Each preparation version changes every affinity the pipeline produces, so runs
-    prepared by different versions or methods are not comparable even though both are
-    kcal/mol. The warning names the side that
-    differs, because "the ligands were protonated differently" and "the receptor was
-    built differently" send a reader to different places.
-
-    Two runs of the same pipeline give identical sides and are not warned about, and a
-    comparison built without preparation data at all is left alone -- the `.get()`
-    convention this module already uses for `algorithms`.
-
-    Returns plain text: `build_comparison_html` escapes it for the table, and the GUI
-    label escapes it itself, so pre-escaping here would double-encode.
-    """
-    preparation = comparison.get("preparation")
-    if not preparation or len(preparation) < 2:
-        return None
-
-    differing = []
-    for name, read in _PREPARATION_SIDES:
-        sides = [read(entry) for entry in preparation]
-        if any(side != sides[0] for side in sides[1:]):
-            differing.append((name, sides))
-    if not differing:
-        return None
-
-    jobs = comparison.get("jobs") or [f"job {index + 1}" for index in range(len(preparation))]
-    described = "; ".join(
-        f"{job} — "
-        + ", ".join(f"{name} {_describe_preparation(sides[index])}"
-                    for name, sides in differing)
-        for index, job in enumerate(jobs)
-    )
-    sides = " and ".join(name for name, _ in differing)
-    return (
-        f"⚠ These runs used different {sides} preparations, so their affinities are "
-        f"not comparable: {described}."
     )
 
 

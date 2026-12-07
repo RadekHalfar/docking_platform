@@ -1,7 +1,8 @@
 # Stage 10 — D1: one Session module for both front ends
 
-Status: AWAITING APPROVAL
+Status: DONE (2026-12-07)
 Acceptance amended 2026-12-07: the import-exception check (EC10) allows any subset of the four exceptions, as later stages remove them (owner, /amend-acceptance 10).
+Design re-approved 2026-12-07 (owner: /approve-stage 10 after the amendment; nothing to build, the amended check passes, so the stage returns to DONE).
 
 Design approved 2026-12-07 (owner, no changes requested).
 

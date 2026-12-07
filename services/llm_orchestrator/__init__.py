@@ -6,7 +6,15 @@ Uses pluggable LLM providers to parse user input and coordinate MCP services.
 """
 
 from .orchestrator import WorkflowOrchestrator
-from .llm_base import BaseLLMClient
+from .llm_base import (
+    BaseLLMClient,
+    LLMError,
+    LLMTransportError,
+    LLMAuthError,
+    LLMRequestError,
+    LLMResponseError,
+    LLMEmptyResponseError,
+)
 from .llm_adapters import (
     OllamaAdapter,
     OpenAIAdapter,
@@ -55,6 +63,12 @@ __all__ = [
     'describe_rerun_plan',
     'missing_required_params',
     'BaseLLMClient',
+    'LLMError',
+    'LLMTransportError',
+    'LLMAuthError',
+    'LLMRequestError',
+    'LLMResponseError',
+    'LLMEmptyResponseError',
     'OllamaAdapter',
     'OpenAIAdapter',
     'AnthropicAdapter',

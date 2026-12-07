@@ -1,46 +1,81 @@
 """
-LLM base interface.
+The LLM port.
 
-Defines a provider-agnostic contract for all LLM adapters.
+What every LLM client promises, and the errors it raises, without any HTTP.
+The adapters are in ``llm_adapters``, the in-memory fakes in ``llm_fake``.
 """
 from abc import ABC, abstractmethod
-from typing import Optional
+from typing import Callable, Optional
 
-from common.http_retry import build_llm_retry_session
+# Called with (status, completed bytes, total bytes) while a model downloads.
+ProgressCallback = Callable[[str, int, int], None]
 
-# Default per-request timeout (seconds) for adapters that don't override it.
-# Cloud-hosted providers with slower/larger models (e.g. MetaCentrum) pass a
-# higher value explicitly -- see MetaCentrumAdapter in llm_adapters.py.
-DEFAULT_LLM_TIMEOUT_SECONDS = 120.0
+
+class LLMError(RuntimeError):
+    """An LLM provider did not give a usable reply."""
+
+
+class LLMTransportError(LLMError):
+    """The provider is unreachable, timed out or is broken (HTTP 5xx)."""
+
+
+class LLMAuthError(LLMError):
+    """The provider refused the API key (HTTP 401 or 403)."""
+
+
+class LLMRequestError(LLMError):
+    """The provider refused the request, or the request could not be sent."""
+
+
+class LLMResponseError(LLMError):
+    """The provider's reply is not what its API promises."""
+
+
+class LLMEmptyResponseError(LLMError):
+    """The provider replied with no text."""
 
 
 class BaseLLMClient(ABC):
-    """Abstract base class for provider-specific LLM clients."""
+    """One model of one LLM provider."""
 
-    def __init__(
-        self,
-        endpoint: str,
-        model: str,
-        api_key: Optional[str] = None,
-        timeout: float = DEFAULT_LLM_TIMEOUT_SECONDS,
-    ):
+    def __init__(self, endpoint: str, model: str):
         self.endpoint = endpoint
         self.model = model
-        self.api_key = api_key
-        self.timeout = timeout
-        # Retries connection failures/read timeouts/transient 5xx with
-        # backoff -- see common/http_retry.py for why LLM calls can afford
-        # a more liberal retry policy than MCP tool calls.
-        self._session = build_llm_retry_session()
 
     @abstractmethod
-    def generate(self, prompt: str, system: str = None, temperature: float = 0.1) -> str:
-        """Generate text from the model."""
+    def generate(self, prompt: str, system: Optional[str] = None, temperature: float = 0.1) -> str:
+        """The model's reply: non-blank text, exactly as the provider sent it.
+
+        Raises LLMError."""
 
     @abstractmethod
     def check_health(self) -> bool:
-        """Check if the provider endpoint is healthy."""
+        """Whether the provider answers. Never raises."""
 
     @abstractmethod
     def list_models(self) -> list[str]:
-        """List available models for the provider."""
+        """The provider's models, [] on any failure. Never raises."""
+
+
+class ModelServer(ABC):
+    """A server whose models can be downloaded."""
+
+    @abstractmethod
+    def installed_models(self, *, timeout: float = 3.0) -> Optional[list[str]]:
+        """The sorted names of the installed models.
+
+        [] when there are none, and None when the server cannot be reached
+        or does not answer like a model server -- so a caller can tell
+        "nothing downloaded" from "isn't running". Never raises."""
+
+    @abstractmethod
+    def pull_model(
+        self,
+        name: str,
+        *,
+        on_progress: Optional[ProgressCallback] = None,
+        should_cancel: Optional[Callable[[], bool]] = None,
+    ) -> bool:
+        """Download model *name*: True when finished, False when cancelled.
+
+        Raises LLMError."""

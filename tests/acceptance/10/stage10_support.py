@@ -86,6 +86,7 @@ def ligand(ph: Any = 7.4, **fields: Any) -> dict:
             "ph_applied": True, "ph_method": "dimorphite-dl", "preparation_params": {"ph": ph}, **fields}
 
 
-def protein(**fields: Any) -> dict:
+def protein(ph: Any = 7.4, **fields: Any) -> dict:
+    """A prepared-receptor entry as docs/contracts/protein-preparer.md describes it."""
     return {"id": "6LU7", "preparation_version": 2, "conversion_method": "meeko_polymer", "charges": "amber",
-            "ph_applied": True, "ph_method": "propka", "preparation_params": {"ph": 7.4}, **fields}
+            "ph_applied": True, "ph_method": "propka", "preparation_params": {"ph": ph}, **fields}

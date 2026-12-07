@@ -56,15 +56,17 @@ def test_run_outcome(row):
 
     assert isinstance(outcome, step_outcome.RunOutcome) and isinstance(outcome.verdict, step_outcome.RunVerdict)
     assert (outcome.verdict, outcome.errors) == (verdict, errors)
-    assert isinstance(outcome.notes, tuple)
+    assert outcome.notes == tuple(step_outcome.outcome_notes(results))
 
 
-def test_the_notes_of_a_completed_run_are_its_outcome_notes():
-    results = {"status": "completed", "results": DOCK_FAILED}
+@pytest.mark.parametrize("status, error", [
+    ("completed", None), ("cancelled", None), ("failed", None), ("lost", None), (None, None), ("failed", "boom")])
+def test_the_notes_are_the_runs_outcome_notes_however_it_ended(status, error):
+    """Public interface: "`notes` is always `outcome_notes(results)`, however the run ended"."""
+    results = {"status": status, "results": DOCK_FAILED}
 
-    notes = step_outcome.run_outcome(results).notes
+    notes = step_outcome.run_outcome(results, error).notes
     assert notes == tuple(step_outcome.outcome_notes(results)) and len(notes) == 1 and "no atoms" in notes[0]
-    assert step_outcome.run_outcome({"status": "completed"}).notes == ()
 
 
 def test_the_verdicts_are_one_enum():
@@ -89,6 +91,9 @@ def _compare(capsys, dirs):
 
 
 P, L = [protein()], [ligand()]
+#: A ligand supplied as a PDBQT file: prepared by nobody here, at no pH.
+SUPPLIED = [ligand(conversion_method="provided", charges="unknown", ph_applied=False, ph_method=None,
+                   preparation_params={})]
 OLD_P, OLD_L = {"id": "6LU7", "conversion_method": "manual_rigid"}, {"id": "ATP", "conversion_method": "meeko"}
 
 DIFFERENT = {
@@ -104,6 +109,10 @@ DIFFERENT = {
     "only the second ligand's pH": ([([ligand(), ligand()], P), ([ligand(), ligand(6.5)], P)], "ligand"),
     "only the second receptor's method": (
         [(L, [protein(), protein()]), (L, [protein(), protein(conversion_method="manual_rigid")])], "receptor"),
+    "another receptor pH, ligands supplied": ([(SUPPLIED, [protein(6.5)]), (SUPPLIED, P)], "receptor"),
+    "receptor pH applied or not": ([(SUPPLIED, P), (SUPPLIED, [protein(ph_applied=False)])], "receptor"),
+    "only the second receptor's pH": ([(L, [protein(), protein()]), (L, [protein(), protein(6.5)])], "receptor"),
+    "another pH for both": ([([ligand(6.5)], [protein(6.5)]), (L, P)], "receptor and ligand"),
     "only the third job": ([(L, P), (L, P), ([ligand(6.5)], P)], "ligand"),
 }
 
@@ -114,7 +123,8 @@ ALIKE = {
     "another pH that was not applied": [([ligand(6.5, ph_applied=False)], P), ([ligand(7.4, ph_applied=False)], P)],
     "the same mix in another order": [
         ([ligand(), ligand(conversion_method="openbabel")], P), ([ligand(conversion_method="openbabel"), ligand()], P)],
-    "the receptor's pH (out of scope)": [(L, P), (L, [protein(preparation_params={"ph": 6.5})])],
+    "another receptor pH that was not applied": [
+        (SUPPLIED, [protein(6.5, ph_applied=False)]), (SUPPLIED, [protein(7.4, ph_applied=False)])],
     "older jobs": [([OLD_L], [OLD_P]), ([OLD_L], [OLD_P])],
     "nothing prepared": [([], []), ([], [])],
 }
@@ -147,33 +157,60 @@ def test_two_ligand_ph_values_are_both_named(tmp_path, capsys):
     assert "pH 6.5" in warning and "pH 7.4" in warning
 
 
-def test_the_ligand_side_gains_its_ph_and_every_side_keeps_its_keys(tmp_path):
-    dirs = _jobs(tmp_path, (L, P), ([ligand(ph_applied=False)], P), ([OLD_L], P))
+def test_two_receptor_ph_values_are_both_named_and_the_ligands_are_not(tmp_path, capsys):
+    """EC7: "So are two Jobs whose receptors were, with ligands supplied already prepared; that
+    warning names the receptor side only"."""
+    warning, _out = _compare(capsys, _jobs(tmp_path, (SUPPLIED, [protein(6.5)]), (SUPPLIED, P)))
+
+    assert "pH 6.5" in warning and "pH 7.4" in warning
+    assert "receptor" in warning and "ligand" not in warning
+
+
+def test_both_sides_gain_their_ph_and_keep_their_keys(tmp_path):
+    """Public interface: the receptor's `ph` at the top level, the ligand's under `ligand`; "the key
+    is absent when no entry of that side had a pH applied"."""
+    dirs = _jobs(tmp_path, ([ligand(6.5)], P), ([ligand(ph_applied=False)], [protein(ph_applied=False)]),
+                 ([OLD_L], [OLD_P]), (SUPPLIED, P))
 
     entries = compare_jobs(dirs)["preparation"]
 
     assert entries[0] == {
-        "version": 2, "method": "meeko_polymer", "charges": "amber",
-        "ligand": {"version": 2, "method": "meeko", "charges": "gasteiger", "ph_method": "dimorphite-dl", "ph": 7.4}}
-    assert [entry["ligand"]["ph"] for entry in entries[1:]] == [None, None]
+        "version": 2, "method": "meeko_polymer", "charges": "amber", "ph": 7.4,
+        "ligand": {"version": 2, "method": "meeko", "charges": "gasteiger", "ph_method": "dimorphite-dl", "ph": 6.5}}
+    assert [("ph" in entry, "ph" in entry["ligand"]) for entry in entries[1:]] == [
+        (False, False), (False, False), (True, False)]
 
 
 def test_values_the_entries_of_one_job_disagree_on_are_joined(tmp_path):
     """Public interface: "their distinct values as text, sorted and joined with ` + `"."""
     mixed = [ligand(7.4, conversion_method="openbabel"), ligand(6.5), ligand(7.4)]
 
-    side = compare_jobs(_jobs(tmp_path, (mixed, P)))["preparation"][0]["ligand"]
+    entry = compare_jobs(_jobs(tmp_path, (mixed, [protein(7.4), protein(6.5)])))["preparation"][0]
 
+    side = entry["ligand"]
     assert (side["method"], side["ph"], side["charges"]) == ("meeko + openbabel", "6.5 + 7.4", "gasteiger")
+    assert (entry["method"], entry["ph"]) == ("meeko_polymer", "6.5 + 7.4")
 
 
+def test_no_value_among_values_that_disagree_reads_none(tmp_path):
+    """Public interface: "(no value reads `none`)"."""
+    ligands = [ligand(charges=None, ph_method=None, ph_applied=False), ligand()]
+
+    entry = compare_jobs(_jobs(tmp_path, (ligands, [protein(ph_applied=False), protein()])))["preparation"][0]
+
+    side = entry["ligand"]
+    assert (side["charges"], side["ph_method"], side["ph"]) == ("gasteiger + none", "dimorphite-dl + none", "7.4 + none")
+    assert entry["ph"] == "7.4 + none"
+
+
+@pytest.mark.parametrize("step, key", [("prepare_ligands", "prepared_ligands"), ("prepare_protein", "prepared_proteins")])
 @pytest.mark.parametrize("entries", ["x", [None, "x", 3], [ligand(preparation_params=None)], [ligand(preparation_params=[])]])
-def test_a_damaged_preparation_is_still_compared(tmp_path, entries):
+def test_a_damaged_preparation_is_still_compared(tmp_path, entries, step, key):
     """Q2, as Stage 6b's tolerant readers: a malformed entry never fails the Comparison."""
     job = write_results(tmp_path, "job_a", ["placeholder"], P)
     path = job / "workflow_results.json"
     data = read(path)
-    data["results"]["prepare_ligands"]["prepared_ligands"] = entries
+    data["results"][step][key] = entries
     path.write_text(json.dumps(data))
 
     comparison = compare_jobs([str(job), *_jobs(tmp_path / "other", (L, P))])
@@ -188,14 +225,16 @@ def test_the_warning_is_decided_once_in_the_job_comparator():
 
 
 def test_a_saved_bundles_preparation_is_the_comparisons_entry(tmp_path):
-    """EC7: "a saved bundle's `preparation` equals the Comparison's entry for that Job"."""
+    """EC7: "a saved bundle's `preparation` equals the Comparison's entry for that Job"; it gains
+    `preparation.ph` and `preparation.ligand.ph`."""
     job = write_results(tmp_path, "job_a", [ligand(), ligand(6.5, conversion_method="openbabel")], P)
 
     result = save_results_bundle(job, "trial", "all", 1, {})
 
     metadata = read(tmp_path / "job_a" / "saved_results" / "trial" / "metadata.json")
     assert result["success"] and metadata["preparation"] == compare_jobs([str(job)])["preparation"][0]
-    assert metadata["preparation"]["ligand"]["ph"] == "6.5 + 7.4" and metadata["preparation_version"] == 2
+    assert metadata["preparation"]["ligand"]["ph"] == "6.5 + 7.4" and metadata["preparation"]["ph"] == 7.4
+    assert metadata["preparation_version"] == 2
 
 
 # ---------------------------------------------------------------------------

@@ -208,6 +208,35 @@ def test_a_cli_rerun_that_did_not_complete_is_never_announced_as_successful(cli,
     assert cli.pending == {"center"}
 
 
+@pytest.mark.parametrize("run", ["first run", "rerun"])
+@pytest.mark.parametrize("status, worded", [
+    ("cancelled", "cancelled"),
+    ("failed", "unknown error"),
+    ("lost", "the run ended with status 'lost'."),
+    (None, "the run ended with status None."),
+])
+def test_both_cli_summaries_word_an_ending_without_errors_as_run_outcome_does(cli, status, worded, run):
+    """Goal check 5: "Both CLI summaries word an ending without errors as `run_outcome` does"; its
+    notes are listed however the run ended."""
+    dock = {"status": "partial", "failed_ligands": [{"ligand_id": "HEM", "error": "no atoms"}]}
+
+    def ended(_workflow, job_id=None, state_manager=None):
+        return {"job_id": job_id, "services_executed": ALL_STEPS[:3], "results": {"dock": dock}, "errors": [],
+                **({} if status is None else {"status": status})}
+
+    if run == "rerun":
+        cli.start()
+        cli.change(center=NEW_CENTER)
+        cli.orchestrator.execute_workflow = ended
+        value, out = cli.dispatch({"intent": "rerun_steps", "name": None}, "rerun", "y")
+    else:
+        cli.orchestrator.execute_workflow = ended
+        value, out = cli_new(cli)
+
+    assert value is False and worded in out and "HEM: no atoms" in out, out
+    assert "successfully" not in out and "completed with warnings" not in out, out
+
+
 def test_a_step_a_cli_rerun_did_not_finish_no_longer_counts_as_executed(cli):
     """Goal check 5: "a Step it was asked for and did not finish no longer counts as executed"."""
     cli.start()

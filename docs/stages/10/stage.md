@@ -19,7 +19,7 @@ two copies can no longer drift (CF-9).
   the Comparison's cross-preparation verdict moved from `ui/results.py` into `compare_jobs`
   with one provenance reader shared with the saved bundle (R1-8, R1-11, deepening candidate
   R1-A-1; owner 2026-12-03). It reads every entry rather than the first and compares the
-  ligand pH value as well as its method.
+  ligand pH value as well as its method, and the receptor's pH value (owner, 2026-12-07).
 - Carried in from R3 (`docs/reviews/R3-2026-12-06.md`, owner 2026-12-06): starting a new Job
   (R3-21: build the state manager, checkpoint, start, discard on failure, activate) and the run
   verdict (R3-18: one `run_outcome(results)` in `step_outcome`) join the Session module; the save
@@ -40,7 +40,8 @@ two copies can no longer drift (CF-9).
 ## Goal check
 Both front ends decide as before, with these intended differences:
 1. The CLI's `compare` warns about different preparations, as the GUI does (R1-8).
-2. A Comparison is stricter: it looks at every prepared entry, and at the ligand pH value (R1-11).
+2. A Comparison is stricter: it looks at every prepared entry, and at the pH value of
+   the ligands and the receptor (R1-11; receptor: owner, 2026-12-07).
 3. No front end writes `docking_box.json` into the Job folder (R3-51; R3-16 goes with it).
 4. A Parameters change or ligand choice in the CLI drops an older GUI draft, as a GUI change does.
    Today the GUI's next Load prefers that older draft and hides the CLI's change.
@@ -80,7 +81,9 @@ Both front ends decide as before, with these intended differences:
   exactly the five.
 - EC7. **Comparison.** For Jobs prepared differently, `nlp_orchestrator.py compare` prints the
   warning text the GUI shows for the same folders; for alike Jobs neither warns. Two Jobs whose
-  ligands were protonated at pH 6.5 and 7.4 are warned about, naming both. A difference only in
+  ligands were protonated at pH 6.5 and 7.4 are warned about, naming both. So are two Jobs whose
+  receptors were, with ligands supplied already prepared; that warning names the receptor side
+  only. A pH that was not applied does not count. A difference only in
   a second or later ligand's preparation is warned about. The warning is decided in
   `job_comparator`, and a saved bundle's `preparation` equals the Comparison's entry for that Job.
 - EC8. **Geometry.** Both front ends read a receptor's centre and box through
@@ -194,8 +197,8 @@ Wording maps, keyed by `SaveBlockCode`: `nlp_orchestrator.SAVE_REFUSALS`,
 
 `services/llm_orchestrator/job_comparator.py`: `preparation_warning(comparison) -> Optional[str]`,
 also importable as `ui.results.comparison_preparation_warning`. Each preparation side keeps its
-keys; the ligand side gains `ph` (the entry's `preparation_params.ph` when `ph_applied` is true,
-else None), worded `pH 7.4` in the warning. Where a Job's entries disagree on a field, it is their
+keys; both sides gain `ph`, the receptor's at the top level and the ligand's under `ligand` (the entry's `preparation_params.ph` when `ph_applied` is true; the
+key is absent when no entry of that side had a pH applied), worded `pH 7.4` in the warning. Where a Job's entries disagree on a field, it is their
 distinct values as text, sorted and joined with ` + ` (no value reads `none`). The CLI prints the warning on its own line.
 
 `common/pdb_geometry.py`: `read_protein_geometry(path) -> (center, box_size)`; raises OSError or
@@ -224,7 +227,7 @@ Job folder: local-substitutable, used directly on temp dirs. Everything else is 
 No.
 
 ### Data shapes and contract changes
-Additive: a saved bundle's `metadata.json` gains `preparation.ligand.ph`. The Job folder no longer
+Additive: a saved bundle's `metadata.json` gains `preparation.ph` and `preparation.ligand.ph`. The Job folder no longer
 gets `docking_box.json`; its only reader already handles a missing file. No compatibility review;
 Stage 14 writes both contracts from the new shape.
 
@@ -233,7 +236,8 @@ Changed: `services/llm_orchestrator/{interactive_session,step_outcome,job_compar
 `common/pdb_geometry.py`, `nlp_orchestrator.py`,
 `ui/core/{run_control,save_results,sessions,box_picker}.py`, `ui/results.py`,
 `ui_nice/{sessions_tab,setup_tab}.py`, `.importlinter`, and their unit tests. Docs:
-`docs/architecture.md`, `docs/LLM_ORCHESTRATION.md`, `docs/LIGAND_PREPARATION.md`, `docs/plan.md`.
+`docs/architecture.md`, `docs/LLM_ORCHESTRATION.md` (with the bare `rerun` difference of EC1),
+`docs/LIGAND_PREPARATION.md`, `docs/PROTEIN_PREPARATION.md`, `docs/plan.md`.
 
 ### Test seams (unit, contract/integration, live, evals)
 - The Session module on a temp Job folder: catches every rule; misses whether a front end calls it.
@@ -250,8 +254,6 @@ None.
 ### Risks and open questions
 - Names are a proxy: EC2 and EC9 cannot prove that the CLI holds no rule.
 - Two Jobs that mix the same preparation methods over different ligands compare as alike.
-- A Comparison still ignores the receptor's pH value. It shows only when the ligands were supplied
-  ready-prepared, since one `ph` drives both sides. Scope says ligand; left.
 - Stage 9's rough edges in Future Work (Ctrl+C leaves the runner docking, the hint after a value is
   set back, a second tab's pending set, a save overtaken by a run) are new behaviour; left there.
 - R3-25's rest (the setup tab's extension strings) stays in Future Work: only an import changes there.

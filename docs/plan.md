@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 10 is done; next is Stage 11 (C1, the LLM port): /plan-stage 11. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
+**Next step:** owner: review the design and acceptance checks of Stage 11 (C1, the LLM port), then /approve-stage 11; `/amend-acceptance 10` is needed before its slice 5 (stage file, "Risks and open questions"). Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -261,7 +261,7 @@ adds mutation testing on each stage's changed files.
 | R3 | Review: Stages 6b–8 (Tier 2) | DONE (2026-12-07) | [stage](stages/R3/stage.md) |
 | 9 | D3 — persisted Job run record: the Revision each completed run used (structural) | DONE (2026-12-07) | [stage](stages/9/stage.md) |
 | 10 | D1 — one Session module for both front ends (structural) | DONE (2026-12-07) | [stage](stages/10/stage.md) |
-| 11 | C1 — LLM port: typed errors, fake, contract suite (structural) | NOT STARTED | [stage](stages/11/stage.md) |
+| 11 | C1 — LLM port: typed errors, fake, contract suite (structural) | AWAITING APPROVAL | [stage](stages/11/stage.md) |
 | R4 | Review: Stages 9–11 (Tier 2) | NOT STARTED | [stage](stages/R4/stage.md) |
 | 12 | C2 — LLM-boundary validation and parser hardening (defect) | NOT STARTED | [stage](stages/12/stage.md) |
 | 13 | C3 — tool-call port, fake, JSON-RPC error codes, shared secret, injected config (structural) | NOT STARTED | [stage](stages/13/stage.md) |

@@ -1,6 +1,6 @@
 # D3 → D1 — one Session module for both Front ends
 
-Status: ready-for-human (needs a planned stage: `/plan-project`, then `/plan-stage`)
+Status: fixed in Stage 10, awaiting the owner's acceptance
 Source: `docs/reviews/R0-baseline-2026-12-01.md` · 1 findings (1 medium)
 
 | ID | Sev | Finding (file:line) | Recommendation |

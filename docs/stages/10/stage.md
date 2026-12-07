@@ -1,6 +1,6 @@
 # Stage 10 — D1: one Session module for both front ends
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Design approved 2026-12-07 (owner, no changes requested).
 
@@ -272,6 +272,119 @@ None.
 
 ## Close report
 
+(2026-12-07)
+
+**Delivered:** see "Delivered" below.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` at `8f6eee4` → `3772 passed, 126
+skipped, 103 deselected in 870.90s` (includes `tests/acceptance/10`, `tests/characterization/9` and
+`/10`, and every earlier spec test).
+· GUI tier (`mcp-docking-ui:stage10`, the repo mounted), at `04e2f2f` → `239 passed`. Chemistry →
+`225 passed` and receptor → `108 passed`, not repeated after later commits (the last code change was
+a variable rename).
+· Lint and architecture: `pre-commit run --all-files` → all passed (ruff, import-linter; in its own
+container 7 contracts kept, 0 broken); ratchet `ruff_baseline: 106 -> 106`, `importlinter_ignores:
+6 -> 4`; `tools/check_contracts.py` all valid; `tools/ci_guard.py` ok.
+· Types: mypy in a container → `Found 26 errors in 6 files` (baseline 26).
+· Spec files: `git diff --stat stage-10-start -- tests/acceptance tests/characterization
+tests/contract docs/stages/10/acceptance.md` is empty.
+
+**Mutation testing:** A14's command, which leaves out `tests/acceptance` → first `1248/1443 killed,
+157 survived, 38 timeout`; after the new tests (`8f6eee4`) **1294/1443 killed (89.7%)**, 111
+survived, 38 timeout (R3-10). Not measured: `nlp_orchestrator.py` and `ui/core`, so not what is left
+of `plan_redock` and `_handle_save_results` there.
+- Killed by the new tests (46): `record_run`, `change_parameters(replace=True)`, `run_outcome`,
+  `interpret_step`, a mixed preparation field, and a bundle whose swap fails.
+- In the rules moved here, only equivalents are left: `cast(None, …)` and `written = None`.
+- `save_results_bundle` (32) and `_write_bundle_contents` (25): logged and returned text, keys no
+  caller reads on a refusal, defaults and time zones, except two with logic: the restore condition
+  (`or` for `and`: a first save that fails would also claim a previous bundle), and a box with only
+  one of centre and size.
+- The other 54: the state summary and snapshot (29), bundle-name texts (7), and equivalents or
+  defaults.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| 111 mutation survivors | as listed above | mutation run | Defer: text, equivalents and logic older than the stage | Future Work (new row) |
+| ATP on 6LU7 with the run's box scores 0.0 and the run completes | moldina-runner | real-data run, `compare` table | Known defect; the box does not touch the receptor | `.scratch/r3-findings/issues/02` (existing) |
+| Bare `rerun` with nothing pending differs between the front ends | `_rerun_pending` | by design (EC1) | Leave: needs an owner decision | Future Work (existing row) |
+| Ctrl+C leaves the runner docking; hint after a value is set back; second tab's pending set; save overtaken by a run | Session module, front ends | by design (Risks) | Defer: new behaviour | Future Work (existing row, trigger now R10) |
+
+Deviations from the build rules:
+- `b4aa2a2` was committed with a frozen Stage 6b check red (`test_no_new_broad_catch…`): the commit
+  did not wait for the test result. `d8e8eb6` fixed it.
+- Unit tests replaced because the approved design supersedes them: the CLI's hand-merged result (Goal
+  check 5) and `test_only_the_first_receptor_is_described` (R1-11). Four CLI rerun-plan tests, the
+  `set` source test and the undo-draft test gave way to tests on the Session module or spec tests.
+  Patch points moved in two NiceGUI test files.
+
+Behaviour to know beyond "Goal check": a first CLI run with status `completed` that also lists errors
+now counts as completed, as `run_outcome`'s table says; a GUI undo words any ValueError from the
+restore as "Cannot restore revision …".
+
+**3. Docs updated:** `docs/architecture.md`, `docs/LLM_ORCHESTRATION.md`,
+`docs/STATE_PERSISTENCE_STRATEGY.md`, `docs/GUI_GUIDE.md`, `docs/LIGAND_PREPARATION.md`,
+`docs/PROTEIN_PREPARATION.md`, `docs/plan.md` · GLOSSARY: no new terms.
+
+**4. Acceptance run sheet:**
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A1–A13, A16 | executable, see acceptance.md | all passed in the full suite |
+| A14 | see acceptance.md | all tiers green; the diff is empty; mutation as above |
+| A15 | The rules' tests patch neither `input()` nor `print`; the CLI's tests check wording and questions | so in `tests/test_interactive_session.py`; the Session module's acceptance tests replace `input` only to fail if it is called |
+| Real-data, stopped Rerun | The stopped Rerun is not announced as successful. The first save is refused in both, naming `center`. | as expected, on the second CLI try (the first stop came too late to stop anything) |
+| Real-data, completed Rerun | The second save works in both. The bundles list the same files (ids apart) with the same box and Parameters (`max_workers` aside, the GUI form's own default), and neither Job folder holds `docking_box.json`. | as expected; `max_workers` 1 in the CLI, 8 in the GUI |
+| Real-data, `compare` | `compare` prints the warning that the two Jobs were prepared differently, word for word as the GUI shows it. | as expected. `compare` takes folder paths (`orchestrator_output/<job>`), not bare ids |
+
+Executable acceptance tests: run as part of the full suite above · acceptance files unchanged since
+approval: yes
+
+**5. Real-data example:** throwaway stack `dockingtest-stage10` (images `:stage10`, local Ollama
+gemma3:4b for the CLI, a headless browser for the GUI), removed afterwards.
+```
+CLI  job_20261207_145644_ff1fed
+     rerun, stopped        -> Partial rerun status: cancelled / Workflow cancelled by user request
+     save results as trial -> Cannot save: parameters changed since last docking (center).
+     rerun, completed; save results as trial -> saved (source_revision 9)
+GUI  job_20261207_145830_6deb7a
+     Run Docking, Stop     -> Session stopped.
+     save                  -> Cannot save: Parameters changed since the last completed run (center) — click
+                              Run Docking first, or restore a revision.
+     Run Docking, save     -> Saved bundle trial (scope: all)
+Bundles: same files apart from run ids; differing fields: job_id, timestamp, parameters.max_workers
+compare (CLI and GUI alike):
+     These runs used different receptor and ligand preparations, so their affinities are not comparable:
+     job_20261207_145644_ff1fed — receptor version 2 (meeko_polymer, amber, pH 7.4), ligand version 2 (meeko,
+     gasteiger, dimorphite-dl, pH 7.4); job_20261001_084546_3747f6 — receptor before versioning
+     (manual_rigid, no charges), ligand before versioning (meeko, no charges).
+```
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-10-start..HEAD"` → 9 commits scanned, no leaks found; the keyword grep matches only the ordinary word "key"; `.env` is ignored.
+
+**7. Commits in this stage** (and this close commit):
+```
+8f6eee4 test(session): cover the moved rules mutation testing found unpinned
+04e2f2f fix(comparison): keep the type baseline and the GUI save test's patch point
+ab91676 refactor(session): read a receptor's geometry through one function
+bfdfbbd feat(comparison): warn about different preparations in both front ends
+d8e8eb6 refactor(session): save a Session and word its refusals through one set of codes
+b4aa2a2 refactor(session): start and discard a Job in one place
+d7203bd refactor(session): change Parameters and undo in one place
+e3c6d59 refactor(session): plan a Rerun and record a run's result in one place
+26aa3e1 refactor(session): one verdict of how a run ended
+```
+Status: AWAITING ACCEPTANCE
+
 ## Acceptance findings
 
 ## Delivered
+`interactive_session.py` became the one Session module: it planned Reruns, recorded a run's result,
+changed and restored Parameters, started Jobs and saved results, and the CLI and the GUI both called
+it. `run_outcome` decided how a run ended, so a stopped CLI Rerun was no longer called successful.
+Neither front end wrote `docking_box.json` into the Job folder, and a CLI change dropped an older GUI
+draft. The Comparison's preparation warning moved to `job_comparator`, looked at every prepared entry
+and at the pH, and was printed by `compare` too. `nlp_orchestrator.py` shrank from 1857 to 1732 lines,
+and the import exceptions from 6 to 4.

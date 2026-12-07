@@ -526,7 +526,7 @@ The number is the revision of the current *parameters*, the same one the
 GUI's `show history` reports. A `state_update` revision (e.g. 2 above)
 doesn't move it.
 
-`undo <revision>` restores that revision's parameters/state to the latest files, clears any GUI draft, and creates a new `undo_restore` revision so the action is auditable. After undo all services are marked as needing re-execution; use `rerun` to apply. Only revisions marked `[params]` can be restored: a `state_update` revision alone (e.g. 2 above) is refused, because it would roll the prepared inputs back under Parameters they no longer match, as the GUI's revision panel also refuses.
+`undo <revision>` restores that revision's parameters/state to the latest files, clears any GUI draft, and creates a new `undo_restore` revision so the action is auditable. After undo, what differs from the last run is marked as needing re-execution (everything, in a Job without a run record); use `rerun` to apply. If the results already come from the restored parameters, there is nothing to rerun. Only revisions marked `[params]` can be restored: a `state_update` revision alone (e.g. 2 above) is refused, because it would roll the prepared inputs back under Parameters they no longer match, as the GUI's revision panel also refuses.
 
 A Job whose Revision history cannot be read (a corrupt or missing `workflow_manifest.json`, or a
 corrupt checkpoint) is never written over. `show history` and `undo` print one line,
@@ -553,7 +553,7 @@ files (`<ligand>_out.pdbqt`, `<ligand>_out.log`, `<ligand>_moldina_output.log`,
 `docking_progress_<run>.json`, `STOP_REQUESTED_<run>`) only those of the run
 `current_docking_run.json` names. Other files in those folders are copied as they are.
 
-**Save is blocked**, before any question, when there is no active Job, when parameters have been changed but not yet re-executed (`last_status = parameters_changed`), when the current parameters have not been run, or when the last run did not complete (`❌ Cannot save: the last run did not complete (status: failed).`). This prevents saving results that don't match the current parameter state. Run `rerun` first, or `undo` to revert. The CLI and the GUI use the same check (`save_block`; see [STATE_PERSISTENCE_STRATEGY.md](STATE_PERSISTENCE_STRATEGY.md#interactive-guardrails)).
+**Save is blocked**, before any question, when there is no active Job, while a run of the Job is going anywhere or was interrupted, when parameters have been changed but not yet re-executed (`last_status = parameters_changed`), when the current parameters have not been run, or when the last run did not complete (`❌ Cannot save: the last run did not complete (status: failed).`). This prevents saving results that don't match the current parameter state. Run `rerun` first, or `undo` to revert. The CLI and the GUI use the same check (`save_block`; see [STATE_PERSISTENCE_STRATEGY.md](STATE_PERSISTENCE_STRATEGY.md#interactive-guardrails)).
 
 Save scope keywords:
 
@@ -781,6 +781,7 @@ orchestrator_output/
     ├── checkpoints/            (rev_XXXXXX_parameters.json / _state.json)
     ├── workflow_parameters.json, workflow_state.json, workflow_manifest.json
     ├── workflow_results.json
+    ├── run_record.json         (every run and the revisions it used)
     └── job.log
 ```
 

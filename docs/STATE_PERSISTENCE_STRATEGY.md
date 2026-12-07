@@ -95,6 +95,10 @@ For each job directory (`orchestrator_output/job_<id>/`), the system writes:
     `compute_changed_params()` fills both sides the same way. A key missing
     on one side is therefore never a change: no bogus redock plan, no
     `None -> 'moldina'` line in `job.log`.
+- `run_record.json`
+  - every run of the Job: how it ended and the Parameters Revisions it used
+    ([contract](contracts/job-folder.md)). It decides what is pending
+    ([below](#what-is-pending)) and whether a run has not ended
 - `checkpoints/rev_XXXXXX_parameters.json`
   - immutable snapshot for each parameter update revision
 - `checkpoints/rev_XXXXXX_state.json`
@@ -244,9 +248,9 @@ Returns the same dict as `load_checkpoint`.
 | Command | Behavior |
 |---|---|
 | `history` | Calls `list_revisions()` and prints a table of all events |
-| `undo <revision>` | Calls `restore_revision(n)`, updates latest files, marks all params as changed |
+| `undo <revision>` | Calls `restore_revision(n)`, updates latest files, marks what the results on disk do not come from as changed |
 
-After `undo`, `session.pending_changed_params` is populated with all parameter keys so `rerun` will execute all affected downstream steps.
+After `undo`, `session.pending_changed_params` holds the keys that have not run ([What is pending](#what-is-pending)), so `rerun` executes the Steps they affect. After an undo to the Parameters that produced the results, nothing is pending and the results can be saved.
 
 The revision number must follow `undo` directly (`undo 3`, `undo rev 3`);
 otherwise the CLI prompts for it and the GUI asks.
@@ -257,7 +261,7 @@ otherwise the CLI prompts for it and the GUI asks.
 user: undo 3
   → load_checkpoint(3)           # validate revision exists
   → restore_revision(3)          # overwrite latest files, record undo event
-  → session.pending_changed_params |= {protein_id, ligand_ids, center, box_size}
+  → session.refresh_pending()    # what differs from what ran
 user: rerun
   → compute_rerun_steps(pending_changed_params, original_services)
   → _execute_partial_rerun(...)
@@ -274,7 +278,7 @@ The GUI's **Restore revision** button and `undo N` chat command share
 - drops any staged redock plan;
 - reloads the form via `load_session_params()`, which resets every `param_*`
   widget first, so a key the revision lacks can't survive;
-- sets `pending_changed_params |= CORE_PARAMS`, as the CLI does.
+- refreshes `pending_changed_params` (`refresh_pending()`), as the CLI does.
 
 It refuses while the tab's own bridge is running, because
 `execute_workflow()` re-reads the latest parameters before every step. It
@@ -282,21 +286,29 @@ also refuses a revision with no parameters checkpoint (a runtime-state-only
 revision), *before* restoring anything: restoring only `workflow_state.json`
 would roll the runtime state back under results it no longer matches with
 nothing marked to rerun, and the panel's dropdown never offers those
-revisions either. The CLI's `undo` does restore them, reporting the runtime
-state restored.
+revisions either. The CLI's `undo` refuses them too.
 
 The GUI's redock (`ui/core/run_control.py::plan_redock()`) plans from
-`changed | pending_changed_params`. After a checkpoint it adds the changed
-keys to `pending`. It clears `pending` only when a run of the active job
-**completes**. A stopped or failed run keeps it, which is stricter than the
-CLI's `rerun`, where `pending` is cleared either way. `InteractiveSession.activate()` resets
+`changed | pending_changed_params`, plus the Steps of a run that has not ended
+(`steps_to_redo()`; the CLI's `rerun` does the same). After a checkpoint it
+refreshes `pending`. Only a run that **completes** clears it, in both front
+ends. `InteractiveSession.activate()` resets
 `pending` (the GUI reuses one session object across Loads).
 
-`pending_changed_params` lives in memory only, so a Load (Sessions tab) re-seeds it
-from disk: when `WorkflowStateManager.parameters_ran()` is False (a restore
-not yet redocked, a cancelled redock plan), `resume_session()` sets
-`pending |= CORE_PARAMS`. The per-key detail is not on disk, so this is an
-over-approximation (a full rerun), the same one undo makes. This keeps a
+### What is pending
+
+`WorkflowStateManager.pending_parameters()` gives the keys whose latest values
+the outputs on disk do not come from. `parameters_ran()` is its negation.
+
+- From the run record: the keys that differ between the latest Parameters and
+  any Revision used by the last completed run or by a run after it. A failed or
+  stopped run counts because it replaced files.
+- When the record cannot say (an older Job, no completed run yet, a damaged or
+  stale record): `CORE_PARAMS`, i.e. a full rerun, if no Step ran after the
+  latest Parameters, else nothing.
+
+`pending_changed_params` lives in memory only, so a Load (Sessions tab)
+refreshes it from there (`InteractiveSession.refresh_pending()`). This keeps a
 loaded session consistent: redock and save agree on whether the current
 parameters have been docked.
 
@@ -333,9 +345,12 @@ The CLI and the GUI decide whether a save may go ahead with one function, the sa
 `save_block(session, *, running=False)` (`services/llm_orchestrator/interactive_session.py`).
 It returns `None` when the save may go ahead, or a `SaveBlock` whose `code` is the first
 refusing check, in this order: `no_job`, `running` (the GUI's own run; the CLI passes
-`running=False`), `pending_changes` (with the `changed` keys), `parameters_not_run` (with the
-Parameters' `revision`), `last_run_not_completed` (with the run's `status`, or `None` when
-`workflow_results.json` is missing or unreadable). It reads `workflow_results.json` from the
+`running=False`), a latest run in the run record that has not ended (`last_run_not_completed`
+with status `running`) or a damaged record (the same code, status `None`), `pending_changes` (with
+the `changed` keys), `parameters_not_run` (with the Parameters' `revision`),
+`last_run_not_completed` (with the run's `status`, or `None` when `workflow_results.json` is
+missing or unreadable). A run going in another front end and one that was interrupted (Ctrl+C, a
+killed container) look the same; a Rerun that completes clears either. It reads `workflow_results.json` from the
 Session's own Job folder. Each front end maps the code to its own text; the GUI's texts are
 listed below.
 
@@ -368,10 +383,9 @@ the bundle's revision from `get_current_revision()` and its parameters from
 
 - with no active session;
 - while the tab's own bridge is running;
+- while the latest run in the run record has not ended, in any front end;
 - when `pending_changed_params` is non-empty;
-- when `WorkflowStateManager.parameters_ran()` is False, i.e. no
-  `state_update` event follows the latest parameters revision in the
-  manifest;
+- when `WorkflowStateManager.parameters_ran()` is False;
 - when the session's `workflow_results.json` status is not `completed`.
 
 The last two checks are the on-disk form of the `pending` check, so they

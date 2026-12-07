@@ -296,11 +296,13 @@ unrelated session — it redocks the same one.
   completion, and the next **Run Docking** offers the same plan again
   instead of reporting "nothing to redock". The memory itself only lasts
   while the tab is open, but **Load** restores it from the session's
-  history on disk: if the session's latest parameters never ran (e.g. a
-  restored revision), the next **Run Docking** plans every step they affect.
+  run record on disk: the next **Run Docking** plans the steps affected by
+  whatever differs from the last completed run. For a session without a run
+  record whose latest parameters never ran, it plans every step.
 - If the last run was **stopped** or failed part-way, the steps it never
   reached are planned again on the next **Run Docking** — with the same
-  parameters or changed ones.
+  parameters or changed ones. The same goes for the steps of a run that was
+  interrupted (e.g. the GUI container was restarted).
 
 ## Revision History and Undo
 
@@ -321,9 +323,10 @@ revisions that have parameters. Restoring:
   can itself be undone;
 - discards any **Save Session** draft and any staged redock plan;
 - does **not** change the Results tab, which still shows the last run.
-  Click **Run Docking** afterwards. The plan reruns every step the restored
-  parameters affect (normally all of them), even though the form now matches
-  the checkpoint.
+  Click **Run Docking** afterwards. The plan reruns the steps affected by
+  what differs from the last run. If the results already come from the restored
+  parameters, the reply says there is nothing to rerun and you can save them.
+  In a session without a run record, every step is rerun.
 
 **Restore revision** is disabled while the session is running: the running
 job re-reads the latest parameters before each step, so a restore would
@@ -364,12 +367,13 @@ already listed there.
 
 The button is disabled, with the reason shown under it, while:
 
-- the session is running;
+- the session is running, here or in another tab or the CLI, or its last run
+  was interrupted (click **Run Docking** again);
 - parameters changed since the last completed run (after a redock plan you
   cancelled, a stopped or failed run, or **Restore revision**). The saved
   results would not match the session's parameters. Click **Run Docking**
   first, or restore the revision the results came from. This is read from
-  the session's revision history on disk, so it still applies after you
+  the session's folder on disk, so it still applies after you
   **Load** the session again or reload the page;
 - the session's last run did not complete.
 

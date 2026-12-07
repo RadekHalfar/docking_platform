@@ -149,6 +149,13 @@ A numbered, immutable snapshot of a **Job**'s **Parameters** taken each time the
 **Undo** returns to an earlier one.
 _Avoid_: version, checkpoint (in user-facing text)
 
+**Run record**:
+The list of a **Job**'s runs (`run_record.json`): for each, when it started and ended, how it
+ended, the **Steps** it ran and the **Parameters** **Revisions** it used. It answers which
+**Parameters** the **Poses** on disk come from, and whether a run is still going or was
+interrupted.
+_Avoid_: run log, run history
+
 **Rerun**:
 Running again only the **Steps** that a **Parameters** change invalidates, inside the same
 **Job**.
@@ -198,7 +205,7 @@ _Avoid_: bundle (in user-facing text), export
 
 **Save gate**:
 The one check, shared by the CLI and the GUI, that decides whether the current **Job**'s
-results may become **Saved results**: there is an active **Job**, no run of it is going, no
+results may become **Saved results**: there is an active **Job**, its latest run has ended, no
 **Parameters** change is waiting for a **Rerun**, the current **Parameters** have been run, and
 the last run completed.
 _Avoid_: save guard, save check

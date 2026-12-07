@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 9 (D3, persisted Job run record): build test-first, slice 1 of 6 (the run record's write side and `execute_workflow`); design in `docs/stages/9/stage.md`. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
+**Next step:** Stage 9 (D3, persisted Job run record): built, all six slices; next /close-stage 9. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -310,7 +310,6 @@ rule for every defect stage rather than owned by one stage.
 # Future Work
 | Item | Reason deferred | Trigger to revisit | Links |
 |---|---|---|---|
-| The save gate cannot see a run that is going or was interrupted (R3-3, R3-5): an interrupted Rerun leaves the previous `completed` on disk, and a save from the other front end during a run passes | The fix is a run marker in the Job folder; Stage 9's run record is that marker, so building one now would be built twice (owner, R3 triage) | Stage 9's design (carried into its scope), or a bundle seen with Poses its Parameters did not produce | `docs/reviews/R3-2026-12-06.md`; Revisit comment on `save_block` (`services/llm_orchestrator/interactive_session.py`); Stage 9 scope |
 | The GUI upload accept and label strings, and the protein extensions in `services/protein_preparer`, re-state the local-file extension sets (R3-25, rest) | User-facing text that GUI-tier tests may pin; the parser already uses the shared ligand set | The accepted extensions change, or Stage 10 touches the setup tab | `docs/reviews/R3-2026-12-06.md`; `ui_nice/setup_tab.py` (`LIGAND_ACCEPT`, `_protein_upload`) |
 | 70 mutation survivors in `tools/stack_harness.py` (timeout values and message strings the runner seam cannot observe) | The file was never measured: its test imported the module by file path, so mutmut stopped early; Stage 5 changed that import and found them | A tooling pass touches the harness, or a timeout becomes observable | Stage 5 close report; `tools/mutate.sh --tag <tag> tools/stack_harness.py` |
 | Vertical slices inside `services/llm_orchestrator` and `ui/core` (the plan's "L2 inside each part" target; CF-11) | The parts have one use-case family each; slices would add structure that nothing varies across | A third inbound adapter, a second docking engine, or a second use-case family in either part | A1/A2, ADR 0001 |

@@ -1,6 +1,6 @@
 # Stage 9 — D3: persisted Job run record
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Kind: **structural** · Module: M2 · Enables Stage 10; absorbs the archive's
 `pending_changed_params` vs `parameters_ran()` item (two sources of truth for "have these
@@ -265,6 +265,116 @@ Design approved 2026-12-07 (by /approve-stage).
 
 ## Close report
 
+(2026-12-07)
+
+**Delivered:** see "Delivered" below.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `3474 passed, 126 skipped, 103
+deselected in 608.54s` (includes `tests/acceptance/9`, `tests/characterization/9` and every earlier
+spec test).
+· GUI tier (`mcp-docking-ui:latest`, the repo mounted) → `239 passed`, run before the last two
+commits (a type annotation and unit tests). Chemistry and receptor tiers: not run; no chemistry
+code changed.
+· Lint and architecture: `pre-commit run --all-files` → all passed (ruff, import-linter); ratchet
+`ruff_baseline: 106 -> 106`, `importlinter_ignores: 6 -> 6`; `tools/check_contracts.py` all valid;
+`tools/ci_guard.py` ok.
+· Types: mypy in a container with `requirements.txt` → `Found 26 errors in 6 files`. The stage had
+added two (63); annotating the run's `results` dict removed them and 35 older ones, so the baseline
+in `pyproject.toml` went from 61 to 26.
+· Spec files: `git diff stage-9-start..HEAD -- tests/acceptance/9 tests/characterization/9
+docs/stages/9/acceptance.md` is empty.
+
+**Mutation testing:** a scratch copy of `tools/mutate.sh --tag stage9` that also runs
+`tests/acceptance/9`, on all of `workflow_state_manager.py` and the functions the stage changed in
+six other files → `1303/1512 killed`, 208 survived, 1 timeout. The five functions whose survivors
+had logic in them were re-run after the new tests (`9ff044c`): their survivors fell from 125 to 71.
+Combined: **1357/1512 killed (89.7%)**, 154 survived, 1 timeout.
+Not measured: `execute_workflow` and `_handle_search_ligand` (the stage changed a few lines of each).
+- Killed by the new tests (54): the CLI's merge of a Rerun's results, the CLI's save refusal after
+  an unfinished run, `_is_unstarted`, the record rule with no latest Parameters, and the GUI's plan
+  after a completed partial run.
+- Equivalent (no behaviour differs): `cast(None, …)` in `refresh_pending` and `save_block`, and the
+  other spelling of the manifest file name in `open_existing` (its checkpoints decide too).
+- Not killed, text only: log lines and the CLI's and GUI's printed sentences.
+- Not killed, defaults for fields every writer sets: the `.get(key, default)` mutants in
+  `list_revisions`, `get_current_revision`, `_step_after` and the CLI merge.
+- Not killed, small logic older than the stage: the lock file's name, `list_revisions`' timestamp,
+  a draft that is not a dict, the checkpoint's `source` in `plan_redock`, the viewed Job in
+  `resume_session`, and the list `undo` prints. Recorded in Future Work.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| A GUI save failed in a test run, twice, each time once | `tests/characterization/9`, `tests/acceptance/9` | design phase; not in either full run at close | Leave until it repeats with its text, because the cause is unverified | `.scratch/stage9-findings/issues/01` |
+| The GUI page reloaded once by itself after the container restart and lost the loaded Session | `ui_nice/app.py` (suspect) | real-data step 3, first try; the second try was fine | Leave until it repeats, because nothing on disk is affected | `.scratch/stage9-findings/issues/02` |
+| Ctrl+C in the CLI leaves moldina-runner docking | CLI, `orchestrator.py` | known from the design | Defer: the gate now refuses the save and the runner refuses a second dock | Future Work (new row) |
+| After a value is set back, the CLI still prints "Type 'rerun'" and the GUI still stages a dock plan | `nlp_orchestrator.py`, `ui/core/run_control.py` | known from the design | Defer to Stage 10: harmless, nothing stays pending | Future Work (new row) |
+| A second tab keeps its own pending set; a save already copying is not stopped by a run that starts | `interactive_session.py` | known from the design | Defer to Stage 10, which owns the Session rules | Future Work (new row) |
+| About 150 mutation survivors | as listed above | mutation run | Defer: text and defaults, mostly older than the stage | Future Work (new row) |
+
+Deviation from the build rules: slices 5 (R3-19) and 6 (docs) each also carry clean-up that could
+have been a commit of its own.
+
+**3. Docs updated:** new `docs/contracts/job-folder.md`; `docs/STATE_PERSISTENCE_STRATEGY.md`,
+`docs/GUI_GUIDE.md`, `docs/LLM_ORCHESTRATION.md`, `docs/plan.md` · pre-existing drift fixed: what the
+CLI's `undo` does with a Revision that holds only state, and when it clears pending changes ·
+GLOSSARY: **Run record** (new), **Save gate** (updated).
+
+**4. Acceptance run sheet:**
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A1–A15, A17 | executable, see acceptance.md | all passed in the full suite |
+| A16 | No new exception; every earlier spec test green | import-linter passed (pre-commit); ratchet `6 -> 6` and `106 -> 106`; every earlier spec test green |
+| Real-data 1 | it loads, and the plan is all five Steps, as today. | loaded a copy of the Job; plan: Get input files, Prepare ligands, Prepare protein, Run docking, Generate visualization |
+| Real-data 2 | after `undo 1` the plan is dock + visualize only. After the second undo: "The results come from these parameters — nothing to rerun.", Run Docking says there is nothing to redock, and the save works. | as expected; the second centre's Revision was 7 |
+| Real-data 3 | the first save is refused ("A run of this session has not finished …") and writes no folder in `saved_results/`; Run Docking plans the Steps again; after it completes, the save works. | as expected on the second try; on the first the page reloaded by itself (issue 02) |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/9 tests/characterization/9 -p
+no:cacheprovider` (run as part of the full suite above) · acceptance files unchanged since
+approval: yes
+
+**5. Real-data example:** the three steps above, driven by a headless browser on the throwaway stack
+`dockingtest-2d4187d3` (images `:stage9`, no LLM), removed afterwards.
+```
+1  Rerun plan: 1. Get input files 2. Prepare ligands 3. Prepare protein 4. Run docking 5. Generate visualization
+2  undo 1  -> Restored revision 1. The results panel still shows the last run — click Run Docking to rerun ...
+              Rerun plan: 1. Run docking 2. Generate visualization   (cancelled)
+   undo 7  -> Restored revision 7. The results come from these parameters — nothing to rerun.
+   Run Docking -> No parameter changes detected — nothing to redock.
+   save results as second -> Saved bundle second (scope: all) to .../saved_results/second.
+3  UI restarted at "1 / 25 ligands docked"; run_record.json: run 1 completed, run 2 running
+   save results as during -> Cannot save: A run of this session has not finished — wait for it, or if it
+              was interrupted, click Run Docking again.        (no saved_results folder)
+   Run Docking -> Rerun plan: 1. Run docking 2. Generate visualization   (completed in 65 s)
+   save results as after -> Saved bundle after (scope: all) to .../saved_results/after.
+              run_record.json: run 1 completed, run 2 running, run 3 completed
+```
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-9-start..HEAD"` → 8 commits scanned, no leaks found; the keyword grep
+matches only ordinary words ("keys", "monkeypatch"); `.env` is ignored.
+
+**7. Commits in this stage** (and this close commit):
+```
+9ff044c test: cover the Rerun merge, the save refusal and the record's edges
+954ae3c fix(types): annotate the run's results and lower the mypy baseline to 26
+94603f5 docs: describe the run record
+652ce97 refactor(orchestrator): keep the Revision file layout in WorkflowStateManager
+8f7d05a feat(session): refuse a save while the latest run has not ended, and redo its Steps
+b43f397 feat(session): undo, Load and parameter changes follow the run record
+ac6393c feat(orchestrator): derive the pending parameters from the run record
+acae3e6 feat(orchestrator): record each run of a Job in run_record.json
+```
+Status: AWAITING ACCEPTANCE
+
 ## Acceptance findings
 
 ## Delivered
+Every run started through `execute_workflow` was recorded in the Job's `run_record.json`: `running`
+before its first Step, then how it ended and which Parameters Revisions it used.
+`WorkflowStateManager` derived from it which parameters still had to run, so Load and undo in both
+front ends marked exactly what differed from what ran, and a value changed back counted as run. The
+save gate refused while the latest run had not ended or the record was damaged, and Run Docking and
+`rerun` planned such a run's Steps again. Jobs without a record behaved as before. The Revision file
+layout was kept in `WorkflowStateManager` alone (R3-19), and the record was documented as a contract.

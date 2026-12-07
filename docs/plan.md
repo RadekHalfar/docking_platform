@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 9 (D3, persisted Job run record): built, all six slices; next /close-stage 9. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
+**Next step:** owner: run the acceptance checks in docs/stages/9/acceptance.md, then /accept-stage 9 accepted or /accept-stage 9 findings: … Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -259,7 +259,7 @@ adds mutation testing on each stage's changed files.
 | 7 | B2 — GUI form and run guards (defect) | DONE (2026-12-05) | [stage](stages/7/stage.md) |
 | 8 | B3 — CLI gates and Session commands (defect) | DONE (2026-12-06) | [stage](stages/8/stage.md) |
 | R3 | Review: Stages 6b–8 (Tier 2) | DONE (2026-12-07) | [stage](stages/R3/stage.md) |
-| 9 | D3 — persisted Job run record: the Revision each completed run used (structural) | IN PROGRESS | [stage](stages/9/stage.md) |
+| 9 | D3 — persisted Job run record: the Revision each completed run used (structural) | AWAITING ACCEPTANCE | [stage](stages/9/stage.md) |
 | 10 | D1 — one Session module for both front ends (structural) | NOT STARTED | [stage](stages/10/stage.md) |
 | 11 | C1 — LLM port: typed errors, fake, contract suite (structural) | NOT STARTED | [stage](stages/11/stage.md) |
 | R4 | Review: Stages 9–11 (Tier 2) | NOT STARTED | [stage](stages/R4/stage.md) |
@@ -373,6 +373,8 @@ rule for every defect stage rather than owned by one stage.
 | Configurable padding percentage via chat | Unrequested scope; the signature already accepts `padding_fraction` | The owner asks for it | archive (Phase 12) |
 | One module-level `runner` fixture in `tests/test_moldina_runner.py` (six copies) | No defect behind it | The file is restructured, or a seventh copy is about to be added | archive (Phase 15) |
 | Cross-container MCP service log aggregation into `job.log` | Needs a shared writer in every service and cross-container append coordination; per-ligand docking logs cover the failures actually seen | A failure is traced that the per-ligand logs cannot explain | archive (Phase 11) |
+| Session rough edges around the run record: Ctrl+C in the CLI leaves moldina-runner docking; a value set back still gets the CLI's "Type 'rerun'" hint and a staged dock plan in the GUI; a second tab keeps its own pending set until it Loads again; a save already copying is not stopped by a run that starts | None saves Poses under Parameters known not to be theirs except the last, whose window is one copy | Stage 10 (one Session module for both front ends) | Stage 9 design Risks and close report |
+| 154 surviving mutants in Stage 9's changed functions (1357/1512 killed, 89.7%): printed and logged text, defaults for fields every writer sets, and small logic older than the stage (`list_revisions`' timestamp, a non-dict draft, `plan_redock`'s checkpoint source, `resume_session`'s viewed Job) | Reported, not a gate; the run record's rules are pinned by acceptance and unit tests | Stage 10 moves the undo and Rerun code | Stage 9 close report |
 | 1897 surviving mutants in Stage 8's 13 changed files (3107/5712 killed, 586 no tests): almost all in code Stage 8 did not change. The largest groups: `nlp_orchestrator.process_workflow` (169), `main` (156), `_execute_partial_rerun` (90), `_print_interactive_help` (71), `_dispatch_intent` (64), the tool services' `setup_tools` (moldina 156, rcsb 119), `WorkflowParser.format_missing_prompt` (63), `interactive_session._write_bundle_contents` (59) and `save_results_bundle` (52). In the functions Stage 8 wrote or changed, a re-run after the close's tests left 128 of 807 (675 killed or timed out): message strings, plus a few with logic in older lines, `_handle_save_results`' bundle arguments (`revision`, `scope`, `overwrite`) and `_collect_missing_parameters`' `coords or validate_coordinates(...)` | Reported, not a gate. The changed behaviour is pinned by the acceptance and unit tests; the surviving logic mutants sit in save and prompt code older than Stage 8 | Stage 10 (one Session core for both front ends) moves `_handle_save_results` and the prompts; test the bundle's metadata `revision`/`scope` there | Stage 8 close report |
 
 Absorbed, not deferred: the archive's `FileLock` stale-lock item is R0-11 (Stage 6), and its

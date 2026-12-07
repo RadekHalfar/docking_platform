@@ -8,7 +8,7 @@ Hybrid model:
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from common.file_io import (
     CorruptJsonError,
@@ -22,7 +22,7 @@ from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
 from common.utils import ensure_shared_directory
 
-from .workflow_definition import with_default_parameters
+from .workflow_definition import CORE_PARAMS, WORKFLOW_STEPS, with_default_parameters
 
 logger = logging.getLogger(__name__)
 
@@ -325,37 +325,70 @@ class WorkflowStateManager:
             return None
         return int(payload["revision"])
 
-    def parameters_ran(self) -> bool:
-        """Whether any workflow step ran after the latest parameters were
-        checkpointed (or restored), i.e. the outputs on disk can come from them.
+    def recorded_pending_parameters(self) -> Optional[Set[str]]:
+        """The parameter keys whose latest values the outputs on disk do not
+        come from, by the run record; None when the record cannot say.
 
-        False after a checkpoint no run followed, such as a restore that was
-        never redocked or a redock plan that was cancelled. Unlike
-        ``InteractiveSession.pending_changed_params``, this survives a Load or
-        a restart. It only says that a step ran, not that the run completed,
-        so callers check the run's status as well. Also True when no
-        parameters were ever checkpointed (nothing to be ahead of).
+        These are the keys that differ between the latest Parameters and any
+        Revision used by the last completed run *or by a run after it*: a run
+        that failed or was stopped replaced files too, so after it an undo to
+        the completed run's Parameters is not yet "run".
 
-        NOTE (known design debt): this
-        and ``InteractiveSession.pending_changed_params`` are two sources of
-        truth for "have these parameters run" -- the set is exact but lost
-        on Load/restart, this survives but is a boolean, so the GUI seeds
-        the set from it on Load with ``CORE_PARAMS`` (an over-approximation:
-        a full rerun). Fix: record the parameters revision each *completed*
-        run used; pending keys are then the diff of that revision against
-        the latest -- exact, persistent, replacing both. Touches the
-        orchestrator, this class and both front ends. Trigger: a caller needing "did these params run" beyond the three
-        today (the CLI and GUI save gates, and the GUI's Load), the two
-        disagreeing in a real session, or users objecting to the full
-        rerun after a Load.
+        The record cannot say when it is missing or damaged, holds no
+        completed run, names a Revision that cannot be read, or is stale (a
+        Step ran after its last run ended: a build without the record).
         """
-        params_revision = self.get_parameters_revision()
-        if params_revision is None:
-            return True
+        runs = self.list_runs()
+        completed = [i for i, run in enumerate(runs) if run["status"] == "completed"]
+        if not completed or self._run_record_stale(runs):
+            return None
+        used = {revision for run in runs[completed[-1]:] for revision in run["parameters_revisions"]}
+        latest = self.load_latest_parameters()
+        if latest is None:
+            return None if used else set()
+        pending: Set[str] = set()
+        for revision in used:
+            try:
+                ran_with = self.load_checkpoint(revision)["parameters"]
+            except (OSError, ValueError) as exc:
+                logger.warning("Revision %s of the run record cannot be read: %s", revision, exc)
+                return None
+            if ran_with is None:
+                return None
+            pending.update(changed_parameter_keys(ran_with, latest))
+        return pending
+
+    def _run_record_stale(self, runs: List[Dict[str, Any]]) -> bool:
+        if runs[-1]["status"] == "running":
+            return False  # its own Steps are the newest
+        return self._step_after(max(run["end_revision"] for run in runs if run["status"] != "running"))
+
+    def _step_after(self, revision: int) -> bool:
+        """Whether a Step finished after *revision*."""
         return any(
-            event.get("event_type") == "state_update" and int(event.get("revision", 0)) > params_revision
+            event.get("event_type") == "state_update" and int(event.get("revision", 0)) > revision
             for event in self._read_manifest().get("events", [])
         )
+
+    def pending_parameters(self) -> Set[str]:
+        """The parameter keys a Rerun must treat as changed.
+
+        :meth:`recorded_pending_parameters`, or when the record cannot say:
+        ``CORE_PARAMS`` (every Step) if no Step ran after the latest
+        Parameters were checkpointed or restored, else nothing.
+        """
+        recorded = self.recorded_pending_parameters()
+        if recorded is not None:
+            return recorded
+        revision = self.get_parameters_revision()
+        if revision is None or self._step_after(revision):
+            return set()
+        return set(CORE_PARAMS)
+
+    def parameters_ran(self) -> bool:
+        """Whether the outputs on disk can come from the latest Parameters.
+        It does not say that the last run completed; callers check that too."""
+        return not self.pending_parameters()
 
     # ------------------------------------------------------------------
     # Run record (docs/contracts/job-folder.md)
@@ -455,6 +488,19 @@ class WorkflowStateManager:
         """The latest run while it has not ended (going, or interrupted)."""
         runs = self.list_runs()
         return runs[-1] if runs and runs[-1]["status"] == "running" else None
+
+    def run_record_damaged(self) -> bool:
+        """Whether there is a run record that cannot be used."""
+        return self._read_runs() is None
+
+    def steps_to_redo(self) -> List[str]:
+        """The Steps a Rerun must include whatever changed: those of a run
+        that has not ended, or every Step when the record is damaged and
+        cannot tell."""
+        if self.run_record_damaged():
+            return list(WORKFLOW_STEPS)
+        unended = self.unended_run()
+        return list(unended["services"]) if unended else []
 
     def save_draft_parameters(self, parameters: Dict[str, Any]) -> None:
         """Persist in-progress parameter edits that haven't been run/checkpointed

@@ -9,6 +9,7 @@ import pytest
 import services.llm_orchestrator.workflow_state_manager as wsm_module
 from services.llm_orchestrator import WorkflowStateManager
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, WorkflowOrchestrator
+from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
 
 PARAMS = {"protein_id": "6lu7", "ligand_ids": ["ATP"], "center": [1.0, 2.0, 3.0], "box_size": [20.0, 20.0, 20.0]}
 PREPARATION = {"receptor": 2, "ligand": 3}
@@ -129,3 +130,94 @@ def test_a_failure_to_record_the_end_is_logged_and_the_run_stays_running(sm, mon
 
     assert _dock(sm, lambda *_a, **_k: {"status": "ok", "results": []})["status"] == "completed"
     assert sm.unended_run() is not None and "locked" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# What is pending
+# ---------------------------------------------------------------------------
+
+def _change(sm, **updates):
+    return sm.save_parameters_checkpoint({**PARAMS, **updates}, source="interactive_update")
+
+
+def _run(sm, status="completed"):
+    run = sm.begin_run(["dock"])
+    sm.save_execution_state_checkpoint({}, step="dock")
+    if status != "running":
+        sm.end_run(run, status, ["dock"], PREPARATION)
+
+
+def test_only_what_differs_from_the_completed_run_is_pending(sm):
+    _run(sm)
+    assert sm.pending_parameters() == set() and sm.parameters_ran()
+
+    _change(sm, ph=6.5)
+
+    assert sm.recorded_pending_parameters() == sm.pending_parameters() == {"ph"}
+    assert not sm.parameters_ran()
+
+
+def test_a_failed_run_after_the_completed_one_counts_after_an_undo(sm):
+    _run(sm)
+    _change(sm, protein_id="1HSG")
+    _run(sm, "failed")
+    sm.restore_revision(1)
+
+    assert sm.pending_parameters() == {"protein_id"}
+
+
+def test_the_record_cannot_say_without_a_completed_run(sm):
+    _run(sm, "failed")
+    assert sm.recorded_pending_parameters() is None
+    assert sm.pending_parameters() == set()
+    _change(sm, ph=6.5)
+    assert sm.pending_parameters() == CORE_PARAMS
+
+
+def test_the_fallback_is_a_set_of_its_own(sm):
+    sm.pending_parameters().add("ph")
+    assert sm.pending_parameters() == CORE_PARAMS
+
+
+def test_steps_no_run_recorded_make_the_record_stale(sm):
+    _run(sm)
+    sm.save_execution_state_checkpoint({}, step="dock")
+    assert sm.recorded_pending_parameters() is None
+
+
+def test_an_earlier_run_that_ended_last_keeps_the_record_fresh(sm):
+    """Two overlapping runs: the first one's Steps ended after the second's end."""
+    first = sm.begin_run(["dock"])
+    _run(sm)
+    sm.save_execution_state_checkpoint({}, step="dock")
+    sm.end_run(first, "completed", ["dock"], PREPARATION)
+    assert sm.recorded_pending_parameters() == set()
+
+
+def test_an_unreadable_revision_means_the_record_cannot_say(sm):
+    _run(sm)
+    sm._checkpoint_path(1, "parameters").write_text("{", encoding="utf-8")
+    assert sm.recorded_pending_parameters() is None
+
+
+@pytest.mark.parametrize("field, value", [
+    ("run", True), ("run", "1"), ("status", "done"), ("services", "dock"), ("parameters_revisions", 1),
+    ("parameters_revisions", ["1"]), ("end_revision", None),
+])
+def test_a_run_with_a_field_of_the_wrong_kind_is_damage(sm, field, value):
+    _run(sm)
+    record = json.loads(sm.run_record_file.read_text(encoding="utf-8"))
+    record["runs"][0][field] = value
+    sm.run_record_file.write_text(json.dumps(record), encoding="utf-8")
+
+    assert sm.run_record_damaged() and sm.list_runs() == []
+
+
+def test_the_steps_to_redo(sm):
+    assert sm.steps_to_redo() == [] and not sm.run_record_damaged()
+    _run(sm, "running")
+    assert sm.steps_to_redo() == ["dock"]
+    _run(sm)
+    assert sm.steps_to_redo() == []
+    sm.run_record_file.write_text("{", encoding="utf-8")
+    assert sm.steps_to_redo() == list(WORKFLOW_STEPS)

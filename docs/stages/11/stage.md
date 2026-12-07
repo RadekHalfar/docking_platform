@@ -1,6 +1,6 @@
 # Stage 11 — C1: LLM port
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-07)
 
 Design approved 2026-12-07 (owner, no changes requested; the two items in "Risks and open questions" stay open, as recommended).
 
@@ -297,6 +297,7 @@ b1b5a56 feat(llm): fall back on an LLM error only, without a traceback
 Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
+Accepted 2026-12-07 (owner, `/accept-stage 11 accepted`, no findings).
 
 ## Delivered
 `BaseLLMClient` became a port without HTTP: every adapter returned non-blank text or raised one of five

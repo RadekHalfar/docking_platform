@@ -32,8 +32,10 @@ from common.job_log import append_job_log
 from common.mcp_client import call_mcp_tool as _shared_call_mcp_tool
 from common.path_utils import to_container_path
 from common.utils import ensure_shared_directory
+from services.llm_orchestrator.job_comparator import preparation_of_job
 from services.llm_orchestrator.step_outcome import interpret_step, outcome_notes
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, get_service_urls_from_env
+from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
 
 logger = logging.getLogger(__name__)
 
@@ -401,6 +403,10 @@ class WorkflowOrchestrator:
         services = workflow.get("services", [])
         params = workflow.get("parameters", {})
 
+        # The run record needs a Job's Revision history to refer to.
+        run_recorder = state_manager if isinstance(state_manager, WorkflowStateManager) else None
+        run_number: Optional[int] = None
+
         def _reload_latest_from_disk() -> None:
             nonlocal params
             if not state_manager:
@@ -409,6 +415,8 @@ class WorkflowOrchestrator:
             latest_params = state_manager.load_latest_parameters()
             if isinstance(latest_params, dict):
                 params = latest_params
+            if run_recorder is not None and run_number is not None:
+                run_recorder.note_run_parameters(run_number)
 
             latest_state = state_manager.load_latest_state()
             if isinstance(latest_state, dict):
@@ -471,6 +479,11 @@ class WorkflowOrchestrator:
             return cancelled
 
         try:
+            # First, so a run that cannot be recorded does not run: its Steps
+            # would replace files the record says another run produced.
+            if run_recorder is not None:
+                run_number = run_recorder.begin_run(services)
+
             # Step 1: Get input files (RCSB download and/or local file copy)
             if "get_input_files" in services and not _maybe_cancel():
                 _reload_latest_from_disk()
@@ -930,6 +943,7 @@ class WorkflowOrchestrator:
         # compute_rerun_steps().
         results_lock_file = job_dir / ".workflow_results.lock"
         results_file = job_dir / "workflow_results.json"
+        own_steps = list(results["services_executed"])
         try:
             with FileLock(results_lock_file):
                 existing_results = load_json_dict_or_none(results_file)
@@ -959,5 +973,18 @@ class WorkflowOrchestrator:
             logger.info(f"Results saved to: {results_file}")
         except OSError as e:
             logger.error("Failed to save results to %s: %s", results_file, e)
+            return results
+
+        # Only once the results are on disk. Otherwise, or if this write
+        # fails, the run stays "running" and the save gate refuses it.
+        if run_recorder is not None and run_number is not None:
+            preparation = preparation_of_job(job_dir) or {}
+            try:
+                run_recorder.end_run(run_number, results["status"], own_steps, {
+                    "receptor": preparation.get("version"),
+                    "ligand": preparation.get("ligand", {}).get("version"),
+                })
+            except (OSError, ValueError) as e:
+                logger.error("Job %s: could not record the end of run %s: %s", self.current_job_id, run_number, e)
 
         return results

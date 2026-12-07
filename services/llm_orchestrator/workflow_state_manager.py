@@ -10,7 +10,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from common.file_io import CorruptJsonError, FileLock, atomic_write_json, load_json_dict, load_json_dict_or_none
+from common.file_io import (
+    CorruptJsonError,
+    FileLock,
+    JsonFileError,
+    atomic_write_json,
+    load_json_dict,
+    load_json_dict_or_none,
+)
 from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
 from common.utils import ensure_shared_directory
@@ -51,6 +58,27 @@ class ManifestMissingError(ValueError):
 _RevisionFiles = Tuple[Dict[str, Dict[str, Any]], str]
 _CHECKPOINT_KINDS = ("parameters", "state")
 
+_RUN_STATUSES = ("running", "completed", "failed", "cancelled")
+
+
+def _is_run(entry: Any) -> bool:
+    """Whether *entry* has the run record's fields its readers rely on."""
+    if not isinstance(entry, dict):
+        return False
+    revisions, services = entry.get("parameters_revisions"), entry.get("services")
+    return (
+        _is_int(entry.get("run"))
+        and entry.get("status") in _RUN_STATUSES
+        and isinstance(services, list)
+        and isinstance(revisions, list)
+        and all(_is_int(revision) for revision in revisions)
+        and (entry["status"] == "running" or _is_int(entry.get("end_revision")))
+    )
+
+
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
 
 class WorkflowStateManager:
     """Persists workflow parameters/state with revisioned checkpoints.
@@ -84,6 +112,7 @@ class WorkflowStateManager:
         self.manifest_file = self.job_dir / "workflow_manifest.json"
         self.manifest_lock_file = self.job_dir / ".workflow_manifest.lock"
         self.checkpoints_dir = self.job_dir / "checkpoints"
+        self.run_record_file = self.job_dir / "run_record.json"
 
         # Under the lock, so two managers opening a new Job cannot both
         # write a fresh manifest over the other's first Revision. The
@@ -327,6 +356,105 @@ class WorkflowStateManager:
             event.get("event_type") == "state_update" and int(event.get("revision", 0)) > params_revision
             for event in self._read_manifest().get("events", [])
         )
+
+    # ------------------------------------------------------------------
+    # Run record (docs/contracts/job-folder.md)
+    # ------------------------------------------------------------------
+
+    def _read_runs(self) -> Optional[List[Dict[str, Any]]]:
+        """The record's runs, oldest first: ``[]`` without a record, None
+        when the record is damaged (logged)."""
+        try:
+            record = load_json_dict(self.run_record_file)
+        except JsonFileError as exc:
+            logger.warning("Ignoring the damaged run record %s", exc)
+            return None
+        if record is None:
+            return []
+        runs = record.get("runs")
+        if not isinstance(runs, list) or not all(_is_run(run) for run in runs):
+            logger.warning("Ignoring the damaged run record %s: not a list of runs", self.run_record_file)
+            return None
+        return runs
+
+    def _write_runs(self, runs: List[Dict[str, Any]]) -> None:
+        atomic_write_json(self.run_record_file, {"version": 1, "job_id": self.job_dir.name, "runs": runs})
+
+    def _update_run(self, run: int, update: Callable[[Dict[str, Any]], bool]) -> None:
+        """Apply *update* to the recorded *run* under the manifest's lock and
+        write the record if it returns True. A run no longer in the record
+        (the file was removed or damaged meanwhile) is logged and left out."""
+        with FileLock(self.manifest_lock_file):
+            runs = self._read_runs() or []
+            entry = next((r for r in runs if r["run"] == run), None)
+            if entry is None:
+                logger.warning("run %s is not in %s", run, self.run_record_file)
+            elif update(entry):
+                self._write_runs(runs)
+
+    def begin_run(self, services: List[str]) -> int:
+        """Record that a run of *services* starts now with the latest
+        Parameters; returns its number. A damaged record is replaced.
+
+        The run stays ``running`` until :meth:`end_run`, so one that is
+        interrupted never looks completed."""
+        with FileLock(self.manifest_lock_file):
+            runs = self._read_runs() or []
+            run = max((r["run"] for r in runs), default=0) + 1
+            revision = self.get_parameters_revision()
+            runs.append({
+                "run": run,
+                "status": "running",
+                "started_at": self._timestamp(),
+                "ended_at": None,
+                "services": list(services),
+                "services_executed": [],
+                "parameters_revisions": [] if revision is None else [revision],
+                "end_revision": None,
+                "preparation_version": None,
+            })
+            self._write_runs(runs)
+        return run
+
+    def note_run_parameters(self, run: int) -> None:
+        """Add the latest Parameters' Revision to *run* when they changed
+        since it last read them."""
+        revision = self.get_parameters_revision()
+
+        def update(entry: Dict[str, Any]) -> bool:
+            if revision is None or revision in entry["parameters_revisions"]:
+                return False
+            entry["parameters_revisions"].append(revision)
+            return True
+
+        self._update_run(run, update)
+
+    def end_run(
+        self, run: int, status: str, services_executed: List[str], preparation_version: Dict[str, Optional[int]]
+    ) -> None:
+        """Record how *run* ended (``completed``, ``failed``, ``cancelled``)
+        and the Steps it ran itself."""
+
+        def update(entry: Dict[str, Any]) -> bool:
+            entry.update(
+                status=status,
+                ended_at=self._timestamp(),
+                services_executed=list(services_executed),
+                end_revision=self.get_current_revision(),
+                preparation_version=dict(preparation_version),
+            )
+            return True
+
+        self._update_run(run, update)
+
+    def list_runs(self) -> List[Dict[str, Any]]:
+        """The recorded runs, oldest first; ``[]`` without a usable record."""
+        return self._read_runs() or []
+
+    def unended_run(self) -> Optional[Dict[str, Any]]:
+        """The latest run while it has not ended (going, or interrupted)."""
+        runs = self.list_runs()
+        return runs[-1] if runs and runs[-1]["status"] == "running" else None
 
     def save_draft_parameters(self, parameters: Dict[str, Any]) -> None:
         """Persist in-progress parameter edits that haven't been run/checkpointed

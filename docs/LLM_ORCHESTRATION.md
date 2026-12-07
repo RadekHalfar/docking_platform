@@ -345,9 +345,8 @@ Ambiguous free-text commands (e.g. "change ligand to HEM") are sent to the LLM f
 After classifying `update_parameters`, the system:
 1. Calls the LLM to extract the concrete field → value mapping.
 2. Merges the changes with the current persisted parameters.
-3. Saves a new checkpoint revision to disk.
-4. Immediately removes invalidated services from the executed set (e.g. changing `center` invalidates `dock` and `visualize`).
-5. Prints a confirmation with a hint to `rerun`.
+3. If anything changed, saves a new checkpoint revision to disk, drops a GUI draft older than it, and marks the changed keys as not yet run.
+4. Prints a confirmation with a hint to `rerun`.
 
 #### Set protein geometry
 
@@ -366,9 +365,9 @@ center" isn't swallowed by it). After classifying, the system:
    run protein preparation first — no error, no guess.
 3. Computes `center` (bounding-box midpoint) or `box_size` (bounding-box
    extent, +10% margin) from the file's `ATOM` records
-   (`common.pdb_geometry.compute_protein_center_and_box`).
-4. Persists the result exactly like `update_parameters` does (same
-   `_persist_parameter_updates()` helper both intents share), invalidating
+   (`common.pdb_geometry.read_protein_geometry`).
+4. Persists the result exactly like `update_parameters` does (both
+   call `InteractiveSession.change_parameters()`), invalidating
    `dock`/`visualize` and printing a `rerun` hint.
 
 The GUI's chat (`ui/core/chat.py`) uses the same `detect_protein_geometry_command()`
@@ -505,6 +504,9 @@ selected") and is not carried into later follow-ups.
 Only a Rerun that completes clears the pending changes. A Rerun that fails, is stopped, or is
 declined at `Execute partial rerun?` keeps them (and stops a command chain), so `save` stays
 refused until a Rerun completes.
+
+With nothing changed, a bare `rerun` in the CLI runs every Step again. The GUI's **Run Docking**
+then runs only Steps the last run did not finish, or answers that there is nothing to redock.
 
 #### Revision history and undo
 

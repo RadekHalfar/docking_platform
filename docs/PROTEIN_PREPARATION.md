@@ -374,7 +374,8 @@ or a structure pdb2pqr refuses (missing backbone atoms, an unusual residue name)
 
 1. **Always remove waters** unless specifically needed
 2. **Check `dropped_residues`**: a cofactor or ion in the binding site is not in the receptor
-3. **Use pH 7.4** for physiological conditions, or the pH the experiment ran at
+3. **Use pH 7.4** for physiological conditions, or the pH the experiment ran at. A Comparison
+   (GUI or CLI) warns when its runs applied different pH values to the receptor
 4. **Verify output** visually in PyMOL before docking
 5. **Check `conversion_method`**: `meeko_polymer` is the trustworthy path; `manual_rigid` is
    the labelled fallback (see Troubleshooting)

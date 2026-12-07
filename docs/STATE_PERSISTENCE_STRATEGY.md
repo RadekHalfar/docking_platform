@@ -17,12 +17,10 @@ machinery:
   first **Run Docking** click creates it
   (`save_parameters_checkpoint(..., source="initial_parse")`).
 - **Redock after a change.** Every later click while that job is active
-  diffs the form against the last checkpoint
-  (`interactive_session.py::compute_changed_params()`, a thin wrapper over
-  the same `common/param_diff.py::changed_parameter_keys()` the job.log diff
-  lines use). If anything changed, it checkpoints the new parameters,
-  computes a minimal rerun plan with the same
-  `rerun_planner.compute_rerun_steps()` the CLI uses, and executes it behind
+  diffs the form against the last checkpoint. If anything changed, it
+  checkpoints the new parameters (`InteractiveSession.change_parameters()`),
+  plans the rerun (`InteractiveSession.plan_rerun()`) -- the CLI calls the
+  same two methods -- and executes it behind
   a **Confirm redock** button (see
   [docs/GUI_GUIDE.md](GUI_GUIDE.md#redocking-after-a-parameter-change)).
 - **History and undo.** The GUI's **Revision history** panel and the
@@ -248,7 +246,7 @@ Returns the same dict as `load_checkpoint`.
 | Command | Behavior |
 |---|---|
 | `history` | Calls `list_revisions()` and prints a table of all events |
-| `undo <revision>` | Calls `restore_revision(n)`, updates latest files, marks what the results on disk do not come from as changed |
+| `undo <revision>` | Calls `InteractiveSession.undo(n)`, updates latest files, marks what the results on disk do not come from as changed |
 
 After `undo`, `session.pending_changed_params` holds the keys that have not run ([What is pending](#what-is-pending)), so `rerun` executes the Steps they affect. After an undo to the Parameters that produced the results, nothing is pending and the results can be saved.
 
@@ -259,26 +257,26 @@ otherwise the CLI prompts for it and the GUI asks.
 
 ```
 user: undo 3
-  → load_checkpoint(3)           # validate revision exists
-  → restore_revision(3)          # overwrite latest files, record undo event
-  → session.refresh_pending()    # what differs from what ran
+  → session.undo(3)
+      load_checkpoint(3)         # revision exists and has parameters
+      restore_revision(3)        # overwrite latest files, record undo event
+      clear_draft_parameters()   # or a GUI Load would prefer the draft
+      refresh_pending()          # what differs from what ran
 user: rerun
-  → compute_rerun_steps(pending_changed_params, original_services)
-  → _execute_partial_rerun(...)
+  → session.plan_rerun()         # the Steps to run, and what they are missing
+  → execute_workflow(...)
+  → session.record_run(results)  # a completed run clears what was pending
 ```
 
 ### GUI behavior
 
 The GUI's **Restore revision** button and `undo N` chat command share
 `ui/core/sessions.py::undo_to_revision()`. It calls the same
-`restore_revision()`, then:
+`InteractiveSession.undo()`, then:
 
-- clears `draft_parameters.json`, which would otherwise win over the restore
-  on the next Load;
 - drops any staged redock plan;
 - reloads the form via `load_session_params()`, which resets every `param_*`
-  widget first, so a key the revision lacks can't survive;
-- refreshes `pending_changed_params` (`refresh_pending()`), as the CLI does.
+  widget first, so a key the revision lacks can't survive.
 
 It refuses while the tab's own bridge is running, because
 `execute_workflow()` re-reads the latest parameters before every step. It
@@ -288,10 +286,9 @@ would roll the runtime state back under results it no longer matches with
 nothing marked to rerun, and the panel's dropdown never offers those
 revisions either. The CLI's `undo` refuses them too.
 
-The GUI's redock (`ui/core/run_control.py::plan_redock()`) plans from
-`changed | pending_changed_params`, plus the Steps of a run that has not ended
-(`steps_to_redo()`; the CLI's `rerun` does the same). After a checkpoint it
-refreshes `pending`. Only a run that **completes** clears it, in both front
+`InteractiveSession.plan_rerun()` plans both front ends' Reruns from the changed
+keys and `pending_changed_params`, plus the Steps of a run that has not ended
+(`steps_to_redo()`). Only a run that **completes** clears it, in both front
 ends. `InteractiveSession.activate()` resets
 `pending` (the GUI reuses one session object across Loads).
 
@@ -312,10 +309,9 @@ refreshes it from there (`InteractiveSession.refresh_pending()`). This keeps a
 loaded session consistent: redock and save agree on whether the current
 parameters have been docked.
 
-The redock also plans the steps the last run never reached when it did not
-complete (`status != "completed"`: stopped or failed part-way), and allows
-them past `compute_rerun_steps()`'s `original_services` intersection, which
-otherwise only allows executed steps. This lets a session stopped during its
+A Rerun also plans the steps the last run was asked for and never reached
+(every Step, when it did not complete and records no plan). Otherwise only
+Steps the Job has executed are planned. This lets a session stopped during its
 first dock step dock again. On the orchestrator side, `execute_workflow()`'s
 results merge doesn't count a requested-but-unfinished step as executed, and
 drops that step's older (now stale) result unless this run recorded its
@@ -477,6 +473,11 @@ occurrence after the first is disambiguated as `WWO #2`, `WWO #3`, etc. in dock-
 order, so no duplicate result is silently dropped. These disambiguated rows only align
 across jobs that have the same number of occurrences of that ligand — a job with a single
 `WWO` has no `WWO #2` row, so that cell reads `N/A`.
+
+Jobs whose receptors or ligands were prepared by another version or method, with other charges
+or at another applied pH are not comparable, and both front ends say so
+(`job_comparator.preparation_warning()`). Every prepared entry counts; two Jobs that mix the
+same methods over different ligands read as alike.
 
 ---
 

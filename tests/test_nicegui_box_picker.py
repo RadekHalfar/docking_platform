@@ -421,16 +421,16 @@ async def test_a_load_message_is_cleared_by_reset(user: User, page):
 async def test_a_geometry_command_reads_the_receptor_off_the_event_loop(user: User, page, monkeypatch):
     # 35-80 ms per command on a Docker Desktop bind mount, more for a large
     # protein, with every client's page frozen meanwhile.
-    import ui.core.box_picker as core_box_picker
+    from common import pdb_geometry
 
     where = []
-    real = core_box_picker.compute_protein_center_and_box
+    real = pdb_geometry.compute_protein_center_and_box
 
     def compute(text):
         where.append(on_event_loop())
         return real(text)
 
-    monkeypatch.setattr(core_box_picker, "compute_protein_center_and_box", compute)
+    monkeypatch.setattr(pdb_geometry, "compute_protein_center_and_box", compute)
     load_picker_receptor(page, ("1.0", "2.0", "3.0"), ("20.0", "20.0", "20.0"))
     await user.open("/")
 

@@ -43,10 +43,10 @@ inside the GUI process or the CLI process.
 | `services/ligand_preparer/` | Tools `prepare_ligands`, `convert_docked_poses` | `server.py` (MCP) | `common`; rdkit, meeko, dimorphite-dl; obabel (subprocess) |
 | `services/protein_preparer/` | Tool `prepare_proteins` | `server.py` (MCP) | `common`; rdkit, gemmi, meeko; pdb2pqr with propka (subprocess) |
 | `services/moldina_runner/` | Tool `run_docking` (Moldina PSO or Vina search) | `server.py` (MCP) | `common`; Moldina binary (subprocess) |
-| `services/llm_orchestrator/` | Request parsing (LLM and rules), Workflow execution, the one reader of a Step's result (`step_outcome`), Sessions, Revisions, Reruns, Comparison, Job clean-up | — (library) | `common`; requests |
+| `services/llm_orchestrator/` | Request parsing (LLM and rules), Workflow execution, the one reader of a Step's result and of how a run ended (`step_outcome`), the rules of a Session for both front ends (`interactive_session`), Revisions, Reruns, Comparison, Job clean-up | — (library) | `common`; requests |
 | `ui/` | Framework-free GUI core (`ui/core/`), the bridge that runs the orchestrator in a thread, Job history, settings, result charts | — (library) | `common`, `services.llm_orchestrator`; pandas, plotly, yaml |
-| `ui_nice/` | NiceGUI web front end | `app.py` (HTTP, port 3000) | `ui`, `ui.core`, `common`, `services.llm_orchestrator` (5 ratchet exceptions); nicegui, fastapi |
-| `nlp_orchestrator.py` | Command-line front end, interactive Session loop | `main()` (CLI) | `common`, `services.llm_orchestrator` |
+| `ui_nice/` | NiceGUI web front end | `app.py` (HTTP, port 3000) | `ui`, `ui.core`, `common`, `services.llm_orchestrator` (3 ratchet exceptions); nicegui, fastapi |
+| `nlp_orchestrator.py` | Command-line front end: questions, wording and the interactive loop over the Session module | `main()` (CLI) | `common`, `services.llm_orchestrator` |
 | `installer/` | One-file installer: installs Docker, builds images, starts the stack | `install.py` (CLI) | stdlib only |
 | Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common` |
 | `tools/` | Development tooling: the **Throwaway stack** harness, lint ratchet, contract checker, CI guard, requirement locks, mutation runner, the redocking validation tools (`redocking.py`, `redocking_run.py`), the status-page builder (not part of any image) | CLI | `common` (`pdb_geometry`, `mcp_client`, for the redocking tools); stdlib, jsonschema, pyyaml; rdkit (redocking, in the `chem-runner` container only); docker CLI |
@@ -119,7 +119,7 @@ numbers; the host-side tier judges them against `docs/benchmarks/redocking_basel
 
 ## Enforcement
 `lint-imports` reads `.importlinter`. It runs in the pre-commit hook and in the CI job
-`architecture` (`.github/workflows/ci.yml`). Ratchet exceptions remaining: 6, listed in
-`.importlinter` (R0-A1 ×5, R0-A2 ×1); `tools/ratchet.py check` in the CI job `ratchet` fails a
+`architecture` (`.github/workflows/ci.yml`). Ratchet exceptions remaining: 4, listed in
+`.importlinter` (R0-A1 ×3, R0-A2 ×1); `tools/ratchet.py check` in the CI job `ratchet` fails a
 push that grows that count or ruff's baseline. `nlp_orchestrator.py` is a top-level module, which
 import-linter cannot take as a root, so its imports are checked in review only.

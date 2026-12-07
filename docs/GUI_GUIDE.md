@@ -656,9 +656,9 @@ readable in both light and dark theme. When two of the sessions share a
 name, each column header gets its job ID in brackets, so they stay apart.
 
 When the sessions were prepared differently -- a different receptor or ligand
-preparation version or method -- a warning above the table names the side
+preparation version, method, charges or pH, for any of their inputs -- a warning above the table names the side
 that differs: their affinities are not comparable even though both are
-kcal/mol. The CLI's `compare` command does not show this warning yet.
+kcal/mol. The CLI's `compare` command prints the same warning.
 
 ## Performance
 

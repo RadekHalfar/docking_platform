@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from common.path_utils import from_container_path
-from common.pdb_geometry import compute_protein_center_and_box
+from common.pdb_geometry import read_protein_geometry
 from common.utils import generate_job_id
 from services.llm_orchestrator.interactive_session import resolve_prepared_protein_pdb_path
 from services.llm_orchestrator.workflow_parser import WorkflowParser
@@ -141,17 +141,6 @@ def find_receptor_pdb(state, output_base: Path) -> Optional[Path]:
         return None
     resolved = from_container_path(raw_path, output_base)
     return resolved if resolved.exists() else None
-
-
-def read_protein_geometry(receptor_path: Path) -> tuple[list[float], list[float]]:
-    """``(center, box_size)`` from *receptor_path*'s bounding box.
-
-    The slow half of :func:`apply_protein_geometry` (reading and parsing a
-    receptor of up to a few MB: 35-80 ms for 0.4-0.9 MB on a Docker Desktop
-    bind mount), touching no state, so NiceGUI runs it off
-    the event loop. Raises OSError / ValueError."""
-    pdb_text = Path(receptor_path).read_bytes().decode("utf-8", errors="replace")
-    return compute_protein_center_and_box(pdb_text)
 
 
 def set_protein_geometry(state, target: str, center: list[float], box_size: list[float]) -> None:

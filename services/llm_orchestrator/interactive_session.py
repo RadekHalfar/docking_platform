@@ -38,14 +38,6 @@ logger = logging.getLogger(__name__)
 def compute_changed_params(old: Optional[Dict[str, Any]], new: Dict[str, Any]) -> Set[str]:
     """Return the set of parameter keys that changed between two snapshots.
 
-    Thin wrapper around :func:`common.param_diff.changed_parameter_keys` -- the
-    GUI's one-shot equivalent of how the CLI's ``InteractiveSession``
-    incrementally accumulates ``pending_changed_params`` across individual
-    ``set ...`` commands: the GUI submits the whole form at once and diffs it
-    against the last on-disk checkpoint. ``pending_changed_params`` holds the
-    changes already checkpointed but not yet run to completion (a restored
-    revision, a cancelled redock plan), which that diff can't see.
-
     Both sides get the defaults filled in (:func:`with_default_parameters`),
     so a key one side lacks -- a form without energy_range, a checkpoint
     from before docking_algorithm existed -- isn't a change. With no prior

@@ -294,8 +294,7 @@ TORSDOF 8
   rather than pre-protonating the input: the pipeline records which method ran and whether
   it ran
 - Two runs at different pH values docked different molecules, so their affinities may not be
-  read side by side. The Comparison view does not flag this yet: it compares the pH
-  *method*, not the pH value
+  read side by side. A Comparison (GUI or CLI) warns about it
 
 ### 2. Tautomers
 - One tautomer per ligand is prepared: dimorphite-dl is asked for the single state the

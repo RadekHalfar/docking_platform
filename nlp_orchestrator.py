@@ -52,7 +52,7 @@ from services.llm_orchestrator.job_comparator import preparation_warning
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, VERBOSITY_NORMAL, VERBOSITY_MCP_DEMO
 from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, docking_algorithm_label, normalize_docking_algorithm
-from common.pdb_geometry import compute_protein_center_and_box
+from common.pdb_geometry import read_protein_geometry
 from common.path_utils import from_container_path
 from common.file_io import JsonFileError, load_json_dict_or_none
 
@@ -242,8 +242,7 @@ def _handle_set_protein_geometry(
         return set()
 
     try:
-        pdb_text = local_path.read_text(encoding="utf-8", errors="replace")
-        center, box_size = compute_protein_center_and_box(pdb_text)
+        center, box_size = read_protein_geometry(local_path)
     except (OSError, ValueError) as exc:
         print(f"Could not compute protein geometry: {exc}")
         return set()
@@ -1445,17 +1444,14 @@ def _docking_box_offer(parameters: Dict[str, Any]) -> tuple:
     """The Docking box the legacy clarification offers: ``(centre, size)``.
 
     With a readable local PDB (``protein_file``), its centre and a box
-    covering it (``compute_protein_center_and_box``). Otherwise no centre
+    covering it (``read_protein_geometry``). Otherwise no centre
     (none is meaningful before the protein is known) and the checked-in
     ``DEFAULT_BOX_SIZE``.
     """
     path = parameters.get("protein_file")
     if isinstance(path, str) and Path(path).suffix.lower() == ".pdb":
         try:
-            center, box_size = compute_protein_center_and_box(
-                Path(path).read_text(encoding="utf-8", errors="replace")
-            )
-            return center, box_size
+            return read_protein_geometry(path)
         except (OSError, ValueError):
             pass
     return None, list(workflow_definition.DEFAULT_BOX_SIZE)

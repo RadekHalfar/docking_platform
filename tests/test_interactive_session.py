@@ -1,11 +1,16 @@
-"""Tests for InteractiveSession helpers used by the GUI redock wiring."""
+"""Tests of the Session module's rules, on a temp Job folder."""
 
 from __future__ import annotations
 
+import pytest
+
 from services.llm_orchestrator.interactive_session import (
+    InteractiveSession,
     compute_changed_params,
     resolve_prepared_protein_pdb_path,
 )
+from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
+from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
 
 
 def test_no_prior_params_reports_every_key_as_changed():
@@ -141,3 +146,38 @@ def test_refresh_pending_without_a_record_adds_the_changes(tmp_path):
     assert session.pending_changed_params == {"ph", "center"}
     session.refresh_pending()
     assert session.pending_changed_params == {"ph", "protein_id", "ligand_ids", "center", "box_size"}
+
+
+# ---------------------------------------------------------------------------
+# Rerun planning
+# ---------------------------------------------------------------------------
+
+PARAMS = {"protein_id": "6lu7", "ligand_ids": ["HEM"], "center": [10, 20, 30], "box_size": [25, 30, 35]}
+CHEAP = ["get_input_files", "prepare_ligands", "prepare_protein"]
+
+
+@pytest.fixture
+def session(tmp_path):
+    state_manager = WorkflowStateManager(tmp_path / "job_a")
+    state_manager.save_parameters_checkpoint(dict(PARAMS), source="test")
+    session = InteractiveSession()
+    session.activate("job_a", state_manager)
+    return session
+
+
+@pytest.mark.parametrize("last, changed, steps", [
+    ({"status": "failed", "services_executed": CHEAP}, {"protein_id", "ligand_ids"}, list(WORKFLOW_STEPS)),
+    ({"status": "cancelled", "services_executed": CHEAP}, {"center"}, ["dock", "visualize"]),
+    ({"status": "cancelled", "services_executed": None}, set(), list(WORKFLOW_STEPS)),
+    # Completed with no plan recorded (a partial Rerun loaded from disk): nothing counts as unreached.
+    ({"status": "completed", "services_executed": ["dock", "visualize"]}, {"center"}, ["dock", "visualize"]),
+    ({"status": "completed", "services_executed": []}, {"center"}, []),
+    ({"status": "failed", "services_executed": ["get_input_files"],
+      "services_planned": ["get_input_files", "prepare_ligands"]}, {"center"}, ["prepare_ligands"]),
+])
+def test_a_rerun_after_a_run_plans_what_it_left_unfinished_and_what_changed(session, last, changed, steps):
+    session.last_results = last
+
+    plan = session.plan_rerun(changed)
+
+    assert (plan.steps, plan.missing) == (steps, [])

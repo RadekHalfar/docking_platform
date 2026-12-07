@@ -11,7 +11,7 @@ from services.llm_orchestrator.workflow_llm_parser import (
     generate_llm_follow_up_question,
 )
 import nlp_orchestrator as cli
-from services.llm_orchestrator.workflow_definition import DEFAULT_BOX_SIZE
+from services.llm_orchestrator.workflow_definition import DEFAULT_BOX_SIZE, WORKFLOW_STEPS
 
 
 def test_collect_missing_parameters_manual_defaults(monkeypatch, tmp_path):
@@ -911,91 +911,25 @@ def _partial_rerun_after(tmp_path, last_results):
     return session, orchestrator
 
 
-@pytest.mark.parametrize("status", ["failed", "cancelled"])
-def test_rerun_after_a_run_that_ended_part_way_runs_the_steps_it_never_reached(monkeypatch, tmp_path, status):
-    # A `new` that failed at dock: its Job is active and nothing records the
-    # planned steps, so dock and visualize must still run -- the GUI's rule.
-    session, orchestrator = _partial_rerun_after(tmp_path, {
-        "status": status,
-        "services_executed": ["get_input_files", "prepare_ligands", "prepare_protein"],
-        "results": {},
-    })
-    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
-
-    cli._execute_partial_rerun(session, orchestrator, changed_params=set(cli.CORE_PARAMS))
-
-    workflow_arg = orchestrator.execute_workflow.call_args.args[0]
-    assert workflow_arg["services"] == list(cli.WORKFLOW_STEPS)
-
-
-def test_rerun_after_a_failed_run_with_no_change_still_runs_the_unreached_steps(monkeypatch, tmp_path):
-    session, orchestrator = _partial_rerun_after(tmp_path, {
-        "status": "failed",
-        "services_executed": ["get_input_files", "prepare_ligands", "prepare_protein"],
-        "results": {},
-    })
-    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
-
-    cli._execute_partial_rerun(session, orchestrator, changed_params={"center"})
-
-    workflow_arg = orchestrator.execute_workflow.call_args.args[0]
-    assert workflow_arg["services"] == ["dock", "visualize"]
-
-
-def test_rerun_after_a_completed_run_that_records_no_plan_adds_no_unreached_steps(monkeypatch, tmp_path):
-    # A completed partial rerun loaded from disk ran dock and visualize only;
-    # with no plan recorded, a completed run counts nothing as unreached.
-    session, orchestrator = _partial_rerun_after(tmp_path, {
-        "status": "completed",
-        "services_executed": ["dock", "visualize"],
-        "results": {},
-    })
-    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
-
-    cli._execute_partial_rerun(session, orchestrator, changed_params={"center"})
-
-    workflow_arg = orchestrator.execute_workflow.call_args.args[0]
-    assert workflow_arg["services"] == ["dock", "visualize"]
-
-
-def test_rerun_after_a_failed_run_keeps_to_the_steps_that_run_planned(monkeypatch, tmp_path):
-    session, orchestrator = _partial_rerun_after(tmp_path, {
-        "status": "failed",
-        "services_executed": ["get_input_files"],
-        "services_planned": ["get_input_files", "prepare_ligands"],
-        "results": {},
-    })
-    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
-
-    cli._execute_partial_rerun(session, orchestrator, changed_params={"center"})
-
-    workflow_arg = orchestrator.execute_workflow.call_args.args[0]
-    assert workflow_arg["services"] == ["prepare_ligands"]
-
-
-def test_a_rerun_merges_its_results_into_the_sessions(monkeypatch, tmp_path, capsys):
+def test_a_rerun_prints_its_plan_and_errors_and_its_result_is_the_sessions_last(monkeypatch, tmp_path, capsys):
     session, orchestrator = _partial_rerun_after(tmp_path, {
         "job_id": "job_after_failure",
         "status": "completed",
-        "services_executed": ["get_input_files", "prepare_ligands", "prepare_protein", "dock"],
+        "services_executed": list(WORKFLOW_STEPS),
         "results": {"prepare_protein": "kept", "dock": "old"},
         "errors": [],
     })
-    orchestrator.execute_workflow.return_value = {
-        "status": "failed", "services_executed": ["dock", "visualize"], "results": {"dock": "new"},
-        "errors": ["visualize broke"],
+    # As execute_workflow returns it: merged with what the Job already had.
+    merged = {
+        "status": "failed", "services_executed": list(WORKFLOW_STEPS)[:4],
+        "results": {"prepare_protein": "kept", "dock": "new"}, "errors": ["visualize broke"],
     }
+    orchestrator.execute_workflow.return_value = merged
     monkeypatch.setattr("builtins.input", lambda _prompt: "yes")
 
     cli._execute_partial_rerun(session, orchestrator, changed_params={"center"})
 
-    assert session.last_results == {
-        "job_id": "job_after_failure",
-        "status": "failed",
-        "services_executed": list(cli.WORKFLOW_STEPS),
-        "results": {"prepare_protein": "kept", "dock": "new"},
-        "errors": ["visualize broke"],
-    }
+    assert session.last_results == merged
     out = capsys.readouterr().out
     assert "Run docking" in out and "Partial rerun status: failed" in out and "❌ visualize broke" in out
 
@@ -2284,7 +2218,7 @@ def test_partial_rerun_lists_ligands_the_job_could_not_download(monkeypatch, tmp
     session.activate(
         "job_skip",
         state_manager,
-        last_results={"status": "completed", "services_executed": list(cli.WORKFLOW_STEPS), "results": {}},
+        last_results={"status": "completed", "services_executed": list(WORKFLOW_STEPS), "results": {}},
     )
     orchestrator = Mock()
     orchestrator.execute_workflow.return_value = {

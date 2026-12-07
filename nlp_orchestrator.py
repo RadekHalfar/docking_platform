@@ -19,9 +19,7 @@ from services.llm_orchestrator import (
     InteractiveSession,
     SaveBlock,
     save_block,
-    compute_rerun_steps,
     describe_rerun_plan,
-    missing_required_params,
     create_llm_client,
     is_llm_configured,
     NO_LLM_PROVIDER,
@@ -42,7 +40,7 @@ from services.llm_orchestrator import (
 )
 from services.llm_orchestrator.workflow_llm_parser import _deterministic_intent
 from services.llm_orchestrator import workflow_definition
-from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
+from services.llm_orchestrator.workflow_definition import CORE_PARAMS
 from services.llm_orchestrator.workflow_parser import LOCAL_FILE_EXTENSIONS, validate_local_file, validate_local_folder
 from services.llm_orchestrator.workflow_state_manager import ManifestMissingError, describe_revision
 from services.llm_orchestrator.interactive_session import compute_changed_params, resolve_prepared_protein_pdb_path
@@ -328,10 +326,7 @@ def _rerun_pending(
 ) -> bool:
     """Rerun the steps affected by the pending parameter changes (plus
     *extra*), or every core step if nothing is pending -- the ``rerun``
-    command. True only when the rerun completed: only then do the pending
-    changes count as run and get cleared. A rerun that failed, was
-    stopped, was declined or had nothing to run keeps them, so the save
-    gate still refuses."""
+    command. True only when the rerun completed."""
     last = session.last_results or {}
     if not (last.get("services_executed") or last.get("services_planned")):
         print("No previous workflow execution to rerun. Use 'new <request>' instead.")
@@ -340,10 +335,7 @@ def _rerun_pending(
     result = _execute_partial_rerun(
         session, orchestrator, changed_params=rerun_params or CORE_PARAMS,
     )
-    if result is None or result.get("status") != "completed":
-        return False
-    session.pending_changed_params = set()
-    return True
+    return result is not None and result.get("status") == "completed"
 
 
 def _mark_changed_and_hint_rerun(
@@ -501,7 +493,7 @@ def _execute_partial_rerun(
     orchestrator: WorkflowOrchestrator,
     changed_params: Set[str],
 ) -> Optional[Dict[str, Any]]:
-    """Compute and execute a dependency-aware partial rerun.
+    """Plan a Rerun (``InteractiveSession.plan_rerun``), confirm it and run it.
 
     Returns the execution results dict, or None if the user cancelled or
     no steps needed re-execution.
@@ -510,41 +502,18 @@ def _execute_partial_rerun(
         print("No active job to rerun.")
         return None
 
-    # Determine which services were originally executed. Steps that were
-    # planned but never ran (the run was cancelled at its confirmation
-    # prompt, or failed or was stopped part-way) must run whatever changed:
-    # they have no outputs to reuse -- the CLI twin of the GUI's rule in
-    # ui/core/run_control.plan_redock(). A run that did not complete and
-    # records no plan (a Job loaded from disk) counts every Step as planned.
-    last = session.last_results or {}
-    executed = list(last.get("services_executed", []))
-    run_plan = last.get("services_planned") or (
-        [] if last.get("status") == "completed" else list(WORKFLOW_STEPS)
-    )
-    unfinished = [s for s in run_plan if s not in executed]
-    # An interrupted run left no result to see here; its Steps run again.
-    unfinished += session.state_manager.steps_to_redo()
-    if not executed and not unfinished:
-        print("Cannot determine original services; use 'new <request>' instead.")
-        return None
-
-    planned = set(compute_rerun_steps(changed_params, original_services=executed)) | set(unfinished)
-    steps = [s for s in WORKFLOW_STEPS if s in planned]
-    if not steps:
+    plan = session.plan_rerun(changed_params)
+    if not plan.steps:
         print("No steps need to be re-executed for the changed parameters.")
         return None
-
-    # Pre-flight: verify all required parameters for the planned steps are present.
-    latest_params = session.state_manager.load_latest_parameters() or {}
-    missing = missing_required_params(steps, latest_params)
-    if missing:
+    if plan.missing:
         print("\n❌ Cannot rerun — required parameters are missing:")
-        for m in sorted(set(missing)):
+        for m in sorted(set(plan.missing)):
             print(f"   • {m}")
         print("   Update them with a command like 'set protein to 6lu7' or restore a complete revision.")
         return None
 
-    print(f"\n{describe_rerun_plan(steps)}")
+    print(f"\n{describe_rerun_plan(plan.steps)}")
 
     confirm = input("Execute partial rerun? [Y/n]: ").strip().lower()
     if confirm and confirm not in ("y", "yes"):
@@ -552,8 +521,8 @@ def _execute_partial_rerun(
         return None
 
     rerun_workflow: Dict[str, Any] = {
-        "services": steps,
-        "parameters": latest_params,
+        "services": plan.steps,
+        "parameters": session.state_manager.load_latest_parameters() or {},
     }
 
     print("\n" + "=" * 80)
@@ -566,22 +535,7 @@ def _execute_partial_rerun(
         state_manager=session.state_manager,
     )
 
-    # Update session with new results.
-    # NOTE (known design debt): this hand-rolled merge duplicates the merge execute_workflow()
-    # does itself against workflow_results.json on disk, and could
-    # diverge from it (e.g. `results` here misses a step that's actually on
-    # disk, or vice versa after an out-of-band edit). Revisit if that
-    # divergence is ever observed in practice, or next time this function is
-    # touched -- trust `results["services_executed"]`/`results["results"]`
-    # (already merged) instead of recomputing here.
-    merged_results = dict(session.last_results or {})
-    ran = set(executed) | set(results.get("services_executed", []))
-    merged_results["services_executed"] = [s for s in WORKFLOW_STEPS if s in ran]  # keep full list
-    merged_results["status"] = results.get("status", "failed")
-    merged_results["errors"] = results.get("errors", [])
-    for key, value in results.get("results", {}).items():
-        merged_results.setdefault("results", {})[key] = value
-    session.last_results = merged_results
+    session.record_run(results)
 
     print(f"\nPartial rerun status: {results.get('status', 'unknown')}")
     _print_run_outcome(results, "Partial rerun")

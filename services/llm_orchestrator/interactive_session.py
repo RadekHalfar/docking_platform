@@ -1,4 +1,10 @@
-"""Interactive workflow session helpers."""
+"""The Session module: every rule of a Session, for both front ends.
+
+The CLI (``nlp_orchestrator.py``) and the GUI (``ui/core``) ask the user,
+word the answers and start the runs; what may run, what is pending, what may
+be saved and what is written into the Job folder is decided here. Nothing in
+this module prints or asks.
+"""
 from __future__ import annotations
 
 import logging
@@ -7,7 +13,7 @@ import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, cast
+from typing import AbstractSet, Any, Dict, List, Optional, Set, cast
 
 from common.docking_stop import read_current_run
 from common.file_io import JsonFileError, atomic_write_json, load_json_dict, load_json_dict_or_none
@@ -15,7 +21,13 @@ from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
 from common.utils import ensure_shared_directory, sanitize_filename
 from .job_comparator import preparation_of_job
-from .workflow_definition import get_ligand_display_names, get_protein_display_name, with_default_parameters
+from .rerun_planner import compute_rerun_steps, missing_required_params
+from .workflow_definition import (
+    WORKFLOW_STEPS,
+    get_ligand_display_names,
+    get_protein_display_name,
+    with_default_parameters,
+)
 from .workflow_state_manager import WorkflowStateManager
 
 logger = logging.getLogger(__name__)
@@ -375,9 +387,20 @@ def _write_bundle_contents(
     return included
 
 
+@dataclass(frozen=True)
+class RerunPlan:
+    """What a Rerun would do: ``steps`` in Workflow order (none: nothing to
+    run) and the required Parameters they are ``missing``, as
+    :func:`missing_required_params` words them."""
+
+    steps: List[str]
+    missing: List[str]
+
+
 @dataclass
 class InteractiveSession:
-    """Holds active session context for interactive CLI usage."""
+    """One front end's Session: the active Job and what of it has not run.
+    The methods below the first few need an active Job."""
 
     job_id: Optional[str] = None
     state_manager: Optional[WorkflowStateManager] = None
@@ -419,6 +442,39 @@ class InteractiveSession:
             self.pending_changed_params = recorded
         else:
             self.pending_changed_params |= sm.pending_parameters() if changed is None else changed
+
+    def plan_rerun(
+        self, changed: AbstractSet[str] = frozenset(), parameters: Optional[Dict[str, Any]] = None
+    ) -> RerunPlan:
+        """The Rerun for *changed* keys and what is already pending, checked
+        against *parameters* (default: the latest). Writes nothing.
+
+        Steps the last run was asked for and did not finish run again whatever
+        changed: they have no output to reuse. A run that did not complete and
+        records no plan (a Job loaded from disk) was asked for every Step. A
+        Step the Job was never asked for is never added.
+        """
+        sm = cast(WorkflowStateManager, self.state_manager)
+        last = self.last_results or {}
+        executed = list(last.get("services_executed") or [])
+        asked = last.get("services_planned") or ([] if last.get("status") == "completed" else WORKFLOW_STEPS)
+        # An interrupted run left no result to see here; its Steps run again too.
+        unfinished = {s for s in asked if s not in executed} | set(sm.steps_to_redo())
+        invalidated = compute_rerun_steps(set(changed) | self.pending_changed_params, original_services=executed)
+        steps = [s for s in WORKFLOW_STEPS if s in unfinished or s in invalidated]
+        if parameters is None:
+            parameters = sm.load_latest_parameters() or {}
+        return RerunPlan(steps=steps, missing=missing_required_params(steps, parameters))
+
+    def record_run(self, results: Dict[str, Any]) -> None:
+        """Record a run's end: *results*, the merged result ``execute_workflow``
+        returned, is now the last one (what the Job was asked to run stays
+        known). Only a completed run makes the pending changes count as run;
+        after any other the outputs on disk still predate them."""
+        planned = (self.last_results or {}).get("services_planned")
+        self.last_results = {"services_planned": planned, **results} if planned else results
+        if results.get("status") == "completed":
+            self.pending_changed_params = set()
 
     def state_snapshot(self) -> Dict[str, Any]:
         """Return disk-backed current snapshot for active job."""

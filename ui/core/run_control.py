@@ -16,7 +16,6 @@ from typing import Any, Callable, Optional
 from common.utils import generate_job_id
 from services.llm_orchestrator.interactive_session import compute_changed_params
 from services.llm_orchestrator.job_cleanup import discard_unstarted_job
-from services.llm_orchestrator.rerun_planner import compute_rerun_steps, missing_required_params
 from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, with_default_parameters
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
@@ -161,56 +160,32 @@ def run_docking(state, output_base: Path, bridge_factory: BridgeFactory) -> Outc
 
 
 def plan_redock(state, params: dict) -> Outcome:
-    """Diff *params* against the active session's last checkpoint and, if a
-    rerun is warranted, stage a plan (``state.pending_rerun``) for
-    confirmation.
-
-    Mirrors the CLI's ``_execute_partial_rerun`` (describe_rerun_plan +
-    ``[Y/n]`` prompt) via a two-step "Run Docking" → "Confirm redock" pair,
-    since a GUI has no blocking ``input()``.
+    """Make *params* the active session's Parameters and, if a rerun is
+    warranted, stage its plan (``state.pending_rerun``) for "Confirm redock".
     """
     session = state.interactive_session
     # The form doesn't carry every parameter (energy_range, num_modes,
     # population, ...): with the defaults filled in, params is what the
     # checkpoint below holds and what the redock runs with.
     params = with_default_parameters(params)
-    old_params = session.state_manager.load_latest_parameters() or {}
-    changed = compute_changed_params(old_params, params)
-    # pending_changed_params holds changes already checkpointed but not yet
-    # run to completion: a restored revision, or an
-    # earlier redock that was cancelled / failed. The form matches the
-    # checkpoint in those cases, so the diff alone would miss them.
-    rerun_keys = changed | session.pending_changed_params
-
-    # Steps the last run never got to (stopped or failed part-way) must run
-    # even with no parameter change, and must stay plannable: intersecting
-    # with the executed steps alone would drop dock/visualize for good after
-    # a stopped first run.
-    last = session.last_results or {}
-    executed = set(last.get("services_executed", []))
-    unfinished = set() if last.get("status") == "completed" else set(WORKFLOW_STEPS) - executed
-    # Nor did a run that was interrupted: it left no result to see here.
-    unfinished |= set(session.state_manager.steps_to_redo())
-    if not rerun_keys and not unfinished:
+    changed = compute_changed_params(session.state_manager.load_latest_parameters() or {}, params)
+    plan = session.plan_rerun(changed, params)
+    if not (plan.steps or changed or session.pending_changed_params):
         reply(state, "No parameter changes detected — nothing to redock.")
         return Outcome()
 
-    planned = set(compute_rerun_steps(rerun_keys, original_services=executed | unfinished)) | unfinished
-    steps = [s for s in WORKFLOW_STEPS if s in planned]
-
     # Checked before the checkpoint: a refused redock writes no revision
     # (e.g. a cleared Docking Box, which the params no longer carry).
-    missing = missing_required_params(steps, params)
-    if missing:
+    if plan.missing:
         return Outcome(
-            error="Cannot redock — required parameters are missing: " + ", ".join(sorted(set(missing)))
+            error="Cannot redock — required parameters are missing: " + ", ".join(sorted(set(plan.missing)))
         )
 
     if changed:
         session.state_manager.save_parameters_checkpoint(params, source="interactive_update")
         session.state_manager.clear_draft_parameters()
 
-    if not steps:
+    if not plan.steps:
         reply(state, "Parameters updated, but no steps need to be re-executed.")
         # Not for the reply: the checkpoint above is a new revision, which
         # the revision history panel must show.
@@ -221,7 +196,7 @@ def plan_redock(state, params: dict) -> Outcome:
     # not lose that.
     session.refresh_pending(changed)
 
-    state.pending_rerun = {"job_id": session.job_id, "steps": steps, "params": params}
+    state.pending_rerun = {"job_id": session.job_id, "steps": plan.steps, "params": params}
     return Outcome()
 
 
@@ -333,21 +308,11 @@ def process_docking_bridge(state) -> bool:
         return bool(lines)
     result = bridge.get_result()
     error = bridge.get_error()
-    # Sync the session's view of "what's been run" from the already-merged
-    # result execute_workflow() returns, so a subsequent redock's
-    # original_services/last_results reflect this run instead of going
-    # stale -- reusing the on-disk merge execute_workflow() already does
-    # rather than re-deriving it here.
     session = state.interactive_session
     if result is not None and session.has_active_job() and session.job_id == state.job_id:
-        session.last_results = result
+        session.record_run(result)
 
     outcome = run_outcome(result, error)
-    if outcome.verdict.completed and session.job_id == state.job_id:
-        # The checkpointed parameters have now actually been run. Only a
-        # *completed* run clears them: after a stop/failure the results on
-        # disk still predate them, so the next redock must still include them.
-        session.pending_changed_params = set()
     if outcome.verdict is RunVerdict.COMPLETED:
         outcome_message = "Workflow completed successfully!"
     elif outcome.verdict is RunVerdict.COMPLETED_WITH_WARNINGS:

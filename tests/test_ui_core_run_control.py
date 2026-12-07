@@ -196,6 +196,16 @@ def test_redock_after_stopped_first_run_docks_again(state, tmp_path, factory):
     assert state.pending_rerun["steps"] == ["dock", "visualize"]
 
 
+def test_redock_after_a_completed_run_plans_only_the_steps_it_ran(state, tmp_path, factory):
+    _active_completed_session(state, tmp_path)
+    state.interactive_session.last_results = {"status": "completed", "services_executed": ["dock"]}
+    state.form["param_center_x"] = "9.0"
+
+    run_control.run_docking(state, tmp_path, factory)
+
+    assert state.pending_rerun["steps"] == ["dock"]
+
+
 def test_confirm_runs_the_staged_plan(state, tmp_path, factory):
     sm = _active_completed_session(state, tmp_path)
     state.job_name = "trial"

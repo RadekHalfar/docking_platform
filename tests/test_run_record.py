@@ -194,6 +194,18 @@ def test_an_earlier_run_that_ended_last_keeps_the_record_fresh(sm):
     assert sm.recorded_pending_parameters() == set()
 
 
+def test_a_job_that_never_had_parameters_has_nothing_pending(tmp_path):
+    sm = WorkflowStateManager(tmp_path / "job_y")
+    _run(sm)
+    assert sm.recorded_pending_parameters() == set()
+
+
+def test_unreadable_latest_parameters_mean_the_record_cannot_say(sm):
+    _run(sm)
+    (sm.job_dir / "workflow_parameters.json").write_text("{", encoding="utf-8")
+    assert sm.recorded_pending_parameters() is None
+
+
 def test_an_unreadable_revision_means_the_record_cannot_say(sm):
     _run(sm)
     sm._checkpoint_path(1, "parameters").write_text("{", encoding="utf-8")

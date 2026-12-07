@@ -197,6 +197,20 @@ def test_discard_keeps_a_folder_with_an_unknown_entry(tmp_path):
     assert (sm.job_dir / "notes.txt").read_text() == "mine"
 
 
+def test_discard_keeps_a_folder_whose_only_trace_of_a_step_is_its_checkpoint(tmp_path):
+    sm = _unstarted(tmp_path)
+    (sm.job_dir / "checkpoints" / "rev_000002_state.json").write_text("{}")
+    assert discard_unstarted_job(sm.job_dir) is False
+    assert sm.job_dir.is_dir()
+
+
+def test_discard_keeps_a_folder_with_an_empty_folder_in_it(tmp_path):
+    sm = _unstarted(tmp_path)
+    (sm.job_dir / "downloads").mkdir()
+    assert discard_unstarted_job(sm.job_dir) is False
+    assert sm.job_dir.is_dir()
+
+
 def test_discard_keeps_a_folder_a_run_began_in(tmp_path):
     sm = _unstarted(tmp_path)
     sm.begin_run(["dock"])

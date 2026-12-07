@@ -973,6 +973,42 @@ def test_rerun_after_a_failed_run_keeps_to_the_steps_that_run_planned(monkeypatc
     assert workflow_arg["services"] == ["prepare_ligands"]
 
 
+def test_a_rerun_merges_its_results_into_the_sessions(monkeypatch, tmp_path, capsys):
+    session, orchestrator = _partial_rerun_after(tmp_path, {
+        "job_id": "job_after_failure",
+        "status": "completed",
+        "services_executed": ["get_input_files", "prepare_ligands", "prepare_protein", "dock"],
+        "results": {"prepare_protein": "kept", "dock": "old"},
+        "errors": [],
+    })
+    orchestrator.execute_workflow.return_value = {
+        "status": "failed", "services_executed": ["dock", "visualize"], "results": {"dock": "new"},
+        "errors": ["visualize broke"],
+    }
+    monkeypatch.setattr("builtins.input", lambda _prompt: "yes")
+
+    cli._execute_partial_rerun(session, orchestrator, changed_params={"center"})
+
+    assert session.last_results == {
+        "job_id": "job_after_failure",
+        "status": "failed",
+        "services_executed": list(cli.WORKFLOW_STEPS),
+        "results": {"prepare_protein": "kept", "dock": "new"},
+        "errors": ["visualize broke"],
+    }
+    out = capsys.readouterr().out
+    assert "Run docking" in out and "Partial rerun status: failed" in out and "❌ visualize broke" in out
+
+
+@pytest.mark.parametrize("status, shown", [("failed", "failed"), (None, "no results")])
+def test_a_save_after_a_run_that_did_not_complete_names_its_status(capsys, status, shown):
+    cli._print_save_refusal(cli.SaveBlock("last_run_not_completed", status=status))
+    assert capsys.readouterr().out.splitlines() == [
+        f"❌ Cannot save: the last run did not complete (status: {shown}).",
+        "   Run 'rerun' first.",
+    ]
+
+
 def test_a_started_new_records_its_planned_steps_for_a_later_rerun(monkeypatch, tmp_path, llm_client):
     session = _previous_session(tmp_path)
     monkeypatch.setattr(cli, "parse_workflow_with_llm", lambda _llm, _text: dict(_FULL))

@@ -12,7 +12,7 @@ cache_dir = ".mypy_cache"
 # mypy 2.4.1 errors on the files above, counted as the CI `types` job counts them: with the
 # full `requirements.txt` installed (stubs included). A container without those stubs counts
 # one fewer. Lower it when the count drops; it is the starting point for Stage 15.
-mypy_errors = 26
+mypy_errors = 20
 
 [tool.mutmut]
 # mutmut 3 needs fork(), so it runs in a container: tools/mutate.sh <file>... replaces

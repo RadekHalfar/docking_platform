@@ -16,6 +16,14 @@ from services.llm_orchestrator.llm_adapters import (
     OpenAICompatibleAdapter,
     pull_ollama_model,
 )
+from services.llm_orchestrator.llm_base import (
+    LLMAuthError,
+    LLMEmptyResponseError,
+    LLMError,
+    LLMRequestError,
+    LLMResponseError,
+    LLMTransportError,
+)
 from services.llm_orchestrator.llm_factory import is_llm_configured
 
 
@@ -670,3 +678,108 @@ def test_an_unreachable_provider_keeps_its_error(make):
     with patch("services.llm_orchestrator.llm_adapters.requests.Session.post", side_effect=requests.Timeout("slow")):
         with pytest.raises(RuntimeError, match="^Failed to generate response: slow$"):
             make("k").generate("hi")
+
+
+def _generate_error(make, answer, key="sk-secret-key"):
+    """The error of a generate() whose HTTP call returns or raises *answer*."""
+    with patch("services.llm_orchestrator.llm_adapters.requests.Session.post", side_effect=[answer]):
+        with pytest.raises(LLMError) as caught:
+            make(key).generate("hi")
+    return caught.value
+
+
+@pytest.mark.parametrize("make", _GENERATING)
+class TestUnusableReply:
+    @pytest.mark.parametrize("body, error, reason", [
+        (b"<html>", LLMResponseError, "the reply is not JSON"),
+        (b'{"other": 1}', LLMResponseError, "the reply has no text field"),
+        (b'{"error": {"message": "no sk-secret-key"}}', LLMResponseError,
+         "the provider answered with an error — no [API key]"),
+        (b'{"error": {"code": 7}}', LLMResponseError, "the provider answered with an error"),
+    ])
+    def test_a_200_that_is_no_reply_says_what_is_wrong(self, make, body, error, reason):
+        raised = _generate_error(make, _http_response(200, body))
+        assert type(raised) is error and str(raised) == f"Failed to generate response: {reason}"
+
+    @pytest.mark.parametrize("refusal, error, reason", [
+        (requests.exceptions.InvalidURL("no host"), LLMRequestError, "no host"),
+        (requests.exceptions.InvalidHeader("'Bearer sk-secret-key'"), LLMRequestError,
+         "the API key contains characters that cannot be sent"),
+        (requests.ConnectionError("refused sk-secret-key"), LLMTransportError, "refused [API key]"),
+        (requests.ConnectionError(), LLMTransportError, "ConnectionError"),
+    ])
+    def test_a_request_that_gets_no_answer(self, make, refusal, error, reason):
+        raised = _generate_error(make, refusal)
+        assert type(raised) is error and str(raised) == f"Failed to generate response: {reason}"
+
+
+@pytest.mark.parametrize("value, error, reason", [
+    (None, LLMEmptyResponseError, "the reply is empty"),
+    (" ", LLMEmptyResponseError, "the reply is empty"),
+    (5, LLMResponseError, "the reply is not text"),
+])
+def test_a_reply_field_without_text(value, error, reason):
+    answer = _http_response(200, json.dumps({"response": value}).encode())
+    raised = _generate_error(lambda key: OllamaAdapter(api_key=key), answer)
+    assert type(raised) is error and str(raised) == f"Failed to generate response: {reason}"
+
+
+@pytest.mark.parametrize("make", [
+    lambda: OllamaAdapter(timeout=7.0),
+    lambda: OpenAIAdapter(api_key="k", timeout=7.0),
+    lambda: AnthropicAdapter(api_key="k", timeout=7.0),
+    lambda: OpenAICompatibleAdapter("http://llm.example/v1", "m", timeout=7.0),
+], ids=["ollama", "openai", "anthropic", "compatible"])
+def test_generate_uses_the_given_timeout(make):
+    with patch("services.llm_orchestrator.llm_adapters.requests.Session.post") as post:
+        post.return_value = _http_response(200, b'{"error": "x"}')
+        with pytest.raises(LLMError):
+            make().generate("hi")
+    assert post.call_args.kwargs["timeout"] == 7.0
+
+
+@pytest.mark.parametrize("call", ["check_health", "list_models"])
+@pytest.mark.parametrize("make", [p for p in _GENERATING if p.id != "ollama"])
+def test_health_and_listing_log_the_reason_without_the_key(make, call, caplog):
+    refused = requests.ConnectionError("refused sk-secret-key")
+    with patch("services.llm_orchestrator.llm_adapters.requests.Session.get", side_effect=refused):
+        getattr(make("sk-secret-key"), call)()
+    assert "refused [API key]" in caplog.text
+
+
+class TestPullFailures:
+    """The type and message of a pull that fails."""
+
+    def _failure(self, **post):
+        with patch("services.llm_orchestrator.llm_adapters.requests.post", **post):
+            with pytest.raises(LLMError) as caught:
+                pull_ollama_model("http://ollama:11434", "m")
+        return type(caught.value), str(caught.value)
+
+    def test_a_malformed_endpoint(self):
+        assert self._failure(side_effect=requests.exceptions.InvalidURL("no host")) == (
+            LLMRequestError, "Failed to pull Ollama model m: no host")
+
+    def test_a_connection_that_drops(self):
+        response = Mock(ok=True)
+        response.iter_lines.side_effect = requests.exceptions.ChunkedEncodingError("cut off")
+        assert self._failure(return_value=response) == (LLMTransportError, "Failed to pull Ollama model m: cut off")
+        response.close.assert_called_once()
+
+    def test_an_error_body_that_is_no_object(self):
+        assert self._failure(return_value=_http_response(403, b"[1]")) == (
+            LLMAuthError, "Failed to pull Ollama model m: 403")
+
+    def test_a_line_that_is_no_object_is_skipped(self):
+        response = Mock(ok=True)
+        response.iter_lines.return_value = [b"[1]", b"{}"]
+        progress = []
+        with patch("services.llm_orchestrator.llm_adapters.requests.post", return_value=response):
+            assert pull_ollama_model("http://ollama:11434", "m", on_progress=lambda *p: progress.append(p))
+        assert progress == [("", 0, 0)]
+
+
+@patch("services.llm_orchestrator.llm_adapters.requests.Session.get")
+def test_ollama_entries_whose_name_is_no_text_are_skipped(mock_get):
+    mock_get.return_value = _http_response(200, b'{"models": [{"name": 5}, {"name": ""}, {"name": "a"}]}')
+    assert OllamaAdapter().list_models() == ["a"]

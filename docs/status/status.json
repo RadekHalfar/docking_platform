@@ -426,7 +426,7 @@
       "id": "R3",
       "group": "review",
       "title": "Review of stages 6b-8",
-      "status": "review",
+      "status": "done",
       "plain": "Independent check of the input handling, the web form guards and the CLI gates.",
       "testSummary": "The result is a findings report in docs/reviews/.",
       "steps": [

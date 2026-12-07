@@ -1,4 +1,5 @@
-"""The one reader of a Step's result: its status, and every problem it names.
+"""The one reader of a Step's result -- its status, and every problem it names -- and of how a
+whole run ended.
 
 The tool services decide a result's ``status`` (``common.batch_status``); this module never
 re-decides it. It turns the fields a result carries -- ``errors``, a prepared entry's
@@ -9,6 +10,7 @@ same thing from the same function.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import PurePath
 from typing import Any, List, Mapping, Optional, Tuple
 
@@ -128,3 +130,45 @@ def outcome_notes(results: Optional[Mapping[str, Any]]) -> List[str]:
         for step in WORKFLOW_STEPS if step in steps
         for note in interpret_step(step, steps[step]).notes
     ]
+
+
+class RunVerdict(StrEnum):
+    """How a run ended."""
+
+    COMPLETED = "completed"
+    COMPLETED_WITH_WARNINGS = "completed_with_warnings"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+    @property
+    def completed(self) -> bool:
+        return self in (RunVerdict.COMPLETED, RunVerdict.COMPLETED_WITH_WARNINGS)
+
+
+@dataclass(frozen=True)
+class RunOutcome:
+    """How a run ended, for a front end to word: ``notes`` are the run's
+    :func:`outcome_notes` however it ended, ``errors`` why it did not complete
+    (always at least one line for a failed run)."""
+
+    verdict: RunVerdict
+    notes: Tuple[str, ...] = ()
+    errors: Tuple[str, ...] = ()
+
+
+def run_outcome(results: Optional[Mapping[str, Any]], error: Optional[str] = None) -> RunOutcome:
+    """The :class:`RunOutcome` of a run that returned *results* (None: nothing) and, if it
+    raised, *error*. A completed run is completed, whatever *error* says."""
+    notes = tuple(outcome_notes(results))
+    status = None if results is None else results.get("status")
+    listed = () if results is None else tuple(str(e) for e in _list(results.get("errors")))
+    if status == "completed":
+        return RunOutcome(RunVerdict.COMPLETED_WITH_WARNINGS if notes else RunVerdict.COMPLETED, notes)
+    if error:
+        return RunOutcome(RunVerdict.FAILED, notes, (error,))
+    if status == "cancelled":
+        return RunOutcome(RunVerdict.CANCELLED, notes, listed)
+    if status == "failed":
+        return RunOutcome(RunVerdict.FAILED, notes, listed or ("unknown error",))
+    why = "the run ended without a result." if results is None else f"the run ended with status {status!r}."
+    return RunOutcome(RunVerdict.FAILED, notes, (why,))

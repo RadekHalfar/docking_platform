@@ -1,7 +1,7 @@
 """Tests for services/llm_orchestrator/step_outcome.py: the exact line each problem becomes."""
 import pytest
 
-from services.llm_orchestrator.step_outcome import StepOutcome, interpret_step, outcome_notes
+from services.llm_orchestrator.step_outcome import RunVerdict, StepOutcome, interpret_step, outcome_notes, run_outcome
 
 
 def notes(step, result):
@@ -82,3 +82,19 @@ def test_a_status_that_is_not_a_string_reads_as_ok():
 @pytest.mark.parametrize("results", [None, ["results"], "workflow_results"])
 def test_outcome_notes_of_something_that_is_not_a_results_dict_is_empty(results):
     assert outcome_notes(results) == []
+
+
+def test_a_runs_errors_are_text_whatever_the_result_holds():
+    outcome = run_outcome({"status": "failed", "errors": [ValueError("a"), 5]})
+
+    assert outcome.verdict is RunVerdict.FAILED and outcome.errors == ("a", "5")
+
+
+@pytest.mark.parametrize("errors", [None, "boom", {"a": 1}])
+def test_an_errors_field_that_is_not_a_list_reads_as_none_listed(errors):
+    assert run_outcome({"status": "failed", "errors": errors}).errors == ("unknown error",)
+    assert run_outcome({"status": "cancelled", "errors": errors}).errors == ()
+
+
+def test_only_the_two_completed_verdicts_count_as_completed():
+    assert [v for v in RunVerdict if v.completed] == [RunVerdict.COMPLETED, RunVerdict.COMPLETED_WITH_WARNINGS]

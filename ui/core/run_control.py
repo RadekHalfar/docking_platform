@@ -17,7 +17,7 @@ from common.utils import generate_job_id
 from services.llm_orchestrator.interactive_session import compute_changed_params
 from services.llm_orchestrator.job_cleanup import discard_unstarted_job
 from services.llm_orchestrator.rerun_planner import compute_rerun_steps, missing_required_params
-from services.llm_orchestrator.step_outcome import outcome_notes
+from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, with_default_parameters
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
 from ui.core.form import FormError, clear_box_picker_state, sync_form_into_params
@@ -342,35 +342,24 @@ def process_docking_bridge(state) -> bool:
     if result is not None and session.has_active_job() and session.job_id == state.job_id:
         session.last_results = result
 
-    status = (result or {}).get("status")
-    if status == "completed":
+    outcome = run_outcome(result, error)
+    if outcome.verdict.completed and session.job_id == state.job_id:
         # The checkpointed parameters have now actually been run. Only a
-        # *completed* run clears them (stricter than the CLI): after a
-        # stop/failure the results on disk still predate them, so the next
-        # redock must still include them.
-        if session.job_id == state.job_id:
-            session.pending_changed_params = set()
-        notes = outcome_notes(result)
-        if notes:
-            # The blank line before the list: the chat's markdown renders a
-            # list only after one.
-            outcome_message = "⚠️ Workflow completed with warnings:\n\n" + "\n".join(
-                f"- {escape_markdown(note)}" for note in notes
-            )
-        else:
-            outcome_message = "Workflow completed successfully!"
-    elif error:
-        outcome_message = f"Workflow failed: {error}"
-    elif status == "cancelled":
+        # *completed* run clears them: after a stop/failure the results on
+        # disk still predate them, so the next redock must still include them.
+        session.pending_changed_params = set()
+    if outcome.verdict is RunVerdict.COMPLETED:
+        outcome_message = "Workflow completed successfully!"
+    elif outcome.verdict is RunVerdict.COMPLETED_WITH_WARNINGS:
+        # The blank line before the list: the chat's markdown renders a
+        # list only after one.
+        outcome_message = "⚠️ Workflow completed with warnings:\n\n" + "\n".join(
+            f"- {escape_markdown(note)}" for note in outcome.notes
+        )
+    elif outcome.verdict is RunVerdict.CANCELLED:
         outcome_message = "Session stopped."
-    elif status == "failed":
-        outcome_message = "Workflow failed: " + ("; ".join(result.get("errors", [])) or "unknown error")
-    elif result is None:
-        # Finished with neither a result nor an error: still an ending the
-        # user must see, never a run left looking "running".
-        outcome_message = "Workflow failed: the run ended without a result."
     else:
-        outcome_message = f"Workflow failed: the run ended with status {status!r}."
+        outcome_message = "Workflow failed: " + "; ".join(outcome.errors)
     state.job_done = True
     reply(state, outcome_message)
     return True

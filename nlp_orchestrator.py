@@ -47,7 +47,7 @@ from services.llm_orchestrator.workflow_parser import LOCAL_FILE_EXTENSIONS, val
 from services.llm_orchestrator.workflow_state_manager import ManifestMissingError, describe_revision
 from services.llm_orchestrator.interactive_session import compute_changed_params, resolve_prepared_protein_pdb_path
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, VERBOSITY_NORMAL, VERBOSITY_MCP_DEMO
-from services.llm_orchestrator.step_outcome import outcome_notes
+from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, docking_algorithm_label, normalize_docking_algorithm
 from common.pdb_geometry import compute_protein_center_and_box
 from common.path_utils import from_container_path
@@ -584,26 +584,30 @@ def _execute_partial_rerun(
     session.last_results = merged_results
 
     print(f"\nPartial rerun status: {results.get('status', 'unknown')}")
-    warned = _print_outcome_notes(results)
-    if results.get("errors"):
-        for err in results["errors"]:
-            print(f"  ❌ {err}")
-    elif warned:
-        print("⚠️ Partial rerun completed with warnings (above).")
-    else:
-        print("✅ Partial rerun completed successfully!")
-
+    _print_run_outcome(results, "Partial rerun")
     return results
 
 
-def _print_outcome_notes(results: Dict[str, Any]) -> bool:
-    """List every problem the run's Steps named (``outcome_notes``); True if there were any."""
-    notes = outcome_notes(results)
-    if notes:
+def _print_run_outcome(results: Dict[str, Any], run: str, *, spaced: bool = False) -> bool:
+    """Print how a run ended, as ``run_outcome`` words it; True when it completed.
+    *run* names it ("Workflow", "Partial rerun"). *spaced* sets the ending
+    apart with a blank line and heads the errors."""
+    outcome = run_outcome(results)
+    gap = "\n" if spaced else ""
+    if outcome.notes:
         print("\n⚠️ Warnings:")
-        for note in notes:
+        for note in outcome.notes:
             print(f"  - {note}")
-    return bool(notes)
+    if outcome.verdict is RunVerdict.COMPLETED:
+        print(f"{gap}✅ {run} completed successfully!")
+    elif outcome.verdict is RunVerdict.COMPLETED_WITH_WARNINGS:
+        print(f"{gap}⚠️ {run} completed with warnings (above).")
+    else:
+        if spaced:
+            print("\nErrors:")
+        for error in outcome.errors or (outcome.verdict.value,):
+            print(f"  ❌ {error}")
+    return outcome.verdict.completed
 
 
 def _handle_show_history(session: "InteractiveSession") -> None:
@@ -1819,20 +1823,10 @@ def process_workflow(
         print("WORKFLOW RESULTS")
         print("="*80)
         print(f"\nJob ID: {results['job_id']}")
-        print(f"Status: {results['status']}")
+        print(f"Status: {results.get('status')}")
         print(f"Services Executed: {', '.join(results['services_executed'])}")
-        warned = _print_outcome_notes(results)
-
-        if results.get("errors") or results.get("status") != "completed":
-            print("\nErrors:")
-            for error in results.get("errors") or [f"status {results.get('status')}"]:
-                print(f"  ❌ {error}")
+        if not _print_run_outcome(results, "Workflow", spaced=True):
             return 1
-
-        if warned:
-            print("\n⚠️ Workflow completed with warnings (above).")
-        else:
-            print("\n✅ Workflow completed successfully!")
         print(f"\nResults saved to: {orchestrator.output_base / results['job_id']}")
         return 0
         

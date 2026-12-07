@@ -33,7 +33,7 @@ from common.mcp_client import call_mcp_tool as _shared_call_mcp_tool
 from common.path_utils import to_container_path
 from common.utils import ensure_shared_directory
 from services.llm_orchestrator.job_comparator import preparation_of_job
-from services.llm_orchestrator.step_outcome import interpret_step, outcome_notes
+from services.llm_orchestrator.step_outcome import RunVerdict, interpret_step, run_outcome
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, get_service_urls_from_env
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
 
@@ -897,7 +897,7 @@ class WorkflowOrchestrator:
                 # Success; a Step that delivered less than asked keeps the run
                 # "completed" but changes how it is announced.
                 results["status"] = "completed"
-                if outcome_notes(results):
+                if run_outcome(results).verdict is RunVerdict.COMPLETED_WITH_WARNINGS:
                     end_line = "\u26a0\ufe0f WORKFLOW COMPLETED WITH WARNINGS"
                 else:
                     end_line = "\u2705 WORKFLOW COMPLETED SUCCESSFULLY"

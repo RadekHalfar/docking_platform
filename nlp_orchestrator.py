@@ -13,6 +13,7 @@ from typing import Any, Callable, Dict, List, Optional, Set
 
 from services.llm_orchestrator import (
     BaseLLMClient,
+    LLMError,
     WorkflowOrchestrator,
     WorkflowParser,
     InteractiveSession,
@@ -1714,7 +1715,8 @@ def process_workflow(
         return 0
         
     except Exception as e:
-        logger.error(f"Failed to process workflow: {e}", exc_info=True)
+        # An LLMError is the provider's failure, not a bug: no traceback.
+        logger.error(f"Failed to process workflow: {e}", exc_info=not isinstance(e, LLMError))
         print(f"\n❌ Failed to process workflow: {e}")
         if started and new_job is not None and session is not None:
             on_disk = load_json_dict_or_none(new_job.state_manager.job_dir / "workflow_results.json")

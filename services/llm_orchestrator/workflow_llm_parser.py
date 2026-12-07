@@ -4,12 +4,11 @@ Provider-neutral workflow parsing using an LLM client interface.
 import json
 import logging
 import re
-import requests
 from typing import Any, Dict, List, Optional
 
 from common.docking_algorithm import normalize_docking_algorithm
 
-from .llm_base import BaseLLMClient
+from .llm_base import BaseLLMClient, LLMError
 from .workflow_parser import WorkflowParser
 
 logger = logging.getLogger(__name__)
@@ -283,7 +282,7 @@ def generate_llm_follow_up_question(
 ) -> str:
     """Generate a concise follow-up question for one missing/invalid parameter.
 
-    Falls back to a deterministic question string if the LLM call fails.
+    Falls back to a deterministic question if the LLM call fails or gives no text.
     """
     issue = parser_obj.get_parameter_issue(current_param)
     current_workflow = parser_obj.parsed_workflow or {"services": [], "parameters": {}, "missing_required": []}
@@ -298,13 +297,11 @@ def generate_llm_follow_up_question(
 
     try:
         response = llm_client.generate(prompt, system=_FOLLOW_UP_QUESTION_SYSTEM, temperature=0.1)
-        question = response.strip().splitlines()[0].strip()
-        if question:
-            return question
-    except (requests.RequestException, RuntimeError) as exc:
+        if isinstance(response, str) and response.strip():
+            return response.strip().splitlines()[0].strip()
+    except LLMError as exc:
         logger.warning(f"Failed to generate LLM follow-up question for '{current_param}': {exc}")
 
-    # Deterministic fallback when LLM call fails.
     if current_param == "protein_id":
         if issue == "invalid":
             return "The protein PDB ID looks invalid. Please provide a valid 4-character ID (e.g., 6lu7):"
@@ -365,7 +362,7 @@ def extract_updates_with_llm(
 
     try:
         raw = llm_client.generate(prompt, system=_EXTRACT_UPDATES_SYSTEM, temperature=0.1)
-    except (requests.RequestException, RuntimeError) as exc:
+    except LLMError as exc:
         logger.warning(f"Failed to extract parameter updates with LLM: {exc}")
         return {}
 
@@ -734,7 +731,7 @@ def _llm_split_command_sequence(llm_client: BaseLLMClient, text: str) -> List[st
     prompt = f"Split this session command if it contains more than one command:\n\n{stripped}"
     try:
         raw = llm_client.generate(prompt, system=_SEGMENT_SPLIT_SYSTEM, temperature=0.1)
-    except (requests.RequestException, RuntimeError) as exc:
+    except LLMError as exc:
         logger.warning("LLM command-sequence split failed for %r: %s", stripped, exc)
         return [stripped]
 
@@ -787,7 +784,7 @@ def classify_session_intent(
     prompt = f"Classify this session command:\n\n{user_input}"
     try:
         raw = llm_client.generate(prompt, system=_INTENT_CLASSIFIER_SYSTEM, temperature=0.1)
-    except (requests.RequestException, RuntimeError) as exc:
+    except LLMError as exc:
         logger.warning("Intent classification failed for %r: %s", user_input, exc)
         return {"intent": "unknown", "name": None}
 
@@ -822,7 +819,7 @@ def extract_updates_from_command_with_llm(
     )
     try:
         raw = llm_client.generate(prompt, system=_EXTRACT_PARAM_UPDATES_FROM_COMMAND_SYSTEM, temperature=0.1)
-    except (requests.RequestException, RuntimeError) as exc:
+    except LLMError as exc:
         logger.warning(f"Parameter extraction from command failed: {exc}")
         return {}
 

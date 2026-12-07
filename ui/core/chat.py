@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from common.docking_algorithm import docking_algorithm_label
+from services.llm_orchestrator import LLMError
 from services.llm_orchestrator.workflow_llm_parser import (
     _deterministic_intent,
     detect_docking_algorithm_command,
@@ -313,9 +314,10 @@ def apply_parsed_message(state, parsed: dict, named: set, *, context: Optional[t
 def parse_failed(state, exc: Exception) -> None:
     """The reply to any failure of the LLM parse: the GUI's boundary for it.
 
-    The failure is logged as a warning with its traceback, whatever its
-    type: the LLM adapters raise RuntimeError for an outage, so the type
-    cannot yet tell a programming error from a lost connection (the LLM
-    port's typed errors will)."""
-    logger.warning("parsing a chat message failed", exc_info=exc)
+    An LLMError is the provider's failure, logged as one line; anything else
+    may be a programming error and is logged with its traceback."""
+    if isinstance(exc, LLMError):
+        logger.warning("parsing a chat message failed: %s", exc)
+    else:
+        logger.warning("parsing a chat message failed", exc_info=exc)
     reply(state, f"Sorry, I couldn't parse that: {exc}")

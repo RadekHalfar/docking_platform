@@ -2,6 +2,7 @@
 
 import pytest
 
+from services.llm_orchestrator.llm_base import LLMError
 from services.llm_orchestrator.workflow_llm_parser import (
     classify_session_intent,
     detect_docking_algorithm_command,
@@ -77,7 +78,7 @@ def test_llm_classify_unknown_on_invalid_llm_output(llm_client, llm_output, user
 
 
 def test_llm_classify_falls_back_to_unknown_on_exception(llm_client):
-    llm_client.generate.side_effect = RuntimeError("LLM unavailable")
+    llm_client.generate.side_effect = LLMError("LLM unavailable")
     result = classify_session_intent(llm_client, "anything")
     assert result["intent"] == "unknown"
 
@@ -127,7 +128,7 @@ def test_extract_updates_empty_on_bad_llm_output_or_exception(llm_client, user_c
     if user_command == "something vague":
         llm_client.generate.return_value = "not json"
     else:
-        llm_client.generate.side_effect = RuntimeError("LLM error")
+        llm_client.generate.side_effect = LLMError("LLM error")
 
     updates = extract_updates_from_command_with_llm(llm_client, user_command)
     assert updates == {}
@@ -212,7 +213,7 @@ def test_llm_split_command_sequence_falls_back_when_words_dropped(llm_client):
 
 
 def test_llm_split_command_sequence_falls_back_on_exception(llm_client):
-    llm_client.generate.side_effect = RuntimeError("LLM unavailable")
+    llm_client.generate.side_effect = LLMError("LLM unavailable")
     text = "state then save results"
     assert _llm_split_command_sequence(llm_client, text) == [text]
 

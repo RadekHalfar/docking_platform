@@ -1,6 +1,6 @@
 # Stage 9 — D3: persisted Job run record
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-07)
 
 Kind: **structural** · Module: M2 · Enables Stage 10; absorbs the archive's
 `pending_changed_params` vs `parameters_ran()` item (two sources of truth for "have these
@@ -369,6 +369,7 @@ acae3e6 feat(orchestrator): record each run of a Job in run_record.json
 Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
+Accepted 2026-12-07 (owner, `/accept-stage 9 accepted`, no findings).
 
 ## Delivered
 Every run started through `execute_workflow` was recorded in the Job's `run_record.json`: `running`

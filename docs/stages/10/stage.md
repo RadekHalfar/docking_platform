@@ -1,6 +1,8 @@
 # Stage 10 — D1: one Session module for both front ends
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
+
+Design approved 2026-12-07 (owner, no changes requested).
 
 Kind: **structural** · Module: M3 · Closes: R0-47
 (`.scratch/r0-baseline/issues/04-stage-e-one-session-module.md`), the root of R0-8, and 2 of

@@ -3,7 +3,7 @@
   "project": "Molecular Docking Platform",
   "goal": "Turn a plain request — \"dock ATP into 6LU7\" — into a finished docking run with poses you can view, download and compare, from a web page on your own computer. Nothing to install but Docker, no scripting, and every number the platform reports has to be one you could defend in a paper.",
   "nowHappening": "The platform already runs end to end. The current work is a staged rebuild of the parts whose output could not be trusted: first the chemistry (protein and ligand preparation, the docking runner), then the saved state and history, then the internal contracts, security and packaging.",
-  "nextStep": "Stage 10 is done and accepted: the chat and the web page now follow one set of rules for reruns, saving and undo. Next: Stage 11, a proper, testable connection to the AI model.",
+  "nextStep": "Stage 11 is built and waiting for the owner's acceptance test: the connection to the AI model now fails with clear messages. Next after acceptance: an independent review of stages 9 to 11.",
   "groups": [
     {
       "id": "chem",
@@ -254,12 +254,12 @@
       "id": "11",
       "group": "struct",
       "title": "A proper interface for the AI layer",
-      "status": "todo",
-      "plain": "The optional AI assistant (a local Ollama model or a cloud provider) is reached through code scattered with direct HTTP calls, so a network failure surfaces as a stack trace. This stage gives it one interface with typed errors and a test double, so adding a provider becomes a small, verified change — and a failure becomes a clear message plus the non-AI fallback.",
-      "testSummary": "You will be able to point the platform at a dead AI endpoint: the chat answers with its fixed-command fallback instead of a stack trace.",
+      "status": "review",
+      "plain": "The optional AI assistant (a local Ollama model or a cloud provider) used to be reached through scattered direct calls, and an odd answer from it could crash the program. Now there is one connection with clear errors: when the AI fails, the chat and the web page say why in one message and carry on. Adding another AI provider has become a small, checked change.",
+      "testSummary": "Point the program at an AI address that does not answer: you get one clear error message and no technical dump.",
       "steps": [
-        "With the local Ollama model running, send a chat request: it is parsed as today.",
-        "Point the LLM endpoint at a closed port and send the same request: the chat replies with a clear message and the deterministic fallback, no traceback."
+        "With the local Ollama model running, ask the chat to download protein 6lu7: it shows a summary of what it will do. Answer `n`.",
+        "Repeat with an AI address nobody answers at (`--llm-endpoint http://127.0.0.1:9`): one line starting `Failed to process workflow` appears, and nothing crashes."
       ]
     },
     {

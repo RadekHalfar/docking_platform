@@ -3,7 +3,7 @@
   "project": "Molecular Docking Platform",
   "goal": "Turn a plain request — \"dock ATP into 6LU7\" — into a finished docking run with poses you can view, download and compare, from a web page on your own computer. Nothing to install but Docker, no scripting, and every number the platform reports has to be one you could defend in a paper.",
   "nowHappening": "The platform already runs end to end. The current work is a staged rebuild of the parts whose output could not be trusted: first the chemistry (protein and ligand preparation, the docking runner), then the saved state and history, then the internal contracts, security and packaging.",
-  "nextStep": "Stage 6 is done and accepted: a damaged session file is now reported instead of quietly overwritten, two programs saving the same session at once can no longer mix up its history, and an impossible docking box is refused before any docking starts. One small follow-up fix is waiting: a test of the docking service caught that the docking box now reaches it in a slightly different form. Next: that fix, then the review of Stages 4 to 6.",
+  "nextStep": "Stage 9 is built and waiting for the owner's acceptance test: each job now records which parameters every docking run used, so loading or undoing redoes only what really changed, and results cannot be saved while a run is unfinished. Next after acceptance: Stage 10, one set of session rules for chat and web.",
   "groups": [
     {
       "id": "chem",
@@ -227,14 +227,15 @@
       "id": "9",
       "group": "struct",
       "title": "Record which parameters produced which poses",
-      "status": "todo",
-      "plain": "\"Which parameters produced these poses?\" is currently worked out after the fact by guessing which parameters matter, in two different places in the code. This stage stores the answer per run instead: each completed run records the exact revision it used.",
-      "testSummary": "Behaviour should be unchanged. You will be able to load an old session and a new one and see the same revisions and the same answer about pending changes.",
+      "status": "review",
+      "plain": "\"Which parameters produced these poses?\" used to be worked out after the fact by guessing. Now each job records every docking run: the exact parameters it used and whether it finished. Loading a session or undoing a change therefore redoes only what really changed, and results cannot be saved while a run is unfinished or was interrupted.",
+      "testSummary": "Undo to parameters that were already docked: the platform says there is nothing to rerun, and the results can be saved.",
       "steps": [
-        "Load a session created before this stage and one created after: both list the same revisions as before.",
-        "In the new one, right after a completed run, the platform reports no pending changes, so Rerun offers nothing to redo."
-      ],
-      "notes": "Internal change: nothing you do should look different. That is the point — and is what the tests check."
+        "Rebuild the images first (`./docker_build.sh`), so the web page runs this version.",
+        "Load a session made before this stage whose last action was an undo: Run Docking plans all five steps, as before. Cancel it.",
+        "Dock a new job, change the box centre, redock and let it finish. Type `undo 1`: Run Docking plans only docking and visualization. Cancel it.",
+        "Type `undo` with the revision of the second centre: it says there is nothing to rerun, and `save results as second` works."
+      ]
     },
     {
       "id": "10",

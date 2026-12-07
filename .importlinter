@@ -89,9 +89,6 @@ source_modules =
 forbidden_modules =
     services.llm_orchestrator.llm_adapters
 allow_indirect_imports = True
-ignore_imports =
-    # R0-A2: Ollama model listing/pull calls adapter functions directly instead of the factory or a port
-    ui.ollama_models -> services.llm_orchestrator.llm_adapters
 
 [importlinter:contract:gui-through-ui-core]
 name = The NiceGUI front end reaches the orchestrator only through the UI core

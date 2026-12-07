@@ -7,8 +7,7 @@ import threading
 from typing import Callable, List, Optional, Tuple
 from urllib.parse import urlsplit
 
-from services.llm_orchestrator import llm_adapters
-from services.llm_orchestrator.llm_adapters import pull_ollama_model
+from services.llm_orchestrator.llm_factory import create_model_server
 from ui.settings import DEFAULT_ENDPOINT
 
 # Where an Ollama is looked for when the endpoint is still a default one
@@ -36,7 +35,7 @@ def list_ollama_models(endpoint: str, timeout: float = 3.0) -> Optional[List[str
 
     Returns None if the endpoint is empty, malformed, unreachable or doesn't
     answer like Ollama, and an empty list if it is reachable with no models
-    (:func:`~services.llm_orchestrator.llm_adapters.list_ollama_models`).
+    (``ModelServer.installed_models``).
     *timeout* also bounds the host name lookup (see :func:`_resolves`).
     """
     try:
@@ -45,7 +44,7 @@ def list_ollama_models(endpoint: str, timeout: float = 3.0) -> Optional[List[str
         return None
     if not _resolves(host, timeout):
         return None
-    return llm_adapters.list_ollama_models(endpoint, timeout=timeout)
+    return create_model_server(endpoint).installed_models(timeout=timeout)
 
 
 def _resolves(host: str, timeout: float) -> bool:
@@ -107,12 +106,12 @@ def pull_model(
 ) -> bool:
     """Download *name* into the Ollama at *endpoint*; False if cancelled.
 
-    See :func:`~services.llm_orchestrator.llm_adapters.pull_ollama_model`.
-    Raises RuntimeError(:data:`PULL_BUSY`) while another download runs.
+    Raises LLMError when the download fails (``ModelServer.pull_model``), and
+    RuntimeError(:data:`PULL_BUSY`) while another one runs.
     """
     if not _pull_lock.acquire(blocking=False):
         raise RuntimeError(PULL_BUSY)
     try:
-        return pull_ollama_model(endpoint, name, on_progress=on_progress, should_cancel=should_cancel)
+        return create_model_server(endpoint).pull_model(name, on_progress=on_progress, should_cancel=should_cancel)
     finally:
         _pull_lock.release()

@@ -1,4 +1,5 @@
 """Tests for ui/ollama_models.py."""
+import functools
 from unittest.mock import Mock, patch
 
 import requests
@@ -161,6 +162,11 @@ class TestFindOllama:
         assert asked == list(OLLAMA_CANDIDATES)
 
 
+def _server(pull):
+    """A stand-in for ``create_model_server`` whose downloads are *pull*."""
+    return lambda endpoint: Mock(pull_model=functools.partial(pull, endpoint))
+
+
 class TestPullModel:
     def test_one_download_at_a_time(self, monkeypatch):
         seen = []
@@ -172,14 +178,14 @@ class TestPullModel:
                 ollama_models.pull_model(endpoint, "other", on_progress, should_cancel)
             return True
 
-        monkeypatch.setattr(ollama_models, "pull_ollama_model", pull)
+        monkeypatch.setattr(ollama_models, "create_model_server", _server(pull))
         assert ollama_models.pull_model("http://ollama:11434", "gemma3:4b", print, lambda: False)
         assert seen == ["gemma3:4b"]
         # The lock is released afterwards, also after a failure.
         monkeypatch.setattr(
-            ollama_models, "pull_ollama_model", Mock(side_effect=RuntimeError("disk full"))
+            ollama_models, "create_model_server", _server(Mock(side_effect=RuntimeError("disk full")))
         )
         with pytest.raises(RuntimeError, match="disk full"):
             ollama_models.pull_model("http://ollama:11434", "x", print, lambda: False)
-        monkeypatch.setattr(ollama_models, "pull_ollama_model", lambda *a, **k: True)
+        monkeypatch.setattr(ollama_models, "create_model_server", _server(lambda *a, **k: True))
         assert ollama_models.pull_model("http://ollama:11434", "x", print, lambda: False)

@@ -15,7 +15,7 @@ from nicegui.testing import User  # noqa: E402
 
 from ui.core import llm_settings  # noqa: E402
 from ui_nice import settings_dialog  # noqa: E402
-from tests.nicegui_harness import click, element, eventually, on_event_loop, set_value  # noqa: E402
+from tests.nicegui_harness import click, element, eventually, model_server, on_event_loop, set_value  # noqa: E402
 
 MODELS = ["gemma3:4b", "qwen2.5-coder:7b"]
 
@@ -293,7 +293,7 @@ def slow_pull(monkeypatch):
         return True
 
     monkeypatch.setattr("ui.ollama_models.list_ollama_models", lambda *a, **k: list(models))
-    monkeypatch.setattr("ui.ollama_models.pull_ollama_model", pull)
+    monkeypatch.setattr("ui.ollama_models.create_model_server", model_server(pull))
     yield models, pulls, release
     release.set()
 
@@ -375,7 +375,7 @@ async def test_a_failed_download_is_shown(user: User, page, ollama_lists, monkey
     def pull(endpoint, name, on_progress, should_cancel):
         raise RuntimeError("Failed to pull Ollama model nope: file does not exist")
 
-    monkeypatch.setattr("ui.ollama_models.pull_ollama_model", pull)
+    monkeypatch.setattr("ui.ollama_models.create_model_server", model_server(pull))
     await _open_dialog(user, page)
     _type_model(user, "nope")
     click(user, "settings-download")

@@ -430,7 +430,7 @@ class WorkflowOrchestrator:
         job_dir = self.output_base / self.current_job_id
         ensure_shared_directory(job_dir)
 
-        results = {
+        results: Dict[str, Any] = {
             "job_id": self.current_job_id,
             "job_name": job_name or "",
             "services_executed": [],

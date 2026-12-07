@@ -373,6 +373,13 @@ class TestPreparationLookupPrecisely:
 
         assert side.get("ph") == ph and ("ph" in side) is (ph is not None)
 
+    def test_a_field_only_some_entries_have_reads_none_for_the_others(self):
+        receptors = [{"charges": "amber"}, {"charges": None}, {"charges": "amber"}]
+
+        side = self._compare({"prepare_protein": {"prepared_proteins": receptors}})
+
+        assert side["charges"] == "amber + none"
+
     def test_a_whole_number_ph_mixes_as_a_decimal(self):
         entries = [{"ph_applied": True, "preparation_params": {"ph": ph}} for ph in (7, 7.0, 6.5)]
 

@@ -210,11 +210,29 @@ def test_a_first_change_of_a_job_without_parameters_counts_its_keys(tmp_path):
     assert "center" in session.change_parameters({"center": [1, 2, 3]})
 
 
+def test_a_replacing_change_removes_the_keys_it_leaves_out(session):
+    without_box = {k: v for k, v in PARAMS.items() if k != "box_size"}
+
+    assert session.change_parameters(without_box, replace=True) == {"box_size"}
+    assert "box_size" not in session.state_manager.load_latest_parameters()
+
+
 def test_undo_to_runtime_state_alone_says_which_revision(session):
     session.state_manager.save_execution_state_checkpoint({"x": 1}, step="dock")
 
     with pytest.raises(NoParametersError, match="Revision 2 has no parameter checkpoint"):
         session.undo(2)
+
+
+@pytest.mark.parametrize("status, pending", [("completed", set()), ("cancelled", {"center"}), ("lost", {"center"})])
+def test_a_recorded_run_keeps_what_the_job_was_asked_to_run(session, status, pending):
+    session.last_results = {"status": "completed", "services_planned": CHEAP}
+    session.pending_changed_params = {"center"}
+
+    session.record_run({"status": status, "services_executed": ["dock"]})
+
+    assert session.last_results == {"status": status, "services_executed": ["dock"], "services_planned": CHEAP}
+    assert session.pending_changed_params == pending
 
 
 # ---------------------------------------------------------------------------

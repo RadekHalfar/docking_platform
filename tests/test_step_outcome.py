@@ -98,3 +98,33 @@ def test_an_errors_field_that_is_not_a_list_reads_as_none_listed(errors):
 
 def test_only_the_two_completed_verdicts_count_as_completed():
     assert [v for v in RunVerdict if v.completed] == [RunVerdict.COMPLETED, RunVerdict.COMPLETED_WITH_WARNINGS]
+
+
+DOCK_FAILURE = {"dock": {"status": "partial", "errors": ["HEM: no atoms"]}}
+
+
+@pytest.mark.parametrize("status, error, verdict, errors", [
+    ("completed", None, RunVerdict.COMPLETED_WITH_WARNINGS, ()),
+    ("cancelled", None, RunVerdict.CANCELLED, ()),
+    ("cancelled", "thread died", RunVerdict.FAILED, ("thread died",)),
+    ("failed", None, RunVerdict.FAILED, ("unknown error",)),
+    ("lost", None, RunVerdict.FAILED, ("the run ended with status 'lost'.",)),
+])
+def test_a_run_keeps_its_notes_however_it_ended(status, error, verdict, errors):
+    outcome = run_outcome({"status": status, "results": DOCK_FAILURE}, error)
+
+    assert (outcome.verdict, outcome.errors) == (verdict, errors)
+    assert outcome.notes == ("Run docking: HEM: no atoms",)
+
+
+def test_a_run_without_a_result_has_failed():
+    outcome = run_outcome(None)
+
+    assert (outcome.verdict, outcome.notes) == (RunVerdict.FAILED, ())
+    assert outcome.errors == ("the run ended without a result.",)
+
+
+@pytest.mark.parametrize("status", ["partial", "failed"])
+def test_a_step_that_names_no_problem_still_gets_one_line(status):
+    assert interpret_step("dock", {"status": status}) == StepOutcome(
+        step="dock", status=status, notes=(f"the tool reported {status} without naming why",))

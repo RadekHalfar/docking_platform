@@ -283,6 +283,36 @@ def test_save_bundle_failed_overwrite_keeps_the_old_bundle(job_dir, monkeypatch)
     assert sorted(p.name for p in (job_dir / "saved_results").iterdir()) == ["trial_a"]
 
 
+def test_save_bundle_never_replaces_a_bundle_unless_told_to(job_dir):
+    first = save_results_bundle(job_dir, "trial_a", "all", 1, PARAMS)
+
+    assert save_results_bundle(job_dir, "trial_a", "all", 2, PARAMS) == {
+        "success": False, "bundle_path": first["bundle_path"], "artifacts": [], "error": "exists"}
+
+
+@pytest.mark.parametrize("restorable", [True, False])
+def test_save_bundle_whose_swap_fails_keeps_the_old_bundle(job_dir, monkeypatch, restorable):
+    save_results_bundle(job_dir, "trial_a", "all", 1, PARAMS)
+    rename = Path.rename
+
+    def _rename(self, target):
+        if self.name == ".trial_a.partial" or (self.name == ".trial_a.replaced" and not restorable):
+            raise OSError(13, f"cannot move {self.name}")
+        return rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", _rename)
+
+    result = save_results_bundle(job_dir, "trial_a", "docking", 2, PARAMS, overwrite=True)
+
+    kept = "trial_a" if restorable else ".trial_a.replaced"
+    saved = job_dir / "saved_results"
+    assert [p.name for p in saved.iterdir()] == [kept]
+    assert json.loads((saved / kept / "metadata.json").read_text())["source_revision"] == 1
+    assert (result["success"], result["bundle_path"], result["artifacts"]) == (False, None, [])
+    assert result["error"].startswith("Could not write bundle: ") and "cannot move .trial_a.partial" in result["error"]
+    assert ("kept at" in result["error"]) is not restorable
+
+
 def test_timestamped_bundle_name_format(tmp_path):
     name = timestamped_bundle_name(tmp_path, "trial_a")
 

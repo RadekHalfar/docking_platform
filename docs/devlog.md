@@ -15,7 +15,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 -->
 
 ### 2026-12-07 — fix-llm-error-detail: the chat shows why the LLM provider refused a request
-- Status: AWAITING ACCEPTANCE
+- Status: Accepted 2026-12-07
 - Trigger: the owner's chat answered only "Failed to generate response: 400 Client Error: Bad Request
   for url: https://api.openai.com/v1/chat/completions". The GUI settings held a display name
   ("GPT-6 Luna") as the model; nothing on screen said so.
@@ -28,7 +28,9 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
   failed before the fix)
 - Verified by: full host tier `3544 passed, 126 skipped, 103 deselected in 666.85s (0:11:06)`; `ui.core.chat.parse_message` in the UI image
   against a local stub that refuses like OpenAI → "… 400 Client Error: Bad Request for url: … — invalid
-  model ID"; gitleaks over the fix commit: no leaks. No paid call was made.
+  model ID"; gitleaks over the fix commit: no leaks. Live, at the owner's request:
+  the GUI chat with the wrong model ended in "— invalid model ID", and one paid `gpt-4o-mini` call parsed
+  "dock ATP into 6lu7".
 - Commits: 5e93203
 
 ### 2026-12-06 — fix-harness-llm-override: no throwaway service takes an LLM provider or key from `.env`

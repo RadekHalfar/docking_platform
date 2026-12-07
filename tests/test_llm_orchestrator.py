@@ -631,7 +631,7 @@ class TestWorkflowOrchestrator:
         orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
         assert orchestrator.services["rcsb_downloader"] == "http://example.local:9001"
     
-    @patch('services.llm_orchestrator.orchestrator.requests.Session.get')
+    @patch('requests.Session.get')
     def test_check_services_health(self, mock_get, tmp_path):
         """Test service health checking."""
         mock_get.return_value.status_code = 200
@@ -659,7 +659,7 @@ class TestWorkflowOrchestrator:
         else:
             assert result == "/home/test/file.txt"
     
-    @patch('services.llm_orchestrator.orchestrator.requests.Session.post')
+    @patch('requests.Session.post')
     def test_call_mcp_tool(self, mock_post, make_mcp_response, tmp_path):
         """Test MCP tool calling."""
         mock_post.return_value = make_mcp_response(result={"success": True})
@@ -675,7 +675,7 @@ class TestWorkflowOrchestrator:
         
         assert result["success"] is True
     
-    @patch('services.llm_orchestrator.orchestrator.requests.Session.post')
+    @patch('requests.Session.post')
     def test_call_mcp_tool_error(self, mock_post, make_mcp_response, tmp_path):
         """Test MCP tool error handling."""
         mock_post.return_value = make_mcp_response(
@@ -780,7 +780,7 @@ class TestJobLog:
         assert "Workflow finished: job_id=traceback_test status=failed" in text
 
     def test_call_mcp_tool_logs_one_line_per_call(self, tmp_path, make_mcp_response):
-        with patch("services.llm_orchestrator.orchestrator.requests.Session.post") as mock_post:
+        with patch("requests.Session.post") as mock_post:
             mock_post.return_value = make_mcp_response(result={"ok": True})
 
             orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
@@ -1100,7 +1100,7 @@ class TestDockingStopFlag:
 class TestWorkflowOrchestratorErrors:
     """Tests for WorkflowOrchestrator error handling (A2)."""
 
-    @patch('services.llm_orchestrator.orchestrator.requests.Session.post')
+    @patch('requests.Session.post')
     def test_call_mcp_tool_raises_on_http_error(self, mock_post, tmp_path):
         """HTTP-level errors from a service should be re-raised as RuntimeError."""
         mock_post.side_effect = requests.HTTPError("503 Service Unavailable")
@@ -1111,7 +1111,7 @@ class TestWorkflowOrchestratorErrors:
         with pytest.raises(RuntimeError, match="download_structures"):
             orchestrator.call_mcp_tool("http://localhost:8001", "download_structures", {})
 
-    @patch('services.llm_orchestrator.orchestrator.requests.Session.post')
+    @patch('requests.Session.post')
     def test_call_mcp_tool_raises_on_connection_error(self, mock_post, tmp_path):
         """Connection-level failures should surface as RuntimeError."""
         mock_post.side_effect = requests.ConnectionError("Connection refused")
@@ -1224,7 +1224,7 @@ class TestWorkflowStateManager:
 class TestIntegration:
     """Integration tests for full workflow."""
     
-    @patch('services.llm_orchestrator.orchestrator.requests.Session.post')
+    @patch('requests.Session.post')
     def test_full_workflow_mock(self, mock_mcp_post, make_mcp_response, tmp_path):
         """Test full workflow with mocked services."""
         workflow_json = {

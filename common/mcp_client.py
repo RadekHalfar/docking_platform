@@ -3,12 +3,22 @@ Shared JSON-RPC MCP client helpers.
 """
 from typing import Any, Callable, Dict, Optional
 
+import requests
+
 from common.http_retry import build_mcp_retry_session
 
 # Retries only connection-establishment failures, never read timeouts/5xx --
 # see common/http_retry.py for why that distinction matters for a call that
 # can trigger a real side-effecting action (e.g. run_docking).
 _session = build_mcp_retry_session()
+
+
+def service_is_healthy(service_url: str) -> bool:
+    """Whether the Tool service at *service_url* answers its health check."""
+    try:
+        return _session.get(f"{service_url}/health", timeout=5).status_code == 200
+    except requests.RequestException:
+        return False
 
 
 def call_mcp_tool(
@@ -53,8 +63,6 @@ def call_mcp_tool(
         on_request(payload)
 
     if wrap_connection_errors:
-        import requests
-
         try:
             response = _session.post(endpoint, json=payload, timeout=timeout)
             response.raise_for_status()

@@ -90,6 +90,29 @@ forbidden_modules =
     services.llm_orchestrator.llm_adapters
 allow_indirect_imports = True
 
+[importlinter:contract:http-only-in-adapters]
+name = In the orchestrator and the GUI, only the LLM adapters talk HTTP themselves
+type = forbidden
+source_modules =
+    ui
+    ui_nice
+    services.llm_orchestrator.interactive_session
+    services.llm_orchestrator.job_cleanup
+    services.llm_orchestrator.job_comparator
+    services.llm_orchestrator.llm_base
+    services.llm_orchestrator.llm_factory
+    services.llm_orchestrator.llm_fake
+    services.llm_orchestrator.orchestrator
+    services.llm_orchestrator.rerun_planner
+    services.llm_orchestrator.step_outcome
+    services.llm_orchestrator.workflow_definition
+    services.llm_orchestrator.workflow_llm_parser
+    services.llm_orchestrator.workflow_parser
+    services.llm_orchestrator.workflow_state_manager
+forbidden_modules =
+    requests
+allow_indirect_imports = True
+
 [importlinter:contract:gui-through-ui-core]
 name = The NiceGUI front end reaches the orchestrator only through the UI core
 type = forbidden

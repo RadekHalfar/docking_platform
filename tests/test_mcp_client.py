@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 import pytest
 import requests
 
-from common.mcp_client import call_mcp_tool
+from common.mcp_client import call_mcp_tool, service_is_healthy
 
 
 def _mock_response(json_body, status_ok=True):
@@ -98,3 +98,15 @@ class TestCallMcpTool:
             mock_post.return_value = _mock_response({"result": {}})
             call_mcp_tool("http://x", "tool", {}, on_request=seen.append)
         assert seen[0]["id"] == "1"
+
+class TestServiceIsHealthy:
+    @pytest.mark.parametrize("answer, healthy", [
+        ({"return_value": Mock(status_code=200)}, True),
+        ({"return_value": Mock(status_code=503)}, False),
+        ({"side_effect": requests.ConnectionError("refused")}, False),
+        ({"side_effect": requests.Timeout("slow")}, False),
+    ], ids=["200", "503", "unreachable", "slow"])
+    def test_only_a_200_is_healthy(self, answer, healthy):
+        with patch("common.mcp_client._session.get", **answer) as get:
+            assert service_is_healthy("http://service:8001") is healthy
+        get.assert_called_once_with("http://service:8001/health", timeout=5)

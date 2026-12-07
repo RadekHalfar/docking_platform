@@ -12,7 +12,6 @@ import threading
 import time
 import traceback
 import uuid
-import requests
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence
 from pathlib import Path, PurePath
@@ -27,9 +26,8 @@ from common.docking_stop import (
 )
 from common.file_io import FileLock, atomic_write_json, load_json_dict_or_none
 from common.file_utils import scan_ligand_folder
-from common.http_retry import build_mcp_retry_session
 from common.job_log import append_job_log
-from common.mcp_client import call_mcp_tool as _shared_call_mcp_tool
+from common.mcp_client import call_mcp_tool as _shared_call_mcp_tool, service_is_healthy
 from common.path_utils import to_container_path
 from common.utils import ensure_shared_directory
 from services.llm_orchestrator.job_comparator import preparation_of_job
@@ -38,11 +36,6 @@ from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, get_se
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
 
 logger = logging.getLogger(__name__)
-
-# Retries only connection-establishment failures, never read timeouts/5xx --
-# see common/http_retry.py for why that distinction matters for a call that
-# can trigger a real side-effecting action (e.g. run_docking).
-_mcp_session = build_mcp_retry_session()
 
 # Verbosity levels (match nlp_orchestrator.py)
 VERBOSITY_LOW = 0       # Minimal output (step summaries only)
@@ -228,14 +221,7 @@ class WorkflowOrchestrator:
     
     def check_services_health(self) -> Dict[str, bool]:
         """Check health of all MCP services."""
-        health = {}
-        for name, url in self.services.items():
-            try:
-                response = _mcp_session.get(f"{url}/health", timeout=5)
-                health[name] = response.status_code == 200
-            except requests.RequestException:
-                health[name] = False
-        return health
+        return {name: service_is_healthy(url) for name, url in self.services.items()}
     
     def call_mcp_tool(self, service_url: str, tool_name: str, arguments: Dict[str, Any], timeout: int = 300) -> Dict[str, Any]:
         """

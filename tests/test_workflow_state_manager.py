@@ -796,3 +796,19 @@ def test_a_first_revision_whose_copy_was_never_written_falls_back_to_its_checkpo
         assert mgr.get_parameters_revision() == 1
     else:
         assert mgr.load_latest_state() == STATE_A
+
+
+@pytest.mark.parametrize("revision", ["drop", "keep"], ids=["copy-without-revision", "copy-at-its-revision"])
+def test_a_copy_that_is_not_behind_its_revision_is_read_as_it_is(mgr, revision):
+    # Only a copy older than the newest Revision falls back to the checkpoint:
+    # one with no revision number, or at that Revision, is the truth.
+    import json as _json
+
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    copy = _json.loads(mgr.parameters_file.read_text(encoding="utf-8"))
+    if revision == "drop":
+        del copy["revision"]
+    copy["parameters"] = {**copy["parameters"], "center": [7.0, 7.0, 7.0]}
+    mgr.parameters_file.write_text(_json.dumps(copy), encoding="utf-8")
+
+    assert mgr.load_latest_parameters()["center"] == [7.0, 7.0, 7.0]

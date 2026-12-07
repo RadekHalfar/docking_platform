@@ -528,3 +528,43 @@ def test_a_bundle_holds_only_the_last_runs_own_run_files(tmp_path):
     assert not [n for n in names if "old1" in n]
     assert {"center_new2.txt", "parameters_new2.txt", "docking_progress_new2.json",
             "current_docking_run.json"} <= set(names)
+
+
+def test_a_ligand_whose_id_is_not_a_safe_file_name_keeps_its_files_under_the_sanitised_name(tmp_path):
+    # The runner names a ligand's files after sanitize_filename(id), so "A/B" docks into A_B_*.
+    job = _job_with_an_older_runs_poses(tmp_path, {
+        "status": "completed",
+        "results": {"dock": {"results": [{"ligand_id": "A/B"}]}},
+    })
+    (job / "docking_results" / "A_B_out.pdbqt").write_text("x")
+
+    result = save_results_bundle(job, "sanitised", "docking", 3, {**PARAMS, "ligand_ids": ["A/B"]})
+
+    names = sorted(p.name for p in (Path(result["bundle_path"]) / "docking_results").iterdir())
+    assert names == ["A_B_out.pdbqt", "parameters.txt"]
+
+
+def test_malformed_dock_entries_are_skipped_and_the_listed_ligand_still_counts(tmp_path):
+    job = _job_with_an_older_runs_poses(tmp_path, {
+        "status": "completed",
+        "results": {"dock": {"results": ["not a dict", {"ligand_id": 5}, {"ligand_id": "MK1"}]}},
+    })
+
+    result = save_results_bundle(job, "malformed", "docking", 3, {**PARAMS, "ligand_ids": ["MK1"]})
+
+    names = sorted(p.name for p in (Path(result["bundle_path"]) / "docking_results").iterdir())
+    assert names == ["MK1_moldina_output.log", "MK1_out.log", "MK1_out.pdbqt", "parameters.txt"]
+
+
+def test_a_subfolder_and_a_file_named_only_by_a_suffix_are_copied_as_shared_files(tmp_path):
+    job = _job_with_an_older_runs_poses(tmp_path, _MK1_ONLY)
+    dock = job / "docking_results"
+    (dock / "extra").mkdir()
+    (dock / "extra" / "note.txt").write_text("kept")
+    (dock / "_out.log").write_text("no ligand in this name")
+
+    result = save_results_bundle(job, "shared", "docking", 3, {**PARAMS, "ligand_ids": ["MK1"]})
+
+    bundle_dock = Path(result["bundle_path"]) / "docking_results"
+    assert (bundle_dock / "extra" / "note.txt").read_text() == "kept"
+    assert (bundle_dock / "_out.log").exists()

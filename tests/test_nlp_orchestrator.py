@@ -825,6 +825,16 @@ def test_a_set_that_changes_nothing_writes_no_revision_and_keeps_save_open(monke
     assert "No parameter changed — nothing saved." in capsys.readouterr().out
 
 
+def test_a_set_that_changes_a_parameter_records_its_revision_as_an_interactive_update(tmp_path):
+    session, sm = _algo_session(tmp_path, "job_set_source")
+
+    assert cli._persist_parameter_updates({"center": [1, 2, 3]}, session) == {"center"}
+
+    import json as _json
+    latest = _json.loads(sm.parameters_file.read_text(encoding="utf-8"))
+    assert latest["source"] == "interactive_update"
+
+
 def test_searching_the_ligand_already_in_use_writes_no_revision_and_marks_nothing(monkeypatch, tmp_path, capsys):
     session, sm = _algo_session(tmp_path, "job_noop_search")
     revision = sm.get_current_revision()
@@ -922,6 +932,22 @@ def test_rerun_after_a_failed_run_with_no_change_still_runs_the_unreached_steps(
     session, orchestrator = _partial_rerun_after(tmp_path, {
         "status": "failed",
         "services_executed": ["get_input_files", "prepare_ligands", "prepare_protein"],
+        "results": {},
+    })
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+
+    cli._execute_partial_rerun(session, orchestrator, changed_params={"center"})
+
+    workflow_arg = orchestrator.execute_workflow.call_args.args[0]
+    assert workflow_arg["services"] == ["dock", "visualize"]
+
+
+def test_rerun_after_a_completed_run_that_records_no_plan_adds_no_unreached_steps(monkeypatch, tmp_path):
+    # A completed partial rerun loaded from disk ran dock and visualize only;
+    # with no plan recorded, a completed run counts nothing as unreached.
+    session, orchestrator = _partial_rerun_after(tmp_path, {
+        "status": "completed",
+        "services_executed": ["dock", "visualize"],
         "results": {},
     })
     monkeypatch.setattr("builtins.input", lambda _prompt: "y")

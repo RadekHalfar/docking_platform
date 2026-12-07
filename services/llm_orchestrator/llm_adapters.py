@@ -60,11 +60,13 @@ class OllamaAdapter(BaseLLMClient):
                 retry_response.raise_for_status()
                 result = retry_response.json()
                 return result.get("response", "")
-            logger.error(f"Ollama API error: {e}")
-            raise RuntimeError(f"Failed to generate response: {e}")
+            reason = _failure_text(e, self.api_key)
+            logger.error(f"Ollama API error: {reason}")
+            raise RuntimeError(f"Failed to generate response: {reason}")
         except requests.RequestException as e:
-            logger.error(f"Ollama API error: {e}")
-            raise RuntimeError(f"Failed to generate response: {e}")
+            reason = _failure_text(e, self.api_key)
+            logger.error(f"Ollama API error: {reason}")
+            raise RuntimeError(f"Failed to generate response: {reason}")
 
     def list_models(self) -> list[str]:
         """List models available in Ollama ([] if it can't be reached)."""
@@ -172,6 +174,38 @@ def _ollama_error(response) -> str:
     return data.get("error", "") if isinstance(data, dict) else ""
 
 
+# A provider's message is shown in the chat: one line, at most this long.
+MAX_PROVIDER_MESSAGE = 300
+
+
+def _failure_text(error: requests.RequestException, api_key: Optional[str]) -> str:
+    """*error*, with the provider's own message after it when the response
+    has one: "400 Client Error: Bad Request for url: ..." alone doesn't say
+    what was wrong. *api_key* is blanked out of a message that quotes it."""
+    message = "" if error.response is None else _provider_message(error.response)
+    if api_key:
+        message = message.replace(api_key, "[API key]")
+    message = " ".join(message.split())
+    if len(message) > MAX_PROVIDER_MESSAGE:
+        message = message[: MAX_PROVIDER_MESSAGE - 1] + "…"
+    return f"{error} — {message}" if message else str(error)
+
+
+def _provider_message(response: requests.Response) -> str:
+    """The message of an error response, or "" if it has none:
+    ``{"error": {"message": ...}}`` (OpenAI, Anthropic), ``{"error": ...}``
+    (Ollama), ``{"message": ...}`` or ``{"detail": ...}`` (other servers)."""
+    try:
+        data = response.json()
+    except ValueError:
+        return ""
+    if not isinstance(data, dict):
+        return ""
+    error = data.get("error")
+    candidates = (error.get("message") if isinstance(error, dict) else error, data.get("message"), data.get("detail"))
+    return next((c for c in candidates if isinstance(c, str) and c.strip()), "")
+
+
 def _model_ids(data) -> list:
     """The model ids of an OpenAI-style ``{"data": [{"id": ...}, ...]}`` listing.
 
@@ -213,8 +247,9 @@ class OpenAIAdapter(BaseLLMClient):
             response.raise_for_status()
             return response.json()["choices"][0]["message"]["content"]
         except requests.HTTPError as e:
-            logger.error(f"OpenAI API error: {e}")
-            raise RuntimeError(f"Failed to generate response: {e}")
+            reason = _failure_text(e, self.api_key)
+            logger.error(f"OpenAI API error: {reason}")
+            raise RuntimeError(f"Failed to generate response: {reason}")
         except requests.RequestException as e:
             logger.error(f"OpenAI connection error: {e}")
             raise RuntimeError(f"Failed to generate response: {e}")
@@ -276,8 +311,9 @@ class AnthropicAdapter(BaseLLMClient):
             response.raise_for_status()
             return response.json()["content"][0]["text"]
         except requests.HTTPError as e:
-            logger.error(f"Anthropic API error: {e}")
-            raise RuntimeError(f"Failed to generate response: {e}")
+            reason = _failure_text(e, self.api_key)
+            logger.error(f"Anthropic API error: {reason}")
+            raise RuntimeError(f"Failed to generate response: {reason}")
         except requests.RequestException as e:
             logger.error(f"Anthropic connection error: {e}")
             raise RuntimeError(f"Failed to generate response: {e}")
@@ -343,8 +379,9 @@ class OpenAICompatibleAdapter(BaseLLMClient):
             response.raise_for_status()
             return response.json()["choices"][0]["message"]["content"]
         except requests.HTTPError as e:
-            logger.error(f"OpenAI-compatible API error: {e}")
-            raise RuntimeError(f"Failed to generate response: {e}")
+            reason = _failure_text(e, self.api_key)
+            logger.error(f"OpenAI-compatible API error: {reason}")
+            raise RuntimeError(f"Failed to generate response: {reason}")
         except requests.RequestException as e:
             logger.error(f"OpenAI-compatible connection error: {e}")
             raise RuntimeError(f"Failed to generate response: {e}")

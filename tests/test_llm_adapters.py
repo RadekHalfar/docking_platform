@@ -1,6 +1,7 @@
 """
 Tests for LLM adapters and provider factory.
 """
+import json
 import os
 import pytest
 import requests
@@ -610,3 +611,62 @@ class TestHostedProviderModelListing:
     def test_list_models_is_empty_on_an_unexpected_body(self, mock_get, body, make, url, auth):
         mock_get.return_value = _http_response(200, body)
         assert make().list_models() == []
+
+
+_GENERATING = [
+    pytest.param(lambda key: OllamaAdapter(model="m", api_key=key), id="ollama"),
+    pytest.param(lambda key: OpenAIAdapter(api_key=key, model="m"), id="openai"),
+    pytest.param(lambda key: AnthropicAdapter(api_key=key, model="m"), id="anthropic"),
+    pytest.param(lambda key: OpenAICompatibleAdapter("http://llm.example/v1", "m", api_key=key), id="compatible"),
+    pytest.param(lambda key: MetaCentrumAdapter(api_key=key, model="m"), id="metacentrum"),
+]
+
+
+@pytest.mark.parametrize("make", _GENERATING)
+class TestRefusedRequest:
+    """A refused generate() says why, in the provider's own words."""
+
+    def _error(self, make, body: bytes, key="sk-secret-key") -> str:
+        with patch("services.llm_orchestrator.llm_adapters.requests.Session.post") as post:
+            post.return_value = _http_response(400, body)
+            with pytest.raises(RuntimeError) as caught:
+                make(key).generate("hi")
+        return str(caught.value)
+
+    @pytest.mark.parametrize("body", [
+        b'{"error": {"message": "invalid model ID", "type": "invalid_request_error"}}',  # OpenAI, Anthropic
+        b'{"error": "invalid model ID"}',                                                # Ollama
+        b'{"detail": "invalid model ID"}',                                               # FastAPI gateways
+        b'{"message": "invalid model ID"}',                                              # vLLM
+    ])
+    def test_the_providers_message_is_shown_with_the_status(self, make, body):
+        message = self._error(make, body)
+        assert message.startswith("Failed to generate response: 400 Client Error")
+        assert message.endswith(" — invalid model ID")
+
+    @pytest.mark.parametrize("body", [
+        b"", b"<html>bad gateway</html>", b"[1]", b'{"error": null}', b'{"error": {"message": 7}}', b'{"error": " "}',
+    ])
+    def test_a_body_without_a_message_leaves_the_status_alone(self, make, body):
+        message = self._error(make, body)
+        assert message.startswith("Failed to generate response: 400 Client Error")
+        assert "—" not in message
+
+    def test_the_api_key_is_never_shown(self, make):
+        message = self._error(make, b'{"error": {"message": "bad key sk-secret-key given"}}')
+        assert message.endswith("bad key [API key] given")
+
+    def test_a_long_message_is_one_short_line(self, make):
+        message = self._error(make, json.dumps({"error": "first" + chr(10) + "second " + "x" * 2000}).encode())
+        detail = message.partition(" — ")[2]
+        assert detail.startswith("first second xxx") and len(detail) == 300
+
+    def test_no_key_shows_the_message_unchanged(self, make):
+        assert self._error(make, b'{"error": "no key"}', key="").endswith(" — no key")
+
+
+@pytest.mark.parametrize("make", _GENERATING)
+def test_an_unreachable_provider_keeps_its_error(make):
+    with patch("services.llm_orchestrator.llm_adapters.requests.Session.post", side_effect=requests.Timeout("slow")):
+        with pytest.raises(RuntimeError, match="^Failed to generate response: slow$"):
+            make("k").generate("hi")

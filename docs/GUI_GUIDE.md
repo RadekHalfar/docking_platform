@@ -82,7 +82,10 @@ restarting the container.
   Ollama server's `/api/tags` (i.e. whatever has been downloaded), so you
   don't need to remember exact tag names. It is a free-text field if Ollama
   can't be reached or has no models yet. For every other provider it's a
-  plain text field (e.g. `gpt-4o-mini`, `claude-haiku-4-5-20251001`).
+  plain text field (e.g. `gpt-4o-mini`, `claude-haiku-4-5-20251001`). Type
+  the provider's model ID, not its display name (`gpt-4o-mini`, not "GPT-4o
+  mini"). The name isn't checked when you apply it: a wrong one shows in the
+  chat's next reply, which quotes the provider's reason.
   Every provider except None needs one: **Apply settings** says "Pick or
   type a model for …" and changes nothing until it is set.
 - **Download a model** (Ollama only, once one is found): offers the

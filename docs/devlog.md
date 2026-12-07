@@ -14,6 +14,23 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 - Commits: <short SHAs>
 -->
 
+### 2026-12-07 — fix-llm-error-detail: the chat shows why the LLM provider refused a request
+- Status: AWAITING ACCEPTANCE
+- Trigger: the owner's chat answered only "Failed to generate response: 400 Client Error: Bad Request
+  for url: https://api.openai.com/v1/chat/completions". The GUI settings held a display name
+  ("GPT-6 Luna") as the model; nothing on screen said so.
+- Root cause and fix: `requests`' `HTTPError` text holds only the status and URL, and every adapter's
+  `generate` raised that without reading the response body. `_failure_text` now adds the provider's
+  own message, on one line of at most 300 characters, with the API key blanked out if it is quoted.
+  Kept as the same `RuntimeError`, because typed LLM errors are Stage 11's.
+- Files: `services/llm_orchestrator/llm_adapters.py`, `tests/test_llm_adapters.py`, `docs/GUI_GUIDE.md`
+- Regression test: `tests/test_llm_adapters.py::TestRefusedRequest` (five adapters; 35 of its cases
+  failed before the fix)
+- Verified by: full host tier `3544 passed, 126 skipped, 103 deselected in 666.85s (0:11:06)`; `ui.core.chat.parse_message` in the UI image
+  against a local stub that refuses like OpenAI → "… 400 Client Error: Bad Request for url: … — invalid
+  model ID"; gitleaks over the fix commit: no leaks. No paid call was made.
+- Commits: 5e93203
+
 ### 2026-12-06 — fix-harness-llm-override: no throwaway service takes an LLM provider or key from `.env`
 - Status: Accepted 2026-12-06
 - Trigger: at the Stage 6b close (2026-12-05), CLI runs in a throwaway stack's `script-runner`

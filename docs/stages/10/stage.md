@@ -1,6 +1,6 @@
 # Stage 10 — D1: one Session module for both front ends
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-07)
 
 Design approved 2026-12-07 (owner, no changes requested).
 
@@ -379,6 +379,7 @@ e3c6d59 refactor(session): plan a Rerun and record a run's result in one place
 Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
+Accepted 2026-12-07 (owner, `/accept-stage 10 accepted`, no findings).
 
 ## Delivered
 `interactive_session.py` became the one Session module: it planned Reruns, recorded a run's result,

@@ -357,7 +357,7 @@ def _mark_changed_and_hint_rerun(
     optional leading confirmation phrase.
     """
     if changed:
-        session.pending_changed_params |= changed
+        session.refresh_pending(changed)
         print(f"\n{prefix}Type 'rerun' or 'dock' to re-execute affected steps.")
 
 
@@ -389,7 +389,7 @@ def _handle_search_ligand(
         return True
     latest["ligand_ids"] = [selected_id]
     session.state_manager.save_parameters_checkpoint(latest, source="search_ligand")
-    session.pending_changed_params |= {"ligand_ids"}
+    session.refresh_pending({"ligand_ids"})
 
     print(f"✅ Selected ligand: {selected_id}")
     print("Type 'rerun' to continue workflow with the selected ligand.")
@@ -706,10 +706,13 @@ def _handle_undo_revision(
     else:
         print("  No state checkpoint at that revision — runtime state unchanged.")
 
-    # Mark all params as changed so 'rerun' will execute the full necessary set.
+    # Mark what the results on disk do not come from, so 'rerun' runs it.
     if data["parameters"] is not None:
-        session.pending_changed_params |= CORE_PARAMS
-        print("\n  ⚠️  Parameters changed. Type 'rerun' to re-execute affected steps.")
+        session.refresh_pending()
+        if session.pending_changed_params:
+            print("\n  ⚠️  Parameters changed. Type 'rerun' to re-execute affected steps.")
+        else:
+            print("\n  The results on disk come from these parameters: nothing to rerun.")
 
     return True
 
@@ -899,7 +902,7 @@ def _dispatch_intent(
             # when the session already uses vina (nothing changed), which
             # would otherwise fall back to a full rerun. A switch the rerun
             # doesn't complete stays pending, like any other change.
-            session.pending_changed_params |= changed
+            session.refresh_pending(changed)
             return _rerun_pending(session, orchestrator, extra={"docking_algorithm"})
         _mark_changed_and_hint_rerun(session, changed)
         return True

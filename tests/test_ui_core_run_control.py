@@ -165,6 +165,17 @@ def test_redock_after_a_change_stages_a_plan_and_checkpoints(state, tmp_path, fa
     assert factory.made == []  # nothing runs before Confirm
 
 
+def test_redock_of_a_change_set_back_leaves_nothing_pending(state, tmp_path, factory):
+    sm = _active_completed_session(state, tmp_path)
+    sm.end_run(sm.begin_run(list(WORKFLOW_STEPS)), "completed", list(WORKFLOW_STEPS), {})
+    session = state.interactive_session
+    for center_x, pending in (("9.0", {"center"}), ("1.0", set())):
+        state.form["param_center_x"] = center_x
+        run_control.run_docking(state, tmp_path, factory)
+        run_control.cancel_redock(state)
+        assert session.pending_changed_params == pending
+
+
 def test_redock_after_stopped_first_run_docks_again(state, tmp_path, factory):
     _active_completed_session(state, tmp_path)
     state.interactive_session.last_results = {

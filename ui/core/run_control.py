@@ -177,7 +177,7 @@ def plan_redock(state, params: dict) -> Outcome:
     old_params = session.state_manager.load_latest_parameters() or {}
     changed = compute_changed_params(old_params, params)
     # pending_changed_params holds changes already checkpointed but not yet
-    # run to completion: a restored revision (all CORE_PARAMS), or an
+    # run to completion: a restored revision, or an
     # earlier redock that was cancelled / failed. The form matches the
     # checkpoint in those cases, so the diff alone would miss them.
     rerun_keys = changed | session.pending_changed_params
@@ -217,7 +217,7 @@ def plan_redock(state, params: dict) -> Outcome:
     # The checkpoint above now runs ahead of the results on disk until a
     # run completes (process_docking_bridge() clears this) -- Cancel must
     # not lose that.
-    session.pending_changed_params |= changed
+    session.refresh_pending(changed)
 
     state.pending_rerun = {"job_id": session.job_id, "steps": steps, "params": params}
     return Outcome()

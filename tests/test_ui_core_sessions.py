@@ -363,3 +363,34 @@ def test_checkpoints_without_a_manifest_are_still_refused(state, tmp_path, job):
 
     with pytest.raises(ManifestMissingError):
         sessions.resume_session(state, job, tmp_path)
+
+
+# ---------------------------------------------------------------------------
+# A Job with a run record
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def recorded(tmp_path, job):
+    """*job* with its run (of rev 2) in the run record."""
+    sm = WorkflowStateManager(tmp_path / JOB_ID)
+    sm.end_run(sm.begin_run(list(WORKFLOW_STEPS)), "completed", list(WORKFLOW_STEPS), {})
+    return job
+
+
+def test_resume_marks_only_what_differs_from_the_recorded_run(state, tmp_path, recorded):
+    WorkflowStateManager(tmp_path / JOB_ID).restore_revision(1)
+
+    sessions.resume_session(state, recorded, tmp_path)
+
+    assert state.interactive_session.pending_changed_params == {"center"}
+
+
+def test_undo_marks_only_what_differs_from_the_recorded_run(state, tmp_path, recorded):
+    sessions.resume_session(state, recorded, tmp_path)
+
+    assert sessions.undo_to_revision(state, 1).startswith("Restored revision 1. The results panel still shows")
+    assert state.interactive_session.pending_changed_params == {"center"}
+
+    reply = sessions.undo_to_revision(state, 2)
+    assert reply == "Restored revision 2. The results come from these parameters — nothing to rerun."
+    assert state.interactive_session.pending_changed_params == set()

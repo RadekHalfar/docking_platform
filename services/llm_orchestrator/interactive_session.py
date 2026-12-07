@@ -28,10 +28,9 @@ def compute_changed_params(old: Optional[Dict[str, Any]], new: Dict[str, Any]) -
     GUI's one-shot equivalent of how the CLI's ``InteractiveSession``
     incrementally accumulates ``pending_changed_params`` across individual
     ``set ...`` commands: the GUI submits the whole form at once and diffs it
-    against the last on-disk checkpoint. The GUI also keeps
-    ``pending_changed_params`` for changes already checkpointed but not yet
-    run to completion (a restored revision, a cancelled redock plan), which
-    that diff can't see.
+    against the last on-disk checkpoint. ``pending_changed_params`` holds the
+    changes already checkpointed but not yet run to completion (a restored
+    revision, a cancelled redock plan), which that diff can't see.
 
     Both sides get the defaults filled in (:func:`with_default_parameters`),
     so a key one side lacks -- a form without energy_range, a checkpoint
@@ -408,6 +407,18 @@ class InteractiveSession:
         self.state_manager = None
         self.last_results = None
         self.pending_changed_params = set()
+
+    def refresh_pending(self, changed: Optional[Set[str]] = None) -> None:
+        """Set ``pending_changed_params`` to what the active Job's run record
+        says has not run. When the record cannot say, add *changed* (the keys
+        just changed), or without it the Job's own estimate
+        (``WorkflowStateManager.pending_parameters``)."""
+        sm = cast(WorkflowStateManager, self.state_manager)
+        recorded = sm.recorded_pending_parameters()
+        if recorded is not None:
+            self.pending_changed_params = recorded
+        else:
+            self.pending_changed_params |= sm.pending_parameters() if changed is None else changed
 
     def state_snapshot(self) -> Dict[str, Any]:
         """Return disk-backed current snapshot for active job."""

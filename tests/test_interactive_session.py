@@ -108,3 +108,36 @@ def test_activate_resets_pending_changed_params(tmp_path):
     session.activate("job_b", WorkflowStateManager(tmp_path / "job_b"))
 
     assert session.pending_changed_params == set()
+
+
+# ---------------------------------------------------------------------------
+# InteractiveSession.refresh_pending
+# ---------------------------------------------------------------------------
+
+def _session_on(tmp_path):
+    from services.llm_orchestrator import InteractiveSession, WorkflowStateManager
+
+    sm = WorkflowStateManager(tmp_path / "job_a")
+    sm.save_parameters_checkpoint({"protein_id": "6lu7"}, source="initial_parse")
+    session = InteractiveSession()
+    session.activate("job_a", sm)
+    session.pending_changed_params = {"ph"}
+    return session, sm
+
+
+def test_refresh_pending_takes_the_run_records_answer(tmp_path):
+    session, sm = _session_on(tmp_path)
+    sm.end_run(sm.begin_run(["dock"]), "completed", ["dock"], {})
+
+    session.refresh_pending({"center"})
+
+    assert session.pending_changed_params == set()
+
+
+def test_refresh_pending_without_a_record_adds_the_changes(tmp_path):
+    session, _sm = _session_on(tmp_path)
+
+    session.refresh_pending({"center"})
+    assert session.pending_changed_params == {"ph", "center"}
+    session.refresh_pending()
+    assert session.pending_changed_params == {"ph", "protein_id", "ligand_ids", "center", "box_size"}

@@ -1884,6 +1884,33 @@ def test_undo_restores_the_parameters_of_an_earlier_revision(tmp_path, capsys):
     assert (restored["protein_id"], restored["ligand_ids"]) == ("6lu7", ["ATP"])
 
 
+def test_undo_marks_only_what_differs_from_the_recorded_run(tmp_path, capsys):
+    session, sm = _algo_session(tmp_path, "job_undo_recorded")
+    sm.end_run(sm.begin_run(["dock"]), "completed", ["dock"], {})
+    changed = sm.save_parameters_checkpoint({**sm.load_latest_parameters(), "center": [1, 2, 3]}, source="update")
+
+    assert _dispatch({"intent": "undo_revision", "name": "1"}, session) is True
+    out = capsys.readouterr().out
+    assert "  The results on disk come from these parameters: nothing to rerun." in out.splitlines()
+    assert "Type 'rerun'" not in out
+    assert session.pending_changed_params == set()
+
+    assert _dispatch({"intent": "undo_revision", "name": str(changed)}, session) is True
+    assert "Type 'rerun' to re-execute affected steps." in capsys.readouterr().out
+    assert session.pending_changed_params == {"center"}
+
+
+def test_a_change_set_back_to_what_ran_is_no_longer_pending(tmp_path, capsys):
+    session, sm = _algo_session(tmp_path, "job_set_back")
+    sm.end_run(sm.begin_run(["dock"]), "completed", ["dock"], {})
+
+    _dispatch({"intent": "set_docking_algorithm", "name": "vina"}, session)
+    assert session.pending_changed_params == {"docking_algorithm"}
+    assert "Type 'rerun'" in capsys.readouterr().out
+    _dispatch({"intent": "set_docking_algorithm", "name": "moldina"}, session)
+    assert session.pending_changed_params == set()
+
+
 def test_undo_of_a_state_only_revision_is_refused_and_changes_nothing(tmp_path, capsys):
     # Restoring only the runtime state would roll workflow_state.json back under
     # Parameters it no longer matches, with nothing marked to rerun: a later

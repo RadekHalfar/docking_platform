@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Optional
 
 from common.file_io import load_json_dict_or_none
-from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
+from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager, describe_revision
 from ui.core.form import (
     clear_box_picker_state,
@@ -132,10 +132,8 @@ def resume_session(state, job: dict, output_base: Path) -> bool:
     # activate() starts `pending` empty, but the latest parameters may never
     # have run (a restored revision, a cancelled redock plan) -- the next
     # redock would then say "nothing to redock" while Save says "Run
-    # Docking first". The per-key detail isn't
-    # on disk, so mark everything those parameters affect, as undo does.
-    if not state_manager.parameters_ran():
-        session.pending_changed_params |= CORE_PARAMS
+    # Docking first".
+    session.refresh_pending()
     state.job_id = job["job_id"]
     state.job_name = job.get("job_name", "")
     # The previous session's run goes, as on New Session: its finished
@@ -259,10 +257,11 @@ def undo_to_revision(state, revision: int) -> str:
     session.state_manager.clear_draft_parameters()
     state.pending_rerun = None
     load_params_into_form(state, restored)
-    # The results on disk come from the newer parameters -- the next redock
-    # must rerun everything those affect, even though the form now matches
-    # the checkpoint exactly (mirrors the CLI's undo).
-    session.pending_changed_params |= CORE_PARAMS
+    # The form now matches the checkpoint exactly, so only this tells the
+    # next redock what the results on disk do not come from.
+    session.refresh_pending()
+    if not session.pending_changed_params:
+        return f"Restored revision {revision}. The results come from these parameters — nothing to rerun."
     return (
         f"Restored revision {revision}. The results panel still shows the last run — "
         "click **Run Docking** to rerun with the restored parameters."

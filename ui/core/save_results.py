@@ -18,11 +18,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Dict, Optional
 
 from services.llm_orchestrator.interactive_session import (
+    SaveBlock,
+    SaveBlockCode,
     save_block,
-    save_results_bundle,
+    save_session_results,
     timestamped_bundle_name,
     validate_bundle_name,
 )
@@ -36,6 +38,26 @@ SCOPE_LABELS = {
 }
 
 
+# The GUI's words for each reason the save gate refuses.
+SAVE_REFUSALS: Dict[SaveBlockCode, Callable[[SaveBlock], str]] = {
+    SaveBlockCode.NO_JOB: lambda block: "No active session — run or load one first.",
+    SaveBlockCode.RUNNING: lambda block: "A session is running — wait for it to finish before saving results.",
+    SaveBlockCode.PENDING_CHANGES: lambda block: (
+        f"Parameters changed since the last completed run ({', '.join(block.changed)}) — "
+        "click **Run Docking** first, or restore a revision."
+    ),
+    SaveBlockCode.PARAMETERS_NOT_RUN: lambda block: (
+        f"The parameters (revision {block.revision}) "
+        "have not been run yet — the results shown come from earlier parameters. "
+        "Click **Run Docking** first, or restore the revision the results came from."
+    ),
+    SaveBlockCode.LAST_RUN_NOT_COMPLETED: lambda block: (
+        "A run of this session has not finished — wait for it, or if it was interrupted, "
+        "click **Run Docking** again."
+    ) if block.status == "running" else "The session's last run did not complete — there are no results to save.",
+}
+
+
 def save_block_reason(state, output_base: Path) -> Optional[str]:
     """Why the active session's results can't be saved right now, or None.
 
@@ -46,31 +68,7 @@ def save_block_reason(state, output_base: Path) -> Optional[str]:
     own Job folder.
     """
     block = save_block(state.interactive_session, running=active_bridge_job_id(state) is not None)
-    if block is None:
-        return None
-    if block.code == "no_job":
-        return "No active session — run or load one first."
-    if block.code == "running":
-        return "A session is running — wait for it to finish before saving results."
-    if block.code == "pending_changes":
-        return (
-            f"Parameters changed since the last completed run ({', '.join(block.changed)}) — "
-            "click **Run Docking** first, or restore a revision."
-        )
-    if block.code == "parameters_not_run":
-        # Still true after a Load or a restart, which reset `pending` (e.g. a
-        # restore never redocked).
-        return (
-            f"The parameters (revision {block.revision}) "
-            "have not been run yet — the results shown come from earlier parameters. "
-            "Click **Run Docking** first, or restore the revision the results came from."
-        )
-    if block.status == "running":
-        return (
-            "A run of this session has not finished — wait for it, or if it was interrupted, "
-            "click **Run Docking** again."
-        )
-    return "The session's last run did not complete — there are no results to save."
+    return SAVE_REFUSALS[block.code](block) if block is not None else None
 
 
 @dataclass(frozen=True)
@@ -102,15 +100,7 @@ def plan_save(
 def write_bundle(job: SaveJob) -> dict:
     """Copy the results into the bundle (slow; reads and writes only the
     job dir, so it may run on another thread)."""
-    state_manager = job.state_manager
-    return save_results_bundle(
-        state_manager.job_dir,
-        job.name,
-        job.scope,
-        state_manager.get_current_revision(),
-        state_manager.load_latest_parameters() or {},
-        overwrite=job.overwrite,
-    )
+    return save_session_results(job.state_manager, job.name, job.scope, overwrite=job.overwrite)
 
 
 def finish_save(state, job: SaveJob, result: dict) -> str:

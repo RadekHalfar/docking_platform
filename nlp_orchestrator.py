@@ -9,7 +9,7 @@ import logging
 import argparse
 import re
 from pathlib import Path
-from typing import Optional, List, Dict, Any, Set
+from typing import Any, Callable, Dict, List, Optional, Set
 
 from services.llm_orchestrator import (
     BaseLLMClient,
@@ -29,7 +29,6 @@ from services.llm_orchestrator import (
     extract_updates_from_command_with_llm,
     split_command_sequence,
     _llm_split_command_sequence,
-    save_results_bundle,
     timestamped_bundle_name,
     validate_bundle_name,
     compare_jobs,
@@ -44,7 +43,9 @@ from services.llm_orchestrator.workflow_state_manager import ManifestMissingErro
 from services.llm_orchestrator.interactive_session import (
     NewJob,
     NoParametersError,
+    SaveBlockCode,
     resolve_prepared_protein_pdb_path,
+    save_session_results,
     start_job,
 )
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, VERBOSITY_NORMAL, VERBOSITY_MCP_DEMO
@@ -611,25 +612,33 @@ def _handle_undo_revision(
     return True
 
 
+# The CLI's words for each reason the save gate refuses.
+SAVE_REFUSALS: Dict[SaveBlockCode, Callable[[SaveBlock], str]] = {
+    SaveBlockCode.NO_JOB: lambda block: "No active job state manager — cannot save results.",
+    # A run in this session is never going here: the CLI runs in the foreground.
+    SaveBlockCode.RUNNING: lambda block: (
+        "❌ Cannot save: the last run did not complete (status: no results).\n   Run 'rerun' first."
+    ),
+    SaveBlockCode.PENDING_CHANGES: lambda block: (
+        f"❌ Cannot save: parameters changed since last docking ({', '.join(block.changed)}).\n"
+        "   Run 'rerun' first, or 'undo' to revert parameters."
+    ),
+    SaveBlockCode.PARAMETERS_NOT_RUN: lambda block: (
+        f"❌ Cannot save: the parameters (revision {block.revision}) have not been run yet.\n"
+        "   Run 'rerun' first, or 'undo' to the revision the results came from."
+    ),
+    SaveBlockCode.LAST_RUN_NOT_COMPLETED: lambda block: (
+        "❌ Cannot save: a run of this job has not finished (it is still going, or was interrupted).\n"
+        "   Wait for it, or run 'rerun'."
+    ) if block.status == "running" else (
+        f"❌ Cannot save: the last run did not complete (status: {block.status or 'no results'}).\n"
+        "   Run 'rerun' first."
+    ),
+}
+
+
 def _print_save_refusal(block: SaveBlock) -> None:
-    """The CLI's words for a :func:`save_block` refusal."""
-    if block.code == "no_job":
-        print("No active job state manager — cannot save results.")
-    elif block.code == "pending_changes":
-        print(f"❌ Cannot save: parameters changed since last docking ({', '.join(block.changed)}).")
-        print("   Run 'rerun' first, or 'undo' to revert parameters.")
-    elif block.code == "parameters_not_run":
-        # `pending` is per-process; this is its on-disk form: the latest
-        # parameters (a revision restored in the GUI or an earlier CLI
-        # process) never ran, so the results on disk aren't theirs.
-        print(f"❌ Cannot save: the parameters (revision {block.revision}) have not been run yet.")
-        print("   Run 'rerun' first, or 'undo' to the revision the results came from.")
-    elif block.status == "running":
-        print("❌ Cannot save: a run of this job has not finished (it is still going, or was interrupted).")
-        print("   Wait for it, or run 'rerun'.")
-    else:  # last_run_not_completed ("running" can't happen in the foreground CLI)
-        print(f"❌ Cannot save: the last run did not complete (status: {block.status or 'no results'}).")
-        print("   Run 'rerun' first.")
+    print(SAVE_REFUSALS[block.code](block))
 
 
 def _handle_save_results(
@@ -650,7 +659,6 @@ def _handle_save_results(
         return False
     assert session.state_manager is not None  # save_block refuses a session without a Job
 
-    job_dir = session.state_manager.job_dir
     scope: str = (intent_result or {}).get("scope") or "all"
     name: Optional[str] = (intent_result or {}).get("name")
 
@@ -671,11 +679,8 @@ def _handle_save_results(
         print(f"❌ Invalid bundle name: {err}")
         return False
 
-    revision = session.state_manager.get_current_revision()
-    parameters = session.state_manager.load_latest_parameters() or {}
-
     # First attempt without overwrite.
-    result = save_results_bundle(job_dir, name, scope, revision, parameters, overwrite=False)
+    result = save_session_results(session.state_manager, name, scope)
 
     if not result["success"] and result["error"] == "exists":
         print(f"A bundle named '{name}' already exists.")
@@ -686,15 +691,11 @@ def _handle_save_results(
             return False
         if choice not in ("y", "yes"):
             # Offer auto-suffix fallback.
-            new_name = timestamped_bundle_name(job_dir, name)
+            new_name = timestamped_bundle_name(session.state_manager.job_dir, name)
             print(f"Saving as '{new_name}' instead.")
-            result = save_results_bundle(
-                job_dir, new_name, scope, revision, parameters, overwrite=False
-            )
+            result = save_session_results(session.state_manager, new_name, scope)
         else:
-            result = save_results_bundle(
-                job_dir, name, scope, revision, parameters, overwrite=True
-            )
+            result = save_session_results(session.state_manager, name, scope, overwrite=True)
 
     if result["success"]:
         arts = result["artifacts"]

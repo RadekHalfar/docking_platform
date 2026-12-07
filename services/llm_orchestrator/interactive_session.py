@@ -12,6 +12,7 @@ import re
 import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from enum import StrEnum
 from pathlib import Path
 from typing import AbstractSet, Any, Dict, List, Optional, Set, cast
 
@@ -402,6 +403,21 @@ class RerunPlan:
     missing: List[str]
 
 
+def save_session_results(
+    state_manager: WorkflowStateManager, name: str, scope: str, *, overwrite: bool = False
+) -> Dict[str, Any]:
+    """:func:`save_results_bundle` of that Job with its current Revision and
+    latest Parameters. The caller has passed the save gate (:func:`save_block`)."""
+    return save_results_bundle(
+        state_manager.job_dir,
+        name,
+        scope,
+        state_manager.get_current_revision(),
+        state_manager.load_latest_parameters() or {},
+        overwrite=overwrite,
+    )
+
+
 @dataclass
 class InteractiveSession:
     """One front end's Session: the active Job and what of it has not run.
@@ -610,11 +626,13 @@ def start_job(output_base: "str | Path", parameters: Dict[str, Any]) -> NewJob:
     Revision. A folder whose Revision could not be written is removed."""
     job_id = generate_job_id()
     job = NewJob(job_id, WorkflowStateManager(Path(output_base) / job_id))
+    written = False
     try:
         job.state_manager.save_parameters_checkpoint(parameters, source="initial_parse")
-    except BaseException:
-        job.discard()
-        raise
+        written = True
+    finally:
+        if not written:
+            job.discard()
     return job
 
 
@@ -622,20 +640,24 @@ def start_job(output_base: "str | Path", parameters: Dict[str, Any]) -> NewJob:
 # Save gate
 # ---------------------------------------------------------------------------
 
-SAVE_BLOCK_CODES = (
-    "no_job",
-    "running",
-    "pending_changes",
-    "parameters_not_run",
-    "last_run_not_completed",
-)
+class SaveBlockCode(StrEnum):
+    """Why a save is refused. Each front end words every code (``SAVE_REFUSALS``)."""
+
+    NO_JOB = "no_job"
+    RUNNING = "running"
+    PENDING_CHANGES = "pending_changes"
+    PARAMETERS_NOT_RUN = "parameters_not_run"
+    LAST_RUN_NOT_COMPLETED = "last_run_not_completed"
+
+
+SAVE_BLOCK_CODES = tuple(code.value for code in SaveBlockCode)
 
 
 @dataclass(frozen=True)
 class SaveBlock:
     """Why a Session's results can't be saved; each front end words it itself.
 
-    ``code`` is one of :data:`SAVE_BLOCK_CODES`. ``changed`` holds the sorted
+    ``changed`` holds the sorted
     pending keys (``pending_changes``), ``revision`` the Parameters' Revision
     (``parameters_not_run``), ``status`` the last run's status on disk
     (``running`` while it has not ended), or None when there is no readable
@@ -643,7 +665,7 @@ class SaveBlock:
     (``last_run_not_completed``).
     """
 
-    code: str
+    code: SaveBlockCode
     changed: tuple = ()
     revision: Optional[int] = None
     status: Optional[str] = None
@@ -664,20 +686,20 @@ def save_block(session: InteractiveSession, *, running: bool = False) -> Optiona
     ``running``, and a damaged record with none.
     """
     if not session.has_active_job():
-        return SaveBlock("no_job")
+        return SaveBlock(SaveBlockCode.NO_JOB)
     if running:
-        return SaveBlock("running")
+        return SaveBlock(SaveBlockCode.RUNNING)
     sm = cast(WorkflowStateManager, session.state_manager)
     if sm.run_record_damaged():
-        return SaveBlock("last_run_not_completed")
+        return SaveBlock(SaveBlockCode.LAST_RUN_NOT_COMPLETED)
     if sm.unended_run() is not None:
-        return SaveBlock("last_run_not_completed", status="running")
+        return SaveBlock(SaveBlockCode.LAST_RUN_NOT_COMPLETED, status="running")
     if session.pending_changed_params:
-        return SaveBlock("pending_changes", changed=tuple(sorted(session.pending_changed_params)))
+        return SaveBlock(SaveBlockCode.PENDING_CHANGES, changed=tuple(sorted(session.pending_changed_params)))
     if not sm.parameters_ran():
-        return SaveBlock("parameters_not_run", revision=sm.get_parameters_revision())
+        return SaveBlock(SaveBlockCode.PARAMETERS_NOT_RUN, revision=sm.get_parameters_revision())
     results = load_json_dict_or_none(Path(sm.job_dir) / "workflow_results.json")
     status = (results or {}).get("status")
     if status != "completed":
-        return SaveBlock("last_run_not_completed", status=status if isinstance(status, str) else None)
+        return SaveBlock(SaveBlockCode.LAST_RUN_NOT_COMPLETED, status=status if isinstance(status, str) else None)
     return None

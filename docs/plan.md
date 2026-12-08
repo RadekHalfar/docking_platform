@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: run the acceptance checks in docs/stages/12/acceptance.md, then /accept-stage 12 accepted or /accept-stage 12 findings: … Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`, `.scratch/stage12-findings/issues/` (three, low).
+**Next step:** Stage 12 is done; next is Stage 12b (copies of a ligand dock): /plan-stage 12b. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`, `.scratch/stage12-findings/issues/` (three, low).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -267,7 +267,7 @@ adds mutation testing on each stage's changed files.
 | 10 | D1 — one Session module for both front ends (structural) | DONE (2026-12-07; check amended and re-approved 2026-12-07) | [stage](stages/10/stage.md) |
 | 11 | C1 — LLM port: typed errors, fake, contract suite (structural) | DONE (2026-12-07) | [stage](stages/11/stage.md) |
 | R4 | Review: Stages 9–11 (Tier 2) | DONE (2026-12-08) | [stage](stages/R4/stage.md) |
-| 12 | C2 — LLM-boundary validation and parser hardening (defect) | AWAITING ACCEPTANCE | [stage](stages/12/stage.md) |
+| 12 | C2 — LLM-boundary validation and parser hardening (defect) | DONE (2026-12-08) | [stage](stages/12/stage.md) |
 | 12b | Copies of a ligand dock: "two ATP" (feature) | NOT STARTED | [stage](stages/12b/stage.md) |
 | 13 | C3 — tool-call port, fake, JSON-RPC error codes, shared secret, injected config (structural) | NOT STARTED | [stage](stages/13/stage.md) |
 | 14 | C4 — interchange contracts: six tools, the envelope, the job folder, the saved bundle (structural) | NOT STARTED | [stage](stages/14/stage.md) |

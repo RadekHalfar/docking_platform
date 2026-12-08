@@ -1,6 +1,6 @@
 # Stage 12 — C2: LLM-boundary validation and parser hardening
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-08)
 
 Design approved 2026-12-08
 
@@ -331,6 +331,7 @@ fda525a fix(llm): check the shape of an LLM reply at the boundary
 Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
+Accepted 2026-12-08 (owner, `/accept-stage 12 accepted`, no findings).
 
 ## Delivered
 LLM output was checked at the boundary: a reply without a usable `services` or `parameters` raised

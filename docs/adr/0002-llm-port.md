@@ -43,7 +43,7 @@ The port is the lowest common denominator of the providers:
 - The content of a reply is not checked here; that belongs to the code that parses it.
 
 Adding a provider takes an adapter, a registry entry, and its wire format in
-`tests/contract/implementations.py`, so that the contract suite covers it.
+`tests/contract/implementations.py` (create it for the first one), so that the contract suite covers it.
 
 `.importlinter` bans `requests` from the GUI and from every orchestrator module except
 `llm_adapters`.

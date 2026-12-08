@@ -84,7 +84,13 @@ _RUN_STATUSES = ("running", "completed", "failed", "cancelled")
 
 
 def _is_run(entry: Any) -> bool:
-    """Whether *entry* has the run record's fields its readers rely on."""
+    """Whether *entry* has the run record's fields its readers rely on.
+
+    Revisit (R4-15, docs/reviews/R4-2026-12-08.md): damage no writer produces
+    (JSON nested thousands deep, a manifest event that is no object) still
+    raises at Load. Fix: catch RecursionError in ``load_json_dict`` and check
+    the events. Trigger: a Job that cannot be loaded for it.
+    """
     if not isinstance(entry, dict):
         return False
     revisions, services = entry.get("parameters_revisions"), entry.get("services")

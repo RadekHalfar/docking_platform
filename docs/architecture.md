@@ -48,10 +48,10 @@ inside the GUI process or the CLI process.
 | `ui_nice/` | NiceGUI web front end | `app.py` (HTTP, port 3000) | `ui`, `ui.core`, `common`, `services.llm_orchestrator` (3 ratchet exceptions); nicegui, fastapi |
 | `nlp_orchestrator.py` | Command-line front end: questions, wording and the interactive loop over the Session module | `main()` (CLI) | `common`, `services.llm_orchestrator` |
 | `installer/` | One-file installer: installs Docker, builds images, starts the stack | `install.py` (CLI) | stdlib only |
-| Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common` |
+| Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common`; requests, playwright |
 | `tools/` | Development tooling: the **Throwaway stack** harness, lint ratchet, contract checker, CI guard, requirement locks, mutation runner, the redocking validation tools (`redocking.py`, `redocking_run.py`), the status-page builder (not part of any image) | CLI | `common` (`pdb_geometry`, `mcp_client`, for the redocking tools); stdlib, jsonschema, pyyaml; rdkit (redocking, in the `chem-runner` container only); docker CLI |
 
-Module-level import graph (from an AST scan of every tracked `.py` file, 2026-12-01, re-checked 2026-12-04; no cycles; `.importlinter` does not cover `tools`):
+Module-level import graph (from an AST scan of every tracked `.py` file, 2026-12-01, re-checked 2026-12-08; no cycles; `.importlinter` does not cover `tools`):
 
 ```mermaid
 flowchart TD
@@ -76,7 +76,7 @@ flowchart TD
 ```
 
 The tool services import nothing from each other or from the orchestrator. The orchestrator
-reaches them only over MCP (`common/mcp_client.call_mcp_tool`).
+reaches them only through `common/mcp_client`: MCP calls and the `/health` check.
 
 ## External dependencies by A4 category
 | Dependency | Used by | A4 category | Port today |

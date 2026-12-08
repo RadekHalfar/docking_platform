@@ -329,10 +329,10 @@ docking_platform/
 │       ├── workflow_llm_parser.py    # LLM-facing extraction (parse/classify/extract updates)
 │       ├── workflow_parser.py        # Stateful validation/enrichment (WorkflowParser)
 │       ├── workflow_definition.py    # Required-parameters-by-step, defaults
-│       ├── workflow_state_manager.py # Revisioned checkpoints, undo/restore
+│       ├── workflow_state_manager.py # Revisioned checkpoints, undo/restore, the run record
 │       ├── orchestrator.py     # Workflow executor (WorkflowOrchestrator)
 │       ├── step_outcome.py     # The one reader of a Step's result: its outcome and notes
-│       ├── interactive_session.py    # Session state, the save gate both front ends share, result bundles
+│       ├── interactive_session.py    # The rules of a Session for both front ends, result bundles
 │       ├── rerun_planner.py    # Partial-rerun invalidation planning
 │       ├── job_comparator.py   # Cross-job binding-affinity comparison
 │       └── job_cleanup.py      # Job-folder retention clean-up (opt-in); removing a Job folder no run used
@@ -529,7 +529,7 @@ python nlp_orchestrator.py cleanup-jobs --keep-last 20 --yes
 - **[docs/LIGAND_PREPARATION.md](docs/LIGAND_PREPARATION.md)** / **[docs/PROTEIN_PREPARATION.md](docs/PROTEIN_PREPARATION.md)** - The preparation pipelines
 - **[docs/SERVICE_SELECTION_AND_DEPENDENCIES.md](docs/SERVICE_SELECTION_AND_DEPENDENCIES.md)** - Workflow steps, their inputs/outputs and rerun rules
 - **[docs/STATE_PERSISTENCE_STRATEGY.md](docs/STATE_PERSISTENCE_STRATEGY.md)** - Checkpoints, history/undo and saved bundles
-- **[CHANGELOG.md](CHANGELOG.md)** - What changed, by phase
+- **[docs/archive/CHANGELOG.md](docs/archive/CHANGELOG.md)** - What changed until December 2026, by phase
 
 ## License
 

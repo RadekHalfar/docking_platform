@@ -2,10 +2,10 @@
 Job Retention / Cleanup
 
 orchestrator_output/ has no automatic pruning anywhere in the codebase, so
-job directories accumulate forever. This module only ever *finds* candidates
-for deletion -- it never deletes anything on its own. The CLI wrapper
+job directories accumulate forever. The CLI's clean-up
 (`nlp_orchestrator.py cleanup-jobs`) is opt-in and defaults to a dry run;
-actually removing files requires an explicit --yes.
+actually removing files requires an explicit --yes. The exception is a Job
+that never started: a failed start removes its own folder.
 """
 import re
 import shutil

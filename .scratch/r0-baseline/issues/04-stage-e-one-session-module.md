@@ -1,6 +1,6 @@
 # D3 → D1 — one Session module for both Front ends
 
-Status: fixed in Stage 10, awaiting the owner's acceptance
+Status: fixed in Stage 10 (accepted 2026-12-07)
 Source: `docs/reviews/R0-baseline-2026-12-01.md` · 1 findings (1 medium)
 
 | ID | Sev | Finding (file:line) | Recommendation |

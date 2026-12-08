@@ -12,4 +12,4 @@ Severity: low to medium.
   block; a failure of that retry escapes as a raw `requests` error, without Ollama's message.
 
 ## Recommendation
-Handle all three in Stage 11, which defines typed LLM errors for every adapter.
+Leave the two open items until a model refuses our `temperature`, or a wrong model name is reported.

@@ -140,7 +140,7 @@ def save_results_bundle(
         revision:   Current parameter revision number (captured in metadata).
         parameters: Active workflow parameters snapshot.
         overwrite:  When *True*, replace an existing bundle with the same name
-                    (the old bundle is removed first, not merged into).
+                    (as a whole, not merged into).
 
     Returns:
         A dict with keys:
@@ -335,8 +335,8 @@ def _write_bundle_contents(
 
     # Write docking_box.json from current parameters — always authoritative.
     # This guarantees the bundle reflects the box that was actually used for
-    # docking, even when the user changed center/box_size via a text command
-    # after docking_box.json was last written to disk.
+    # docking: a docking_box.json in the Job folder (only older Jobs have one)
+    # may predate a change of center/box_size.
     _center = parameters.get("center")
     _box_size = parameters.get("box_size")
     if _center and _box_size:
@@ -487,6 +487,11 @@ class InteractiveSession:
         dropped: a Load prefers the draft and would hide the change. Nothing
         changed writes nothing: a new Revision would mark the Parameters as
         not run and the save gate would refuse until a full Rerun.
+
+        Revisit (R4-12, docs/reviews/R4-2026-12-08.md): the read, the merge
+        and the write are not one locked step, so of two Sessions changing
+        the same Job at the same moment one loses its change. Fix: merge
+        inside ``_commit_revision``'s build. Trigger: a lost change reported.
         """
         sm = cast(WorkflowStateManager, self.state_manager)
         parameters = dict(updates) if replace else {**(sm.load_newest_parameters() or {}), **updates}

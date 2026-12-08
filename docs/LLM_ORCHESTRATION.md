@@ -244,7 +244,7 @@ Then type commands interactively:
    leaves the session with no active Job and removes the empty Job folder it created; Job
    commands then answer "No active job" until the next `new`. In a command chain, either case
    stops the chain.
-5. Use `end`/`quit`/`exit` or "end session" to stop. Ctrl+C, Ctrl+D, or the end of piped input (`printf '<request>\n' | python nlp_orchestrator.py -i`) also ends the session, with exit code 0. Ctrl+C while a run is going does not stop it: the dock keeps running in moldina-runner, and the Job's `workflow_results.json` keeps the previous run's status until a later run writes it. Use the GUI's **Stop**, or wait for the run, before saving that Job's results.
+5. Use `end`/`quit`/`exit` or "end session" to stop. Ctrl+C, Ctrl+D, or the end of piped input (`printf '<request>\n' | python nlp_orchestrator.py -i`) also ends the session, with exit code 0. Ctrl+C while a run is going does not stop it: the dock keeps running in moldina-runner, and saving that Job's results is refused until a `rerun` completes.
 
 #### Multi-intent command sequencing
 
@@ -416,8 +416,8 @@ answer during clarification go through the same search and choice before the run
 `find <name>` or `lookup <name>` (optionally `search for ligand named …`)
 runs the same search and list. With no name it asks for one. The chosen ID
 **replaces all of the session's ligands**: it is saved as a new parameters
-revision (source `search_ligand`, so `history` and `undo` see it), `dock` and
-`visualize` are marked for rerun, and `rerun` then downloads and docks it.
+revision (source `search_ligand`, so `history` and `undo` see it), the
+download, `prepare_ligands`, `dock` and `visualize` are marked for rerun, and `rerun` then downloads and docks it.
 A blank answer cancels without changing anything. A follow-up
 `change ligand to <name>` is *not* searched, so use `search` instead (see
 below for what happens to a name used as an ID).
@@ -496,7 +496,7 @@ selected") and is not carried into later follow-ups.
 `rerun`, `dock`, or `rerun docking` triggers a partial re-execution:
 
 1. Required parameters for all planned steps are validated before the plan is shown.
-2. Only steps not yet successfully executed (or invalidated by a parameter change) are included.
+2. When something changed or is unfinished, only steps not yet successfully executed (or invalidated by a parameter change) are included.
 3. User confirms the plan before execution starts.
 4. On success the executed set is updated; `last_status` returns to `completed`.
 

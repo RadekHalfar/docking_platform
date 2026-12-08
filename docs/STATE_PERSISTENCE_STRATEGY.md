@@ -298,8 +298,10 @@ ends. `InteractiveSession.activate()` resets
 the outputs on disk do not come from. `parameters_ran()` is its negation.
 
 - From the run record: the keys that differ between the latest Parameters and
-  any Revision used by the last completed run or by a run after it. A failed or
-  stopped run counts because it replaced files.
+  any Revision used by the last completed run, by the last run of a Step the key
+  affects, or by a run after either. A run that reused a Step's files (a redock
+  without preparing the ligands again) therefore does not count for a change
+  that Step must run. A failed or stopped run counts because it replaced files.
 - When the record cannot say (an older Job, no completed run yet, a damaged or
   stale record): `CORE_PARAMS`, i.e. a full rerun, if no Step ran after the
   latest Parameters, else nothing.
@@ -421,8 +423,8 @@ This prevents a `KeyError` crash inside the orchestrator and gives the user a cl
 ## Limits
 
 Resuming a killed or crashed *process* is not supported. This is distinct
-from the Load-based session resumption above, which only ever acts on a job
-whose `execute_workflow()` call already returned and wrote its files.
+from the Load-based session resumption above: loading a Job whose run was
+interrupted does not continue that run, but the next Rerun plans its Steps again.
 Undo/restore only promotes an existing checkpoint file to the "latest"
 files; it never re-runs or reloads an interrupted call. If the process
 running `execute_workflow()` is killed mid-call (rather than stopped via the

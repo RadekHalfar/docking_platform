@@ -788,8 +788,8 @@ The GUI's logic lives in framework-free `ui/core/`, and `ui_nice/` draws it:
     and the geometry command's receptor read off its event loop
     (`apply_geometry` defaults to the inline read).
   - `box_picker.py`: the box picker (receptor prep job, viewer click, − / +
-    steps) and protein geometry, split into `read_protein_geometry()` (the
-    file read, no state) and `set_protein_geometry()`.
+    steps) and protein geometry, split into `common.pdb_geometry.read_protein_geometry()`
+    (the file read, no state) and `set_protein_geometry()`.
     `process_box_picker_bridge()`, like `run_control.process_docking_bridge()`,
     returns whether it changed the state.
   - `save_results.py`: Save results as…, its guard and the name-clash flow,

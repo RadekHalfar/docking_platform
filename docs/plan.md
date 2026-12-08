@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 11 is done; next is R4, the Tier-2 review of Stages 9–11: the owner types /review-stage R4. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
+**Next step:** R4, the Tier-2 review of Stages 9–11, is in progress: its findings are being fixed. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -231,7 +231,7 @@ Decided at Stage 1 (which plays the playbook's Stage-0 role; the rows below are 
   Stage 11 gains fake + contract suite), tool-call port (remote but owned, Stage 13),
   `StructureSource` (true external, Stage 22); composition roots `services/*/server.py`,
   `ui_nice/app.py`, `nlp_orchestrator.py::main`; enforcement `lint-imports` (`.importlinter`,
-  6 ratchet exceptions today, 0 at Stage 20), in pre-commit and the CI `architecture` job, with a
+  3 ratchet exceptions today, 0 at Stage 20), in pre-commit and the CI `architecture` job, with a
   check that the exception count cannot grow
 - Docs tree: README, docs/install.md, docs/architecture.md, docs/security.md, GLOSSARY.md,
   docs/contracts/, docs/adr/, docs/reviews/, docs/stages/, docs/devlog.md, docs/benchmarks/
@@ -262,7 +262,7 @@ adds mutation testing on each stage's changed files.
 | 9 | D3 — persisted Job run record: the Revision each completed run used (structural) | DONE (2026-12-07) | [stage](stages/9/stage.md) |
 | 10 | D1 — one Session module for both front ends (structural) | DONE (2026-12-07; check amended and re-approved 2026-12-07) | [stage](stages/10/stage.md) |
 | 11 | C1 — LLM port: typed errors, fake, contract suite (structural) | DONE (2026-12-07) | [stage](stages/11/stage.md) |
-| R4 | Review: Stages 9–11 (Tier 2) | NOT STARTED | [stage](stages/R4/stage.md) |
+| R4 | Review: Stages 9–11 (Tier 2) | IN PROGRESS | [stage](stages/R4/stage.md) |
 | 12 | C2 — LLM-boundary validation and parser hardening (defect) | NOT STARTED | [stage](stages/12/stage.md) |
 | 13 | C3 — tool-call port, fake, JSON-RPC error codes, shared secret, injected config (structural) | NOT STARTED | [stage](stages/13/stage.md) |
 | 14 | C4 — interchange contracts: six tools, the envelope, the job folder, the saved bundle (structural) | NOT STARTED | [stage](stages/14/stage.md) |
@@ -293,7 +293,7 @@ group), plus the per-stage folders `.scratch/stage1-findings/`, `.scratch/stage4
 `.scratch/stage5-findings/`, `.scratch/stage6-findings/`, `.scratch/stage6b-findings/`,
 `.scratch/stage7-findings/`, `.scratch/stage8-findings/`, `.scratch/stage9-findings/`, `.scratch/r2-findings/`,
 `.scratch/r3-findings/`, and the topic
-folders `.scratch/ci-hygiene/` and `.scratch/image-reproducibility/`. Each stage header names the issue file and the finding ids it closes; the issue file's
+folders `.scratch/llm-findings/`, `.scratch/ci-hygiene/` and `.scratch/image-reproducibility/`. Each stage header names the issue file and the finding ids it closes; the issue file's
 `Status:` line moves when the stage closes.
 
 Aliases from the R0 report, so no id looks unassigned: SEC-06 is R0-57 and SEC-12 is R0-56 (both
@@ -374,12 +374,21 @@ rule for every defect stage rather than owned by one stage.
 | Configurable padding percentage via chat | Unrequested scope; the signature already accepts `padding_fraction` | The owner asks for it | archive (Phase 12) |
 | One module-level `runner` fixture in `tests/test_moldina_runner.py` (six copies) | No defect behind it | The file is restructured, or a seventh copy is about to be added | archive (Phase 15) |
 | Cross-container MCP service log aggregation into `job.log` | Needs a shared writer in every service and cross-container append coordination; per-ligand docking logs cover the failures actually seen | A failure is traced that the per-ligand logs cannot explain | archive (Phase 11) |
-| Session rough edges around the run record: Ctrl+C in the CLI leaves moldina-runner docking; a value set back still gets the CLI's "Type 'rerun'" hint and a staged dock plan in the GUI; a second tab keeps its own pending set until it Loads again; a save already copying is not stopped by a run that starts | None saves Poses under Parameters known not to be theirs except the last, whose window is one copy | R10, or a report of one of them | Stage 9 design Risks and close report |
+| Session rough edges around the run record: Ctrl+C in the CLI leaves moldina-runner docking; a value set back still gets the CLI's "Type 'rerun'" hint and a staged dock plan in the GUI; a save already copying is not stopped by a change or run that starts in another Session | Only the last can save Poses under Parameters not theirs, and its window is one copy | R10, or a report of one of them | Stage 9 design Risks and close report |
 | With nothing changed, the CLI's `rerun` runs every Step; the GUI runs only unfinished Steps or says "nothing to redock" | Stage 9's frozen rows pin it, and Stage 10 adds no new behaviour here; one rule needs an owner decision and `/amend-acceptance 9` | The owner wants one rule, or R10's parity check (Q3) | Stage 10 design, EC1; `nlp_orchestrator.py::_rerun_pending` |
 | R3-22's rest: the unused `output_base` argument of `save_block_reason` and `plan_save` | Clarity only; the frozen Stage 8 and 9 suites pass it | The next amendment of those suites | Stage 10 design, "Decided" |
 | 154 surviving mutants in Stage 9's changed functions (1357/1512 killed, 89.7%): printed and logged text, defaults for fields every writer sets, and small logic older than the stage (`list_revisions`' timestamp, a non-dict draft, `plan_redock`'s checkpoint source, `resume_session`'s viewed Job) | Reported, not a gate; the run record's rules are pinned by acceptance and unit tests | The next stage that changes one of them | Stage 9 close report |
 | 111 surviving mutants in Stage 10's three Session files (1294/1443 killed, 38 timeouts): logged and returned text, equivalents, and small logic older than the stage (`save_results_bundle`'s restore condition, `_write_bundle_contents`' box with only one of centre and size, `state_snapshot`, `format_state_summary`). `nlp_orchestrator.py` and `ui/core` were not measured | Reported, not a gate; none is in a rule Stage 10 moved, equivalents aside | The next stage that changes the bundle writer (Stage 14) | Stage 10 close report |
 | 1897 surviving mutants in Stage 8's 13 changed files (3107/5712 killed, 586 no tests): almost all in code Stage 8 did not change. The largest groups: `nlp_orchestrator.process_workflow` (169), `main` (156), `_execute_partial_rerun` (90), `_print_interactive_help` (71), `_dispatch_intent` (64), the tool services' `setup_tools` (moldina 156, rcsb 119), `WorkflowParser.format_missing_prompt` (63), `interactive_session._write_bundle_contents` (59) and `save_results_bundle` (52). In the functions Stage 8 wrote or changed, a re-run after the close's tests left 128 of 807 (675 killed or timed out): message strings, plus a few with logic in older lines, `_handle_save_results`' bundle arguments (`revision`, `scope`, `overwrite`) and `_collect_missing_parameters`' `coords or validate_coordinates(...)` | Reported, not a gate. The changed behaviour is pinned by the acceptance and unit tests; the surviving logic mutants sit in save and prompt code older than Stage 8 | The next stage that changes the CLI's prompts | Stage 8 close report |
+| In a Job from before the run record, a second open Session can have a Rerun of later Steps count for a change it did not run | Needs an old Job, two Sessions at once, and its first run since | A report of such a Job saved with the wrong Parameters | R4-1; comment on `WorkflowStateManager.recorded_pending_parameters` |
+| Two Sessions changing one Job's Parameters at the same moment: one change is lost | Needs the same instant | A lost change reported | R4-12; comment on `InteractiveSession.change_parameters` |
+| A Rerun reports an earlier run's preparation warnings as its own | Still true of the files used | Stage 15 reshapes the runner | R4-13 |
+| Damage no writer produces in `run_record.json` or the manifest raises at Load | Contrived | A Job that cannot be loaded for it | R4-15; comment on `workflow_state_manager._is_run` |
+| The settings dialog's base-URL field goes by provider name | Five providers, all covered | A sixth provider | R4-17; comment in `llm_factory.py` |
+| Three logic mutants in the bundle writer | Reported, not a gate | Stage 14 | R4-18 |
+| User-facing "checkpoint" and "partial rerun", which the glossary avoids | Spec tests pin some of the wording | Stage 20 | R4-23 |
+| Two test files build their own model-server stub beside `FakeModelServer` | Clarity only | The next change to either | R4-29 |
+| Callers must refresh a Session's pending set after `activate`, and the CLI builds `services_planned` by hand | R4-1's fix removed the risk | R10 | R4-31 |
 
 Absorbed, not deferred: the archive's `FileLock` stale-lock item is R0-11 (Stage 6), and its
 `workflow_results.json` merge-staleness and `execute_workflow()` cancellation-guard items are

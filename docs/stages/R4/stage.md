@@ -1,6 +1,6 @@
 # Stage R4 - Review: Stages 9-11 (Tier 2)
 
-Status: NOT STARTED
+Status: IN PROGRESS (opened by /review-stage R4, 2026-12-08)
 
 Tier: 2 - Covers: Stages 9, 10, 11 - Target range: R3's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.
@@ -33,7 +33,17 @@ none: review stage, no new behaviour.
 
 ## Design
 ### Approach
+- **Target:** `1a3ea20` (R3's recorded end commit) to `30a66c0` (`HEAD` when `/review-stage R4`
+  started). The range also holds R3's own fix commits and `fix-llm-error-detail`.
+- **Mode: full.** 1,622 added and 960 removed lines in product code.
+- **Passes**, each in a fresh context, none editing the repo: `stage-reviewer`; `code-review`
+  (spec and standards axes); improve-codebase-architecture, scoped to the range; security review;
+  `docs-auditor`. No second model: Tier 2 does not require one.
+- **Mechanical runs:** host tier from a clone; GUI tier, spec tests, `lint-imports`, ruff, mypy and
+  mutation testing; the LLM contract suite against the fakes and the local Ollama; the whole app
+  swapped to the fake, end to end; Job folders from before Stage 9 loaded from copies.
 ### Risks and open questions
+- The live `mcp-*` stack is not touched: images are read as tags, Job folders are copied.
 
 ## Spec tests
 None: a review stage has no acceptance folder.

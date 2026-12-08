@@ -176,8 +176,8 @@ class WorkflowOrchestrator:
         Args:
             output_base: Base directory for workflow outputs
             verbosity: Verbosity level (VERBOSITY_LOW, VERBOSITY_NORMAL, VERBOSITY_MCP_DEMO)
-            on_message: Where step-level messages go (see ``_step_print``).
-                The CLI keeps ``print``; the GUI's ``OrchestratorBridge``
+            on_message: Where step-level messages (see ``_step_print``) and the
+                MCP-demo blocks go. The CLI keeps ``print``; the GUI's ``OrchestratorBridge``
                 passes its run's own log queue, so concurrent runs in one
                 process never share a stream.
         """
@@ -239,7 +239,7 @@ class WorkflowOrchestrator:
         Thin wrapper around common.mcp_client.call_mcp_tool, so the
         JSON-RPC envelope-building and error-handling logic exists once.
         This keeps the orchestrator-specific behavior
-        (per-job request IDs, MCP-demo verbosity printing) as hooks passed
+        (per-job request IDs, MCP-demo messages) as hooks passed
         into the one real implementation.
         """
         # Generate unique ID for each request (required by JSON-RPC 2.0)
@@ -250,25 +250,12 @@ class WorkflowOrchestrator:
         if self.verbosity != VERBOSITY_MCP_DEMO:
             logger.debug(f"Arguments: {json.dumps(arguments, indent=2)}")
 
-        def _print_request(payload: Dict[str, Any]) -> None:
+        # One message per block: the blocks of concurrent runs cannot mix.
+        def _demo_block(title: str, message: Dict[str, Any], before: str = "", after: str = "") -> None:
             if self.verbosity == VERBOSITY_MCP_DEMO:
-                print("\n" + "." * 80)
-                print(f"📡 MCP Client → Server ({service_url})")
-                print("." * 80)
-                print()
-                print("JSON-RPC:")
-                print(json.dumps(payload, indent=2))
-                print("─" * 80)
-
-        def _print_response(data: Dict[str, Any]) -> None:
-            if self.verbosity == VERBOSITY_MCP_DEMO:
-                print("." * 80)
-                print(f"📡 MCP Server ({service_url}) → Client")
-                print("." * 80)
-                print()
-                print("JSON-RPC:")
-                print(json.dumps(data, indent=2))
-                print("─" * 80 + "\n")
+                dots = "." * 80
+                body = json.dumps(message, indent=2)
+                self._on_message(f"{before}{dots}\n{title}\n{dots}\n\nJSON-RPC:\n{body}\n{'─' * 80}{after}")
 
         # No current_job_id (e.g. a call made outside execute_workflow()) has
         # nowhere well-defined to log to -- skip rather than fall back to a
@@ -282,8 +269,12 @@ class WorkflowOrchestrator:
                 request_id=request_id,
                 timeout=timeout,
                 wrap_connection_errors=True,
-                on_request=_print_request,
-                on_response=_print_response,
+                on_request=lambda payload: _demo_block(
+                    f"📡 MCP Client → Server ({service_url})", payload, before="\n"
+                ),
+                on_response=lambda data: _demo_block(
+                    f"📡 MCP Server ({service_url}) → Client", data, after="\n"
+                ),
             )
         except RuntimeError as e:
             logger.error(str(e))

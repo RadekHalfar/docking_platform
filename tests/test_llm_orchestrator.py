@@ -20,7 +20,7 @@ from services.llm_orchestrator import (
     parse_workflow_with_llm,
     parse_followup_with_llm,
 )
-from services.llm_orchestrator.orchestrator import docking_timeout_seconds
+from services.llm_orchestrator.orchestrator import VERBOSITY_MCP_DEMO, docking_timeout_seconds
 from services.llm_orchestrator.workflow_definition import (
     DEFAULT_PARAMETERS,
     REQUIRED_PARAMETERS_BY_STEP,
@@ -705,6 +705,21 @@ class TestWorkflowOrchestrator:
                 "test_tool",
                 {"param": "value"}
             )
+
+    @patch('common.mcp_client._session.post')
+    def test_mcp_demo_sends_each_block_as_one_message(self, mock_post, make_mcp_response, tmp_path, capsys):
+        mock_post.return_value = make_mcp_response(result={"answer": 42})
+        messages = []
+        orchestrator = WorkflowOrchestrator(
+            output_base=str(tmp_path), verbosity=VERBOSITY_MCP_DEMO, on_message=messages.append
+        )
+
+        orchestrator.call_mcp_tool("http://test:8001", "a_tool", {"given": 7})
+
+        assert capsys.readouterr().out == ""
+        request, response = messages
+        assert "Client → Server (http://test:8001)" in request and '"given": 7' in request
+        assert "Server (http://test:8001) → Client" in response and '"answer": 42' in response
 
     def test_execute_workflow_prefers_latest_disk_parameters(self, tmp_path):
         """Before each step, orchestrator should reload latest parameters from disk."""

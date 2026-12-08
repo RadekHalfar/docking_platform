@@ -770,13 +770,20 @@ class TestPullFailures:
         assert self._failure(return_value=_http_response(403, b"[1]")) == (
             LLMAuthError, "Failed to pull Ollama model m: 403")
 
+    @pytest.mark.parametrize("lines", [[], [b"<html></html>"], [b'{"status": "pulling manifest"}']])
+    def test_a_stream_that_ends_before_the_model_is_there(self, lines):
+        response = Mock(ok=True)
+        response.iter_lines.return_value = lines
+        assert self._failure(return_value=response) == (
+            LLMTransportError, "Failed to pull Ollama model m: the download ended early")
+
     def test_a_line_that_is_no_object_is_skipped(self):
         response = Mock(ok=True)
-        response.iter_lines.return_value = [b"[1]", b"{}"]
+        response.iter_lines.return_value = [b"[1]", b"{}", b'{"status": "success"}']
         progress = []
         with patch("services.llm_orchestrator.llm_adapters.requests.post", return_value=response):
             assert pull_ollama_model("http://ollama:11434", "m", on_progress=lambda *p: progress.append(p))
-        assert progress == [("", 0, 0)]
+        assert progress == [("", 0, 0), ("success", 0, 0)]
 
 
 @patch("services.llm_orchestrator.llm_adapters.requests.Session.get")

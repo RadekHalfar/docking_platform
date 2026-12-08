@@ -353,10 +353,12 @@ def pull_ollama_model(
     resumes. Returns True once the pull finishes.
 
     Raises LLMError when Ollama reports an error (an ``error`` line in the
-    stream, or an HTTP error) or can't be reached. *timeout* is per read,
+    stream, or an HTTP error), can't be reached, or stops answering before it
+    reports ``success``. *timeout* is per read,
     not for the whole download.
     """
     failed = f"Failed to pull Ollama model {name}: "
+    finished = False
     post = (session or requests).post
     try:
         response = post(
@@ -377,6 +379,7 @@ def pull_ollama_model(
             # Ollama reports a failed pull as an {"error": ...} line.
             if data.get("error"):
                 raise LLMRequestError(f"{failed}{data['error']}")
+            finished = finished or data.get("status") == "success"
             if on_progress is not None:
                 on_progress(data.get("status", ""), data.get("completed") or 0, data.get("total") or 0)
             # NOTE (known limitation): checked per line only, so while Ollama sends
@@ -393,6 +396,8 @@ def pull_ollama_model(
         raise LLMTransportError(text) from None
     finally:
         response.close()
+    if not finished:
+        raise LLMTransportError(f"{failed}the download ended early")
     return True
 
 

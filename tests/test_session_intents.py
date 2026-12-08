@@ -1,5 +1,7 @@
 """Session intent classification and parameter extraction."""
 
+import json
+
 import pytest
 
 from services.llm_orchestrator.llm_base import LLMError
@@ -210,6 +212,19 @@ def test_llm_split_command_sequence_falls_back_when_words_dropped(llm_client):
     llm_client.generate.return_value = '{"segments": ["state", "save"]}'
     text = "state then save results as trial_a"
     assert _llm_split_command_sequence(llm_client, text) == [text]
+
+
+@pytest.mark.parametrize("segments, accepted", [
+    (["Set center to -1.5, 2, 3;", "'rerun!'"], True),
+    (["set center to 1.5 2 3", "rerun"], False),
+    (["set center to -15 2 3", "rerun"], False),
+    (["set center to -1.5 2 3", "rerun", "rerun"], False),
+    (["set center to -1.5 2 4", "rerun"], False),
+])
+def test_llm_split_command_sequence_accepts_only_the_inputs_own_words(llm_client, segments, accepted):
+    llm_client.generate.return_value = json.dumps({"segments": segments, "intent": "update_parameters"})
+    text = "set center to -1.5 2 3 and then rerun"
+    assert _llm_split_command_sequence(llm_client, text) == (segments if accepted else [text])
 
 
 def test_llm_split_command_sequence_falls_back_on_exception(llm_client):

@@ -1,6 +1,6 @@
 # Stage 12 — C2: LLM-boundary validation and parser hardening
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Design approved 2026-12-08
 
@@ -232,6 +232,111 @@ None.
 
 ## Close report
 
+(2026-12-08)
+
+**Delivered:** see "Delivered" below.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` at `17bdc5c` → `5519 passed, 126 skipped, 111 deselected in 1414.81s (0:23:34)`
+(includes `tests/acceptance/12`, every characterisation set and every earlier spec test). Only tests
+changed after it (`0c4bad6`): those two files → `59 passed`.
+· GUI tier → `239 passed`; chemistry → `225 passed`; receptor → `108 passed` (images `:stage12`).
+· Lint and architecture: `pre-commit run --all-files` all passed; `lint-imports` 8 contracts kept, 0
+broken; ratchet `ruff_baseline: 106 -> 106`, `importlinter_ignores: 3 -> 3`; contracts valid; CI guard ok.
+· Types: mypy in the base container → 19 errors (baseline 20; that container lacks the stubs and counts
+one fewer).
+· Spec files: the diff since `stage-12-start` is empty.
+
+**Mutation testing:** `tools/mutate.sh --tag stage12` on `run_sources`, `workflow_parser` and
+`workflow_llm_parser`, without `tests/acceptance` → 1011/1465 killed (69.0%), 448 survived, 6 timeouts.
+After the new tests (`0c4bad6`), re-run on `run_sources` and `workflow_llm_parser`: 724/1003, which makes
+**1068/1465 (72.9%)** in all, 391 survivors. Not measured: `orchestrator.py`, `interactive_session.py`,
+`nlp_orchestrator.py`, `ui/core`.
+- `run_sources`: none left.
+- `workflow_llm_parser` (273): `extract_updates_with_llm` 105, `generate_llm_follow_up_question` 65,
+  `_deterministic_intent` 29, `classify_session_intent` 17, `parse_workflow_with_llm` 15,
+  `extract_updates_from_command_with_llm` 10, `_well_shaped_parameters` 9, `parse_followup_with_llm` 6,
+  `_llm_split_command_sequence` 5, `_add_visualize_if_mentioned` 4, `split_command_sequence` 4,
+  `_extract_json_object` 3, `_command_words` 1.
+- `workflow_parser` (118): `format_missing_prompt` 64, `get_parameter_issue` 25, `get_workflow_summary` 7,
+  `_normalize_cpu_in_place` 5, `update_parameters` 4, `validate_workflow` 4, `validate_local_file` 3,
+  `validate_local_folder` 3, `get_missing_parameters` 2, `has_missing_parameters` 1.
+- In the functions this stage changed, most are log texts, message wording and `.get` defaults; the
+  other functions' survivors were not read one by one.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| A chat reply with a two-number box or centre is half applied; more widely, LLM-read Session values are saved unchecked | `ui/core/chat.py` (`apply_parsed_message`) | reproduced by calling it: `IndexError` after the form changed | Defer: low, older than the stage | `.scratch/stage12-findings/issues/01` |
+| A spec test leaves the shared HTTP session patched; worked around in `tests/conftest.py` | `tests/acceptance/12/test_stage12_parsing_rules.py` | four failures in the first full suite | Fix with Stage 12b's `/amend-acceptance 12` | `.scratch/stage12-findings/issues/02` |
+| A truncated LLM reply can be read as its inner object | `workflow_llm_parser.py` (`_extract_json_object`) | called with an unclosed object | Defer: the design leaves it open | `.scratch/stage12-findings/issues/03` |
+| 391 mutation survivors | above | mutation run | Leave: reported, not a gate | Future Work (row updated) |
+| "Two ATP" is refused while the prompts still ask for repeated IDs | prompts | by design (Risks) | Stage 12b | plan, Stage 12b |
+
+Deviations from the design:
+- `cbd8a72` is titled as the split-guard fix but holds only its tests; the fix is `7163267`.
+- `update_parameters` revalidates through `validate_workflow`.
+- `follow_named_source` replaces in both directions and clears the form's ID fields.
+- More files than listed: `tests/test_llm_replies.py`, `tests/conftest.py`, `.importlinter`,
+  `workflow_definition.py` (docstrings), `docs/GUI_GUIDE.md`, `README.md`.
+
+**3. Docs updated:** `docs/LLM_ORCHESTRATION.md`, `docs/BATCH_DOCKING.md`, `docs/GUI_GUIDE.md`,
+`docs/SERVICE_SELECTION_AND_DEPENDENCIES.md`, `docs/architecture.md`, `QUICK_START.md`, `README.md`,
+`docs/plan.md` · drift fixed: where local files are copied (`docs/LLM_ORCHESTRATION.md`) · GLOSSARY: no
+new terms.
+
+**4. Acceptance run sheet:**
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A1–A16 | executable, see acceptance.md | all passed in the full suite |
+| A17 | Green | green, as part of the full suite |
+| A18 | No prompt text changed | none changed |
+| Real-data 1 | The summary shows 6LU7 (in either case) and HEM; answer `n`, and it says `Workflow cancelled.` | as expected |
+| Real-data 2 | One line beginning `❌ Failed to process workflow:` that names `parameters`; exit code 1; no traceback. | as expected; the same text also appears once as a log line |
+| Real-data 3 | One line beginning `❌ Failed to process workflow: Protein:` that names 6lu7 and `mini_protein.pdb`; exit code 1. | as expected; the same text also appears once as a log line |
+
+Acceptance files unchanged since approval: yes
+
+**5. Real-data example:** throwaway stack `dockingtest-cea37c15` (images `:stage12`, local Ollama
+gemma3:4b; a stand-in LLM for 2), removed afterwards.
+```
+1. Protein: 6LU7
+   Ligands: HEM
+   Workflow cancelled.                                                                   (exit code 0)
+2. ❌ Failed to process workflow: The LLM's reply is unusable: 'parameters' is not an object
+                                                                                         (exit code 1)
+3. ❌ Failed to process workflow: Protein: both a Protein ID (6lu7) and a protein file
+   (tests/fixtures/mini_protein.pdb) are given; use one.                                 (exit code 1)
+```
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-12-start..HEAD"` → no leaks found; the keyword grep
+matches only code identifiers; `.env` is ignored.
+
+**7. Commits in this stage** (and this close commit):
+```
+0c4bad6 test(llm): pin what each reader asks for and finds
+17bdc5c test: unpatch the MCP session only where it is loaded
+a64a6cd test: start each test with an unpatched MCP session
+0750450 docs: what may be docked together, and what an LLM may answer
+469ecfd fix(sources): a later source replaces the one it contradicts
+0e37a46 fix(sources): refuse contradictory and repeated inputs everywhere
+976318d fix(orchestrator): send the MCP demo blocks to on_message
+0f48f88 fix(parser): recompute the missing Parameters on an update
+bc27773 fix(llm): add a visualize Step only when the request asks for one
+7163267 fix(llm): compare a command split's words with the input's
+cbd8a72 fix(llm): accept a command split only with the user's own words
+fda525a fix(llm): check the shape of an LLM reply at the boundary
+```
+Status: AWAITING ACCEPTANCE
+
 ## Acceptance findings
 
 ## Delivered
+LLM output was checked at the boundary: a reply without a usable `services` or `parameters` raised
+`LLMReplyError` naming the field, a Parameter of the wrong shape was left out, and an LLM's command split
+had to hold exactly the user's words. JSON was found among other text, visualize keywords matched
+whole phrases, and missing Parameters were recomputed on every update. `run_sources` became the one rule
+for which inputs may be docked together, for the CLI, the GUI and Step 1: contradictory or repeated
+sources were refused before anything was written, and a source given later replaced the one it
+contradicted. MCP demo output went through `on_message`.

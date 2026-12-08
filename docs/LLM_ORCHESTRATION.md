@@ -165,9 +165,8 @@ python nlp_orchestrator.py "Download 1ABC and ligand NAD, prepare at pH 5.0, doc
 ### Local File Input
 
 Use `--protein-file` and/or `--ligand-files` to dock against local structures instead of
-(or alongside) RCSB downloads. Whichever side has a local file is copied straight into the
-job's `downloads/` directory and skips the RCSB download for that side; the other side, if
-not given a local file, is still downloaded from RCSB normally.
+(or alongside) RCSB downloads. Local files are copied into the Job's `local/protein/` and
+`local/ligands/`; whatever is given as an ID is downloaded from RCSB.
 
 ```bash
 # Local protein file, ligand still downloaded from RCSB

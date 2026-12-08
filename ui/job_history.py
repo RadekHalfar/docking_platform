@@ -31,6 +31,12 @@ def escape_markdown(text: str) -> str:
     return _MD_SPECIAL_RE.sub(r'\\\1', text)
 
 
+def plain_text(text: str) -> str:
+    """Text from outside (a provider's or tool service's error), so that a
+    chat reply shows it as it is: no Markdown link or image, and no HTML."""
+    return escape_markdown(text).replace("<", "&lt;")
+
+
 # A cancelled run (stopped via the GUI's "Stop" button) is listed alongside
 # genuine failures -- both are "not completed", and share the same
 # Load/Rename/Delete affordances.

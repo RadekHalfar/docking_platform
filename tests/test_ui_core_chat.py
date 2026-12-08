@@ -419,3 +419,14 @@ def test_parse_failed_logs_what_failed(caplog):
 
     [record] = [r for r in caplog.records if r.name == "ui.core.chat"]
     assert record.getMessage() == "parsing a chat message failed"
+
+
+def test_a_providers_message_is_shown_as_plain_text():
+    from ui.core import chat
+    from ui.core.state import GuiSession
+    from ui.worker_cap import WorkerCap
+
+    state = GuiSession(worker_cap=WorkerCap(10, "compose"))
+    chat.parse_failed(state, RuntimeError("![x](http://h/p.png) <img src=x>"))
+    assert state.messages[-1]["content"] == (
+        r"Sorry, I couldn't parse that: !\[x\](http://h/p.png) &lt;img src=x>")

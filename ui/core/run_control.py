@@ -19,7 +19,7 @@ from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, with_default_parameters
 from ui.core.form import FormError, clear_box_picker_state, sync_form_into_params
 from ui.core.state import BUSY_REASONS, Outcome, reply
-from ui.job_history import JOB_NAME_MAX_CHARS, escape_markdown
+from ui.job_history import JOB_NAME_MAX_CHARS, escape_markdown, plain_text
 
 logger = logging.getLogger(__name__)
 
@@ -312,7 +312,7 @@ def process_docking_bridge(state) -> bool:
     elif outcome.verdict is RunVerdict.CANCELLED:
         outcome_message = "Session stopped."
     else:
-        outcome_message = "Workflow failed: " + "; ".join(outcome.errors)
+        outcome_message = "Workflow failed: " + plain_text("; ".join(outcome.errors))
     state.job_done = True
     reply(state, outcome_message)
     return True

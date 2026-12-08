@@ -37,6 +37,7 @@ from services.llm_orchestrator.workflow_llm_parser import (
 from ui.core import box_picker, sessions
 from ui.core.form import apply_parsed_params, follow_named_source, selected_docking_algorithm
 from ui.core.state import reply
+from ui.job_history import plain_text
 
 logger = logging.getLogger(__name__)
 
@@ -320,4 +321,4 @@ def parse_failed(state, exc: Exception) -> None:
         logger.warning("parsing a chat message failed: %s", exc)
     else:
         logger.warning("parsing a chat message failed", exc_info=exc)
-    reply(state, f"Sorry, I couldn't parse that: {exc}")
+    reply(state, f"Sorry, I couldn't parse that: {plain_text(str(exc))}")

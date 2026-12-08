@@ -87,3 +87,17 @@ def test_the_name_is_text_or_none(name, read):
 
 def test_an_intent_that_is_no_text_is_unknown():
     assert classify_session_intent(_client({"intent": ["help"]}), "frobnicate")["intent"] == "unknown"
+
+
+# --- The visualize Step ------------------------------------------------------------
+
+@pytest.mark.parametrize("request_text, added", [
+    ("dock and Visualise it", True), ("renders", True), ("a photo", True), ("create vis", True),
+    ("view it", True), ("display the settings", False), ("display it, then the settings", False),
+    ("view it and later change all my settings", True),
+    ("show me the docked poses", True), ("see a b c results", True), ("see a b c d results", False),
+    ("preview", False), ("surrender", False), ("show the parameters and view the pose", True),
+])
+def test_what_the_request_says_adds_a_visualize_step(request_text, added):
+    services = _parse({"services": ["dock"]}, request_text)["services"]
+    assert services == (["dock", "visualize"] if added else ["dock"])

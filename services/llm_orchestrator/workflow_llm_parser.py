@@ -193,19 +193,24 @@ def _known_steps(services: List[Any]) -> List[str]:
     return [service for service in services if service in WORKFLOW_STEPS]
 
 
-_VISUALIZATION_KEYWORDS = [
-    'visualiz', 'visualis', 'render', 'image', 'picture',
-    'photo', 'view', 'display', 'show', 'see results', 'create vis'
-]
+# "show"/"see" ask for a picture only of results or poses, and "view"/"display"
+# of anything but the session's own data; the object is one of the next four words.
+_VISUALIZATION_RE = re.compile(
+    r"\bvisuali[sz]"
+    r"|\brender(?:s|ed|ing)?\b"
+    r"|\b(?:image|picture|photo)s?\b"
+    r"|\bcreate\s+vis"
+    r"|\b(?:show|see)\b(?=\W*(?:\s+\S+){0,3}\s+\W*(?:results?|poses?)\b)"
+    r"|\b(?:view|display)\b(?!\W*(?:\s+\S+){0,3}\s+\W*(?:parameters?|settings?|state|status|history)\b)",
+    re.IGNORECASE,
+)
 
 
 def _add_visualize_if_mentioned(user_input: str, services: List[str]) -> List[str]:
     """Append 'visualize' to *services* if user_input mentions a visualization keyword."""
-    user_input_lower = user_input.lower()
-    if any(keyword in user_input_lower for keyword in _VISUALIZATION_KEYWORDS):
-        if 'visualize' not in services:
-            logger.info("Adding 'visualize' service based on keyword detection in user input")
-            services.append('visualize')
+    if 'visualize' not in services and _VISUALIZATION_RE.search(user_input):
+        logger.info("Adding 'visualize' service based on keyword detection in user input")
+        services.append('visualize')
     return services
 
 

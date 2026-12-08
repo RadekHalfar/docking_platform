@@ -171,6 +171,25 @@ def test_a_named_source_no_mode_can_join_leaves_the_mode(state):
     assert "ligand_files" not in state.params
 
 
+def test_a_named_ligand_folder_replaces_the_ligand_ids(state):
+    state.form.update(input_mode="rcsb", param_protein_id="6LU7", param_ligand_ids_text="ATP")
+    state.params.update(ligand_ids=["ATP"], ligand_folder="/data/ligs")
+
+    form.follow_named_source(state, {"ligand_folder"})
+
+    assert form.run_source(state) == {"protein_id": "6LU7", "ligand_folder": "/data/ligs"}
+    assert state.form["param_ligand_ids_text"] == "" and "ligand_ids" not in state.params
+
+
+def test_a_named_protein_file_replaces_the_protein_id(state):
+    state.form.update(input_mode="mixed", param_protein_id="6LU7")
+    state.params.update(protein_id="6LU7", protein_file="/u/r.pdb")
+
+    form.follow_named_source(state, {"protein_file"})
+
+    assert form.run_source(state) == {"protein_file": "/u/r.pdb"}
+
+
 def test_mixed_keeps_its_mode_for_a_protein_id_it_shows(state):
     # Mixed shows a Protein ID: naming one switches nothing, even though RCSB
     # IDs alone would also fit.

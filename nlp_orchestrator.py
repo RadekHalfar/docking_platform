@@ -781,46 +781,51 @@ def _dispatch_intent(
         print("No active job yet. Start a workflow first.")
         return False
 
-    if intent == "update_parameters":
-        changed = _handle_update_parameters(user_input, llm_client, session)
-        _hint_rerun(changed, prefix="Parameters updated. ")
-        return True
-
-    if intent == "set_protein_geometry":
-        target = (intent_result or {}).get("name")
-        changed = _handle_set_protein_geometry(target, session, orchestrator)
-        _hint_rerun(changed)
-        return True
-
-    if intent == "set_docking_algorithm":
-        # The deterministic detector only yields canonical names, but the LLM
-        # classifier can return this intent too, with any "name".
-        raw_name = (intent_result or {}).get("name")
-        algorithm = normalize_docking_algorithm(raw_name)
-        if algorithm is None:
-            print(_unrecognised_algorithm_message(raw_name))
+    try:
+        if intent == "update_parameters":
+            changed = _handle_update_parameters(user_input, llm_client, session)
+            _hint_rerun(changed, prefix="Parameters updated. ")
             return True
-        changed = _handle_set_docking_algorithm(algorithm, session)
-        if (intent_result or {}).get("rerun"):
-            # "dock with vina": switch, then redock dock + visualize -- also
-            # when the session already uses vina (nothing changed), which
-            # would otherwise fall back to a full rerun. A switch the rerun
-            # doesn't complete stays pending, like any other change.
-            return _rerun_pending(session, orchestrator, extra={"docking_algorithm"})
-        _hint_rerun(changed)
-        return True
 
-    if intent == "search_ligand":
-        applied = _handle_search_ligand(
-            orchestrator=orchestrator,
-            session=session,
-            query_name=(intent_result or {}).get("name"),
-        )
-        if applied and _ask_yes_no("Continue now with rerun of affected steps? [Y/n]: ", default_yes=True):
-            # The shared rerun, so a session whose first workflow was
-            # cancelled (nothing executed yet) runs its planned steps too.
-            _rerun_pending(session, orchestrator, extra={"ligand_ids"})
-        return True
+        if intent == "set_protein_geometry":
+            target = (intent_result or {}).get("name")
+            changed = _handle_set_protein_geometry(target, session, orchestrator)
+            _hint_rerun(changed)
+            return True
+
+        if intent == "set_docking_algorithm":
+            # The deterministic detector only yields canonical names, but the LLM
+            # classifier can return this intent too, with any "name".
+            raw_name = (intent_result or {}).get("name")
+            algorithm = normalize_docking_algorithm(raw_name)
+            if algorithm is None:
+                print(_unrecognised_algorithm_message(raw_name))
+                return True
+            changed = _handle_set_docking_algorithm(algorithm, session)
+            if (intent_result or {}).get("rerun"):
+                # "dock with vina": switch, then redock dock + visualize -- also
+                # when the session already uses vina (nothing changed), which
+                # would otherwise fall back to a full rerun. A switch the rerun
+                # doesn't complete stays pending, like any other change.
+                return _rerun_pending(session, orchestrator, extra={"docking_algorithm"})
+            _hint_rerun(changed)
+            return True
+
+        if intent == "search_ligand":
+            applied = _handle_search_ligand(
+                orchestrator=orchestrator,
+                session=session,
+                query_name=(intent_result or {}).get("name"),
+            )
+            if applied and _ask_yes_no("Continue now with rerun of affected steps? [Y/n]: ", default_yes=True):
+                # The shared rerun, so a session whose first workflow was
+                # cancelled (nothing executed yet) runs its planned steps too.
+                _rerun_pending(session, orchestrator, extra={"ligand_ids"})
+            return True
+    except SourceError as exc:
+        # False: "... then rerun" must not run the old Parameters.
+        print(f"❌ {exc}")
+        return False
 
     if intent == "rerun_steps":
         return _rerun_pending(session, orchestrator)
@@ -1436,7 +1441,10 @@ def _collect_missing_parameters_hybrid(
         )
 
         if updates:
-            parser_obj.update_parameters(updates)
+            try:
+                parser_obj.update_parameters(updates)
+            except SourceError as exc:
+                print(f"❌ {exc}")
         else:
             print("I could not extract a valid value from that answer. Please try again.")
 
@@ -1491,10 +1499,14 @@ def _collect_missing_parameters(parser_obj: WorkflowParser) -> None:
             while True:
                 value = input("I am missing ligand IDs. Please provide comma-separated IDs (e.g., ATP,HEM): ").strip()
                 ligands = [x.strip() for x in value.split(",") if x.strip()]
-                if ligands:
+                if not ligands:
+                    print("I need at least one ligand ID.")
+                    continue
+                try:
                     parser_obj.update_parameters({"ligand_ids": ligands})
                     break
-                print("I need at least one ligand ID.")
+                except SourceError as exc:
+                    print(f"❌ {exc}")
 
         elif current_param == "center":
             center_offer, _ = _docking_box_offer(parser_obj.parsed_workflow["parameters"])

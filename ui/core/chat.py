@@ -26,7 +26,7 @@ from typing import Any, Callable, Optional
 
 from common.docking_algorithm import docking_algorithm_label
 from services.llm_orchestrator import LLMError, LLMReplyError
-from services.llm_orchestrator.run_sources import SourceError
+from services.llm_orchestrator.run_sources import SourceError, replace_sources
 from services.llm_orchestrator.workflow_llm_parser import (
     _deterministic_intent,
     detect_docking_algorithm_command,
@@ -207,7 +207,8 @@ def parse_message(
     workflow, and the parameter names this message itself gave.
 
     With a *prior_workflow* (the parser's last result) it is a follow-up:
-    only the delta is asked for and merged onto it. Blocking; reads and
+    only the delta is asked for and merged onto it, a source in it replacing
+    the one it contradicts. Blocking; reads and
     writes no GUI state, so it may run on a worker thread. A GUI that does
     so takes :func:`parse_context` before the call and passes it to
     :func:`apply_parsed_message` after it.
@@ -222,7 +223,7 @@ def parse_message(
         services = list(dict.fromkeys(
             prior_workflow.get("services", []) + delta.get("services_add", [])
         ))
-        parameters = {**prior_workflow["parameters"], **delta.get("parameters", {})}
+        parameters = replace_sources(prior_workflow["parameters"], delta.get("parameters", {}))
         return {"services": services, "parameters": parameters}, set(delta.get("parameters", {}))
     parsed = parse_workflow(llm_client, message)
     return parsed, set(parsed.get("parameters") or {})

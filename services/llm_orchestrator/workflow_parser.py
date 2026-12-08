@@ -11,7 +11,7 @@ from common.docking_algorithm import normalize_docking_algorithm
 from common.docking_box import box_size_issue, center_issue
 from common.file_utils import LIGAND_EXTENSIONS
 from common.utils import whole_number
-from services.llm_orchestrator.run_sources import resolve_sources
+from services.llm_orchestrator.run_sources import replace_sources, resolve_sources
 from services.llm_orchestrator.workflow_definition import (
     REQUIRED_PARAMETERS_BY_STEP,
     get_default_parameters,
@@ -251,7 +251,8 @@ class WorkflowParser:
         persist: bool = True,
     ) -> None:
         """
-        Update workflow parameters and validate the result. Raises
+        Update workflow parameters and validate the result. A source in
+        *updates* replaces the one it contradicts (run_sources). Raises
         SourceError, changing and persisting nothing, when its sources cannot
         be docked together.
 
@@ -268,7 +269,7 @@ class WorkflowParser:
         _normalize_cpu_in_place(updates)
         self.validate_workflow({
             "services": self.parsed_workflow["services"],
-            "parameters": {**self.parsed_workflow["parameters"], **updates},
+            "parameters": replace_sources(self.parsed_workflow["parameters"], updates),
         })
 
         if persist and self.state_manager:

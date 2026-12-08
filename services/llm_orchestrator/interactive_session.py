@@ -24,6 +24,7 @@ from common.utils import ensure_shared_directory, generate_job_id, sanitize_file
 from .job_cleanup import discard_unstarted_job
 from .job_comparator import preparation_of_job
 from .rerun_planner import compute_rerun_steps, missing_required_params
+from .run_sources import replace_sources, resolve_sources
 from .workflow_definition import (
     WORKFLOW_STEPS,
     get_ligand_display_names,
@@ -481,7 +482,9 @@ class InteractiveSession:
     ) -> Set[str]:
         """Merge *updates* onto the latest Parameters, or with *replace* make
         them the full Parameters (a key left out is removed); returns the
-        changed keys, which are then pending.
+        changed keys, which are then pending. A merged source replaces the
+        one it contradicts; sources that cannot be docked together raise
+        SourceError before anything is written.
 
         A change is one new Revision, and a GUI draft older than it is
         dropped: a Load prefers the draft and would hide the change. Nothing
@@ -494,7 +497,8 @@ class InteractiveSession:
         inside ``_commit_revision``'s build. Trigger: a lost change reported.
         """
         sm = cast(WorkflowStateManager, self.state_manager)
-        parameters = dict(updates) if replace else {**(sm.load_newest_parameters() or {}), **updates}
+        parameters = dict(updates) if replace else replace_sources(sm.load_newest_parameters() or {}, updates)
+        resolve_sources(parameters)
         changed = self.changed_by(parameters)
         if changed:
             sm.save_parameters_checkpoint(parameters, source=source)

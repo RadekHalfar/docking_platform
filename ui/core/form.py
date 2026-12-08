@@ -21,7 +21,7 @@ from common.docking_algorithm import (
 )
 from common.utils import whole_number
 from services.llm_orchestrator.interactive_session import InteractiveSession
-from services.llm_orchestrator.run_sources import SOURCE_KEYS, SourceError, resolve_sources
+from services.llm_orchestrator.run_sources import CONTRADICTS, SOURCE_KEYS, SourceError, resolve_sources
 from ui.core.state import DEFAULT_INPUT_MODE, GREETING_MESSAGE, INPUT_MODE_LABELS, INPUT_MODES, GuiSession, reply
 from ui.worker_cap import default_worker_count, max_workers_for
 
@@ -312,25 +312,26 @@ def mode_for_source(params: Mapping) -> Optional[str]:
     return None
 
 
-# A source a chat message named replaces the ones it contradicts.
-_REPLACES = {
-    "protein_id": ("protein_file",),
-    "ligand_folder": ("ligand_files",),
-    "ligand_ids": ("ligand_folder",),
-}
+def _clear_source(state, key: str) -> None:
+    """Unset source *key*, in the form's ID field too."""
+    state.params.pop(key, None)
+    if key == "protein_id":
+        state.form["param_protein_id"] = ""
+    elif key == "ligand_ids":
+        state.form["param_ligand_ids_text"] = ""
 
 
 def follow_named_source(state, named) -> Optional[str]:
     """After a chat parse applied *named* parameters: drop the sources they
-    replace (a named Protein ID replaces a protein upload, a ligand folder
-    replaces ligand files, ligand IDs replace a ligand folder) and, if a
+    contradict (a named Protein ID replaces a protein upload, a ligand folder
+    replaces ligand files and IDs, and the other way round) and, if a
     named source is one the input mode does not use, switch to the mode
     that uses everything now in play. Returns the reply line saying so, or
     None when the mode stays."""
     named_sources = [k for k in SOURCE_KEYS if k in named and _source_value(state, k) is not None]
     for key in named_sources:
-        for replaced in _REPLACES.get(key, ()):
-            state.params.pop(replaced, None)
+        for replaced in CONTRADICTS[key]:
+            _clear_source(state, replaced)
     mode = state.form.get("input_mode") or DEFAULT_INPUT_MODE
     if all(k in MODE_SOURCES.get(mode, ()) for k in named_sources):
         return None

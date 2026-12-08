@@ -5,6 +5,7 @@ The LLM port (``llm_base``) over each provider's HTTP API.
 """
 import json
 import logging
+import re
 from abc import abstractmethod
 from typing import Any, Callable, Optional
 
@@ -55,11 +56,11 @@ def _error_type(error: Exception) -> type[LLMError]:
 
 
 def _one_line(text: str, api_key: Optional[str]) -> str:
-    """*text* on one line, with *api_key* blanked out."""
+    """*text* on one line, with *api_key* and a URL's user and password left out."""
     key = (api_key or "").strip()
     if key:
         text = text.replace(key, "[API key]")
-    return " ".join(text.split())
+    return " ".join(re.sub(r"://[^/\s@]+@", "://", text).split())
 
 
 def _failure_text(error: Exception, api_key: Optional[str]) -> str:
@@ -82,9 +83,17 @@ def _shown_message(message: str, api_key: Optional[str]) -> str:
     return message
 
 
-def _json_or_none(response: requests.Response) -> Any:
+def _json(response: requests.Response) -> Any:
+    """The body, or ValueError when it is not JSON this process can read."""
     try:
         return response.json()
+    except RecursionError:
+        raise ValueError("the JSON is nested too deeply") from None
+
+
+def _json_or_none(response: requests.Response) -> Any:
+    try:
+        return _json(response)
     except ValueError:
         return None
 
@@ -174,22 +183,24 @@ class _HTTPLLMClient(BaseLLMClient):
 
     def _reply_text(self, response: requests.Response) -> str:
         try:
-            data = response.json()
+            data = _json(response)
         except ValueError:
             raise self._failed(LLMResponseError, "the reply is not JSON") from None
         if isinstance(data, dict) and data.get("error"):
-            reason = "the provider answered with an error"
-            message = _shown_message(_provider_message(data), self.api_key)
-            raise self._failed(LLMResponseError, f"{reason} — {message}" if message else reason)
+            raise self._failed(LLMResponseError, self._with_message("the provider answered with an error", data))
         try:
             text = self._reply_field(data)
         except (KeyError, IndexError, TypeError):
-            raise self._failed(LLMResponseError, "the reply has no text field") from None
+            raise self._failed(LLMResponseError, self._with_message("the reply has no text field", data)) from None
         if text is None or (isinstance(text, str) and not text.strip()):
             raise self._failed(LLMEmptyResponseError, "the reply is empty")
         if not isinstance(text, str):
             raise self._failed(LLMResponseError, "the reply is not text")
         return text
+
+    def _with_message(self, reason: str, data: Any) -> str:
+        message = _shown_message(_provider_message(data), self.api_key)
+        return f"{reason} — {message}" if message else reason
 
     def _failed(self, error: type[LLMError], reason: str) -> LLMError:
         logger.error("%s API error: %s", self.provider_name, reason)
@@ -207,7 +218,7 @@ class _HTTPLLMClient(BaseLLMClient):
         try:
             response = self._session.get(self.models_url, headers=self._headers(), timeout=10)
             response.raise_for_status()
-            return _model_ids(response.json())
+            return _model_ids(_json(response))
         except _SEND_ERRORS as e:
             logger.error("Failed to list %s models: %s", self.provider_name, _failure_text(e, self.api_key))
             return []
@@ -268,7 +279,7 @@ class OllamaAdapter(_HTTPLLMClient):
         """List models available in Ollama ([] if it can't be reached)."""
         models = list_ollama_models(self.endpoint, timeout=10, session=self._session)
         if models is None:
-            logger.error(f"Failed to list models at {self.endpoint}")
+            logger.error("Failed to list models at %s", _one_line(self.endpoint, None))
         return models or []
 
     def _model_available(self) -> bool:
@@ -312,9 +323,9 @@ def list_ollama_models(
     try:
         response = get(f"{endpoint.rstrip('/')}/api/tags", timeout=timeout)
         response.raise_for_status()
-        data = response.json()
+        data = _json(response)
     except _SEND_ERRORS as e:
-        logger.debug("No Ollama answered at %s: %s", endpoint, type(e).__name__)
+        logger.debug("No Ollama answered at %s: %s", _one_line(endpoint, None), type(e).__name__)
         return None
     entries = (data.get("models") or []) if isinstance(data, dict) else None
     if not isinstance(entries, list):
@@ -352,13 +363,14 @@ def pull_ollama_model(
             f"{endpoint.rstrip('/')}/api/pull", json={"name": name, "stream": True}, stream=True, timeout=timeout,
         )
     except _SEND_ERRORS as e:
-        logger.error(f"{failed}{e}")
-        raise _error_type(e)(f"{failed}{e}") from e
+        text = f"{failed}{_one_line(str(e), None)}"
+        logger.error(text)
+        raise _error_type(e)(text) from None
     try:
         if not response.ok:
             reason = _ollama_error(response) or response.status_code
             raise _status_error(response.status_code)(f"{failed}{reason}")
-        for line in response.iter_lines(decode_unicode=True):
+        for line in response.iter_lines():
             data = _pull_line(line)
             if data is None:
                 continue
@@ -376,8 +388,9 @@ def pull_ollama_model(
             if should_cancel is not None and should_cancel():
                 return False
     except requests.RequestException as e:
-        logger.error(f"{failed}{e}")
-        raise LLMTransportError(f"{failed}{e}") from e
+        text = f"{failed}{_one_line(str(e), None)}"
+        logger.error(text)
+        raise LLMTransportError(text) from None
     finally:
         response.close()
     return True
@@ -389,7 +402,7 @@ def _pull_line(line: Any) -> Optional[dict]:
         return None
     try:
         data = json.loads(line)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     return data if isinstance(data, dict) else None
 

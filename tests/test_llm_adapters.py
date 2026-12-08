@@ -783,3 +783,50 @@ class TestPullFailures:
 def test_ollama_entries_whose_name_is_no_text_are_skipped(mock_get):
     mock_get.return_value = _http_response(200, b'{"models": [{"name": 5}, {"name": ""}, {"name": "a"}]}')
     assert OllamaAdapter().list_models() == ["a"]
+
+
+class TestPullEnd:
+    """A pull whose answer is a stream of its own."""
+
+    def test_an_unknown_charset_does_not_matter(self):
+        response = _http_response(200, b'{"status": "success"}\n')
+        response.encoding = "no-such-charset"
+        response._content_consumed = True
+        response.raw = Mock()
+        with patch("services.llm_orchestrator.llm_adapters.requests.post", return_value=response):
+            assert pull_ollama_model("http://ollama:11434", "m") is True
+
+
+_NESTED = b"[" * 200_000
+
+
+@pytest.mark.parametrize("make", _GENERATING)
+def test_a_body_nested_too_deeply_is_not_json(make):
+    error = _generate_error(make, _http_response(200, _NESTED))
+    assert (type(error), str(error)) == (LLMResponseError, "Failed to generate response: the reply is not JSON")
+    with patch("services.llm_orchestrator.llm_adapters.requests.Session.get", return_value=_http_response(200, _NESTED)):
+        assert make("k").list_models() == []
+
+
+@pytest.mark.parametrize("make", _GENERATING)
+@pytest.mark.parametrize("field", ["message", "detail"])
+def test_an_error_body_without_an_error_field_shows_its_reason(make, field):
+    error = _generate_error(make, _http_response(200, json.dumps({field: "model not loaded"}).encode()))
+    assert (type(error), str(error)) == (
+        LLMResponseError, "Failed to generate response: the reply has no text field — model not loaded")
+
+
+def test_a_password_in_the_endpoint_is_never_shown(caplog):
+    endpoint = "http://me:hunter2@gateway"
+    answer = _http_response(404, b"{}")
+    answer.url = f"{endpoint}/v1/chat/completions"
+    error = _generate_error(lambda key: OpenAICompatibleAdapter(f"{endpoint}/v1", "m", api_key=key), answer)
+    with patch("services.llm_orchestrator.llm_adapters.requests.post",
+               side_effect=requests.HTTPError(f"404 for url: {endpoint}/api/pull")):
+        with pytest.raises(LLMError) as caught:
+            pull_ollama_model(endpoint, "m")
+    with patch("services.llm_orchestrator.llm_adapters.requests.Session.get", side_effect=requests.ConnectionError()):
+        OllamaAdapter(endpoint=endpoint).list_models()
+
+    assert "http://gateway" in str(error) and "http://gateway" in str(caught.value)
+    assert "hunter2" not in f"{error}{caught.value}{caught.value.__cause__}{caplog.text}"

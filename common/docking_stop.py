@@ -86,6 +86,17 @@ def run_file_path(docking_dir: PathLike, kind: RunFileKind, run_id: str) -> Path
     return Path(docking_dir) / _RUN_FILE_TEMPLATES[kind].format(validate_run_id(run_id))
 
 
+def run_id_of(name: str) -> Optional[str]:
+    """The Docking run id in a per-run file's *name*, or None for any other
+    file: the inverse of :func:`run_file_path`."""
+    for template in _RUN_FILE_TEMPLATES.values():
+        prefix, suffix = template.split("{}")
+        match = re.fullmatch(f"{re.escape(prefix)}({_RUN_ID_RE.pattern}){re.escape(suffix)}", name)
+        if match:
+            return match.group(1)
+    return None
+
+
 def write_current_run(docking_dir: PathLike, run_id: str) -> None:
     """Point ``current_docking_run.json`` at *run_id*, atomically."""
     payload = {

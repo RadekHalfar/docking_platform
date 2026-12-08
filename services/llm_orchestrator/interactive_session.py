@@ -16,7 +16,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import AbstractSet, Any, Dict, List, Optional, Set, cast
 
-from common.docking_stop import read_current_run
+from common.docking_stop import read_current_run, run_id_of
 from common.file_io import JsonFileError, atomic_write_json, load_json_dict, load_json_dict_or_none
 from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
@@ -236,10 +236,6 @@ def save_results_bundle(
 # Files a dock or pose conversion writes per ligand, as "<ligand_id><suffix>".
 _LIGAND_FILE_SUFFIXES = ("_out.pdbqt", "_out.log", "_moldina_output.log")
 _POSE_FILE_RE = re.compile(r"^(?P<ligand>.+)_poses\.[A-Za-z0-9]+$")
-# Files a dock writes per run, as named in common.docking_stop.
-_RUN_FILE_RE = re.compile(
-    r"^(?:center_(?P<a>.+)\.txt|parameters_(?P<b>.+)\.txt|docking_progress_(?P<c>.+)\.json|STOP_REQUESTED_(?P<d>.+))$"
-)
 
 
 def _ligands_listed(job_dir: Path, step: str, key: str) -> Optional[Set[str]]:
@@ -278,12 +274,6 @@ def _ligand_of(name: str) -> Optional[str]:
     return match.group("ligand") if match else None
 
 
-def _run_of(name: str) -> Optional[str]:
-    """The run a per-run docking file belongs to, or None for any other file."""
-    match = _RUN_FILE_RE.match(name)
-    return next((g for g in match.groups() if g), None) if match else None
-
-
 def _copy_run_outputs(src: Path, dst: Path, ligands: Optional[Set[str]]) -> bool:
     """Copy *src* into *dst*, leaving out per-ligand files of ligands the last
     run did not produce, and per-run files of runs other than the one
@@ -299,7 +289,7 @@ def _copy_run_outputs(src: Path, dst: Path, ligands: Optional[Set[str]]) -> bool
     kept = [
         p for p in src.iterdir()
         if (_ligand_of(p.name) is None or _ligand_of(p.name) in allowed)
-        and (current_run is None or _run_of(p.name) in (None, current_run))
+        and (current_run is None or run_id_of(p.name) in (None, current_run))
     ]
     if not kept:
         return False

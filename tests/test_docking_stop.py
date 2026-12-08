@@ -11,6 +11,7 @@ from common.docking_stop import (
     read_current_run,
     request_docking_stop,
     run_file_path,
+    run_id_of,
     validate_run_id,
     write_current_run,
 )
@@ -164,3 +165,13 @@ def test_the_pointer_is_0644_whatever_the_umask(tmp_path):
     finally:
         os.umask(old)
     assert stat.S_IMODE(os.stat(tmp_path / RUN_POINTER_NAME).st_mode) == 0o644
+
+
+@pytest.mark.parametrize("kind", ["center", "parameters", "progress", "stop"])
+def test_the_run_of_a_per_run_file_is_read_back_from_its_name(tmp_path, kind):
+    assert run_id_of(run_file_path(tmp_path, kind, "ab_1-2").name) == "ab_1-2"
+
+
+@pytest.mark.parametrize("name", ["center.txt", "STOP_REQUESTED", "ATP_out.pdbqt", "xcenter_r1.txt", "center_r1.txt.bak"])
+def test_a_file_that_is_not_per_run_has_no_run(name):
+    assert run_id_of(name) is None

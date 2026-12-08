@@ -189,3 +189,14 @@ def test_a_failed_conversion_leaves_the_earlier_runs_converted_poses_out(cli, to
 
     assert _save(cli)
     _assert_bundle_matches(cli)
+
+
+def test_run_docking_drops_a_pending_change_that_another_session_ran(cli, gui):
+    gui.change(center=NEW_CENTER)
+    cli.rerun()
+
+    gui.plan()
+    run_control.cancel_redock(gui.state)
+
+    assert _save(gui)
+    _assert_bundle_matches(gui)

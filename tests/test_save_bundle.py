@@ -598,3 +598,12 @@ def test_a_subfolder_and_a_file_named_only_by_a_suffix_are_copied_as_shared_file
     bundle_dock = Path(result["bundle_path"]) / "docking_results"
     assert (bundle_dock / "extra" / "note.txt").read_text() == "kept"
     assert (bundle_dock / "_out.log").exists()
+
+
+def test_what_a_killed_save_left_behind_does_not_block_its_name(job_dir):
+    leftover = job_dir / "saved_results" / ".trial_a.partial"
+    leftover.mkdir(parents=True)
+    (leftover / "half.txt").write_text("x")
+
+    assert save_results_bundle(job_dir, "trial_a", "all", 1, PARAMS)["success"] is True
+    assert not (job_dir / "saved_results" / "trial_a" / "half.txt").exists()

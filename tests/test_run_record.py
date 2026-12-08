@@ -233,3 +233,45 @@ def test_the_steps_to_redo(sm):
     assert sm.steps_to_redo() == []
     sm.run_record_file.write_text("{", encoding="utf-8")
     assert sm.steps_to_redo() == list(WORKFLOW_STEPS)
+
+
+def _run_steps(sm, steps, status="completed", executed=None):
+    run = sm.begin_run(steps)
+    sm.save_execution_state_checkpoint({}, step="dock")
+    sm.end_run(run, status, steps if executed is None else executed, PREPARATION)
+
+
+def test_a_run_that_reused_a_steps_files_does_not_count_for_the_keys_of_that_step(sm):
+    _run_steps(sm, list(WORKFLOW_STEPS))
+    _change(sm, protein_id="1HSG", center=[9.0, 9.0, 9.0])
+
+    _run_steps(sm, ["dock", "visualize"])
+
+    assert sm.pending_parameters() == {"protein_id"}
+
+
+def test_the_run_that_last_ran_a_step_decides_after_an_undo(sm):
+    _run_steps(sm, list(WORKFLOW_STEPS))
+    _change(sm, protein_id="1HSG")
+    _run_steps(sm, ["get_input_files", "prepare_protein", "dock", "visualize"])
+    sm.restore_revision(1)
+
+    _run_steps(sm, ["dock", "visualize"])
+
+    assert sm.pending_parameters() == {"protein_id"}
+
+
+def test_a_rerun_of_only_the_steps_a_failed_run_never_reached_counts_for_everything(sm):
+    _run_steps(sm, list(WORKFLOW_STEPS), "failed", ["get_input_files", "prepare_ligands", "prepare_protein"])
+    _run_steps(sm, ["dock", "visualize"])
+    assert sm.pending_parameters() == set()
+
+
+def test_a_failed_runs_finished_steps_are_its_own(sm):
+    _run_steps(sm, list(WORKFLOW_STEPS))
+    _change(sm, protein_id="1HSG")
+    _run_steps(sm, ["get_input_files", "prepare_protein", "dock", "visualize"], "failed",
+               ["get_input_files", "prepare_protein"])
+    _run_steps(sm, ["dock", "visualize"])
+
+    assert sm.pending_parameters() == set()

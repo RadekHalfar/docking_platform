@@ -504,7 +504,9 @@ class InteractiveSession:
         self, changed: AbstractSet[str] = frozenset(), parameters: Optional[Dict[str, Any]] = None
     ) -> RerunPlan:
         """The Rerun for *changed* keys and what is already pending, checked
-        against *parameters* (default: the latest). Writes nothing.
+        against *parameters* (default: the latest). Writes nothing. Pending is
+        this Session's own set and the run record's: another Session on the
+        same Job may have changed or run something since.
 
         Steps the last run was asked for and did not finish run again whatever
         changed: they have no output to reuse. A run that did not complete and
@@ -517,7 +519,8 @@ class InteractiveSession:
         asked = last.get("services_planned") or ([] if last.get("status") == "completed" else WORKFLOW_STEPS)
         # An interrupted run left no result to see here; its Steps run again too.
         unfinished = {s for s in asked if s not in executed} | set(sm.steps_to_redo())
-        invalidated = compute_rerun_steps(set(changed) | self.pending_changed_params, original_services=executed)
+        pending = self.pending_changed_params | (sm.recorded_pending_parameters() or set())
+        invalidated = compute_rerun_steps(set(changed) | pending, original_services=executed)
         steps = [s for s in WORKFLOW_STEPS if s in unfinished or s in invalidated]
         if parameters is None:
             parameters = sm.load_latest_parameters() or {}

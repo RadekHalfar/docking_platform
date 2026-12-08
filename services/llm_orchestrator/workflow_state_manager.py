@@ -24,7 +24,7 @@ from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
 from common.utils import ensure_shared_directory
 
-from .workflow_definition import CORE_PARAMS, WORKFLOW_STEPS, with_default_parameters
+from .workflow_definition import CORE_PARAMS, PARAM_INVALIDATION_MAP, WORKFLOW_STEPS, with_default_parameters
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +95,12 @@ def _is_run(entry: Any) -> bool:
         and all(_is_int(revision) for revision in revisions)
         and (entry["status"] == "running" or _is_int(entry.get("end_revision")))
     )
+
+
+def _steps_run(run: Dict[str, Any]) -> List[str]:
+    """The Steps whose files come from *run*: all it was asked for when it
+    completed, else those it finished."""
+    return run["services"] if run["status"] == "completed" else run.get("services_executed") or []
 
 
 def _is_int(value: Any) -> bool:
@@ -383,25 +389,40 @@ class WorkflowStateManager:
         """The parameter keys whose latest values the outputs on disk do not
         come from, by the run record; None when the record cannot say.
 
-        These are the keys that differ between the latest Parameters and any
-        Revision used by the last completed run *or by a run after it*: a run
-        that failed or was stopped replaced files too, so after it an undo to
-        the completed run's Parameters is not yet "run".
+        A key is pending when its latest value differs from the one in any
+        Revision used by the last completed run, by the last run of a Step
+        the key invalidates (a later run that reused that Step's files says
+        nothing about the key), or by any run after either: a run that
+        failed or was stopped replaced files too, so after it an undo to the
+        completed run's Parameters is not yet "run".
 
         The record cannot say when it is missing or damaged, holds no
         completed run, names a Revision that cannot be read, or is stale (a
         Step ran after its last run ended: a build without the record).
+
+        Revisit (R4-1, docs/reviews/R4-2026-12-08.md): a Step no recorded run
+        ran is left out, so in a Job from before the record, a second open
+        Session can still have a Rerun of later Steps count for a change it
+        did not run. Fix: take the missing Steps from the manifest's events.
+        Trigger: a report of such a Job saved with the wrong Parameters.
         """
         runs = self.list_runs()
         completed = [i for i, run in enumerate(runs) if run["status"] == "completed"]
         if not completed or self._run_record_stale(runs):
             return None
-        used = {revision for run in runs[completed[-1]:] for revision in run["parameters_revisions"]}
+        last_run_of = {step: i for i, run in enumerate(runs) for step in _steps_run(run)}
+
+        def first_run_that_counts(key: str) -> int:
+            return min([completed[-1], *(last_run_of[s] for s in PARAM_INVALIDATION_MAP.get(key, ()) if s in last_run_of)])
+
+        earliest = min(first_run_that_counts(key) for key in PARAM_INVALIDATION_MAP)
+        # Each Revision with the last run that used it.
+        used = {revision: i for i, run in enumerate(runs) if i >= earliest for revision in run["parameters_revisions"]}
         latest = self.load_latest_parameters()
         if latest is None:
             return None if used else set()
         pending: Set[str] = set()
-        for revision in used:
+        for revision, run_index in used.items():
             try:
                 ran_with = self.load_checkpoint(revision)["parameters"]
             except (OSError, ValueError) as exc:
@@ -409,7 +430,9 @@ class WorkflowStateManager:
                 return None
             if ran_with is None:
                 return None
-            pending.update(changed_parameter_keys(ran_with, latest))
+            pending.update(
+                key for key in changed_parameter_keys(ran_with, latest) if run_index >= first_run_that_counts(key)
+            )
         return pending
 
     def _run_record_stale(self, runs: List[Dict[str, Any]]) -> bool:

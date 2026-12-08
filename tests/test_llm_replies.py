@@ -6,6 +6,7 @@ import pytest
 
 from services.llm_orchestrator import (
     LLMReplyError,
+    _llm_split_command_sequence,
     classify_session_intent,
     extract_updates_from_command_with_llm,
     parse_followup_with_llm,
@@ -101,3 +102,42 @@ def test_an_intent_that_is_no_text_is_unknown():
 def test_what_the_request_says_adds_a_visualize_step(request_text, added):
     services = _parse({"services": ["dock"]}, request_text)["services"]
     assert services == (["dock", "visualize"] if added else ["dock"])
+
+
+# --- Every reader ----------------------------------------------------------------------
+
+READERS = {
+    "request": ({"services": ["dock"]}, lambda c, t: parse_workflow_with_llm(c, t)["services"] == ["dock"]),
+    "follow-up, parameters": (
+        {"parameters": {"ph": 6}}, lambda c, t: parse_followup_with_llm(c, t, {}, [])["parameters"] == {"ph": 6}),
+    "follow-up, services_add": (
+        {"services_add": ["dock"]}, lambda c, t: parse_followup_with_llm(c, t, {}, [])["services_add"] == ["dock"]),
+    "command": ({"parameter_updates": {"ph": 6}}, lambda c, t: extract_updates_from_command_with_llm(c, t) == {"ph": 6}),
+    "intent": ({"intent": "show_state"}, lambda c, t: classify_session_intent(c, t)["intent"] == "show_state"),
+    "split": (
+        {"segments": ["frobnicate", "state"]},
+        lambda c, t: _llm_split_command_sequence(c, f"{t} then state") == ["frobnicate", "state"]),
+}
+
+
+@pytest.mark.parametrize("reader", READERS)
+def test_every_reader_asks_for_the_users_text_and_finds_its_own_object(reader):
+    payload, reads = READERS[reader]
+    client = FakeLLMClient([f'{{"thought": 1}} {json.dumps(payload)}', '{"intent": "help"}'])
+
+    assert reads(client, "frobnicate")
+
+    prompt, system, temperature = client.calls[0]
+    assert "frobnicate" in prompt and "JSON" in system and temperature == 0.1
+
+
+@pytest.mark.parametrize("scope", ["docking", "visualization", "all"])
+def test_a_known_scope_is_kept(scope):
+    reply = {"intent": "save_results", "scope": scope}
+    assert classify_session_intent(_client(reply), "frobnicate") == {"intent": "save_results", "name": None, "scope": scope}
+
+
+def test_the_follow_up_prompt_holds_the_current_ligands():
+    client = _client({})
+    parse_followup_with_llm(client, "that", {"ligand_ids": ["XYZ"]}, [])
+    assert "Current ligand_ids: ['XYZ']" in client.calls[0][0]

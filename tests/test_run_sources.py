@@ -72,3 +72,9 @@ def test_a_later_source_replaces_what_it_contradicts(current, updates, merged):
     before = dict(current)
     assert replace_sources(current, updates) == merged
     assert current == before
+
+
+def test_blank_entries_are_no_source_and_spacing_makes_no_difference():
+    assert resolve_sources({"ligand_ids": [" ", None, "ATP"], "ligand_files": [""]}) == RunSources(ligand_ids=["ATP"])
+    with pytest.raises(SourceError, match="^Ligands: vitamin c is given more than once"):
+        resolve_sources({"ligand_ids": ["vitamin  c", "Vitamin c"]})

@@ -314,3 +314,41 @@ def test_a_record_that_cannot_be_read_is_not_replaced(sm, monkeypatch):
         with pytest.raises(UnreadableJsonError):
             sm.begin_run(["dock"])
     assert [r["run"] for r in sm.list_runs()] == [1]
+
+
+def test_a_step_a_failed_run_did_not_finish_still_has_the_earlier_runs_files(sm):
+    _run_steps(sm, list(WORKFLOW_STEPS))
+    _change(sm, protein_id="1HSG")
+    _run_steps(sm, ["get_input_files", "prepare_protein", "dock", "visualize"], "failed", ["get_input_files"])
+
+    _run_steps(sm, ["dock", "visualize"])
+
+    assert sm.pending_parameters() == {"protein_id"}
+
+
+def test_a_completed_run_counts_for_every_step_it_was_asked_for(sm):
+    _run_steps(sm, list(WORKFLOW_STEPS))
+    _change(sm, center=[9.0, 9.0, 9.0])
+
+    _run_steps(sm, ["dock", "visualize"], executed=["dock"])
+
+    assert sm.pending_parameters() == set()
+
+
+def test_a_key_that_affects_no_step_is_pending_until_the_next_run(sm):
+    _run_steps(sm, list(WORKFLOW_STEPS))
+    _change(sm, note="x")
+    assert sm.pending_parameters() == {"note"}
+    _run_steps(sm, ["dock", "visualize"])
+    assert sm.pending_parameters() == set()
+
+
+def test_an_unreadable_record_counts_as_damaged_and_a_corrupt_one_is_replaced(sm, monkeypatch):
+    def unreadable(path):
+        raise UnreadableJsonError(path, "no permission")
+
+    with monkeypatch.context() as m:
+        m.setattr(wsm_module, "load_json_dict", unreadable)
+        assert sm.run_record_damaged()
+    sm.run_record_file.write_text("{", encoding="utf-8")
+    assert sm.begin_run(["dock"]) == 1

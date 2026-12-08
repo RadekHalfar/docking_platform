@@ -21,6 +21,7 @@ from common.docking_algorithm import (
 )
 from common.utils import whole_number
 from services.llm_orchestrator.interactive_session import InteractiveSession
+from services.llm_orchestrator.run_sources import SOURCE_KEYS, SourceError, resolve_sources
 from ui.core.state import DEFAULT_INPUT_MODE, GREETING_MESSAGE, INPUT_MODE_LABELS, INPUT_MODES, GuiSession, reply
 from ui.worker_cap import default_worker_count, max_workers_for
 
@@ -36,9 +37,6 @@ FIELD_LABELS = {
     "param_ph": "pH", "param_exhaustiveness": "Exhaustiveness",
 }
 
-
-# The Parameters that say what is docked.
-SOURCE_KEYS = ("protein_id", "protein_file", "ligand_ids", "ligand_files", "ligand_folder")
 
 # The source keys each input mode uses -- only what the mode shows, so the
 # form never docks a source the user cannot see. protein_id and ligand_ids
@@ -255,34 +253,42 @@ def _source_value(state, key: str):
     return state.params.get(key) or None
 
 
-def _source_conflict(keys) -> Optional[str]:
-    """The field a set of source keys contradicts itself on, or None: the
-    orchestrator would silently prefer one of the two."""
-    if {"protein_id", "protein_file"} <= set(keys):
-        return "Protein"
-    if "ligand_folder" in keys and {"ligand_files", "ligand_ids"} & set(keys):
-        return "Ligands"
-    return None
+# What the form calls a contradiction's two sides.
+_FORM_CONTRADICTIONS = {
+    "Protein": "both a Protein ID and a protein upload",
+    "Ligands": "both a ligand folder and ligand files",
+}
+
+
+def _contradicts(error: SourceError) -> bool:
+    """Whether *error* is about sources that exclude each other, not one
+    ligand given twice, which is for the user to correct in the form."""
+    return len(error.keys) > 1
+
+
+def _mode_source(state) -> dict:
+    """The set source keys of the current input mode, unchecked."""
+    mode = state.form.get("input_mode") or DEFAULT_INPUT_MODE
+    return {
+        key: value for key in SOURCE_KEYS
+        if key in MODE_SOURCES.get(mode, ()) and (value := _source_value(state, key)) is not None
+    }
 
 
 def run_source(state) -> dict:
     """The source Parameters a run uses: the set keys of the current input
     mode (:data:`MODE_SOURCES`), and nothing a hidden mode left behind.
 
-    Raises FormError when they contradict each other -- Mixed with both a
-    Protein ID and a protein upload, or a ligand folder with ligand files."""
-    mode = state.form.get("input_mode") or DEFAULT_INPUT_MODE
-    source = {}
-    for key in SOURCE_KEYS:
-        if key in MODE_SOURCES.get(mode, ()):
-            value = _source_value(state, key)
-            if value is not None:
-                source[key] = value
-    conflict = _source_conflict(source)
-    if conflict == "Protein":
-        raise FormError("Protein", "both a Protein ID and a protein upload are set — clear one.")
-    if conflict == "Ligands":
-        raise FormError("Ligands", "both a ligand folder and ligand files are set — clear one.")
+    Raises FormError when :func:`resolve_sources` refuses them: Mixed with
+    both a Protein ID and a protein upload, a ligand folder with ligand
+    files, or one ligand ID twice."""
+    source = _mode_source(state)
+    try:
+        resolve_sources(source)
+    except SourceError as exc:
+        if _contradicts(exc):
+            raise FormError(exc.field, f"{_FORM_CONTRADICTIONS[exc.field]} are set — clear one.") from exc
+        raise FormError(exc.field, exc.problem) from exc
     return source
 
 
@@ -290,10 +296,16 @@ def mode_for_source(params: Mapping) -> Optional[str]:
     """The first input mode (in :data:`~ui.core.state.INPUT_MODES` order)
     that uses every set source key in *params*, or None when none can show
     them: no source at all, or a contradiction (a Protein ID with a protein
-    file, a ligand folder with ligand files or IDs)."""
+    file, a ligand folder with ligand files or IDs). A ligand given twice is
+    shown, for the user to correct."""
     keys = {k for k in SOURCE_KEYS if params.get(k)}
-    if not keys or _source_conflict(keys):
+    if not keys:
         return None
+    try:
+        resolve_sources(params)
+    except SourceError as exc:
+        if _contradicts(exc):
+            return None
     for mode in INPUT_MODES:
         if keys <= MODE_SOURCES[mode]:
             return mode
@@ -323,8 +335,8 @@ def follow_named_source(state, named) -> Optional[str]:
     if all(k in MODE_SOURCES.get(mode, ()) for k in named_sources):
         return None
     in_use = {
-        k: True for k in set(MODE_SOURCES.get(mode, ())) | set(named_sources)
-        if _source_value(state, k) is not None
+        k: value for k in set(MODE_SOURCES.get(mode, ())) | set(named_sources)
+        if (value := _source_value(state, k)) is not None
     }
     new_mode = mode_for_source(in_use)
     if new_mode is None or new_mode == mode:
@@ -485,8 +497,7 @@ def params_summary(state) -> Optional[str]:
     is nothing to show (no parameters and empty Docking Box fields).
 
     Protein and Ligands are what a run would dock: :func:`run_source`, the
-    current mode's source; a contradiction shows as such, not as one of
-    the two.
+    current mode's source; what it refuses shows as a warning instead.
 
     The docking box and algorithm come from the form, not from
     ``params["center"]`` / ``params["box_size"]``: the form is what
@@ -496,18 +507,21 @@ def params_summary(state) -> Optional[str]:
     run -- preferring them left the summary stale after a visual pick.
     """
     form = state.form
+    source = _mode_source(state)
+    warnings = {}
     try:
-        source = run_source(state)
-        conflict = None
-    except FormError as exc:
-        source, conflict = {}, exc
-    if not state.params and not source and conflict is None and not any(
+        resolve_sources(source)
+    except SourceError as exc:
+        warnings[exc.field] = (
+            f"⚠️ {_FORM_CONTRADICTIONS[exc.field]} — clear one" if _contradicts(exc) else f"⚠️ {exc.problem}"
+        )
+    if not state.params and not source and not any(
         str(form.get(k, "")).strip() for k in BOX_FORM_KEYS
     ):
         return None
 
-    if conflict is not None and conflict.field == "Protein":
-        protein = "⚠️ both a Protein ID and a protein upload — clear one"
+    if "Protein" in warnings:
+        protein = warnings["Protein"]
     elif source.get("protein_id"):
         protein = source["protein_id"]
     elif source.get("protein_file"):
@@ -515,8 +529,8 @@ def params_summary(state) -> Optional[str]:
     else:
         protein = "—"
 
-    if conflict is not None and conflict.field == "Ligands":
-        ligands = "⚠️ both a ligand folder and ligand files — clear one"
+    if "Ligands" in warnings:
+        ligands = warnings["Ligands"]
     elif source.get("ligand_folder"):
         ligands = f"every file in folder `{source['ligand_folder']}`"
     else:

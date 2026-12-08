@@ -296,7 +296,7 @@ def test_process_workflow_auto_resolves_named_ligands(monkeypatch, tmp_path, llm
         "services": ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"],
         "parameters": {
             "protein_id": "6lu7",
-            "ligand_ids": ["aspirin", "aspirin"],
+            "ligand_ids": ["aspirin"],
             "center": [10.0, 10.0, 10.0],
             "box_size": [25.0, 25.0, 25.0],
         },
@@ -327,7 +327,7 @@ def test_process_workflow_auto_resolves_named_ligands(monkeypatch, tmp_path, llm
 
     parser_obj = WorkflowParser()
     result = cli.process_workflow(
-        "Download 6lu7 and two ligands for aspirin, prepare and dock and show visualization with center (10,10,10) and box size (25,25,25)",
+        "Download 6lu7 and aspirin, prepare and dock and show visualization with center (10,10,10) and box size (25,25,25)",
         llm_client,
         orchestrator,
         parser_obj,
@@ -336,7 +336,7 @@ def test_process_workflow_auto_resolves_named_ligands(monkeypatch, tmp_path, llm
     assert result == 0
     orchestrator.call_mcp_tool.assert_called_once()
     workflow_arg = orchestrator.execute_workflow.call_args.args[0]
-    assert workflow_arg["parameters"]["ligand_ids"] == ["AIN", "AIN"]
+    assert workflow_arg["parameters"]["ligand_ids"] == ["AIN"]
 
 
 def test_process_workflow_cancels_when_named_ligand_not_selected(monkeypatch, tmp_path, llm_client):
@@ -508,15 +508,15 @@ def test_handle_update_parameters_returns_changed_keys(monkeypatch, tmp_path, ll
 
     monkeypatch.setattr(
         cli, "extract_updates_from_command_with_llm",
-        lambda _llm, _text: {"ligand_ids": ["HEM", "HEM"]},
+        lambda _llm, _text: {"ligand_ids": ["HEM"]},
     )
 
-    changed = cli._handle_update_parameters("use two HEM ligands", llm_client, session)
+    changed = cli._handle_update_parameters("use HEM", llm_client, session)
     assert changed == {"ligand_ids"}
 
     # Parameters should be persisted to disk.
     params = state_manager.load_latest_parameters()
-    assert params["ligand_ids"] == ["HEM", "HEM"]
+    assert params["ligand_ids"] == ["HEM"]
     # Unchanged params kept.
     assert params["protein_id"] == "6lu7"
 
@@ -2120,25 +2120,19 @@ def test_process_workflow_with_local_files_adds_the_input_step(monkeypatch, tmp_
     assert workflow["parameters"]["ligand_files"] == ligands
 
 
-def test_process_workflow_ligand_folder_supersedes_ligand_files(monkeypatch, tmp_path, capsys, llm_client):
+def test_process_workflow_refuses_a_ligand_folder_beside_ligand_files(monkeypatch, tmp_path, capsys, llm_client):
     protein, ligands, folder = _local_inputs(tmp_path)
     parsed = {"services": ["get_input_files", "dock"], "parameters": dict(_BOX)}
     monkeypatch.setattr(cli, "parse_workflow_with_llm", lambda *a, **k: parsed)
-    _script(monkeypatch, "y")
     orchestrator = _orchestrator(tmp_path)
 
     assert cli.process_workflow(
         "dock these", llm_client, orchestrator, WorkflowParser(),
         protein_file=protein, ligand_files=ligands, ligand_folder=folder,
-    ) == 0
+    ) == 1
 
-    out = capsys.readouterr().out
-    assert f"📁 Using local ligand folder: {folder}" in out
-    assert "Using local ligand file(s)" not in out
-    workflow = orchestrator.execute_workflow.call_args.args[0]
-    assert workflow["services"].count("get_input_files") == 1
-    assert workflow["parameters"]["ligand_folder"] == folder
-    assert workflow["parameters"]["ligand_files"] is None  # the default; the CLI files were not added
+    assert "❌ Failed to process workflow: Ligands: both a ligand folder" in capsys.readouterr().out
+    orchestrator.execute_workflow.assert_not_called()
 
 
 def test_process_workflow_with_a_missing_local_file_exits_1(monkeypatch, tmp_path, capsys, llm_client):
@@ -2277,13 +2271,15 @@ def test_main_interactive_forwards_the_local_files(monkeypatch, tmp_path, an_llm
 
     assert _main(
         monkeypatch, tmp_path, "--interactive", "--protein-file", "r.pdb",
-        "--ligand-files", "a.sdf", "--ligand-files", "b.sdf", "--ligand-folder", "ligs",
-        "--clarification-mode", "legacy",
+        "--ligand-files", "a.sdf", "--ligand-files", "b.sdf", "--clarification-mode", "legacy",
     ) == 0
 
     assert seen["llm_client"] is an_llm
-    assert (seen["protein_file"], seen["ligand_files"], seen["ligand_folder"]) == ("r.pdb", ["a.sdf", "b.sdf"], "ligs")
+    assert (seen["protein_file"], seen["ligand_files"], seen["ligand_folder"]) == ("r.pdb", ["a.sdf", "b.sdf"], None)
     assert seen["clarification_mode"] == "legacy"
+
+    assert _main(monkeypatch, tmp_path, "--interactive", "--ligand-folder", "ligs") == 0
+    assert (seen["protein_file"], seen["ligand_files"], seen["ligand_folder"]) == (None, None, "ligs")
 
 
 def test_main_runs_a_single_command_and_returns_its_code(monkeypatch, tmp_path, an_llm):

@@ -156,8 +156,8 @@ def test_execute_workflow_with_ligand_folder_uses_scan(tmp_path):
     assert names == {"ATP.sdf", "HEM.sdf"}
 
 
-def test_ligand_folder_supersedes_ligand_files_and_ids(tmp_path):
-    """ligand_folder overrides ligand_files/ligand_ids entirely, not combined with them."""
+def test_ligand_folder_beside_ligand_files_and_ids_is_refused(tmp_path):
+    """ligand_folder is neither combined with ligand_files/ligand_ids nor preferred to them."""
     ligand_dir = tmp_path / "ligands"
     ligand_dir.mkdir()
     (ligand_dir / "ATP.sdf").write_text("$$$$\n")
@@ -168,12 +168,7 @@ def test_ligand_folder_supersedes_ligand_files_and_ids(tmp_path):
 
     orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"))
 
-    def fake_call(service_url, tool_name, arguments):
-        if tool_name == "download_structures":
-            return {"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []}
-        raise KeyError(tool_name)
-
-    orchestrator.call_mcp_tool = Mock(side_effect=fake_call)
+    orchestrator.call_mcp_tool = Mock()
 
     workflow = {
         "services": ["get_input_files"],
@@ -187,9 +182,9 @@ def test_ligand_folder_supersedes_ligand_files_and_ids(tmp_path):
     }
     results = orchestrator.execute_workflow(workflow, job_id="supersede_test")
 
-    ligand_files = results["results"]["get_input_files"]["ligand_paths"]
-    names = {Path(p).name for p in ligand_files}
-    assert names == {"ATP.sdf"}
+    assert results["status"] == "failed"
+    assert len(results["errors"]) == 1 and results["errors"][0].startswith("Ligands: both a ligand folder")
+    orchestrator.call_mcp_tool.assert_not_called()
 
 
 def test_empty_ligand_folder_raises_runtime_error(tmp_path):

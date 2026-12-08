@@ -104,6 +104,7 @@ source_modules =
     services.llm_orchestrator.llm_fake
     services.llm_orchestrator.orchestrator
     services.llm_orchestrator.rerun_planner
+    services.llm_orchestrator.run_sources
     services.llm_orchestrator.step_outcome
     services.llm_orchestrator.workflow_definition
     services.llm_orchestrator.workflow_llm_parser

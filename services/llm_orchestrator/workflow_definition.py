@@ -176,8 +176,8 @@ def get_service_urls_from_env() -> Dict[str, str]:
 def get_protein_display_name(parameters: Dict[str, Any]) -> Optional[str]:
     """Return a human-readable protein label: the local file's stem, or the PDB ID.
 
-    A local protein_file always wins over protein_id at execution time
-    (see WorkflowOrchestrator.execute_workflow), so the display must match.
+    A run has only one of the two (run_sources); a saved Job that holds both
+    shows the file.
     """
     protein_file = parameters.get("protein_file")
     if protein_file:
@@ -193,8 +193,7 @@ def get_ligand_display_names(parameters: Dict[str, Any]) -> List[str]:
 
     Unlike protein_file/protein_id, ligand_files and ligand_ids are combined (not
     mutually exclusive) at execution time (see WorkflowOrchestrator.execute_workflow),
-    so the display must list both sources. ligand_folder supersedes both (it is
-    expanded into ligand_files at execution time), so it's shown on its own.
+    so the display must list both sources. ligand_folder stands alone (run_sources).
     """
     ligand_folder = parameters.get("ligand_folder")
     if ligand_folder:

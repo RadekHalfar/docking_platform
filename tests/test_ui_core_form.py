@@ -95,6 +95,19 @@ def test_mixed_refuses_a_protein_id_beside_an_upload_and_says_so(state):
     )
 
 
+def test_a_ligand_given_twice_is_refused_but_still_shown(state):
+    state.form.update(input_mode="rcsb", param_protein_id="6lu7", param_ligand_ids_text="ATP, atp")
+
+    with pytest.raises(FormError) as raised:
+        form.run_source(state)
+
+    assert str(raised.value) == "Ligands: ATP is given more than once; give it once."
+    summary = form.params_summary(state)
+    assert _summary_line(summary, "Protein") == "6lu7"
+    assert _summary_line(summary, "Ligands") == "⚠️ ATP is given more than once; give it once."
+    assert form.mode_for_source({"protein_id": "6lu7", "ligand_ids": ["ATP", "ATP"]}) == "rcsb"
+
+
 def test_a_protein_id_with_a_protein_file_alone_fits_no_mode():
     assert form.mode_for_source({"protein_id": "6lu7", "protein_file": "/u/r.pdb"}) is None
 

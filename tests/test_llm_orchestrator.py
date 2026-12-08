@@ -185,7 +185,7 @@ class TestLLMArchitecture:
         })
         assert prior["missing_required"] == []
 
-        delta = {"services_add": [], "parameters": {"ligand_ids": ["ATP", "ATP"]}}
+        delta = {"services_add": [], "parameters": {"ligand_ids": ["ATP", "HEM"]}}
         services = list(dict.fromkeys(prior["services"] + delta["services_add"]))
         parameters = {**prior["parameters"], **delta["parameters"]}
 
@@ -194,7 +194,7 @@ class TestLLMArchitecture:
         assert merged["parameters"]["protein_id"] == "6lu7"
         assert merged["parameters"]["center"] == [10.0, 20.0, 30.0]
         assert merged["parameters"]["box_size"] == [25.0, 30.0, 35.0]
-        assert merged["parameters"]["ligand_ids"] == ["ATP", "ATP"]
+        assert merged["parameters"]["ligand_ids"] == ["ATP", "HEM"]
         assert merged["missing_required"] == []
 
 

@@ -31,6 +31,7 @@ from common.mcp_client import call_mcp_tool as _shared_call_mcp_tool, service_is
 from common.path_utils import to_container_path
 from common.utils import ensure_shared_directory
 from services.llm_orchestrator.job_comparator import preparation_of_job
+from services.llm_orchestrator.run_sources import resolve_sources
 from services.llm_orchestrator.step_outcome import RunVerdict, interpret_step, run_outcome
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, get_service_urls_from_env
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
@@ -472,31 +473,31 @@ class WorkflowOrchestrator:
                     logger.info("STEP 1: Getting input files")
                     logger.info("="*80)
                 
+                sources = resolve_sources(params)
+
                 # RCSB downloads and local copies live apart, and the protein apart from the
                 # ligands, so no input can overwrite another on the way in.
                 download_dir = job_dir / "downloads"
                 ensure_shared_directory(download_dir)
 
-                local_protein_file = params.get("protein_file")
-                if not local_protein_file and not params.get("protein_id"):
+                local_protein_file = sources.protein_file
+                if not local_protein_file and not sources.protein_id:
                     raise RuntimeError(
                         "No protein given: set protein_id (an RCSB PDB ID) or protein_file (a local file)"
                     )
 
-                ligand_folder = params.get("ligand_folder")
+                ligand_folder = sources.ligand_folder
                 if ligand_folder:
-                    # A ligand folder supersedes individual ligand_files/ligand_ids:
-                    # every matching file in the folder is docked, nothing else.
+                    # Every matching file in the folder is docked.
                     local_ligand_files = scan_ligand_folder(ligand_folder)
                     if not local_ligand_files:
                         raise ValueError(f"No ligand files found in {ligand_folder}")
                     self._step_print(
                         f"   \U0001f4c1 Found {len(local_ligand_files)} ligand file(s) in {ligand_folder}"
                     )
-                    remote_ligand_ids: List[str] = []
                 else:
-                    local_ligand_files = params.get("ligand_files") or []
-                    remote_ligand_ids = params.get("ligand_ids") or []
+                    local_ligand_files = sources.ligand_files
+                remote_ligand_ids = sources.ligand_ids
 
                 needs_remote_protein = not local_protein_file
                 needs_remote_ligands = bool(remote_ligand_ids)
@@ -512,7 +513,7 @@ class WorkflowOrchestrator:
                         self.services["rcsb_downloader"],
                         "download_structures",
                         {
-                            "protein_id": params.get("protein_id") if needs_remote_protein else None,
+                            "protein_id": sources.protein_id,
                             "ligand_ids": remote_ligand_ids if needs_remote_ligands else [],
                             "enable_name_resolution": False,
                             "formats": params.get("formats", {"protein": "pdb", "ligand": "sdf"}),
@@ -530,7 +531,7 @@ class WorkflowOrchestrator:
                     protein_path = self._copy_local_input(local_protein_file, local_protein_dir)
                 if not protein_path:
                     raise RuntimeError(
-                        f"The download returned no protein for protein_id {params.get('protein_id')!r}; "
+                        f"The download returned no protein for protein_id {sources.protein_id!r}; "
                         "check the PDB ID or give protein_file instead"
                     )
 

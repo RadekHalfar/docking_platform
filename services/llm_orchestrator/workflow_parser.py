@@ -11,6 +11,7 @@ from common.docking_algorithm import normalize_docking_algorithm
 from common.docking_box import box_size_issue, center_issue
 from common.file_utils import LIGAND_EXTENSIONS
 from common.utils import whole_number
+from services.llm_orchestrator.run_sources import resolve_sources
 from services.llm_orchestrator.workflow_definition import (
     REQUIRED_PARAMETERS_BY_STEP,
     get_default_parameters,
@@ -139,12 +140,16 @@ class WorkflowParser:
             
         Returns:
             Validated and enriched workflow
+
+        Raises SourceError, keeping the workflow loaded before, when the
+        parameters' sources cannot be docked together.
         """
         if not parsed or "services" not in parsed:
             raise ValueError("Invalid workflow: missing 'services' field")
         
         services = parsed.get("services", [])
         parameters = parsed.get("parameters", {})
+        resolve_sources(parameters)
         
         _normalize_cpu_in_place(parameters)
         # Apply defaults
@@ -246,7 +251,9 @@ class WorkflowParser:
         persist: bool = True,
     ) -> None:
         """
-        Update workflow parameters and validate the result.
+        Update workflow parameters and validate the result. Raises
+        SourceError, changing and persisting nothing, when its sources cannot
+        be docked together.
 
         Args:
             updates: Dictionary of parameter updates

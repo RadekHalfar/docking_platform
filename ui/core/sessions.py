@@ -20,6 +20,7 @@ from typing import Optional
 from common.file_io import load_json_dict_or_none
 from services.llm_orchestrator.interactive_session import NoParametersError, save_block
 from services.llm_orchestrator.job_comparator import compare_jobs  # noqa: F401 -- re-exported for ui_nice
+from services.llm_orchestrator.run_sources import SourceError
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager, describe_revision
 from ui.core.form import (
@@ -62,7 +63,12 @@ def load_params_into_form(state, params: dict) -> None:
     # Seed parser.parsed_workflow so a chat follow-up sent right after this
     # merges onto these parameters instead of being treated as a brand-new
     # workflow (see the parse_followup_with_llm use in the chat handler).
-    state.parser.validate_workflow({"services": list(WORKFLOW_STEPS), "parameters": params})
+    # Parameters saved with sources a run now refuses have nothing to merge
+    # onto: the user corrects the form, or the next message starts afresh.
+    try:
+        state.parser.validate_workflow({"services": list(WORKFLOW_STEPS), "parameters": params})
+    except SourceError:
+        state.parser.parsed_workflow = None
 
 
 NO_PARAMETERS_REPLY = (

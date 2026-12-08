@@ -40,6 +40,7 @@ from services.llm_orchestrator import (
 from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
 from services.llm_orchestrator.workflow_llm_parser import _deterministic_intent
 from services.llm_orchestrator import workflow_definition
+from services.llm_orchestrator.run_sources import SourceError
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS
 from services.llm_orchestrator.workflow_parser import LOCAL_FILE_EXTENSIONS, validate_local_file, validate_local_folder
 from services.llm_orchestrator.workflow_state_manager import ManifestMissingError, describe_revision
@@ -1195,7 +1196,7 @@ Examples:
         "--ligand-folder",
         default=None,
         help="Path to a directory of local ligand files (.sdf/.mol/.mol2/.pdbqt, scanned recursively) "
-             "to dock against. Overrides --ligand-files and any ligand IDs in the command."
+             "to dock against, instead of --ligand-files or ligand IDs in the command."
     )
     parser.add_argument(
         "--check-health",
@@ -1278,6 +1279,9 @@ Examples:
         return 1
     if not args.llm_model and (args.interactive or args.command):
         print(NO_MODEL_MESSAGE.format(provider=args.llm_provider))
+        return 1
+    if args.ligand_folder and args.ligand_files and (args.interactive or args.command):
+        print("❌ --ligand-folder and --ligand-files cannot be used together; give one of them.")
         return 1
 
     if args.list_models:
@@ -1591,11 +1595,9 @@ def process_workflow(
         print("🤖 Parsing with LLM...")
         parsed = parse_workflow_with_llm(llm_client, user_input)
 
-        # Apply local file overrides from CLI flags. A local protein_file always
-        # takes precedence over an LLM-parsed protein_id (only one protein per run).
-        # Local ligand_files are *combined* with any LLM-parsed ligand_ids — both
-        # sources are fetched/copied and docked together. ligand_folder supersedes
-        # both ligand_files and ligand_ids (every file in the folder is docked).
+        # Add the CLI flags' local files: each replaces the LLM's path for the
+        # same key, and one that contradicts another source (run_sources) is
+        # refused by the validation below.
         if protein_file or ligand_files or ligand_folder:
             parsed.setdefault("parameters", {})
             if protein_file:
@@ -1604,7 +1606,7 @@ def process_workflow(
             if ligand_folder:
                 parsed["parameters"]["ligand_folder"] = ligand_folder
                 print(f"📁 Using local ligand folder: {ligand_folder}")
-            elif ligand_files:
+            if ligand_files:
                 parsed["parameters"]["ligand_files"] = ligand_files
                 print(f"📁 Using local ligand file(s): {', '.join(ligand_files)}")
             services = parsed.setdefault("services", [])
@@ -1718,8 +1720,9 @@ def process_workflow(
         return 0
         
     except Exception as e:
-        # What the provider or its model got wrong is not a bug: no traceback.
-        logger.error(f"Failed to process workflow: {e}", exc_info=not isinstance(e, (LLMError, LLMReplyError)))
+        # What the provider, its model or the request got wrong is not a bug: no traceback.
+        expected = isinstance(e, (LLMError, LLMReplyError, SourceError))
+        logger.error(f"Failed to process workflow: {e}", exc_info=not expected)
         print(f"\n❌ Failed to process workflow: {e}")
         if started and new_job is not None and session is not None:
             on_disk = load_json_dict_or_none(new_job.state_manager.job_dir / "workflow_results.json")

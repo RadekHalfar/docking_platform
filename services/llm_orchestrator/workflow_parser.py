@@ -246,8 +246,8 @@ class WorkflowParser:
         persist: bool = True,
     ) -> None:
         """
-        Update workflow parameters.
-        
+        Update workflow parameters and validate the result.
+
         Args:
             updates: Dictionary of parameter updates
             source: Update source for persistence metadata
@@ -259,11 +259,10 @@ class WorkflowParser:
         updates = dict(updates)
         _normalize_docking_algorithm_in_place(updates)
         _normalize_cpu_in_place(updates)
-        self.parsed_workflow["parameters"].update(updates)
-        
-        # Remove from missing list if now provided
-        missing = self.parsed_workflow.get("missing_required", [])
-        self.parsed_workflow["missing_required"] = [p for p in missing if p not in updates]
+        self.validate_workflow({
+            "services": self.parsed_workflow["services"],
+            "parameters": {**self.parsed_workflow["parameters"], **updates},
+        })
 
         if persist and self.state_manager:
             self.state_manager.save_parameters_checkpoint(

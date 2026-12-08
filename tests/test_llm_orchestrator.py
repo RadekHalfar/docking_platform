@@ -430,6 +430,20 @@ class TestWorkflowParser:
         assert "center" not in missing
         assert "box_size" not in missing
 
+    def test_update_parameters_recomputes_what_is_missing(self):
+        """An update can also make a Parameter missing, or fill one it does not name."""
+        parser = WorkflowParser()
+        parser.validate_workflow({
+            "services": ["dock"],
+            "parameters": {"ligand_ids": ["ATP"], "center": [1, 2, 3], "box_size": [9, 9, 9]},
+        })
+        assert parser.get_missing_parameters() == ["protein_id"]
+
+        local_protein = str(Path(__file__).parent / "fixtures" / "mini_protein.pdb")
+        parser.update_parameters({"protein_file": local_protein, "box_size": [9, 9]})
+
+        assert parser.get_missing_parameters() == ["box_size"]
+
     def test_update_parameters_ignores_keys_not_in_missing(self):
         """Updating a key not listed in missing_required should leave the list unchanged."""
         parser = WorkflowParser()

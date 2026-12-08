@@ -2,7 +2,7 @@
 
 Status: NOT STARTED
 
-Tier: 2 - Covers: Stages 12, 13, 14 - Target range: R4's end commit to this review's end commit; the next
+Tier: 2 - Covers: Stages 12, 12b, 13, 14 - Target range: R4's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.
 
 ## Goal

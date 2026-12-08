@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** R4 is done; next is Stage 12: /plan-stage 12. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
+**Next step:** R4 is done; owner: review the design and acceptance checks of Stage 12 (`docs/stages/12/`), then /approve-stage 12. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -152,6 +152,10 @@ first, then state integrity, then the ports and contracts an L3 system owes.
   1HSG and 1STP at 2.0 Å, 6W63 recorded without a mode-1 gate, because Vina ranks an X77 pose
   6.19–6.23 Å from the crystal pose first in 8 of 10 runs at an unchanged affinity (its best of
   nine modes is 1.1–1.7 Å), and exhaustiveness 32 did not change it.
+- 2026-12-08 — "Two ATP" should dock two copies (owner, during Stage 12 design): a new Stage 12b, before
+  Stage 14 because it changes the `run_docking` contract; Stage 12 refuses repeated ligand IDs until then.
+  A CLI file flag that contradicts an ID the LLM read is refused (owner). Rejected: docking a repeated
+  ligand once with a notice, and letting the flag win.
 - 2026-12-03 — Duplicate ligand stems are refused, not suffixed (agent, during Stage 4 design): a
   suffix would change the ligand id that results, pose files and Comparison rows are keyed by, and
   the workflow itself never produces duplicates.
@@ -263,7 +267,8 @@ adds mutation testing on each stage's changed files.
 | 10 | D1 — one Session module for both front ends (structural) | DONE (2026-12-07; check amended and re-approved 2026-12-07) | [stage](stages/10/stage.md) |
 | 11 | C1 — LLM port: typed errors, fake, contract suite (structural) | DONE (2026-12-07) | [stage](stages/11/stage.md) |
 | R4 | Review: Stages 9–11 (Tier 2) | DONE (2026-12-08) | [stage](stages/R4/stage.md) |
-| 12 | C2 — LLM-boundary validation and parser hardening (defect) | NOT STARTED | [stage](stages/12/stage.md) |
+| 12 | C2 — LLM-boundary validation and parser hardening (defect) | AWAITING APPROVAL | [stage](stages/12/stage.md) |
+| 12b | Copies of a ligand dock: "two ATP" (feature) | NOT STARTED | [stage](stages/12b/stage.md) |
 | 13 | C3 — tool-call port, fake, JSON-RPC error codes, shared secret, injected config (structural) | NOT STARTED | [stage](stages/13/stage.md) |
 | 14 | C4 — interchange contracts: six tools, the envelope, the job folder, the saved bundle (structural) | NOT STARTED | [stage](stages/14/stage.md) |
 | X1 | Cross-module compatibility review: both sides against the contracts | NOT STARTED | [stage](stages/X1/stage.md) |

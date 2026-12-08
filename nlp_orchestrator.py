@@ -681,7 +681,7 @@ def _handle_save_results(
         return False
 
     # First attempt without overwrite.
-    result = save_session_results(session.state_manager, name, scope)
+    result = save_session_results(session.state_manager, name, scope, recheck=True)
 
     if not result["success"] and result["error"] == "exists":
         print(f"A bundle named '{name}' already exists.")
@@ -694,9 +694,9 @@ def _handle_save_results(
             # Offer auto-suffix fallback.
             new_name = timestamped_bundle_name(session.state_manager.job_dir, name)
             print(f"Saving as '{new_name}' instead.")
-            result = save_session_results(session.state_manager, new_name, scope)
+            result = save_session_results(session.state_manager, new_name, scope, recheck=True)
         else:
-            result = save_session_results(session.state_manager, name, scope, overwrite=True)
+            result = save_session_results(session.state_manager, name, scope, overwrite=True, recheck=True)
 
     if result["success"]:
         arts = result["artifacts"]

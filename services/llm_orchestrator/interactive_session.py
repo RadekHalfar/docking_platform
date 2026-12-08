@@ -396,10 +396,20 @@ class RerunPlan:
 
 
 def save_session_results(
-    state_manager: WorkflowStateManager, name: str, scope: str, *, overwrite: bool = False
+    state_manager: WorkflowStateManager, name: str, scope: str, *, overwrite: bool = False, recheck: bool = False
 ) -> Dict[str, Any]:
     """:func:`save_results_bundle` of that Job with its current Revision and
-    latest Parameters. The caller has passed the save gate (:func:`save_block`)."""
+    latest Parameters. The caller has passed the save gate (:func:`save_block`);
+    with *recheck*, what the gate reads from the Job folder is checked again
+    here, for a caller that waited for an answer or a worker since, while
+    another Session may have changed or run the Job."""
+    if recheck and _job_save_block(state_manager) is not None:
+        return {
+            "success": False,
+            "bundle_path": None,
+            "artifacts": [],
+            "error": "the session's parameters or results changed while the save was waiting; try again.",
+        }
     return save_results_bundle(
         state_manager.job_dir,
         name,
@@ -685,12 +695,29 @@ def save_block(session: InteractiveSession, *, running: bool = False) -> Optiona
     if running:
         return SaveBlock(SaveBlockCode.RUNNING)
     sm = cast(WorkflowStateManager, session.state_manager)
+    return _run_block(sm) or _pending_block(session) or _results_block(sm)
+
+
+def _pending_block(session: InteractiveSession) -> Optional[SaveBlock]:
+    if session.pending_changed_params:
+        return SaveBlock(SaveBlockCode.PENDING_CHANGES, changed=tuple(sorted(session.pending_changed_params)))
+    return None
+
+
+def _job_save_block(sm: WorkflowStateManager) -> Optional[SaveBlock]:
+    """The part of the save gate that the Job folder alone decides."""
+    return _run_block(sm) or _results_block(sm)
+
+
+def _run_block(sm: WorkflowStateManager) -> Optional[SaveBlock]:
     if sm.run_record_damaged():
         return SaveBlock(SaveBlockCode.LAST_RUN_NOT_COMPLETED)
     if sm.unended_run() is not None:
         return SaveBlock(SaveBlockCode.LAST_RUN_NOT_COMPLETED, status="running")
-    if session.pending_changed_params:
-        return SaveBlock(SaveBlockCode.PENDING_CHANGES, changed=tuple(sorted(session.pending_changed_params)))
+    return None
+
+
+def _results_block(sm: WorkflowStateManager) -> Optional[SaveBlock]:
     if not sm.parameters_ran():
         return SaveBlock(SaveBlockCode.PARAMETERS_NOT_RUN, revision=sm.get_parameters_revision())
     results = load_json_dict_or_none(Path(sm.job_dir) / "workflow_results.json")

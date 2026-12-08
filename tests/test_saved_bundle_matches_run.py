@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "characterization" / "9
 
 from session_driver import CliDriver, FakeTools, GuiDriver, _InlineBridge  # noqa: E402
 
-from ui.core import run_control  # noqa: E402
+from ui.core import run_control, save_results  # noqa: E402
 
 NEW_CENTER = [9.0, 9.0, 9.0]
 
@@ -139,3 +139,44 @@ def test_a_plan_confirmed_after_another_sessions_change_cannot_be_saved(cli, gui
     _confirm(gui)
 
     _refused_until_a_rerun(gui)
+
+
+def _answering(monkeypatch, before_answering, *answers):
+    left = list(answers)
+
+    def fake_input(_prompt=""):
+        before_answering()
+        return left.pop(0)
+
+    monkeypatch.setattr("builtins.input", fake_input)
+
+
+def test_a_change_while_the_cli_asks_for_a_name_refuses_the_save(cli, gui, monkeypatch, capsys):
+    import nlp_orchestrator
+
+    _answering(monkeypatch, lambda: gui.change(protein_id="1ABC"), "late")
+
+    assert nlp_orchestrator._handle_save_results({"scope": "all", "name": None}, cli.session) is False
+    assert cli.saved() == []
+    assert "❌ Save failed: the session's parameters or results changed" in capsys.readouterr().out
+
+
+def test_a_change_while_the_cli_asks_to_overwrite_keeps_the_old_bundle(cli, gui, monkeypatch):
+    import nlp_orchestrator
+
+    assert _save(cli)
+    _answering(monkeypatch, lambda: gui.change(protein_id="1ABC"), "y")
+
+    assert nlp_orchestrator._handle_save_results({"scope": "all", "name": "trial"}, cli.session) is False
+    _assert_bundle_matches(cli)
+
+
+def test_a_change_between_the_guis_check_and_its_copy_refuses_the_save(cli, gui):
+    _reply, job = save_results.plan_save(gui.state, gui.output_base, "late", "all")
+    cli.change(protein_id="1ABC")
+
+    result = save_results.write_bundle(job)
+
+    assert gui.saved() == []
+    assert save_results.finish_save(gui.state, job, result).startswith(
+        "Save failed: the session's parameters or results changed")

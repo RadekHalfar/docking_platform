@@ -100,7 +100,7 @@ def plan_save(
 def write_bundle(job: SaveJob) -> dict:
     """Copy the results into the bundle (slow; reads and writes only the
     job dir, so it may run on another thread)."""
-    return save_session_results(job.state_manager, job.name, job.scope, overwrite=job.overwrite)
+    return save_session_results(job.state_manager, job.name, job.scope, overwrite=job.overwrite, recheck=True)
 
 
 def finish_save(state, job: SaveJob, result: dict) -> str:

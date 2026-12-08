@@ -1,6 +1,7 @@
 # Stage R4 - Review: Stages 9-11 (Tier 2)
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-08)
+Accepted 2026-12-08 (owner, `/accept-stage R4 accepted`, no findings)
 
 Tier: 2 - Covers: Stages 9, 10, 11 - Target range: R3's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.
@@ -121,6 +122,7 @@ e351aa9 docs(review): R4 report, before triage
 Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
+Accepted 2026-12-08 (owner, no findings).
 
 ## Delivered
 Stages 9-11 were reviewed: 34 findings (1 high, 9 medium, 24 low), all triaged. Every exit criterion held. A

@@ -1,6 +1,8 @@
 # Stage 12 — C2: LLM-boundary validation and parser hardening
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
+
+Design approved 2026-12-08
 
 Kind: **defect** · Module: M2 (and its callers in M3) · Closes: R0-18, R0-20, R0-21, R0-58, R0-59,
 R0-62, R0-64 (`.scratch/r0-baseline/issues/05-stage-c-ports-and-contracts.md`), R3-17, R3-49

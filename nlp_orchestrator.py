@@ -291,7 +291,9 @@ def _rerun_pending(
     *extra*), or every core step if nothing is pending -- the ``rerun``
     command. True only when the rerun completed."""
     last = session.last_results or {}
-    if not (last.get("services_executed") or last.get("services_planned")):
+    # A run that did not complete has Steps to rerun even if it finished none.
+    unfinished = last.get("status") not in (None, "completed")
+    if not (unfinished or last.get("services_executed") or last.get("services_planned")):
         print("No previous workflow execution to rerun. Use 'new <request>' instead.")
         return False
     rerun_params = session.pending_changed_params | (extra or set())
@@ -1720,11 +1722,9 @@ def process_workflow(
         print(f"\n❌ Failed to process workflow: {e}")
         if started and new_job is not None and session is not None:
             on_disk = load_json_dict_or_none(new_job.state_manager.job_dir / "workflow_results.json")
-            # With the plan, as above: a rerun then runs what never ran.
-            new_job.activate(session, last_results={
-                **(on_disk or {"status": "failed", "services_executed": [], "results": {}}),
-                "services_planned": list(workflow.get("services", [])),
-            })
+            new_job.activate(
+                session, last_results=on_disk or {"status": "failed", "services_executed": [], "results": {}}
+            )
         return 1
     finally:
         if not (started or kept):

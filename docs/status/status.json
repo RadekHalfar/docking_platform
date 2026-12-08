@@ -3,7 +3,7 @@
   "project": "Molecular Docking Platform",
   "goal": "Turn a plain request — \"dock ATP into 6LU7\" — into a finished docking run with poses you can view, download and compare, from a web page on your own computer. Nothing to install but Docker, no scripting, and every number the platform reports has to be one you could defend in a paper.",
   "nowHappening": "The platform already runs end to end. The current work is a staged rebuild of the parts whose output could not be trusted: first the chemistry (protein and ligand preparation, the docking runner), then the saved state and history, then the internal contracts, security and packaging.",
-  "nextStep": "The independent review of stages 9 to 11 is finished and its important findings are fixed; it waits for the owner's acceptance. Next: Stage 12, which checks what the AI model answers.",
+  "nextStep": "The independent review of stages 9 to 11 is done and its important findings are fixed. Next: Stage 12, which checks what the AI model answers.",
   "groups": [
     {
       "id": "chem",
@@ -438,7 +438,7 @@
       "id": "R4",
       "group": "review",
       "title": "Review of stages 9-11",
-      "status": "review",
+      "status": "done",
       "plain": "Independent check of the run record, the shared session module and the AI interface.",
       "testSummary": "The result is a findings report in docs/reviews/.",
       "steps": [

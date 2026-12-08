@@ -24,6 +24,7 @@ from .llm_adapters import (
 )
 from .llm_factory import NO_LLM_PROVIDER, create_llm_client, is_llm_configured
 from .workflow_llm_parser import (
+    LLMReplyError,
     parse_workflow_with_llm,
     parse_followup_with_llm,
     generate_llm_follow_up_question,
@@ -69,6 +70,7 @@ __all__ = [
     'LLMRequestError',
     'LLMResponseError',
     'LLMEmptyResponseError',
+    'LLMReplyError',
     'OllamaAdapter',
     'OpenAIAdapter',
     'AnthropicAdapter',

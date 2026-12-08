@@ -4,14 +4,27 @@ Provider-neutral workflow parsing using an LLM client interface.
 import json
 import logging
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from common.docking_algorithm import normalize_docking_algorithm
 
 from .llm_base import BaseLLMClient, LLMError
+from .workflow_definition import WORKFLOW_STEPS
 from .workflow_parser import WorkflowParser
 
 logger = logging.getLogger(__name__)
+
+
+class LLMReplyError(ValueError):
+    """An LLM's reply that cannot be read as a request: *field* names the
+    part of the wrong shape (None: the reply holds no JSON at all).
+
+    Not an LLMError, which means the provider failed and makes callers fall
+    back; here it answered, and the answer is no use."""
+
+    def __init__(self, message: str, field: Optional[str] = None) -> None:
+        super().__init__(message)
+        self.field = field
 
 
 SYSTEM_PROMPT = """You are a molecular docking workflow parser. Extract structured information from user requests.
@@ -112,22 +125,71 @@ named a folder of ligands instead of individual ligand IDs.
 Do not add explanations, only return the JSON."""
 
 
-def _extract_json_object(raw: str) -> Optional[Dict[str, Any]]:
-    """Extract the first JSON object from a string that may contain extra text."""
-    if not raw:
-        return None
+def _extract_json_object(raw: str, *keys: str) -> Optional[Dict[str, Any]]:
+    """The JSON object in a reply that may hold other text, braces included:
+    the first object with one of *keys*, else the first object, else None."""
+    decoder = json.JSONDecoder()
+    first: Optional[Dict[str, Any]] = None
+    start = (raw or "").find("{")
+    while start != -1:
+        try:
+            found, end = decoder.raw_decode(raw, start)
+        except RecursionError:
+            break  # nested beyond any real reply, and so from every later brace
+        except ValueError:
+            end = start + 1
+        else:
+            if any(key in found for key in keys):
+                return found
+            if first is None:
+                first = found
+        start = raw.find("{", end)
+    return first
 
-    start = raw.find("{")
-    end = raw.rfind("}") + 1
-    if start == -1 or end <= start:
-        return None
 
-    try:
-        parsed = json.loads(raw[start:end])
-        if isinstance(parsed, dict):
-            return parsed
-    except json.JSONDecodeError:
-        return None
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _is_text_list(value: Any) -> bool:
+    return isinstance(value, list) and all(_is_text(item) for item in value)
+
+
+def _is_list(value: Any) -> bool:
+    return isinstance(value, list)
+
+
+def _is_number_or_string(value: Any) -> bool:
+    return isinstance(value, (int, float, str)) and not isinstance(value, bool)
+
+
+_PARAMETER_SHAPES: Dict[str, Callable[[Any], bool]] = {
+    **dict.fromkeys(("protein_id", "protein_file", "ligand_folder", "docking_algorithm"), _is_text),
+    **dict.fromkeys(("ligand_ids", "ligand_files"), _is_text_list),
+    **dict.fromkeys(("center", "box_size"), _is_list),
+    **dict.fromkeys(
+        ("ph", "exhaustiveness", "cpu", "population", "num_modes", "energy_range"), _is_number_or_string
+    ),
+}
+
+
+def _well_shaped_parameters(parameters: Any) -> Dict[str, Any]:
+    """*parameters* without the values whose shape is wrong, as if the LLM
+    had not given them; whether a value is valid is WorkflowParser's concern."""
+    if not isinstance(parameters, dict):
+        return {}
+    kept: Dict[str, Any] = {}
+    for key, value in parameters.items():
+        shape = _PARAMETER_SHAPES.get(key)
+        if value is not None and (shape is None or shape(value)):
+            kept[key] = value
+        else:
+            logger.info("Ignoring the LLM's %s=%r: wrong shape", key, value)
+    return kept
+
+
+def _known_steps(services: List[Any]) -> List[str]:
+    return [service for service in services if service in WORKFLOW_STEPS]
 
 
 _VISUALIZATION_KEYWORDS = [
@@ -151,15 +213,26 @@ def parse_workflow_with_llm(llm_client: BaseLLMClient, user_input: str) -> Dict[
     user_prompt = f"Parse this workflow request:\n\n{user_input}"
     response = llm_client.generate(user_prompt, system=SYSTEM_PROMPT, temperature=0.1)
 
-    parsed = _extract_json_object(response)
+    parsed = _extract_json_object(response, "services")
     if parsed is None:
         logger.error(f"No JSON found in response: {response}")
-        raise ValueError("No JSON found in LLM response")
+        raise LLMReplyError("No JSON found in LLM response")
 
-    logger.info(f"LLM parsed services: {parsed.get('services', [])}")
-    logger.info(f"LLM parsed ligand_ids: {parsed.get('parameters', {}).get('ligand_ids', [])}")
+    services = parsed.get("services")
+    if not isinstance(services, list) or not all(isinstance(service, str) for service in services):
+        raise LLMReplyError("The LLM's reply is unusable: 'services' is not a list of Steps", "services")
+    known = _known_steps(services)
+    if services and not known:
+        raise LLMReplyError("The LLM's reply is unusable: 'services' names no known Step", "services")
+    parameters = parsed.get("parameters", {})
+    if not isinstance(parameters, dict):
+        raise LLMReplyError("The LLM's reply is unusable: 'parameters' is not an object", "parameters")
 
-    parsed['services'] = _add_visualize_if_mentioned(user_input, parsed.get('services', []))
+    parsed["parameters"] = _well_shaped_parameters(parameters)
+    logger.info(f"LLM parsed services: {services}")
+    logger.info(f"LLM parsed ligand_ids: {parsed['parameters'].get('ligand_ids', [])}")
+
+    parsed["services"] = _add_visualize_if_mentioned(user_input, known)
 
     return parsed
 
@@ -242,19 +315,16 @@ def parse_followup_with_llm(
     )
     response = llm_client.generate(user_prompt, system=_FOLLOWUP_SYSTEM_PROMPT, temperature=0.1)
 
-    parsed = _extract_json_object(response)
+    parsed = _extract_json_object(response, "parameters", "services_add")
     if parsed is None:
         logger.error(f"No JSON found in follow-up response: {response}")
-        raise ValueError("No JSON found in LLM response")
+        raise LLMReplyError("No JSON found in LLM response")
 
-    parameters = parsed.get("parameters", {})
-    if not isinstance(parameters, dict):
-        parameters = {}
+    parameters = _well_shaped_parameters(parsed.get("parameters"))
 
-    services_add = parsed.get("services_add", [])
-    if not isinstance(services_add, list):
-        services_add = []
-    services_add = _add_visualize_if_mentioned(user_input, services_add)
+    services_add = parsed.get("services_add")
+    known = _known_steps(services_add) if isinstance(services_add, list) else []
+    services_add = _add_visualize_if_mentioned(user_input, known)
 
     logger.info(f"LLM follow-up services_add: {services_add}")
     logger.info(f"LLM follow-up parameters: {parameters}")
@@ -366,16 +436,12 @@ def extract_updates_with_llm(
         logger.warning(f"Failed to extract parameter updates with LLM: {exc}")
         return {}
 
-    payload = _extract_json_object(raw)
+    payload = _extract_json_object(raw, "parameter_updates")
     if not payload:
         logger.warning("LLM returned non-JSON output for parameter updates")
         return {}
 
-    updates = payload.get("parameter_updates", {})
-    if not isinstance(updates, dict):
-        return {}
-
-    return updates
+    return _well_shaped_parameters(payload.get("parameter_updates"))
 
 
 _SESSION_INTENTS = frozenset({
@@ -735,7 +801,7 @@ def _llm_split_command_sequence(llm_client: BaseLLMClient, text: str) -> List[st
         logger.warning("LLM command-sequence split failed for %r: %s", stripped, exc)
         return [stripped]
 
-    payload = _extract_json_object(raw)
+    payload = _extract_json_object(raw, "segments")
     if not payload:
         return [stripped]
 
@@ -788,18 +854,23 @@ def classify_session_intent(
         logger.warning("Intent classification failed for %r: %s", user_input, exc)
         return {"intent": "unknown", "name": None}
 
-    payload = _extract_json_object(raw)
+    payload = _extract_json_object(raw, "intent")
     if not payload or "intent" not in payload:
         return {"intent": "unknown", "name": None}
 
     intent = payload.get("intent", "unknown")
-    if intent not in _SESSION_INTENTS:
+    if not isinstance(intent, str) or intent not in _SESSION_INTENTS:
         intent = "unknown"
 
     scope = payload.get("scope", "all")
     if scope not in ("docking", "visualization", "all"):
         scope = "all"
-    return {"intent": intent, "name": payload.get("name"), "scope": scope}
+    name = payload.get("name")
+    if isinstance(name, (int, float)) and not isinstance(name, bool):
+        name = str(name)
+    elif not isinstance(name, str):
+        name = None
+    return {"intent": intent, "name": name, "scope": scope}
 
 
 def extract_updates_from_command_with_llm(
@@ -823,12 +894,8 @@ def extract_updates_from_command_with_llm(
         logger.warning(f"Parameter extraction from command failed: {exc}")
         return {}
 
-    payload = _extract_json_object(raw)
+    payload = _extract_json_object(raw, "parameter_updates")
     if not payload:
         return {}
 
-    updates = payload.get("parameter_updates", {})
-    if not isinstance(updates, dict):
-        return {}
-
-    return updates
+    return _well_shaped_parameters(payload.get("parameter_updates"))

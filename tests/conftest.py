@@ -62,9 +62,11 @@ def _shared_http_session_unpatched():
     ``monkeypatch.setattr(mcp_client._session, "post", ...)`` undoes itself by
     setting the method on the instance, where it hides every later test's
     patch of ``requests.Session.post``."""
-    from common import mcp_client
+    import sys
 
-    vars(mcp_client._session).pop("post", None)
+    mcp_client = sys.modules.get("common.mcp_client")
+    if mcp_client is not None:
+        vars(mcp_client._session).pop("post", None)
 
 
 @pytest.fixture(autouse=True)

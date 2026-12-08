@@ -811,8 +811,8 @@ def test_handle_search_ligand_updates_session_parameters(monkeypatch, tmp_path):
 
 def test_a_set_that_changes_nothing_writes_no_revision_and_keeps_save_open(monkeypatch, tmp_path, llm_client,
                                                                            capsys):
-    # A no-op `set` used to write a Revision ahead of every state checkpoint,
-    # so parameters_ran() turned False and save was refused until a full rerun.
+    # A Revision ahead of every state checkpoint makes parameters_ran() False,
+    # and save is then refused until a full rerun.
     session, sm = _algo_session(tmp_path, "job_noop_set")
     sm.save_execution_state_checkpoint({"prepared_protein": "/app/6lu7.pdbqt"}, step="visualize")
     revision = sm.get_current_revision()
@@ -942,6 +942,20 @@ def test_a_started_new_records_its_planned_steps_for_a_later_rerun(monkeypatch, 
                          session=session)
 
     assert session.last_results["services_planned"] == ["get_input_files", "dock"]
+
+
+def test_a_started_new_that_raises_can_be_rerun(monkeypatch, tmp_path, llm_client, capsys):
+    session = _previous_session(tmp_path)
+    monkeypatch.setattr(cli, "parse_workflow_with_llm", lambda _llm, _text: dict(_FULL))
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+    orchestrator = _new_orchestrator(tmp_path, "failed")
+    orchestrator.execute_workflow = Mock(side_effect=OSError("disk full"))
+
+    cli.process_workflow("dock", llm_client, orchestrator, WorkflowParser(), session=session)
+    orchestrator.execute_workflow = Mock(return_value={"status": "completed", "services_executed": [], "results": {}})
+
+    assert cli._rerun_pending(session, orchestrator) is True
+    assert "No previous workflow execution" not in capsys.readouterr().out
 
 
 def test_execute_partial_rerun_no_active_job(monkeypatch, tmp_path):

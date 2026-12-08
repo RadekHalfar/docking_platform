@@ -1720,9 +1720,11 @@ def process_workflow(
         print(f"\n❌ Failed to process workflow: {e}")
         if started and new_job is not None and session is not None:
             on_disk = load_json_dict_or_none(new_job.state_manager.job_dir / "workflow_results.json")
-            new_job.activate(
-                session, last_results=on_disk or {"status": "failed", "services_executed": [], "results": {}}
-            )
+            # With the plan, as above: a rerun then runs what never ran.
+            new_job.activate(session, last_results={
+                **(on_disk or {"status": "failed", "services_executed": [], "results": {}}),
+                "services_planned": list(workflow.get("services", [])),
+            })
         return 1
     finally:
         if not (started or kept):

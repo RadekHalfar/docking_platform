@@ -57,6 +57,18 @@ class TestLlmRetrySession:
         assert 401 not in retry.status_forcelist
         assert 404 not in retry.status_forcelist
 
+    def test_a_server_cannot_make_the_call_wait(self):
+        # urllib3 otherwise retries a 429 that says Retry-After, and sleeps that long.
+        outcomes = [429, 200]
+
+        def refuse(self, conn, method, url, *args, **kwargs):
+            return urllib3.HTTPResponse(body=io.BytesIO(b"{}"), status=outcomes.pop(0), preload_content=False,
+                                        headers={"Retry-After": "3600"}, request_method=method)
+
+        with mock.patch.object(HTTPConnectionPool, "_make_request", refuse), mock.patch("time.sleep") as sleep:
+            assert build_llm_retry_session().post("http://llm.invalid:1/", json={}).status_code == 429
+        sleep.assert_not_called()
+
     def test_custom_retry_count_is_respected(self):
         retry = _retry_config(build_llm_retry_session(retries=5))
         assert retry.total == 5

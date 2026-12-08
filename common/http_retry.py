@@ -32,7 +32,8 @@ def build_llm_retry_session(
 ) -> requests.Session:
     """Session for LLM provider calls: retries connection failures, read
     timeouts, and transient 502/503/504 responses. Never retries 4xx (a bad
-    request/auth failure won't be fixed by trying again)."""
+    request/auth failure won't be fixed by trying again), and ignores
+    ``Retry-After``, with which a server could make a call wait for hours."""
     retry = Retry(
         total=retries,
         connect=retries,
@@ -42,6 +43,7 @@ def build_llm_retry_session(
         status_forcelist=_TRANSIENT_STATUS_CODES,
         allowed_methods=frozenset(["GET", "POST"]),
         raise_on_status=False,
+        respect_retry_after_header=False,
     )
     session = requests.Session()
     adapter = HTTPAdapter(max_retries=retry)

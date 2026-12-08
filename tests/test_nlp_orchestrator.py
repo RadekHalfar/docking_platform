@@ -2713,3 +2713,11 @@ def test_the_ligand_chooser_asks_nothing_for_a_blank_query(monkeypatch):
     monkeypatch.setattr("builtins.input", lambda _p: pytest.fail("asked"))
     assert cli._search_and_select_ligand_id(orchestrator, "   ") is None
     orchestrator.call_mcp_tool.assert_not_called()
+
+
+def test_the_help_lists_every_registered_provider(monkeypatch, capsys):
+    monkeypatch.setitem(cli.LLM_PROVIDERS, "sixth", next(iter(cli.LLM_PROVIDERS.values())))
+    monkeypatch.setattr("sys.argv", ["nlp_orchestrator.py", "--help"])
+    with pytest.raises(SystemExit):
+        cli.main()
+    assert "sixth" in capsys.readouterr().out

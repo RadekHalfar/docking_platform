@@ -2,7 +2,11 @@
 LLM factory.
 
 The one place that builds provider-specific adapters. A provider is an entry
-of :data:`LLM_PROVIDERS`; nothing else lists them.
+of :data:`LLM_PROVIDERS`.
+
+Revisit (R4-17, docs/reviews/R4-2026-12-08.md): the settings dialog shows its
+base-URL field by provider name, so a new provider that needs one gets no
+field. Fix: ``takes_base_url`` on LLMProvider. Trigger: a sixth provider.
 """
 from dataclasses import dataclass
 from typing import Callable, Optional

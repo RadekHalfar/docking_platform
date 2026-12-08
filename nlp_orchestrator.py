@@ -36,6 +36,7 @@ from services.llm_orchestrator import (
     find_prunable_jobs,
     delete_jobs,
 )
+from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
 from services.llm_orchestrator.workflow_llm_parser import _deterministic_intent
 from services.llm_orchestrator import workflow_definition
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS
@@ -90,7 +91,7 @@ CLARIFICATION_MODE_HYBRID = "hybrid"
 NO_LLM_MESSAGE = (
     "No LLM provider is configured, and natural-language commands need one.\n"
     "Pick one of:\n"
-    "  - a cloud provider: --llm-provider openai|anthropic|metacentrum --llm-model <model> --llm-api-key <key>\n"
+    "  - a cloud provider, e.g.: --llm-provider openai|anthropic|metacentrum --llm-model <model> --llm-api-key <key>\n"
     "    (or set LLM_PROVIDER, LLM_MODEL and LLM_API_KEY in .env)\n"
     "  - a local Ollama: docker compose --profile local-llm up -d ollama\n"
     "    then --llm-provider ollama --llm-model gemma3:4b (the model downloads on first use)\n"
@@ -1150,8 +1151,7 @@ Examples:
     parser.add_argument(
         "--llm-provider",
         default=os.getenv("LLM_PROVIDER") or NO_LLM_PROVIDER,
-        help="LLM provider name: ollama, openai, anthropic, metacentrum, openai_compatible, "
-             "or none (default: LLM_PROVIDER, else none)"
+        help=f"LLM provider name: {', '.join(LLM_PROVIDERS)}, or none (default: LLM_PROVIDER, else none)"
     )
     parser.add_argument(
         "--llm-endpoint",

@@ -4,6 +4,7 @@ Provider-neutral workflow parsing using an LLM client interface.
 import json
 import logging
 import re
+from collections import Counter
 from typing import Any, Callable, Dict, List, Optional
 
 from common.docking_algorithm import normalize_docking_algorithm
@@ -778,6 +779,17 @@ _SEGMENT_SPLIT_SYSTEM = (
 )
 
 
+# A leading "." is kept before a digit: ".5" is another number than "5".
+_OUTER_PUNCTUATION_RE = re.compile(r"""^(?:[!?:"'“”‘’]|\.(?!\d))+|[.!?:"'“”‘’]+$""")
+
+
+def _command_words(text: str) -> Counter[str]:
+    """How often each word of *text* occurs, without letter case, commas,
+    semicolons, outer punctuation and the connectors "and" and "then"."""
+    words = (_OUTER_PUNCTUATION_RE.sub("", word) for word in re.sub("[,;]", " ", text).casefold().split())
+    return Counter(word for word in words if word not in ("", "and", "then"))
+
+
 def _llm_split_command_sequence(llm_client: BaseLLMClient, text: str) -> List[str]:
     """Ask the LLM to split *text* into ordered plain-text command segments.
 
@@ -790,8 +802,8 @@ def _llm_split_command_sequence(llm_client: BaseLLMClient, text: str) -> List[st
 
     Returns ``[text]`` unchanged on any failure to produce a validated,
     multi-segment split: malformed/missing JSON, fewer than two segments, a
-    segment that classifies to ``"unknown"``, a segment dropping words from
-    the original input, or an LLM/network error.
+    segment that classifies to ``"unknown"``, segments that drop, repeat or
+    invent a word of the original input, or an LLM/network error.
     """
     stripped = text.strip()
     prompt = f"Split this session command if it contains more than one command:\n\n{stripped}"
@@ -815,14 +827,9 @@ def _llm_split_command_sequence(llm_client: BaseLLMClient, text: str) -> List[st
             return [stripped]
         cleaned.append(segment.strip())
 
-    # Anti-hallucination check: every original word must reappear somewhere
-    # across the returned segments (whitespace/punctuation may be normalized,
-    # but no word may be dropped or invented). The connector word itself
-    # ("and"/"then") is expected to disappear — it's the separator, not
-    # content — so it's excluded from the original word count.
-    original_words = re.sub(r"\b(?:and|then)\b", " ", stripped, flags=re.IGNORECASE).split()
-    combined_words = " ".join(cleaned).split()
-    if len(combined_words) < len(original_words):
+    # Anti-hallucination check: the segments run, so they may hold only what
+    # the user wrote.
+    if _command_words(" ".join(cleaned)) != _command_words(stripped):
         return [stripped]
 
     for segment in cleaned:

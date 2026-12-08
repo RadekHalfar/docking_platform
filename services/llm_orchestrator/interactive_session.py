@@ -489,7 +489,7 @@ class InteractiveSession:
         not run and the save gate would refuse until a full Rerun.
         """
         sm = cast(WorkflowStateManager, self.state_manager)
-        parameters = dict(updates) if replace else {**(sm.load_latest_parameters() or {}), **updates}
+        parameters = dict(updates) if replace else {**(sm.load_newest_parameters() or {}), **updates}
         changed = self.changed_by(parameters)
         if changed:
             sm.save_parameters_checkpoint(parameters, source=source)

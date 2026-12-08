@@ -7,6 +7,7 @@ import json
 import pytest
 
 import services.llm_orchestrator.workflow_state_manager as wsm_module
+from common.file_io import UnreadableJsonError
 from services.llm_orchestrator import WorkflowStateManager
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, WorkflowOrchestrator
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
@@ -275,3 +276,41 @@ def test_a_failed_runs_finished_steps_are_its_own(sm):
     _run_steps(sm, ["dock", "visualize"])
 
     assert sm.pending_parameters() == set()
+
+
+def test_a_run_that_could_not_be_recorded_keeps_the_jobs_results(sm, monkeypatch):
+    (sm.job_dir / "workflow_results.json").write_text(json.dumps({
+        "status": "completed", "services_executed": ["dock"], "results": {"dock": {"results": []}}}))
+    before = (sm.job_dir / "workflow_results.json").read_bytes()
+
+    def no_lock(*_args):
+        raise TimeoutError("locked")
+
+    monkeypatch.setattr(wsm_module.WorkflowStateManager, "begin_run", no_lock)
+    result = _dock(sm, lambda *_a, **_k: pytest.fail("a tool was called"))
+
+    assert (result["status"], result["errors"]) == ("failed", ["locked"])
+    assert (sm.job_dir / "workflow_results.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("field", ["services", "services_executed"])
+def test_a_run_whose_steps_are_not_names_is_damage(sm, field):
+    _run(sm)
+    record = json.loads(sm.run_record_file.read_text(encoding="utf-8"))
+    record["runs"][0][field] = [{}]
+    sm.run_record_file.write_text(json.dumps(record), encoding="utf-8")
+
+    assert sm.run_record_damaged() and sm.steps_to_redo() == list(WORKFLOW_STEPS)
+
+
+def test_a_record_that_cannot_be_read_is_not_replaced(sm, monkeypatch):
+    _run(sm)
+
+    def unreadable(path):
+        raise UnreadableJsonError(path, "no permission")
+
+    with monkeypatch.context() as m:
+        m.setattr(wsm_module, "load_json_dict", unreadable)
+        with pytest.raises(UnreadableJsonError):
+            sm.begin_run(["dock"])
+    assert [r["run"] for r in sm.list_runs()] == [1]

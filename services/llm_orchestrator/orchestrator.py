@@ -929,6 +929,10 @@ class WorkflowOrchestrator:
         # compute_rerun_steps().
         results_lock_file = job_dir / ".workflow_results.lock"
         results_file = job_dir / "workflow_results.json"
+        if run_recorder is not None and run_number is None and results_file.exists():
+            # The run could not be recorded, so it ran nothing: what an
+            # earlier run produced is still the Job's result.
+            return results
         own_steps = list(results["services_executed"])
         try:
             with FileLock(results_lock_file):

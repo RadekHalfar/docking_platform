@@ -249,3 +249,12 @@ def test_a_job_whose_first_revision_cannot_be_written_leaves_no_folder(tmp_path,
     with pytest.raises(type(failure)):
         start_job(tmp_path, dict(PARAMS))
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_change_over_damaged_latest_parameters_keeps_the_other_parameters(session):
+    session.state_manager.parameters_file.write_text("{", encoding="utf-8")
+
+    session.change_parameters({"center": [1, 2, 3]})
+
+    latest = session.state_manager.load_latest_parameters()
+    assert {key: latest[key] for key in PARAMS} == {**PARAMS, "center": [1, 2, 3]}

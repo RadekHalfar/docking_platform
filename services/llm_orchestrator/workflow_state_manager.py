@@ -16,6 +16,7 @@ from common.file_io import (
     CorruptJsonError,
     FileLock,
     JsonFileError,
+    UnreadableJsonError,
     atomic_write_json,
     load_json_dict,
     load_json_dict_or_none,
@@ -90,7 +91,8 @@ def _is_run(entry: Any) -> bool:
     return (
         _is_int(entry.get("run"))
         and entry.get("status") in _RUN_STATUSES
-        and isinstance(services, list)
+        and _is_names(services)
+        and _is_names(entry.get("services_executed", []))
         and isinstance(revisions, list)
         and all(_is_int(revision) for revision in revisions)
         and (entry["status"] == "running" or _is_int(entry.get("end_revision")))
@@ -101,6 +103,10 @@ def _steps_run(run: Dict[str, Any]) -> List[str]:
     """The Steps whose files come from *run*: all it was asked for when it
     completed, else those it finished."""
     return run["services"] if run["status"] == "completed" else run.get("services_executed") or []
+
+
+def _is_names(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(name, str) for name in value)
 
 
 def _is_int(value: Any) -> bool:
@@ -374,6 +380,15 @@ class WorkflowStateManager:
             return with_default_parameters(params)
         return None
 
+    def load_newest_parameters(self) -> Optional[Dict[str, Any]]:
+        """:meth:`load_latest_parameters`, or the newest Parameters in the
+        Revision history when the latest copy is damaged."""
+        latest = self.load_latest_parameters()
+        if latest is not None:
+            return latest
+        with_parameters = [r["revision"] for r in self.list_revisions() if r["has_parameters"]]
+        return self.load_checkpoint(max(with_parameters))["parameters"] if with_parameters else None
+
     def get_parameters_revision(self) -> Optional[int]:
         """Revision the latest parameters were checkpointed (or restored) at.
 
@@ -471,12 +486,15 @@ class WorkflowStateManager:
     # Run record (docs/contracts/job-folder.md)
     # ------------------------------------------------------------------
 
-    def _read_runs(self) -> Optional[List[Dict[str, Any]]]:
+    def _read_runs(self, *, or_raise: bool = False) -> Optional[List[Dict[str, Any]]]:
         """The record's runs, oldest first: ``[]`` without a record, None
-        when the record is damaged (logged)."""
+        when the record is damaged or cannot be read (logged). *or_raise*
+        raises ``UnreadableJsonError`` for the latter."""
         try:
             record = load_json_dict(self.run_record_file)
         except JsonFileError as exc:
+            if or_raise and isinstance(exc, UnreadableJsonError):
+                raise
             logger.warning("Ignoring the damaged run record %s", exc)
             return None
         if record is None:
@@ -504,12 +522,13 @@ class WorkflowStateManager:
 
     def begin_run(self, services: List[str]) -> int:
         """Record that a run of *services* starts now with the latest
-        Parameters; returns its number. A damaged record is replaced.
+        Parameters; returns its number. A damaged record is replaced; one
+        that cannot be read may be whole, and raises ``UnreadableJsonError``.
 
         The run stays ``running`` until :meth:`end_run`, so one that is
         interrupted never looks completed."""
         with FileLock(self.manifest_lock_file):
-            runs = self._read_runs() or []
+            runs = self._read_runs(or_raise=True) or []
             run = max((r["run"] for r in runs), default=0) + 1
             revision = self.get_parameters_revision()
             runs.append({

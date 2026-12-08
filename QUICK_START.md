@@ -45,13 +45,13 @@ docker exec -it mcp-llm ollama pull gemma3:4b   # or download it in the GUI's Se
 Example with explicit docking box:
 
 ```powershell
-docker compose --profile dev run --rm script-runner python nlp_orchestrator.py "Download 6lu7 and two ATP, prepare and dock with center 10,20,30 and box size 25,30,35 and visualize"
+docker compose --profile dev run --rm script-runner python nlp_orchestrator.py "Download 6lu7 and ATP, prepare and dock with center 10,20,30 and box size 25,30,35 and visualize"
 ```
 
 Example without docking box (you will be prompted):
 
 ```powershell
-docker compose --profile dev run --rm script-runner python nlp_orchestrator.py "Download 6lu7 and two ATP, prepare and dock and visualize"
+docker compose --profile dev run --rm script-runner python nlp_orchestrator.py "Download 6lu7 and ATP, prepare and dock and visualize"
 ```
 
 ## 5. Missing Docking Box: Hybrid Clarification Behavior
@@ -69,7 +69,7 @@ the 3D viewer); see [docs/GUI_GUIDE.md](docs/GUI_GUIDE.md).
 Use deterministic-only behavior with legacy mode:
 
 ```powershell
-docker compose --profile dev run --rm script-runner python nlp_orchestrator.py --clarification-mode legacy "Download 6lu7 and two ATP, prepare and dock"
+docker compose --profile dev run --rm script-runner python nlp_orchestrator.py --clarification-mode legacy "Download 6lu7 and ATP, prepare and dock"
 ```
 
 ## 6. What `visualize` Does

@@ -29,7 +29,7 @@ The LLM parser in [services/llm_orchestrator/workflow_llm_parser.py](../services
 | **prepare_ligands** | User wants to prepare OR dock | `ligand_ids` |
 | **prepare_protein** | User wants to prepare OR dock | `protein_id` |
 | **dock** | User explicitly requests docking | `protein_id`, `ligand_ids`, `center`, `box_size` |
-| **visualize** | User mentions: visualize, show results, render, view, display, image, picture, photo | `protein_id`, `ligand_ids` |
+| **visualize** | User mentions: visualize, render, image, picture, photo; view or display (not of parameters, settings, state, status or history); show or see results or poses | `protein_id`, `ligand_ids` |
 
 ### Example Service Selections
 
@@ -38,7 +38,7 @@ User: "Download 6lu7 and ATP, prepare and dock"
 → Services: ["get_input_files", "prepare_ligands", "prepare_protein", "dock"]
 → Missing: center, box_size
 
-User: "Dock 5ogo with two WWO ligands and render image"
+User: "Dock 5ogo with WWO and render image"
 → Services: ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"]
 → Missing: center, box_size
 

@@ -19,16 +19,13 @@ returned in sorted order. Any other file type (`.txt`, `.log`, `.json`, etc.) is
 If the folder contains no matching files, the workflow fails with an error before any
 RCSB download or preparation step runs.
 
-## `ligand_folder` supersedes `ligand_files` and `ligand_ids`
+## A ligand folder stands alone
 
-When `ligand_folder` is set, it is the **only** source of ligands for that run — any
-`--ligand-files` paths or LLM-extracted `ligand_ids` are ignored entirely. This mirrors
-how `protein_file` always wins over `protein_id` for the protein side: one ligand source
-per run, chosen by precedence, not merged.
-
-(Local `ligand_files` and RCSB `ligand_ids` *can* be combined with each other — see
-[Local File Input](LLM_ORCHESTRATION.md#local-file-input) — but `ligand_folder` overrides
-both when present.)
+`ligand_folder` cannot be combined with `ligand_files` or `ligand_ids` in one request: the run
+is refused with a line naming both, and nothing is downloaded. `--ligand-folder` with
+`--ligand-files` is refused at startup. Local `ligand_files` and RCSB `ligand_ids` *can* be
+combined with each other. The whole rule is in
+[Local File Input](LLM_ORCHESTRATION.md#local-file-input).
 
 ## CLI usage
 

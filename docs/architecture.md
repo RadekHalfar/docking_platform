@@ -43,7 +43,7 @@ inside the GUI process or the CLI process.
 | `services/ligand_preparer/` | Tools `prepare_ligands`, `convert_docked_poses` | `server.py` (MCP) | `common`; rdkit, meeko, dimorphite-dl; obabel (subprocess) |
 | `services/protein_preparer/` | Tool `prepare_proteins` | `server.py` (MCP) | `common`; rdkit, gemmi, meeko; pdb2pqr with propka (subprocess) |
 | `services/moldina_runner/` | Tool `run_docking` (Moldina PSO or Vina search) | `server.py` (MCP) | `common`; Moldina binary (subprocess) |
-| `services/llm_orchestrator/` | Request parsing (LLM and rules), Workflow execution, the one reader of a Step's result and of how a run ended (`step_outcome`), the rules of a Session for both front ends (`interactive_session`), Revisions, Reruns, Comparison, Job clean-up | — (library) | `common`; requests |
+| `services/llm_orchestrator/` | Request parsing (LLM and rules), Workflow execution, the one reader of a Step's result and of how a run ended (`step_outcome`), the rules of a Session for both front ends (`interactive_session`), the one rule for which inputs may be docked together (`run_sources`), Revisions, Reruns, Comparison, Job clean-up | — (library) | `common`; requests |
 | `ui/` | Framework-free GUI core (`ui/core/`), the bridge that runs the orchestrator in a thread, Job history, settings, result charts | — (library) | `common`, `services.llm_orchestrator`; pandas, plotly, yaml |
 | `ui_nice/` | NiceGUI web front end | `app.py` (HTTP, port 3000) | `ui`, `ui.core`, `common`, `services.llm_orchestrator` (3 ratchet exceptions); nicegui, fastapi |
 | `nlp_orchestrator.py` | Command-line front end: questions, wording and the interactive loop over the Session module | `main()` (CLI) | `common`, `services.llm_orchestrator` |

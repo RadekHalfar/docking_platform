@@ -331,6 +331,7 @@ docking_platform/
 │       ├── workflow_definition.py    # Required-parameters-by-step, defaults
 │       ├── workflow_state_manager.py # Revisioned checkpoints, undo/restore, the run record
 │       ├── orchestrator.py     # Workflow executor (WorkflowOrchestrator)
+│       ├── run_sources.py      # Which protein and ligand inputs may be docked together
 │       ├── step_outcome.py     # The one reader of a Step's result: its outcome and notes
 │       ├── interactive_session.py    # The rules of a Session for both front ends, result bundles
 │       ├── rerun_planner.py    # Partial-rerun invalidation planning

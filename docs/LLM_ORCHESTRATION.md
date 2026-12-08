@@ -200,6 +200,21 @@ partial-failure behavior.
 These flags also work with `--interactive` mode and apply to every `new_workflow` request
 issued in that session.
 
+What may be given together (the same rule for the CLI, the GUI and every run):
+
+| Given together | Result |
+|---|---|
+| `--ligand-files` and ligand IDs | Both are docked |
+| A protein file and a PDB ID | Refused (`Protein: …`) |
+| A ligand folder and ligand files or ligand IDs | Refused (`Ligands: …`) |
+| One ligand ID twice (letter case ignored), also after a name was resolved to an ID | Refused (`Ligands: …`) |
+
+This includes a flag and what the LLM read in the request: `--protein-file x.pdb "download 6lu7
+…"` prints `❌ Failed to process workflow: Protein: …` and exits 1, without leaving a Job folder.
+When both give a path for the same thing, the flag's is used. A source given *later*, in a Session
+command, a clarification answer or a chat message, replaces the one it contradicts: after
+`--protein-file`, `set protein to 6lu7` docks 6lu7.
+
 For docking one protein against every ligand file in a folder, see
 [Batch Docking from a Folder](BATCH_DOCKING.md) (`--ligand-folder`).
 
@@ -299,7 +314,8 @@ second half, `"rerun docking"`, is a recognizable command by itself).
 For a `then`-containing input the deterministic splitter can't parse (e.g.
 free-form phrasing like `"please show me the state then save it as trial
 one"`), one additional LLM call is tried as a second pass — it proposes a
-plain-text split, each piece is re-validated with the normal classifier
+plain-text split, which must hold exactly the words of the input (apart from
+"and"/"then"); each piece is then re-validated with the normal classifier
 before being trusted, and the result is discarded (falling back to the
 single-command path) if that validation fails. This second pass is **not**
 attempted for `and`-only input, since "and" appears too often in ordinary
@@ -344,7 +360,7 @@ Ambiguous free-text commands (e.g. "change ligand to HEM") are sent to the LLM f
 
 After classifying `update_parameters`, the system:
 1. Calls the LLM to extract the concrete field → value mapping.
-2. Merges the changes with the current persisted parameters.
+2. Merges the changes with the current persisted parameters. A source replaces the one it contradicts (see [Local File Input](#local-file-input)); sources that cannot be docked together print `❌ <reason>`, change nothing and stop a command chain.
 3. If anything changed, saves a new checkpoint revision to disk, drops a GUI draft older than it, and marks the changed keys as not yet run.
 4. Prints a confirmation with a hint to `rerun`.
 
@@ -584,7 +600,7 @@ Options:
   --output-dir DIR          Output directory (default: ./orchestrator_output)
   --protein-file PATH       Local protein .pdb/.cif/.mmcif file instead of downloading from RCSB
   --ligand-files PATH       Local ligand file; repeat the flag for multiple ligands
-  --ligand-folder DIR       Directory of local ligand files, scanned recursively (overrides --ligand-files and any ligand IDs in the command)
+  --ligand-folder DIR       Directory of local ligand files, scanned recursively (instead of --ligand-files or ligand IDs in the command)
   --check-health            Check all services and exit
   --list-models             List available models from selected provider
   --verbose {low,normal,mcp_demo}  Verbosity level (default: low)
@@ -998,6 +1014,10 @@ with the provider's own message where it sent one.
 
 ### LLM Returns Invalid JSON
 
+A reply without JSON, or whose `services` or `parameters` has the wrong shape, is refused with a
+line naming the field. A single parameter of the wrong shape (say, a string where the list of
+ligands belongs) is left out, as if the LLM had not given it, and asked for if it is needed.
+
 **Try different model:**
 ```bash
 python nlp_orchestrator.py --llm-provider ollama --llm-model mistral "..."
@@ -1095,7 +1115,10 @@ print(f"Status: {results['status']}")
 print(f"Output: {orchestrator.output_base / results['job_id']}")
 ```
 
-`parse_workflow_with_llm` raises `LLMError` when the provider gives no usable
+`parse_workflow_with_llm` raises `LLMReplyError` (a `ValueError`; its `field` is `"services"`,
+`"parameters"` or, without any JSON, `None`) when the model's answer is not a workflow, and
+`validate_workflow` raises `SourceError` (a `ValueError`) for sources that cannot be docked
+together. `parse_workflow_with_llm` raises `LLMError` when the provider gives no usable
 reply. Its subtypes, also exported by `services.llm_orchestrator`:
 
 | Error | What the provider did |

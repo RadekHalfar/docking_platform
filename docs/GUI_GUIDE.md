@@ -21,7 +21,7 @@ sources the selected mode shows, and the "Current parameters" summary shows
 exactly those. Uploads are kept when you switch modes, so switching back to
 Local Files finds them again. In Mixed, a protein upload clears the Protein
 ID field; a Protein ID typed next to an upload is refused until one is
-cleared. A chat message that names a source the current mode does not show
+cleared. A ligand ID given twice is refused in every mode. A chat message that names a source the current mode does not show
 (e.g. "dock 6lu7" in Local Files) switches the mode, and the reply says so.
 A cleared or invalid Docking Box, pH or Exhaustiveness field is refused,
 naming the field, instead of keeping its earlier value.
@@ -166,11 +166,12 @@ straight away.
 
 Follow-up messages in the same chat build on what's already been
 collected rather than starting over — e.g. after the message above,
-"can you add one atp ligand?" adds a second `ATP` to the existing ligand
-list (`["ATP", "ATP"]`) and keeps the protein/center/box you already
-gave, instead of forgetting them. Phrasing like "change ligand to HEM"
-replaces the list instead of adding to it, and "remove one ATP" removes
-one. This follow-up parsing only kicks in once something has already
+"also add HEM" adds `HEM` to the existing ligand list
+(`["ATP", "HEM"]`) and keeps the protein/center/box you already gave,
+instead of forgetting them. Phrasing like "change ligand to HEM" replaces
+the list instead of adding to it, and "remove ATP" removes one. Naming one
+ligand twice is refused, and a source that contradicts an earlier one (a
+Protein ID after a protein upload, say) replaces it. This follow-up parsing only kicks in once something has already
 been extracted in the current chat — the very first message in a chat is
 always parsed as a complete, standalone request.
 

@@ -242,19 +242,31 @@ _RUN_FILE_RE = re.compile(
 )
 
 
+def _ligands_listed(job_dir: Path, step: str, key: str) -> Optional[Set[str]]:
+    """The ligands that list *key* of *step*'s result names in
+    ``workflow_results.json``; None when there is no such list."""
+    steps = (load_json_dict_or_none(job_dir / "workflow_results.json") or {}).get("results")
+    result = steps.get(step) if isinstance(steps, dict) else None
+    entries = result.get(key) if isinstance(result, dict) else None
+    if not isinstance(entries, list):
+        return None
+    return {e["ligand_id"] for e in entries if isinstance(e, dict) and isinstance(e.get("ligand_id"), str)}
+
+
 def _docked_ligand_ids(job_dir: Path) -> Optional[Set[str]]:
     """The ligands the last run's dock Step lists in ``workflow_results.json``,
     or None when the file is missing or unreadable (the save gate refuses that
     case, so only a direct call reaches it)."""
-    data = load_json_dict_or_none(job_dir / "workflow_results.json")
-    if data is None:
+    if load_json_dict_or_none(job_dir / "workflow_results.json") is None:
         return None
-    steps = data.get("results")
-    dock = steps.get("dock") if isinstance(steps, dict) else None
-    entries = dock.get("results") if isinstance(dock, dict) else None
-    if not isinstance(entries, list):
-        return set()
-    return {e["ligand_id"] for e in entries if isinstance(e, dict) and isinstance(e.get("ligand_id"), str)}
+    return _ligands_listed(job_dir, "dock", "results") or set()
+
+
+def _converted_ligand_ids(job_dir: Path, docked: Optional[Set[str]]) -> Optional[Set[str]]:
+    """Of the *docked* ligands, those whose Poses the last run converted: a
+    conversion that fails leaves an earlier run's files in place."""
+    converted = _ligands_listed(job_dir, "visualize", "converted")
+    return docked if docked is None or converted is None else docked & converted
 
 
 def _ligand_of(name: str) -> Optional[str]:
@@ -274,7 +286,7 @@ def _run_of(name: str) -> Optional[str]:
 
 def _copy_run_outputs(src: Path, dst: Path, ligands: Optional[Set[str]]) -> bool:
     """Copy *src* into *dst*, leaving out per-ligand files of ligands the last
-    run did not dock, and per-run files of runs other than the one
+    run did not produce, and per-run files of runs other than the one
     ``current_docking_run.json`` names: the folder keeps every earlier run's
     output, and a bundle must hold only what its Parameters produced.
     *ligands* None copies all.
@@ -324,7 +336,9 @@ def _write_bundle_contents(
 
     if include_viz:
         src = job_dir / "visualization"
-        if src.exists() and _copy_run_outputs(src, bundle_dir / "visualization", ligands):
+        if src.exists() and _copy_run_outputs(
+            src, bundle_dir / "visualization", _converted_ligand_ids(job_dir, ligands)
+        ):
             included.append("visualization")
         else:
             logger.debug("save_results_bundle: no visualization artifacts found in %s", src)

@@ -180,3 +180,12 @@ def test_a_change_between_the_guis_check_and_its_copy_refuses_the_save(cli, gui)
     assert gui.saved() == []
     assert save_results.finish_save(gui.state, job, result).startswith(
         "Save failed: the session's parameters or results changed")
+
+
+def test_a_failed_conversion_leaves_the_earlier_runs_converted_poses_out(cli, tools):
+    cli.change(center=NEW_CENTER)
+    tools.fail_conversion = True
+    cli.rerun()
+
+    assert _save(cli)
+    _assert_bundle_matches(cli)

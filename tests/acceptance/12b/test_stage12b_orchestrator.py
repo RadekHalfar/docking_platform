@@ -68,11 +68,13 @@ def test_a_screening_run_sends_no_co_dock_and_one_path_per_ligand(tmp_path):
 
 def test_co_dock_travels_with_the_other_parameters(tmp_path):
     """Design: "`co_dock` is one more scalar Parameter" -- saved with the run, like
-    `parallel`."""
+    `parallel`. The Workflow is driven as a front end drives it, with a
+    `WorkflowStateManager` for the Job folder; without one no Parameters are saved."""
     from services.llm_orchestrator import WorkflowStateManager
 
-    run_workflow(tmp_path, TWO_ATP)
+    results, _tools = run_workflow(tmp_path, TWO_ATP, as_front_end=True)
 
+    assert results["status"] == "completed", results.get("errors")
     parameters = WorkflowStateManager.open_existing(tmp_path / "job_x").load_latest_parameters()
     assert parameters["co_dock"] is True and parameters["ligand_ids"] == ["ATP", "ATP"]
 

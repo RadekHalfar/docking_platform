@@ -1,8 +1,10 @@
 # Stage 12b — Copies of a ligand dock
 
-Status: IN PROGRESS
+Status: AWAITING APPROVAL
 
 Design approved 2026-12-09 (owner, no notes; the open question's "cap's default of 8" corrected to 4, matching EC4 and the frozen checks).
+
+Acceptance amended 2026-12-09: `test_co_dock_travels_with_the_other_parameters` ran the Workflow without a state manager, so no Parameters could be saved; it now drives the Workflow as a front end does (a `WorkflowStateManager` for the Job folder) and also requires the run to complete (row A7).
 
 Kind: **feature** · Modules: M1 (docking runner, ligand preparer) and M2 (orchestrator), M3 (both
 front ends) · Requested by the owner 2026-12-08, while Stage 12 was designed
@@ -351,6 +353,15 @@ Mutation testing at close on `services/moldina_runner/__init__.py`, `run_sources
 None.
 
 ### Risks and open questions
+- **Proposed design change, awaiting the owner (EC11).** On `gemma3:1b` the eval scores 3/12
+  (threshold 10): the model folds "two ATP" into one `ATP` and sometimes drops ligands. Two prompt
+  rewrites scored 3/12 and 1/12, so prompt work stopped (G8). Proposal: after the LLM reply, the
+  parser reads the copy count and co-docking from the request's own words — a number word or
+  digit before a ligand id ("two ATP", "3 HEM") repeats that id, and words such as "together",
+  "copies", "co-dock" or "in one box" set `co_dock: true` — and applies them only where the reply
+  named that ligand. It is a pure function beside `workflow_llm_parser.py`, tested by unit tests,
+  with EC11's eval unchanged. Alternatives: a larger model (`gemma3:4b` needed 489 s for one
+  parse on this host, past the adapter's read timeout) or amending EC11's threshold.
 - **Stage 12's frozen checks contradict EC2.** `tests/acceptance/12/` pins the refusal of repeated
   `ligand_ids` (EC9, A13, A16) and `docs/stages/12/acceptance.md` says so in as many words. They are
   the owner's contract, so this stage cannot touch them: the owner types **`/amend-acceptance 12`**

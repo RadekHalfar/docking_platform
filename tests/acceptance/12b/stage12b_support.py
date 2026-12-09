@@ -301,17 +301,27 @@ def assembly_id(paths) -> str:
     return "complex_" + "_".join(parts)
 
 
-def run_workflow(tmp_path: Path, parameters: Dict[str, Any], *, services=None, tools=None):
+def run_workflow(tmp_path: Path, parameters: Dict[str, Any], *, services=None, tools=None,
+                 as_front_end: bool = False):
     """One whole Workflow through ``WorkflowOrchestrator`` with faked Tool services:
-    ``(results, tools)``."""
-    from services.llm_orchestrator import WorkflowOrchestrator
+    ``(results, tools)``.
+
+    With *as_front_end*, the Workflow is driven the way the CLI and the GUI drive it: a
+    ``WorkflowStateManager`` for the Job folder saves the Parameters as the Job's first
+    Revision and is handed to ``execute_workflow`` as its ``state_manager``. Without it no
+    Parameters are saved."""
+    from services.llm_orchestrator import WorkflowOrchestrator, WorkflowStateManager
 
     tools = RecordingTools() if tools is None else tools
     orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), on_message=lambda _m: None)
     orchestrator.call_mcp_tool = lambda *a, **k: tools(*a, **k)
-    results = orchestrator.execute_workflow(
-        {"services": list(services or STEPS), "parameters": {**BOX, **parameters}}, job_id="job_x"
-    )
+    workflow = {"services": list(services or STEPS), "parameters": {**BOX, **parameters}}
+    extra: Dict[str, Any] = {}
+    if as_front_end:
+        state_manager = WorkflowStateManager(tmp_path / "job_x")
+        state_manager.save_parameters_checkpoint(workflow["parameters"], source="initial_parse")
+        extra["state_manager"] = state_manager
+    results = orchestrator.execute_workflow(workflow, job_id="job_x", **extra)
     return results, tools
 
 

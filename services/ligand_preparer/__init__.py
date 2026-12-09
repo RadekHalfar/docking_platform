@@ -838,7 +838,7 @@ class LigandPreparer:
         The receptor batch renames a colliding output to `__<n>` with a warning
         (`protein_preparer.naming`); this one refuses, on purpose: the Workflow allocates
         ligand ids up front (``allocate_ligand_inputs``), and copies of one ligand share one
-        input, which ``prepare_ligands`` prepares once, so only two *different* inputs can
+        input, which the Workflow prepares once, so only two *different* inputs can
         reach here with one id -- and docking them under one name would mix them up.
 
         Prepared files are named after the input's
@@ -1042,8 +1042,8 @@ class LigandPreparer:
         This is the main tool method exposed via MCP. A single input path
         pointing at a multi-molecule SDF file expands into multiple prepared
         ligands — see prepare_ligands_from_file(). A path given more than
-        once (copies of a ligand, to be co-docked) is prepared once: the
-        copies share its prepared file, and ``total`` counts it once.
+        once is prepared once per listing, rewriting its own file; the
+        Workflow gives copies of a ligand once.
 
         Args:
             ligand_paths: List of paths to ligand files
@@ -1057,7 +1057,6 @@ class LigandPreparer:
             Dictionary with preparation results
         """
         ensure_directory(output_dir)
-        ligand_paths = list(dict.fromkeys(ligand_paths))
 
         prepared_ligands = []
         errors = []

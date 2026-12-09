@@ -1,6 +1,6 @@
 # Stage 12b — Copies of a ligand dock
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-09)
 
 Design approved 2026-12-09 (owner, no notes; the open question's "cap's default of 8" corrected to 4, matching EC4 and the frozen checks).
 
@@ -575,7 +575,7 @@ d5d7eb4 feat(moldina-runner): co_dock docks every ligand of a call in one invoca
 Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
-<!-- Added by /accept-stage when the owner sends findings back. -->
+Accepted 2026-12-09 (owner, `/accept-stage 12b accepted`, no findings).
 
 ## Delivered
 Copies of a ligand now dock. A request may name a ligand more than once when it asks for co-docking,
@@ -587,3 +587,5 @@ they start, each with its own typed error. The orchestrator fetches and prepares
 once and docks it once per copy. Both front ends offer the choice, label the assembly by its copies
 and warn when its affinity meets per-ligand ones; the chat reads copies and co-docking from the
 request's own words after the model answers, because a small model folds "two ATP" into one.
+
+Accepted 2026-12-09.

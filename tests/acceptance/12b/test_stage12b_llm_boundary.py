@@ -141,9 +141,11 @@ def test_the_eval_set_holds_twelve_graded_phrasings_and_its_threshold():
     cases = json.loads((REPO / "evals" / "12b" / "cases.json").read_text(encoding="utf-8"))
 
     assert cases["threshold"] == 10 and len(cases["cases"]) == 12
-    # EC11 names the model and the reason: `gemma3:1b` answers a parse in 12.8 s on this
-    # host's CPU, and the set carries its own read timeout so a cold load cannot skip it.
-    assert cases["model"] == "gemma3:1b"
+    # EC11 names the model: MetaCentrum's `gemma4` through the e-INFRA CZ gateway (free for
+    # academic users), by the owner's decision of 2026-12-09 -- it scored 12/12 where the local
+    # `gemma3:1b` scored 9/12. The set carries its own read timeout so a slow answer cannot skip it.
+    assert cases["model"] == "gemma4"
+    assert cases["endpoint"] == "https://llm.ai.e-infra.cz/v1"
     assert cases["read_timeout_seconds"] == 180
     for case in cases["cases"]:
         assert case["request"] and isinstance(case["co_dock"], bool)

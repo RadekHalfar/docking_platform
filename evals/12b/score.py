@@ -1,21 +1,26 @@
 """Scoring for Stage 12b's co-dock phrasing eval set (EC11).
 
 The cases and the pass threshold live in ``cases.json``; this module grades one parse per
-case and says whether the set passed. It can also run the set itself against the local
-Ollama and print the table:
+case and says whether the set passed. It can also run the set itself against the model
+``cases.json`` names (MetaCentrum's ``gemma4``) and print the table:
 
-    python3 evals/12b/score.py                      # the model cases.json names
+    python3 evals/12b/score.py                      # the model and endpoint cases.json names
     python3 evals/12b/score.py --model gemma3:1b --endpoint http://localhost:11434
 
+The MetaCentrum token comes from ``METACENTRUM_API_KEY``, else from ``LLM_API_KEY`` when
+``LLM_PROVIDER`` is ``metacentrum`` -- the process environment first, then the repository's
+``.env``. The token is never printed.
+
 Exit code 0 when the set reached its threshold, 1 when it did not, 2 when the model could not
-be reached (nothing was measured). Never a paid provider: the endpoint must be local
-(Q7, and the stage file's "run with `-m integration` against the local Ollama").
+be reached or no token was found (nothing was measured). Never a paid provider: the endpoint
+must be the MetaCentrum gateway (free for academic users) or a local model server (Q7).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -23,7 +28,11 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 from urllib.parse import urlsplit
 
 CASES_FILE = Path(__file__).with_name("cases.json")
+ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal", "ollama"}
+# The e-INFRA CZ hosted gateway: free for academic users, so the set may reach it. Every
+# other remote host (OpenAI, Anthropic, any other cloud) is refused.
+METACENTRUM_HOSTS = {"llm.ai.e-infra.cz"}
 # The read timeout this set asks for, so a cold model load cannot turn it into a skip.
 READ_TIMEOUT_SECONDS = 180.0
 
@@ -100,22 +109,95 @@ def report(grades: List[Mapping[str, Any]], threshold: int) -> str:
     return "\n".join(lines)
 
 
+def _host(endpoint: str) -> str:
+    return (urlsplit(endpoint).hostname or "").lower()
+
+
 def _is_local(endpoint: str) -> bool:
-    return (urlsplit(endpoint).hostname or "") in LOCAL_HOSTS
+    return _host(endpoint) in LOCAL_HOSTS
 
 
-def client_for(endpoint: str, model: str, read_timeout: Optional[float] = None):
-    """The local Ollama client this set uses, with its own read timeout.
+def _is_metacentrum(endpoint: str) -> bool:
+    return _host(endpoint) in METACENTRUM_HOSTS and urlsplit(endpoint).scheme == "https"
 
-    The adapter's default is 120 s, which a cold model load can exceed on a CPU host; the set
-    records the timeout it needs in ``cases.json`` (``read_timeout_seconds``).
+
+def is_allowed(endpoint: str) -> bool:
+    """Whether this set may call *endpoint*: the MetaCentrum gateway or a local server only."""
+    return _is_metacentrum(endpoint) or _is_local(endpoint)
+
+
+class NoToken(RuntimeError):
+    """No MetaCentrum token in the environment: nothing can be measured."""
+
+
+def _dotenv(path: Path = ENV_FILE) -> Dict[str, str]:
+    """The ``KEY=VALUE`` lines of the repository's ``.env`` (ignored by git), if it exists."""
+    values: Dict[str, str] = {}
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return values
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        if key.startswith("export "):
+            key = key[len("export "):].strip()
+        values[key] = value.strip().strip("\"'")
+    return values
+
+
+def metacentrum_token(environ: Optional[Mapping[str, str]] = None) -> Optional[str]:
+    """The MetaCentrum token, or None: ``METACENTRUM_API_KEY``, else ``LLM_API_KEY`` when
+    ``LLM_PROVIDER`` is ``metacentrum``; the process environment first, then ``.env``.
+
+    The value is returned, never printed or put into a message.
     """
-    if not _is_local(endpoint):
-        raise ValueError(f"{endpoint} is not a local model server; this eval set never pays")
+    sources = [environ] if environ is not None else [os.environ, _dotenv()]
+    for source in sources:
+        token = (source.get("METACENTRUM_API_KEY") or "").strip()
+        if token:
+            return token
+        if (source.get("LLM_PROVIDER") or "").strip().lower() == "metacentrum":
+            token = (source.get("LLM_API_KEY") or "").strip()
+            if token:
+                return token
+    return None
+
+
+def client_for(
+    endpoint: str,
+    model: str,
+    read_timeout: Optional[float] = None,
+    api_key: Optional[str] = None,
+):
+    """The client this set uses, with its own read timeout.
+
+    The MetaCentrum gateway gets the MetaCentrum adapter with the token from
+    :func:`metacentrum_token` (or *api_key*); a local server gets the Ollama adapter. Any other
+    endpoint is refused, so the set never reaches a provider that charges. The read timeout is
+    the one ``cases.json`` records (``read_timeout_seconds``), not the adapter's default.
+    """
+    if not is_allowed(endpoint):
+        raise ValueError(
+            f"{endpoint} is neither the MetaCentrum gateway nor a local model server; "
+            "this eval set never pays"
+        )
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from services.llm_orchestrator.llm_factory import create_llm_client
 
-    client = create_llm_client("ollama", endpoint, model)
+    if _is_metacentrum(endpoint):
+        token = api_key or metacentrum_token()
+        if not token:
+            raise NoToken(
+                "no MetaCentrum token: set METACENTRUM_API_KEY, or LLM_API_KEY with "
+                "LLM_PROVIDER=metacentrum"
+            )
+        client = create_llm_client("metacentrum", "", model, api_key=token, base_url=endpoint)
+    else:
+        client = create_llm_client("ollama", endpoint, model)
     client.timeout = float(read_timeout if read_timeout is not None else READ_TIMEOUT_SECONDS)
     return client
 
@@ -128,7 +210,7 @@ def run(
 ) -> List[Mapping[str, Any]]:
     """Parse every case's request with the model at *endpoint* and grade each one.
 
-    One ``generate`` call per case, against a local server only.
+    One ``generate`` call per case, against the MetaCentrum gateway or a local server only.
     """
     client = client_for(endpoint, model, read_timeout)
     from services.llm_orchestrator.llm_base import LLMError
@@ -157,7 +239,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     read_timeout = cases.get("read_timeout_seconds", READ_TIMEOUT_SECONDS)
-    if not client_for(args.endpoint, args.model, read_timeout).check_health():
+    try:
+        client = client_for(args.endpoint, args.model, read_timeout)
+    except NoToken as exc:
+        print(f"{exc}: nothing measured", file=sys.stderr)
+        return 2
+    if not client.check_health():
         print(f"no model server at {args.endpoint}: nothing measured", file=sys.stderr)
         return 2
 

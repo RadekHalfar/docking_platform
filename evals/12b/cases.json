@@ -1,8 +1,8 @@
 {
   "stage": "12b",
-  "criterion": "EC11. The parser really reads \"two ATP\" -- on the local Ollama with gemma3:1b, at least 10 of the 12 committed phrasings yield both the right multiplicity in ligand_ids and the right co_dock.",
-  "model": "gemma3:1b",
-  "endpoint": "http://localhost:11434",
+  "criterion": "EC11. The parser really reads \"two ATP\" -- on MetaCentrum's gemma4 (the owner's decision of 2026-12-09; before it, the local Ollama with gemma3:1b), at least 10 of the 12 committed phrasings yield both the right multiplicity in ligand_ids and the right co_dock.",
+  "model": "gemma4",
+  "endpoint": "https://llm.ai.e-infra.cz/v1",
   "read_timeout_seconds": 180,
   "threshold": 10,
   "total": 12,
@@ -130,5 +130,5 @@
       "co_dock": false
     }
   ],
-  "model_reason": "gemma3:1b answers a parse in 12.8 s on this host's CPU where gemma3:4b needs 489 s and exceeds the adapter's 120 s read timeout; the eval asks for 180 s so a cold model load cannot turn the set into a skip."
+  "model_reason": "The owner decided on 2026-12-09 (\"you can use larger model with metacentrum. Test again\", then /amend-acceptance 12b) that EC11 is measured on MetaCentrum's gemma4 through the e-INFRA CZ gateway, free for academic users, instead of the local Ollama gemma3:1b. Measured 2026-12-09 with the same parser and this scorer: gemma3:1b on the local Ollama scored 9/12 (below the threshold of 10), gemma4 on MetaCentrum scored 12/12 at about 1-2 s a parse. The threshold and the cases are unchanged; the set keeps its own 180 s read timeout."
 }

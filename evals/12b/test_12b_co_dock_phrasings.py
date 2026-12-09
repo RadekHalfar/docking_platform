@@ -5,12 +5,16 @@ only when asked:
 
     python3 -m pytest evals/12b -m integration -p no:cacheprovider
 
-The model is the local Ollama's `gemma3:1b` (`cases.json`), reached at `EVAL_LLM_ENDPOINT`
-or `http://localhost:11434`, with the set's own 180 s read timeout so a cold model load cannot
-turn the run into a skip. The session skips when that server or that model is absent, or when
-the model does not answer in time (nothing measured), and refuses any endpoint that is not
-local. One `generate` call per case: twelve in all -- about 2.5 minutes at the measured
-12.8 s a parse on this host's CPU.
+The model is MetaCentrum's `gemma4` (`cases.json`), reached through the e-INFRA CZ gateway
+(`https://llm.ai.e-infra.cz/v1`, free for academic users), with the set's own 180 s read
+timeout. The token comes from `METACENTRUM_API_KEY`, or from `LLM_API_KEY` when `LLM_PROVIDER`
+is `metacentrum` (the process environment first, then the repository's `.env`); it is never
+printed. `EVAL_LLM_MODEL` and `EVAL_LLM_ENDPOINT` override the model and the endpoint, but
+the endpoint must still be the MetaCentrum gateway or a local model server: any other host is
+refused, so the set never reaches a paid provider. The session skips (nothing measured) when
+no token is found, when the gateway or the model is absent, or when a parse does not answer in
+time. One `generate` call per case: twelve in all -- about 1 to 2 s a parse, measured
+2026-12-09.
 """
 
 from __future__ import annotations
@@ -30,17 +34,27 @@ def graded():
     """Every case parsed once by the live model, graded by `score.grade`."""
     endpoint = os.getenv("EVAL_LLM_ENDPOINT") or CASES["endpoint"]
     model = os.getenv("EVAL_LLM_MODEL") or CASES["model"]
-    if not score._is_local(endpoint):
-        pytest.fail(f"{endpoint} is not a local model server; this eval set never pays")
-
-    from services.llm_orchestrator.llm_factory import create_model_server
+    if not score.is_allowed(endpoint):
+        pytest.fail(
+            f"{endpoint} is neither the MetaCentrum gateway nor a local model server; "
+            "this eval set never pays"
+        )
 
     read_timeout = CASES["read_timeout_seconds"]
-    if not score.client_for(endpoint, model, read_timeout).check_health():
+    try:
+        client = score.client_for(endpoint, model, read_timeout)
+    except score.NoToken as exc:
+        pytest.skip(str(exc))
+    if not client.check_health():
         pytest.skip(f"no model server at {endpoint}")
-    installed = create_model_server(endpoint).installed_models()
+    if score._is_local(endpoint):
+        from services.llm_orchestrator.llm_factory import create_model_server
+
+        installed = create_model_server(endpoint).installed_models() or []
+    else:
+        installed = client.list_models()
     if model not in installed:
-        pytest.skip(f"{model} is not installed at {endpoint} (this suite never pulls a model)")
+        pytest.skip(f"{model} is not offered at {endpoint} (this suite never pulls a model)")
 
     graded = score.run(endpoint, model, CASES["cases"], read_timeout)
     # A parse that never answered even inside the set's 180 s read timeout is not a verdict on

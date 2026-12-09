@@ -1,12 +1,14 @@
 # Stage 12b — Copies of a ligand dock
 
-Status: IN PROGRESS
+Status: AWAITING APPROVAL
 
 Design approved 2026-12-09 (owner, no notes; the open question's "cap's default of 8" corrected to 4, matching EC4 and the frozen checks).
 
 Acceptance amended 2026-12-09: `test_co_dock_travels_with_the_other_parameters` ran the Workflow without a state manager, so no Parameters could be saved; it now drives the Workflow as a front end does (a `WorkflowStateManager` for the Job folder) and also requires the run to complete (row A7).
 
 Design re-approved 2026-12-09 (owner, no notes): the amended acceptance and the proposed EC11 change below (read copies and co-docking from the request's words after the LLM reply).
+
+Acceptance amended 2026-12-09: EC11's eval set runs on MetaCentrum's `gemma4` (e-INFRA CZ gateway, free for academic users) instead of the local `gemma3:1b`, on the owner's instruction ("you can use larger model with metacentrum. Test again"); cases, threshold and grading unchanged; the scorer reaches only that gateway or a local server and never prints the token. Measured: `gemma3:1b` 9/12, `gemma4` 12/12; the amended eval passes.
 
 Kind: **feature** · Modules: M1 (docking runner, ligand preparer) and M2 (orchestrator), M3 (both
 front ends) · Requested by the owner 2026-12-08, while Stage 12 was designed
@@ -69,12 +71,13 @@ affinity it reports is the assembly's, not one copy's. Today the LLM prompt asks
   `docs/BATCH_DOCKING.md`'s "never batched" paragraph, `docs/MOLDINA_DOCKING.md`, the LLM prompt
   documentation and GLOSSARY's new terms all state when ligands are docked together and what the
   affinity then means; `python3 tools/check_contracts.py` and the CI guard stay green.
-- **EC11. The parser really reads "two ATP"** — on the local Ollama with `gemma3:1b`, at least 10
-  of the 12 committed phrasings yield both the right multiplicity in `ligand_ids` and the right
-  `co_dock`, and the score goes in the close report. A miss is prompt work, not a lower threshold
-  (G2). The model is the small one on purpose: measured on this host, `gemma3:1b` answers a parse in
-  12.8 s on the CPU where `gemma3:4b` needs 489 s and exceeds the adapter's read timeout, so the
-  12 cases fit a few minutes (Q7) — and a prompt a 1B model reads correctly is the stronger result.
+- **EC11. The parser really reads "two ATP"** — on MetaCentrum's `gemma4` (e-INFRA CZ gateway,
+  free for academic users; owner decision 2026-12-09), at least 10 of the 12 committed phrasings
+  yield both the right multiplicity in `ligand_ids` and the right `co_dock`, and the score goes in
+  the close report. A miss is prompt work, not a lower threshold (G2). The set was first written for
+  the local `gemma3:1b` (12.8 s a parse on this host's CPU, where `gemma3:4b` needs 489 s); with the
+  request-words reading it scored 9/12 there, the misses being the model's own ligand reading, so
+  the owner moved the set to the larger model.
 
 ## Real-data example
 `python nlp_orchestrator.py "Dock 6lu7 with two ATP"` through the live stack completes; the Results
@@ -427,8 +430,10 @@ None.
 - Port contract suite: not needed (no port added; the tool-call port is Stage 13)
 - Eval set: needed — `evals/12b/`, 12 committed phrasings of copies/together/screening requests,
   pass threshold ≥ 10 of 12 on both `ligand_ids` multiplicity and `co_dock`, run with
-  `-m integration` against the local Ollama (`gemma3:1b`, the `tests/contract/11` pattern, its own
-  180 s read timeout), skipped when it is not reachable, never in CI (Q7).
+  `-m integration` against MetaCentrum's `gemma4` (token from `METACENTRUM_API_KEY`, or
+  `LLM_API_KEY` with `LLM_PROVIDER=metacentrum`; its own 180 s read timeout), skipped when there
+  is no token or the gateway is not reachable, never in CI (Q7); the scorer reaches only the
+  MetaCentrum gateway or a local server, never a paid provider.
 
 ## Close report
 <!-- Written by /close-stage. -->

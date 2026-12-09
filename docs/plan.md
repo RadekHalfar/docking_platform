@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 12b re-approved (2026-12-09) with its amended acceptance and the EC11 design change: build the request-words reading of copies and co-docking test-first beside `workflow_llm_parser.py`, re-run `evals/12b` on `gemma3:1b`, then /close-stage 12b. All six slices are built; every other spec check passes. Stage 12's re-acceptance commits stay local and are pushed with Stage 12b under `stage-12b-done` (owner, 2026-12-09: no tag rewrite). Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`, `.scratch/stage12-findings/issues/` (three, low), `.scratch/stage12b-findings/issues/` (two, low).
+**Next step:** Stage 12b's acceptance was amended again (2026-12-09): EC11's eval runs on MetaCentrum `gemma4`. Waits for the owner's /approve-stage 12b; then /close-stage 12b. Everything is built and every spec check passes (host suite, GUI, chemistry, receptor, real-dock and Docker tiers; `evals/12b` on `gemma4`). Stage 12's re-acceptance commits stay local and are pushed with Stage 12b under `stage-12b-done` (owner, 2026-12-09: no tag rewrite). Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`, `.scratch/stage12-findings/issues/` (three, low), `.scratch/stage12b-findings/issues/` (two, low).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -284,7 +284,7 @@ adds mutation testing on each stage's changed files.
 | 11 | C1 — LLM port: typed errors, fake, contract suite (structural) | DONE (2026-12-07) | [stage](stages/11/stage.md) |
 | R4 | Review: Stages 9–11 (Tier 2) | DONE (2026-12-08) | [stage](stages/R4/stage.md) |
 | 12 | C2 — LLM-boundary validation and parser hardening (defect) | DONE (2026-12-09; acceptance amended and re-accepted, no code change; delivered 2026-12-08) | [stage](stages/12/stage.md) |
-| 12b | Copies of a ligand dock: co-docking in one box ("two ATP") (feature) | IN PROGRESS | [stage](stages/12b/stage.md) |
+| 12b | Copies of a ligand dock: co-docking in one box ("two ATP") (feature) | AWAITING APPROVAL | [stage](stages/12b/stage.md) |
 | 13 | C3 — tool-call port, fake, JSON-RPC error codes, shared secret, injected config (structural) | NOT STARTED | [stage](stages/13/stage.md) |
 | 14 | C4 — interchange contracts: six tools, the envelope, the job folder, the saved bundle (structural) | NOT STARTED | [stage](stages/14/stage.md) |
 | X1 | Cross-module compatibility review: both sides against the contracts | NOT STARTED | [stage](stages/X1/stage.md) |

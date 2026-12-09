@@ -665,7 +665,12 @@ The LLM can identify these workflow stages:
   "separately", a screen and a ligand folder (a folder is never co-docked). A repeated ligand ID
   without `co_dock` is refused, naming co-docking as the way to dock copies. The shape gate keeps
   only a JSON boolean. All four prompts that read Parameters (the workflow, the follow-up, the
-  command extractor and the session intent) state the rule
+  command extractor and the session intent) state the rule. After the first message's reply,
+  the parser checks it against the request's own words (`request_copies.read_copies`): a
+  ligand the reply named fewer times than the request counts ("two ATP", "2 HEM molecules")
+  gets its copies and `co_dock: true`; "together", "copies", "co-dock" or "one box" set
+  `co_dock` true; "each on its own", "separately" or "screen" set it false; and a `co_dock`
+  true with neither copies nor such a word becomes false. A ligand the reply left out stays out
 
 **Preparation:**
 - `ph` - pH value (default: 7.4)

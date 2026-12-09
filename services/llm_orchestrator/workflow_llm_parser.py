@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, List, Optional
 from common.docking_algorithm import normalize_docking_algorithm
 
 from .llm_base import BaseLLMClient, LLMError
+from .request_copies import read_copies
 from .workflow_definition import WORKFLOW_STEPS
 from .workflow_parser import WorkflowParser
 
@@ -255,7 +256,7 @@ def parse_workflow_with_llm(llm_client: BaseLLMClient, user_input: str) -> Dict[
     if not isinstance(parameters, dict):
         raise LLMReplyError("The LLM's reply is unusable: 'parameters' is not an object", "parameters")
 
-    parsed["parameters"] = _well_shaped_parameters(parameters)
+    parsed["parameters"] = read_copies(user_input, _well_shaped_parameters(parameters))
     logger.info(f"LLM parsed services: {services}")
     logger.info(f"LLM parsed ligand_ids: {parsed['parameters'].get('ligand_ids', [])}")
 

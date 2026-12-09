@@ -17,6 +17,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 from pathlib import Path, PurePath
 
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM
+from common.docking_budget import co_dock_seconds, screening_seconds
 from common.docking_stop import (
     new_run_id,
     read_current_run,
@@ -44,27 +45,23 @@ VERBOSITY_NORMAL = 1    # Normal output (current behavior)
 VERBOSITY_MCP_DEMO = 2  # Full MCP demonstration mode (show JSON-RPC messages)
 
 
-def docking_timeout_seconds(num_ligands: int, workers: int, algorithm: str, exhaustiveness: int) -> int:
-    """HTTP timeout for one run_docking call.
+def docking_timeout_seconds(
+    num_ligands: int, workers: int, algorithm: str, exhaustiveness: int, co_dock: bool = False
+) -> int:
+    """HTTP timeout for one run_docking call (``common/docking_budget``).
 
-    moldina-runner docks one ligand at a time (or up to *workers* at once),
-    so the timeout scales with batch size / parallelism -- a flat 300 s cap
-    silently fails any sequential batch of more than a couple of ligands.
+    Screening docks one ligand per invocation (or up to *workers* at once), so the timeout
+    scales with batch size / parallelism -- a flat 300 s cap silently fails any sequential
+    batch of more than a couple of ligands.
 
-    Per-ligand budget: 120 s for PSO (~2-3 s measured, it ignores
-    exhaustiveness). Vina's Monte Carlo search grows with exhaustiveness, so
-    it gets 30 s per exhaustiveness unit (240 s at the default 8; measured
-    ~62-106 s per ligand alone and ~144 s for a 10-worker wave,
-    docs/BATCH_DOCKING.md). No credit is given for cpu > 1: Vina is
-    CPU-bound, so splitting the quota into fewer, multi-CPU workers doesn't
-    shorten the batch -- and the server may clamp workers to quota // cpu,
-    below the *workers* asked for.
+    A co_dock call with two or more ligands is one invocation holding every ligand, so it gets
+    ``co_dock_seconds``: no parallelism credit, and growth with the count as measured (n^2 for
+    PSO, n^3 for Vina; two Vina copies took 1008 s where one took 33.7 s). moldina-runner
+    refuses a co-dock call past its own runtime limit with the same estimate.
     """
-    if algorithm == "vina":
-        per_ligand = max(120, 30 * max(1, int(exhaustiveness)))
-    else:
-        per_ligand = 120
-    return max(300, math.ceil(per_ligand * num_ligands / max(1, workers)))
+    if co_dock and num_ligands > 1:
+        return co_dock_seconds(num_ligands, algorithm, exhaustiveness)
+    return screening_seconds(num_ligands, workers, algorithm, exhaustiveness)
 
 
 def _after_failed_dock_call(docking_dir: Path, run_id: Optional[str], previous_run_id: Optional[str]) -> None:

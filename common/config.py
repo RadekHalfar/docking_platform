@@ -51,6 +51,13 @@ MCP_HEALTH_RESERVE_THREADS_ENV = "MCP_HEALTH_RESERVE_THREADS"
 MCP_HEALTH_RESERVE_THREADS_DEFAULT = 4
 MCP_HEALTH_RESERVE_THREADS_BOUNDS: Tuple[int, int] = (1, 64)
 
+# The most ligands one co-dock call may place in one Docking box (moldina-runner). Four copies
+# of ATP already overflow a 24 A box, and four is the most PSO copies whose time estimate
+# (common/docking_budget.py) fits the default one-hour tool limit.
+MAX_CO_DOCK_LIGANDS_ENV = "MAX_CO_DOCK_LIGANDS"
+MAX_CO_DOCK_LIGANDS_DEFAULT = 4
+MAX_CO_DOCK_LIGANDS_BOUNDS: Tuple[int, int] = (2, 16)
+
 PORT_BOUNDS: Tuple[int, int] = (1, 65535)
 
 
@@ -71,6 +78,7 @@ class ServerSettings:
     tool_runtime_seconds: int
     tool_threads: int
     health_reserve_threads: int
+    co_dock_ligands: int = MAX_CO_DOCK_LIGANDS_DEFAULT
 
     @property
     def waitress_threads(self) -> int:
@@ -115,6 +123,9 @@ def load_server_settings(environ: Optional[Mapping[str, str]] = None) -> ServerS
             env, MCP_HEALTH_RESERVE_THREADS_ENV, MCP_HEALTH_RESERVE_THREADS_DEFAULT,
             MCP_HEALTH_RESERVE_THREADS_BOUNDS,
         ),
+        co_dock_ligands=_bounded_int(
+            env, MAX_CO_DOCK_LIGANDS_ENV, MAX_CO_DOCK_LIGANDS_DEFAULT, MAX_CO_DOCK_LIGANDS_BOUNDS
+        ),
     )
 
 
@@ -135,3 +146,10 @@ def get_cache_dir() -> str:
 def get_max_tool_runtime_seconds() -> int:
     """Return the per-tool-call timeout, respecting MAX_JOB_RUNTIME_SECONDS override."""
     return _bounded_int(os.environ, MAX_TOOL_RUNTIME_ENV, MAX_TOOL_RUNTIME_DEFAULT, MAX_TOOL_RUNTIME_BOUNDS)
+
+
+def get_max_co_dock_ligands() -> int:
+    """Return the most ligands one co-dock call may hold, respecting MAX_CO_DOCK_LIGANDS."""
+    return _bounded_int(
+        os.environ, MAX_CO_DOCK_LIGANDS_ENV, MAX_CO_DOCK_LIGANDS_DEFAULT, MAX_CO_DOCK_LIGANDS_BOUNDS
+    )

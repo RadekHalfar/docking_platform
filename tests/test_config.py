@@ -1,5 +1,6 @@
 """Tests for common.config — port/cache-dir defaults and env-var overrides."""
 import pytest
+from common import config
 from common.config import (
     CACHE_DIR_DEFAULT,
     SERVICE_DEFAULT_PORTS,
@@ -62,3 +63,17 @@ class TestGetCacheDir:
 
     def test_default_is_relative_path(self):
         assert not CACHE_DIR_DEFAULT.startswith("/")
+
+
+class TestMaxCoDockLigands:
+    def test_the_server_settings_carry_the_checked_cap(self):
+        settings = config.load_server_settings({"MAX_CO_DOCK_LIGANDS": "6"})
+        assert settings.co_dock_ligands == 6
+
+    def test_the_server_settings_default_the_cap(self):
+        assert config.load_server_settings({}).co_dock_ligands == config.MAX_CO_DOCK_LIGANDS_DEFAULT
+
+    def test_a_bad_cap_in_the_environment_is_refused_when_read(self, monkeypatch):
+        monkeypatch.setenv("MAX_CO_DOCK_LIGANDS", "99")
+        with pytest.raises(config.ConfigError, match="MAX_CO_DOCK_LIGANDS"):
+            config.get_max_co_dock_ligands()

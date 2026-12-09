@@ -364,6 +364,11 @@ None.
   named that ligand. It is a pure function beside `workflow_llm_parser.py`, tested by unit tests,
   with EC11's eval unchanged. Alternatives: a larger model (`gemma3:4b` needed 489 s for one
   parse on this host, past the adapter's read timeout) or amending EC11's threshold.
+  *Measured 2026-12-09 after building it:* `gemma3:1b` 9/12 (every copies case passes; the misses
+  are the model dropping HEM, reading the protein `1hsg` as the ligand, and one reply naming no
+  known Step). On the owner's instruction the same 12 cases, through the same parser and
+  `evals/12b/score.py` grading, ran on MetaCentrum's `gemma4` (a scratch script, since the frozen
+  eval only reaches a local Ollama): **12/12**.
 - **Stage 12's frozen checks contradict EC2.** `tests/acceptance/12/` pins the refusal of repeated
   `ligand_ids` (EC9, A13, A16) and `docs/stages/12/acceptance.md` says so in as many words. They are
   the owner's contract, so this stage cannot touch them: the owner types **`/amend-acceptance 12`**

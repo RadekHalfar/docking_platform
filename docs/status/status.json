@@ -3,7 +3,7 @@
   "project": "Molecular Docking Platform",
   "goal": "Turn a plain request — \"dock ATP into 6LU7\" — into a finished docking run with poses you can view, download and compare, from a web page on your own computer. Nothing to install but Docker, no scripting, and every number the platform reports has to be one you could defend in a paper.",
   "nowHappening": "The platform already runs end to end. The current work is a staged rebuild of the parts whose output could not be trusted: first the chemistry (protein and ligand preparation, the docking runner), then the saved state and history, then the internal contracts, security and packaging.",
-  "nextStep": "Stage 12b is built and waits for the owner's test: several copies of one ligand dock together in one box. Next: Stage 13, one interface for the tool services.",
+  "nextStep": "Stage 12b is done: several copies of one ligand, or several different ligands, can be docked together in one box. Next: Stage 13, one interface for the tool services.",
   "groups": [
     {
       "id": "chem",
@@ -279,7 +279,7 @@
       "id": "12b",
       "group": "struct",
       "title": "Dock several copies of one ligand together",
-      "status": "progress",
+      "status": "done",
       "plain": "Asking for \"two ATP\" now docks both copies together in one box, in one docking run, and reports one affinity for the pair. That number belongs to the pair, not to one molecule, so the results label it (\"ATP ×2, co-docked\") and comparing it with ordinary single-ligand runs shows a warning. Co-docking happens only when asked for: a chat request with a count or the word \"together\", or a tick box on the web page. Copies are capped (four by default) and a run that could not finish within the time limit is refused before it starts.",
       "testSummary": "Ask for two ATP in 6LU7: the run docks them together and shows one labelled result with both molecules in each pose.",
       "steps": [
@@ -287,7 +287,8 @@
         "In Results there is one row, \"ATP ×2, co-docked\", with one affinity; the pose viewer shows two ATP molecules per pose.",
         "Compare it with an earlier single-ATP job on 6LU7: a warning says the affinities are not comparable.",
         "The exact checks are in `docs/stages/12b/acceptance.md`."
-      ]
+      ],
+      "date": "2026-12-09"
     },
     {
       "id": "13",

@@ -1,6 +1,6 @@
 # Stage 12 — C2: LLM-boundary validation and parser hardening
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Acceptance amended 2026-12-09: a repeated ligand ID is refused in a run that does **not** ask to
 co-dock, so Stage 12b can make copies dock together (EC9 and EC11 above; the owner typed
@@ -342,6 +342,21 @@ cbd8a72 fix(llm): accept a command split only with the user's own words
 fda525a fix(llm): check the shape of an LLM reply at the boundary
 ```
 Status: AWAITING ACCEPTANCE
+
+### Re-close 2026-12-09 (after the acceptance amendment; brief, owner's choice)
+No code changed since acceptance: `git diff --name-only stage-12-done..HEAD` outside `docs/` and
+`tests/acceptance/` lists only Stage 12b's design files (`evals/12b/`, `tests/characterization/12b/`).
+The only change to Stage 12's spec files is the recorded amendment `6e8e0f5`.
+- Spec tests: `tests/acceptance/12` 548 passed; `tests/characterization/12` 78 passed.
+- Full host tier: `167 failed, 5632 passed, 128 skipped, 117 deselected in 973.18s`. All 167 failures
+  are in `tests/acceptance/12b` (run alone: `167 failed, 37 passed, 2 skipped, 6 deselected`), Stage
+  12b's checks for work not yet built; nothing outside 12b failed.
+- Lint, import-linter, gitleaks pre-commit: passed. `gitleaks detect --log-opts=stage-12-start..HEAD`:
+  no leaks found.
+- Not re-run, by the owner's choice: mutation testing, the GUI, chemistry and Docker tiers, the
+  manual run sheet and the real-data example. None of their code has changed since the 2026-12-08 close above.
+- Unfixed issues: none new. Note: the status page's plain text for Stage 12 says the same ligand twice
+  is refused; once 12b is built that holds only when co-docking is not asked for. Stage 12b's close should update it.
 
 ## Acceptance findings
 Accepted 2026-12-08 (owner, `/accept-stage 12 accepted`, no findings).

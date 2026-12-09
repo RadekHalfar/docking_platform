@@ -1,6 +1,6 @@
 # Stage 12 — C2: LLM-boundary validation and parser hardening
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-09)
 
 Acceptance amended 2026-12-09: a repeated ligand ID is refused in a run that does **not** ask to
 co-dock, so Stage 12b can make copies dock together (EC9 and EC11 above; the owner typed
@@ -360,6 +360,8 @@ The only change to Stage 12's spec files is the recorded amendment `6e8e0f5`.
 
 ## Acceptance findings
 Accepted 2026-12-08 (owner, `/accept-stage 12 accepted`, no findings).
+Accepted 2026-12-09 after the acceptance amendment (owner, `/accept-stage 12 accepted`, no findings).
+The `stage-12-done` tag stays on its 2026-12-08 commit, because no code changed after it.
 
 ## Delivered
 LLM output was checked at the boundary: a reply without a usable `services` or `parameters` raised

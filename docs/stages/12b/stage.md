@@ -384,17 +384,16 @@ None.
   `common/batch_status.py`'s rule and GLOSSARY's **Partial** entry all say a docking call with no
   ligands reports *ok* — that branch is dead code. No caller reaches it (Step 1 and both front ends
   refuse a run with no ligand), so it is low. Pinned as-found in
-  `tests/characterization/12b/test_12b_screening_unchanged.py`. It belongs in the issue tracker as
-  `.scratch/stage12b-findings/issues/01`, which the playbook's guardrail will not let me commit
-  before approval: it is filed with this stage's first commit after `/approve-stage 12b`. Either
+  `tests/characterization/12b/test_12b_screening_unchanged.py`. Filed as
+  `.scratch/stage12b-findings/issues/01-a-docking-call-with-no-ligands-raises-instead-of-reporting-ok.md`. Either
   return the promised `ok` result or delete the branch and say so in the contract — Stage 14
   assembles that contract and is the natural place to settle it.
 - **Seen once, not reproducible** (G4): in the full host run of Stage 12's amendment,
   `tests/test_save_bundle.py::test_save_bundle_overwrite_with_narrower_scope_drops_stale_artifacts`
   failed with `save_results_bundle(..., overwrite=True)` returning no bundle path; it passed in that
   file alone (57), in a mixed run (278) and in the whole non-spec suite (2677). Reads like a Windows
-  directory-replace flake in the overwrite path, which this stage does not touch. Filed with this
-  stage's first commit after approval, beside the empty-ligand-list finding above.
+  directory-replace flake in the overwrite path, which this stage does not touch. Filed as
+  `.scratch/stage12b-findings/issues/02-a-save-bundle-overwrite-returned-no-path-once.md`.
 - Open question for the owner at approval: the cap's default of 4 and the assembly id's spelling
   (`complex_2xATP`) are agent choices — both are checked-in config and a naming rule, cheap to
   change now and awkward after saved bundles exist.

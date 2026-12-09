@@ -1,6 +1,6 @@
 # Stage 12 — C2: LLM-boundary validation and parser hardening
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 
 Acceptance amended 2026-12-09: a repeated ligand ID is refused in a run that does **not** ask to
 co-dock, so Stage 12b can make copies dock together (EC9 and EC11 above; the owner typed
@@ -11,6 +11,9 @@ set is green on today's code (548 + 78 checks); it was accepted on 2026-12-08 an
 AWAITING APPROVAL only because the checks are unfrozen until the owner re-approves it.
 
 Design approved 2026-12-08
+
+Re-approved 2026-12-09 after the acceptance amendment (owner, `/approve-stage 12`); the checks are
+frozen again. No design change; nothing to build unless the refrozen set is red on today's code.
 
 Kind: **defect** · Module: M2 (and its callers in M3) · Closes: R0-18, R0-20, R0-21, R0-58, R0-59,
 R0-62, R0-64 (`.scratch/r0-baseline/issues/05-stage-c-ports-and-contracts.md`), R3-17, R3-49

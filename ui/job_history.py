@@ -50,6 +50,18 @@ _entry_cache: Dict[str, Tuple[Tuple[int, int], Optional[Tuple[str, Dict[str, Any
 _entry_cache_lock = threading.Lock()
 
 
+def _ligands_docked(dock_results: Any) -> int:
+    """How many ligands a finished run docked: a co-docked assembly entry stands for every
+    copy in it, so it counts its ``ligand_ids``, not itself."""
+    if not isinstance(dock_results, list):
+        return 0
+    total = 0
+    for entry in dock_results:
+        copies = entry.get("ligand_ids") if isinstance(entry, dict) else None
+        total += len(copies) if isinstance(copies, list) and copies else 1
+    return total
+
+
 def _object(value: Any) -> Dict[str, Any]:
     """*value* when it is a JSON object, else ``{}`` (a null or mistyped field reads as empty)."""
     return value if isinstance(value, dict) else {}
@@ -80,7 +92,7 @@ def _listing_entry(results_file: Path) -> Optional[Tuple[str, Dict[str, Any]]]:
     if status == "completed":
         kind = "completed"
         dock_results = _object(steps.get("dock")).get("results")
-        extra: Dict[str, Any] = {"ligand_count": len(dock_results) if isinstance(dock_results, list) else 0}
+        extra: Dict[str, Any] = {"ligand_count": _ligands_docked(dock_results)}
     elif status in _FAILED_STATUSES:
         kind = "failed"
         errors = data.get("errors")

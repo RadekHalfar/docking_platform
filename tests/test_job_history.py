@@ -64,6 +64,20 @@ class TestListCompletedJobs:
         assert by_id["job_a"]["ligand_count"] == 1
         assert by_id["job_b"]["ligand_count"] == 2
 
+    def test_a_co_docked_job_counts_its_copies(self, tmp_path):
+        """One assembly entry stands for every copy in it, so the Sessions list says how many
+        ligands were docked, not how many entries the run wrote."""
+        _write_workflow_results(
+            tmp_path / "job_c",
+            protein_path="/app/orchestrator_output/job_c/downloads/6LU7.pdb",
+            dock_results=[{"ligand_id": "complex_2xATP", "ligand_ids": ["ATP", "ATP"],
+                           "affinity_scope": "assembly", "best_affinity": -6.0}],
+        )
+
+        jobs = {j["job_id"]: j for j in list_completed_jobs(str(tmp_path))}
+
+        assert jobs["job_c"]["ligand_count"] == 2
+
     def test_excludes_failed_jobs(self, tmp_path):
         _write_workflow_results(tmp_path / "job_ok", status="completed")
         _write_workflow_results(tmp_path / "job_bad", status="failed")

@@ -79,8 +79,10 @@ def _repeated(ligand_ids: List[str]) -> List[str]:
 
 def resolve_sources(params: Mapping[str, Any]) -> RunSources:
     """The sources set in *params*. Raises SourceError when they contradict
-    each other or name one ligand twice; whether a source is there and valid
-    is WorkflowParser's concern."""
+    each other, when a ligand folder is to be co-docked, or when one ligand is
+    named twice without ``co_dock`` (a co-dock call docks each repeat as one
+    more copy). Whether a source is there and valid is WorkflowParser's
+    concern."""
     given = {key: value for key in SOURCE_KEYS if (value := _value(params, key)) is not None}
 
     for kind, key in (("Protein", "protein_id"), ("Ligands", "ligand_folder")):
@@ -89,9 +91,21 @@ def resolve_sources(params: Mapping[str, Any]) -> RunSources:
             keys = (key, *others)
             raise SourceError(kind, f"both {' and '.join(_named(k, given[k]) for k in keys)} are given; use one.", keys)
 
-    repeated = _repeated(given.get("ligand_ids", []))
+    co_dock = params.get("co_dock") is True
+    if co_dock and "ligand_folder" in given:
+        raise SourceError(
+            "Ligands",
+            "a ligand folder cannot be co-docked; co-dock ligand IDs or files, or switch co-dock off.",
+            ("ligand_folder", "co_dock"),
+        )
+
+    repeated = [] if co_dock else _repeated(given.get("ligand_ids", []))
     if repeated:
-        each = "is given more than once; give it once." if len(repeated) == 1 else "are given more than once; give each once."
+        each = (
+            "is given more than once; switch co-dock on to dock copies together, or give it once."
+            if len(repeated) == 1 else
+            "are given more than once; switch co-dock on to dock copies together, or give each once."
+        )
         raise SourceError("Ligands", f"{', '.join(repeated)} {each}", ("ligand_ids",))
 
     return RunSources(**given)

@@ -101,10 +101,10 @@ def test_a_ligand_given_twice_is_refused_but_still_shown(state):
     with pytest.raises(FormError) as raised:
         form.run_source(state)
 
-    assert str(raised.value) == "Ligands: ATP is given more than once; give it once."
+    assert str(raised.value) == "Ligands: ATP is given more than once; switch co-dock on to dock copies together, or give it once."
     summary = form.params_summary(state)
     assert _summary_line(summary, "Protein") == "6lu7"
-    assert _summary_line(summary, "Ligands") == "⚠️ ATP is given more than once; give it once."
+    assert _summary_line(summary, "Ligands") == "⚠️ ATP is given more than once; switch co-dock on to dock copies together, or give it once."
     assert form.mode_for_source({"protein_id": "6lu7", "ligand_ids": ["ATP", "ATP"]}) == "rcsb"
 
 

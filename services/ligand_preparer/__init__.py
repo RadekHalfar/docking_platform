@@ -835,10 +835,11 @@ class LigandPreparer:
         """Refuse to write *pdbqt_path* if another input of the same batch
         already produced it.
 
-        Revisit (R1-28, docs/reviews/R1-2026-12-03.md): the receptor batch renames a
-        colliding output to `__<n>` with a warning (`protein_preparer.naming`); this one
-        refuses. Fix: pick one policy and allocate the outputs up front. Trigger: the next
-        change to ligand output naming.
+        The receptor batch renames a colliding output to `__<n>` with a warning
+        (`protein_preparer.naming`); this one refuses, on purpose: the Workflow allocates
+        ligand ids up front (``allocate_ligand_inputs``), and copies of one ligand share one
+        input, which ``prepare_ligands`` prepares once, so only two *different* inputs can
+        reach here with one id -- and docking them under one name would mix them up.
 
         Prepared files are named after the input's
         stem, so x.sdf and x.pdbqt (common in a folder that keeps both)
@@ -1040,7 +1041,9 @@ class LigandPreparer:
 
         This is the main tool method exposed via MCP. A single input path
         pointing at a multi-molecule SDF file expands into multiple prepared
-        ligands — see prepare_ligands_from_file().
+        ligands — see prepare_ligands_from_file(). A path given more than
+        once (copies of a ligand, to be co-docked) is prepared once: the
+        copies share its prepared file, and ``total`` counts it once.
 
         Args:
             ligand_paths: List of paths to ligand files
@@ -1054,6 +1057,7 @@ class LigandPreparer:
             Dictionary with preparation results
         """
         ensure_directory(output_dir)
+        ligand_paths = list(dict.fromkeys(ligand_paths))
 
         prepared_ligands = []
         errors = []

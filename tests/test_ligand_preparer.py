@@ -932,3 +932,14 @@ def test_same_named_sdf_and_pdbqt_do_not_overwrite_each_other(preparer, tmp_path
     assert "would overwrite the prepared ligand" in result["errors"][0]["error"]
     # The first ligand's prepared file is the one on disk.
     assert (out_dir / "lig.pdbqt").read_text() != LIGAND_PDBQT
+
+
+def test_the_same_input_twice_is_prepared_once(preparer, fixtures_dir, tmp_path):
+    """Copies of a ligand share one prepared file: a repeated input is prepared once."""
+    source = str(fixtures_dir / "benzene.sdf")
+
+    result = preparer.prepare_ligands([source, source], str(tmp_path / "out"))
+
+    assert result["errors"] == [] and result["status"] == "ok"
+    assert [entry["input_path"] for entry in result["prepared_ligands"]] == [source]
+    assert result["total"] == 1

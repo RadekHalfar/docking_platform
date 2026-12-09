@@ -34,7 +34,7 @@ from common.path_utils import to_container_path
 from common.utils import ensure_shared_directory, sanitize_filename
 from services.llm_orchestrator.job_comparator import preparation_of_job
 from services.llm_orchestrator.run_sources import resolve_sources
-from services.llm_orchestrator.step_outcome import RunVerdict, interpret_step, run_outcome
+from services.llm_orchestrator.step_outcome import RunVerdict, dock_entry_label, interpret_step, run_outcome
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, get_service_urls_from_env
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
 
@@ -134,6 +134,17 @@ def prepared_per_copy(ligand_files: Sequence[str], prepared_entries: Sequence[Ma
     for entry in entries:
         by_input.setdefault(entry["input_path"], []).append(entry["pdbqt_path"])
     return [path for ligand_file in ligand_files for path in by_input.get(ligand_file, [])]
+
+
+def dock_summary(docking_result: Mapping[str, Any]) -> str:
+    """The dock Step's closing line; a co-docked run names its assembly by its copies."""
+    summary = f"Docking completed: {docking_result.get('successful', 0)} successful"
+    if docking_result.get("co_dock"):
+        labels = [dock_entry_label(entry) for entry in docking_result.get("results") or []
+                  if isinstance(entry, Mapping)]
+        if labels:
+            summary += f" ({'; '.join(labels)})"
+    return summary
 
 
 @dataclass(frozen=True)
@@ -827,10 +838,7 @@ class WorkflowOrchestrator:
 
                     # Store docking results
                     self.workflow_state["docking_results"] = docking_result
-                    self._report_step(
-                        "dock", docking_result,
-                        f"Docking completed: {docking_result.get('successful', 0)} successful", job_dir,
-                    )
+                    self._report_step("dock", docking_result, dock_summary(docking_result), job_dir)
                     if self.verbosity == VERBOSITY_NORMAL:
                         logger.info(f"\u2705 Docking completed: {docking_result.get('successful', 0)} successful")
                     _log_step_done(

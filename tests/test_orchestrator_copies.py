@@ -44,3 +44,20 @@ def test_entries_without_an_input_path_are_kept_in_order():
     entries = [{"pdbqt_path": "/p/a.pdbqt"}, {"pdbqt_path": "/p/b.pdbqt"}, {"pdbqt_path": None}]
 
     assert prepared_per_copy(["/d/a.sdf", "/d/b.sdf"], entries) == ["/p/a.pdbqt", "/p/b.pdbqt"]
+
+
+def test_a_co_dock_summary_names_the_assembly():
+    from services.llm_orchestrator.orchestrator import dock_summary
+
+    result = {"successful": 1, "co_dock": True, "results": [
+        {"ligand_id": "complex_2xATP", "affinity_scope": "assembly", "ligand_ids": ["ATP", "ATP"]}]}
+
+    assert dock_summary(result) == "Docking completed: 1 successful (ATP ×2, co-docked)"
+
+
+def test_a_screening_summary_is_unchanged():
+    from services.llm_orchestrator.orchestrator import dock_summary
+
+    result = {"successful": 2, "results": [{"ligand_id": "ATP"}, {"ligand_id": "HEM"}]}
+
+    assert dock_summary(result) == "Docking completed: 2 successful"

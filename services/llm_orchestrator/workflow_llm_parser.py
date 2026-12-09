@@ -54,6 +54,7 @@ Extract the following:
    - docking_algorithm ("moldina" = Moldina PSO, the default, or "vina" = AutoDock Vina Monte Carlo).
      ONLY set this when the user names an algorithm (vina, autodock vina, monte carlo, moldina, PSO);
      otherwise omit it.
+   - co_dock (true or false): whether every ligand is docked together in one box at once.
    - Include ph, exhaustiveness, cpu and population ONLY when the user states a value for them;
      otherwise omit them (their defaults are filled in later).
 
@@ -63,12 +64,24 @@ CRITICAL RULE FOR LIGAND_IDS:
 - If user says "dock protein and two WWO ligands", you MUST output: ["WWO", "WWO"]
 - The array must contain the EXACT number of copies specified by the user!
 
+CRITICAL RULE FOR CO_DOCK:
+- Set "co_dock": true when the user asks for copies of one ligand (a count above one, "two",
+  "a pair of", "copies of", "2 X molecules"), or asks for ligands together, in one box, at once,
+  or says co-dock. Every ligand of that request is then docked together, in one box.
+- Set "co_dock": false for one ligand, for a list of different ligands with no word asking for
+  them together, for "each on its own" or "separately", for screening, and for a ligand_folder
+  (a folder is never co-docked).
+- co_dock never changes ligand_ids: the copies are still written out, ["WWO", "WWO"].
+
 Correct Examples:
-User: "Dock 6lu7 with ATP" -> ligand_ids: ["ATP"], services: ["get_input_files", "prepare_ligands", "prepare_protein", "dock"]
-User: "Dock protein with two WWO ligands" -> ligand_ids: ["WWO", "WWO"]
-User: "Dock 5ogo and two WWO ligands" -> ligand_ids: ["WWO", "WWO"]
-User: "Use three ATP molecules" -> ligand_ids: ["ATP", "ATP", "ATP"]
-User: "Dock with ATP and two HEM" -> ligand_ids: ["ATP", "HEM", "HEM"]
+User: "Dock 6lu7 with ATP" -> ligand_ids: ["ATP"], co_dock: false, services: ["get_input_files", "prepare_ligands", "prepare_protein", "dock"]
+User: "Dock protein with two WWO ligands" -> ligand_ids: ["WWO", "WWO"], co_dock: true
+User: "Dock 5ogo and two WWO ligands" -> ligand_ids: ["WWO", "WWO"], co_dock: true
+User: "Use three NAD molecules" -> ligand_ids: ["NAD", "NAD", "NAD"], co_dock: true
+User: "Dock with NAD and two WWO" -> ligand_ids: ["NAD", "WWO", "WWO"], co_dock: true
+User: "Dock NAD and WWO together into 5ogo" -> ligand_ids: ["NAD", "WWO"], co_dock: true
+User: "Dock NAD and WWO into 5ogo" -> ligand_ids: ["NAD", "WWO"], co_dock: false
+User: "Screen NAD, WWO and FAD against 5ogo" -> ligand_ids: ["NAD", "WWO", "FAD"], co_dock: false
 User: "Dock and create visualization" -> services: ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"]
 User: "Dock with ATP and render image" -> services: ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"]
 User: "Dock and show results" -> services: ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"]
@@ -79,6 +92,8 @@ User: "Dock 6lu7 with ATP using vina" -> ligand_ids: ["ATP"], docking_algorithm:
 Wrong Examples (DO NOT DO THIS):
 User: "Dock with two WWO ligands" -> ligand_ids: ["WWO"] WRONG! Should be ["WWO", "WWO"]
 User: "Use three ATP" -> ligand_ids: ["ATP"] WRONG! Should be ["ATP", "ATP", "ATP"]
+User: "Dock with two WWO ligands" -> co_dock: false WRONG! Copies are docked together: co_dock: true
+User: "Dock 6lu7 with every ligand in /data/ligands together" -> co_dock: true WRONG! A folder is never co-docked: co_dock: false
 User: "Dock against all ligands in /data/ligands" -> ligand_ids: ["all ligands in /data/ligands"] WRONG! Should be ligand_folder: "/data/ligands"
 
 CRITICAL RULE FOR CENTER AND BOX_SIZE:
@@ -92,6 +107,7 @@ Example 1 — center and box_size both explicitly given by the user:
   "parameters": {
     "protein_id": "5ogo",
     "ligand_ids": ["WWO", "WWO"],
+    "co_dock": true,
     "center": [16.0, 9.0, 12.0],
     "box_size": [24.0, 28.0, 32.0]
   },
@@ -164,6 +180,10 @@ def _is_number_or_string(value: Any) -> bool:
     return isinstance(value, (int, float, str)) and not isinstance(value, bool)
 
 
+def _is_bool(value: Any) -> bool:
+    return isinstance(value, bool)
+
+
 _PARAMETER_SHAPES: Dict[str, Callable[[Any], bool]] = {
     **dict.fromkeys(("protein_id", "protein_file", "ligand_folder", "docking_algorithm"), _is_text),
     **dict.fromkeys(("ligand_ids", "ligand_files"), _is_text_list),
@@ -171,6 +191,7 @@ _PARAMETER_SHAPES: Dict[str, Callable[[Any], bool]] = {
     **dict.fromkeys(
         ("ph", "exhaustiveness", "cpu", "population", "num_modes", "energy_range"), _is_number_or_string
     ),
+    "co_dock": _is_bool,
 }
 
 
@@ -270,19 +291,27 @@ Rules:
    - "remove"/"drop"/"take out" -> remove the specified number of matching entries from the current list.
    - Preserve exact multiplicity: "two ATP" means two entries, "three HEM" means three entries.
    - If ligands are not mentioned at all in this message, OMIT "ligand_ids" from "parameters".
-4. Never invent, guess, or default center/box_size — only include them if explicit numeric [x, y, z] values
+4. co_dock (true/false) docks every ligand together in one box. Include "co_dock": true when this message
+   asks for copies of a ligand ("two ATP", "one more ATP" making two) or for ligands together / in one box;
+   include "co_dock": false when it asks to dock them separately or each on its own. Otherwise omit it.
+   A folder of ligands is never co-docked.
+5. Never invent, guess, or default center/box_size — only include them if explicit numeric [x, y, z] values
    are stated in this message.
-5. Do not add explanations, only return the JSON.
+6. Do not add explanations, only return the JSON.
 
 Examples:
 
 Current ligand_ids: ["ATP"]
 Message: "can you add one atp ligand?"
-Output: {"services_add": [], "parameters": {"ligand_ids": ["ATP", "ATP"]}}
+Output: {"services_add": [], "parameters": {"ligand_ids": ["ATP", "ATP"], "co_dock": true}}
 
 Current ligand_ids: ["ATP"]
 Message: "also add two HEM"
-Output: {"services_add": [], "parameters": {"ligand_ids": ["ATP", "HEM", "HEM"]}}
+Output: {"services_add": [], "parameters": {"ligand_ids": ["ATP", "HEM", "HEM"], "co_dock": true}}
+
+Current ligand_ids: ["ATP", "HEM"]
+Message: "dock them separately"
+Output: {"services_add": [], "parameters": {"co_dock": false}}
 
 Current ligand_ids: ["ATP", "ATP"]
 Message: "remove one ATP"
@@ -413,7 +442,7 @@ def extract_updates_with_llm(
         "Rules:\n"
         "1. Update only values that are explicitly supported by the user answer.\n"
         "2. Prefer the target parameter. Do not modify unrelated fields unless the user answer clearly provides them too.\n"
-        "3. Allowed fields only: protein_id, ligand_ids, center, box_size, ph, exhaustiveness, cpu, population, num_modes, energy_range, docking_algorithm.\n"
+        "3. Allowed fields only: protein_id, ligand_ids, center, box_size, ph, exhaustiveness, cpu, population, num_modes, energy_range, docking_algorithm, co_dock.\n"
         "4. Never infer missing scientific values from defaults, prior examples, or typical practice.\n"
         '5. If the user answer is ambiguous, partial, contradictory, or not machine-usable, return {"parameter_updates": {}}.\n'
         "6. Keep existing workflow capabilities intact: do not invent new services or new parameter names.\n"
@@ -424,7 +453,8 @@ def extract_updates_with_llm(
         '- Count words must be expanded when explicit, e.g. one/two/three ATP -> ["ATP"], ["ATP", "ATP"], ["ATP", "ATP", "ATP"].\n'
         '- center and box_size: JSON array of exactly 3 numbers, extracted from forms like "10,20,30" or "[10, 20, 30]".\n'
         "- Numeric scalar fields must be returned as numbers, not strings.\n"
-        '- docking_algorithm: exactly "moldina" (Moldina PSO) or "vina" (AutoDock Vina Monte Carlo).\n\n'
+        '- docking_algorithm: exactly "moldina" (Moldina PSO) or "vina" (AutoDock Vina Monte Carlo).\n'
+        "- co_dock: true or false; true only when the answer asks for copies of a ligand or for ligands docked together in one box.\n\n"
         "Examples:\n"
         "User answer: 6lu7\n"
         'Output: {"parameter_updates": {"protein_id": "6lu7"}}\n\n'
@@ -471,7 +501,8 @@ _INTENT_CLASSIFIER_SYSTEM = (
     "The session already has a running job. Classify the user's intent to exactly one of these values:\n"
     "- new_workflow: user wants to start a completely new workflow or switch to a different protein/job\n"
     "- search_ligand: user wants to search ligand candidates by common name before choosing one\n"
-    "- update_parameters: user wants to change one or more docking parameters (ligand, center, box size, etc.)\n"
+    "- update_parameters: user wants to change one or more docking parameters (ligand, center, box size, "
+    "co_dock -- docking copies of a ligand or several ligands together in one box, or separately again -- etc.)\n"
     "- rerun_steps: user explicitly asks to rerun a docking or preparation step\n"
     "- show_state: user wants to inspect current active job parameters or status\n"
     "- show_history: user wants to see the list of saved revisions or parameter history\n"
@@ -494,8 +525,10 @@ _EXTRACT_PARAM_UPDATES_FROM_COMMAND_SYSTEM = (
     'Return JSON only with this exact shape: {"parameter_updates": {...}}. '
     "Never include markdown, explanations, comments, or code fences. "
     'Do not invent values. If the command is ambiguous or unrelated, return {"parameter_updates": {}}. '
-    "Allowed fields only: protein_id, ligand_ids, center, box_size, ph, exhaustiveness, cpu, population, num_modes, energy_range, docking_algorithm. "
+    "Allowed fields only: protein_id, ligand_ids, center, box_size, ph, exhaustiveness, cpu, population, num_modes, energy_range, docking_algorithm, co_dock. "
     "ligand_ids must be a JSON array of strings. "
+    "co_dock is true or false: true docks every ligand together in one box (copies of a ligand, or ligands asked for together); "
+    "false docks each on its own. Include it only when the command asks for one of the two; a ligand folder is never co-docked. "
     'docking_algorithm must be exactly "moldina" (Moldina PSO) or "vina" (AutoDock Vina Monte Carlo). '
     "center and box_size must be JSON arrays of exactly 3 numbers. "
     "Preserve multiplicity when counts are stated: 'two ATP' → [\"ATP\",\"ATP\"], 'three HEM' → [\"HEM\",\"HEM\",\"HEM\"]. "
@@ -505,7 +538,9 @@ _EXTRACT_PARAM_UPDATES_FROM_COMMAND_SYSTEM = (
     "Command: set center to 10, 20, 30\n"
     'Output: {"parameter_updates": {"center": [10.0, 20.0, 30.0]}}\n\n'
     "Command: use two ATP ligands\n"
-    'Output: {"parameter_updates": {"ligand_ids": ["ATP", "ATP"]}}\n\n'
+    'Output: {"parameter_updates": {"ligand_ids": ["ATP", "ATP"], "co_dock": true}}\n\n'
+    "Command: dock the ligands separately\n"
+    'Output: {"parameter_updates": {"co_dock": false}}\n\n'
     "Command: set the docking algorithm to autodock vina\n"
     'Output: {"parameter_updates": {"docking_algorithm": "vina"}}\n\n'
     "Command: save results as hem_trial\n"
@@ -898,7 +933,7 @@ def extract_updates_from_command_with_llm(
         "Extract all workflow parameter updates from this command:\n\n"
         f"{user_input}\n\n"
         "Allowed fields: protein_id, ligand_ids, center, box_size, "
-        "ph, exhaustiveness, cpu, population, num_modes, energy_range, docking_algorithm."
+        "ph, exhaustiveness, cpu, population, num_modes, energy_range, docking_algorithm, co_dock."
     )
     try:
         raw = llm_client.generate(prompt, system=_EXTRACT_PARAM_UPDATES_FROM_COMMAND_SYSTEM, temperature=0.1)

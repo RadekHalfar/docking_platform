@@ -321,5 +321,7 @@ class WorkflowParser:
             lines.append(f"  Exhaustiveness: {params['exhaustiveness']}")
         if "cpu" in params:
             lines.append(f"  CPUs: {params['cpu']}")
+        if params.get("co_dock") is True:
+            lines.append("  Co-dock: every ligand together in one box")
         
         return "\n".join(lines)

@@ -545,6 +545,14 @@ class TestDockingAlgorithmParameter:
         parser, _ = self._validate(docking_algorithm="vina")
         assert "Docking Algorithm: vina" in parser.get_workflow_summary()
 
+    def test_summary_says_copies_dock_together(self):
+        parser, _ = self._validate(ligand_ids=["ATP", "ATP"], co_dock=True)
+        assert "Co-dock: every ligand together in one box" in parser.get_workflow_summary()
+
+    def test_summary_of_a_screening_run_does_not_mention_co_dock(self):
+        parser, _ = self._validate(co_dock=False)
+        assert "Co-dock" not in parser.get_workflow_summary()
+
     @pytest.mark.parametrize("params_extra,expected", [({}, "moldina"), ({"docking_algorithm": "vina"}, "vina")])
     def test_orchestrator_passes_algorithm_to_run_docking(self, tmp_path, params_extra, expected):
         state_manager, params = _dock_ready_session(tmp_path, "algo_job", ligands=["A"], **params_extra)

@@ -172,3 +172,28 @@ def run_outcome(results: Optional[Mapping[str, Any]], error: Optional[str] = Non
         return RunOutcome(RunVerdict.FAILED, notes, listed or ("unknown error",))
     why = "the run ended without a result." if results is None else f"the run ended with status {status!r}."
     return RunOutcome(RunVerdict.FAILED, notes, (why,))
+
+
+def copies_text(ligand_ids: Any) -> Optional[str]:
+    """The ligands of a co-docked assembly in words -- each once, in first-appearance order,
+    a repeated one with its count: ``"ATP ×2"``, ``"HEM, ATP ×2"``. None when *ligand_ids* is
+    not a non-empty list."""
+    if not isinstance(ligand_ids, list) or not ligand_ids:
+        return None
+    counts: dict = {}
+    for ligand in ligand_ids:
+        counts[str(ligand)] = counts.get(str(ligand), 0) + 1
+    return ", ".join(ligand if n == 1 else f"{ligand} ×{n}" for ligand, n in counts.items())
+
+
+def dock_entry_label(entry: Mapping[str, Any]) -> str:
+    """How a dock result entry is named to a reader: its ``ligand_id`` for one ligand, and the
+    copies it holds for a co-docked assembly (``"ATP ×2, co-docked"``), built from the entry's
+    own ``ligand_ids`` -- the one place this wording lives, for the Results view, the step
+    summary and the Comparison warning."""
+    if entry.get("affinity_scope") == "assembly":
+        copies = copies_text(entry.get("ligand_ids"))
+        if copies is not None:
+            return f"{copies}, co-docked"
+    ligand_id = entry.get("ligand_id")
+    return "" if ligand_id is None else str(ligand_id)

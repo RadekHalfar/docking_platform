@@ -32,6 +32,7 @@ from ui.core.sessions import load_workflow_results
 from ui.results import (
     build_comparison_html,
     comparison_preparation_warning,
+    comparison_scope_warning,
     make_affinity_chart_figure,
 )
 from ui_nice.controller import PageController
@@ -284,7 +285,7 @@ class ResultsView:
                     self.ligand_grid = ui.aggrid(
                         _grid_options(
                             [
-                                {"field": "ligand", "headerName": "Ligand"},
+                                {"field": "label", "headerName": "Ligand"},
                                 {"field": "best", "headerName": "Best (kcal/mol)", "sort": "asc"},
                                 {"field": "poses", "headerName": "Poses"},
                                 {"field": "shown", "headerName": "Shown pose"},
@@ -359,6 +360,7 @@ class ResultsView:
             count = len(records.get(ligand, []))
             rows.append({
                 "ligand": ligand,
+                "label": results_view.dock_entry_label(entry),
                 "best": entry.get("best_affinity"),
                 "poses": count,
                 "shown": (
@@ -388,7 +390,11 @@ class ResultsView:
         if self.pose_caption is None:
             return
         ligand = self._pose_ligand
-        self.pose_caption.set_text(f"Poses of {ligand}" if ligand else "No poses to show")
+        if not ligand:
+            self.pose_caption.set_text("No poses to show")
+            return
+        entry = results_view.dock_results_by_ligand(self._shown.result).get(ligand) or {"ligand_id": ligand}
+        self.pose_caption.set_text(f"Poses of {results_view.dock_entry_label(entry)}")
 
     def _redraw_poses(self) -> None:
         # NOTE (known limitation): a pose or ligand click re-sends every ligand's shown pose
@@ -578,6 +584,9 @@ class ResultsView:
                 warning = comparison_preparation_warning(comparison)
                 if warning:
                     ui.label(warning).classes("text-warning").mark("compare-version-warning")
+                scope = comparison_scope_warning(comparison)
+                if scope:
+                    ui.label(scope).classes("text-warning").mark("compare-scope-warning")
                 # What the Comparison left out because it could not read it.
                 for omission in comparison.get("warnings") or []:
                     ui.label(omission).classes("text-warning").mark("compare-omission")

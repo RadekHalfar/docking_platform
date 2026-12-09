@@ -52,7 +52,7 @@ from services.llm_orchestrator.interactive_session import (
     save_session_results,
     start_job,
 )
-from services.llm_orchestrator.job_comparator import preparation_warning
+from services.llm_orchestrator.job_comparator import preparation_warning, scope_warning
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, VERBOSITY_NORMAL, VERBOSITY_MCP_DEMO
 from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, docking_algorithm_label, normalize_docking_algorithm
@@ -1049,6 +1049,9 @@ def _run_compare_command(argv: List[str]) -> int:
     prepared_differently = preparation_warning(comparison)
     if prepared_differently:
         print(prepared_differently)
+    co_docked = scope_warning(comparison)
+    if co_docked:
+        print(co_docked)
     return 0
 
 

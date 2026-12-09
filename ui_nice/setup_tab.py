@@ -44,6 +44,11 @@ VINA_CPU_CAPTION = (
     "ligand never exceeds the docking service's CPU limit."
 )
 PSO_CPU_CAPTION = "Moldina (PSO) uses 1 CPU per ligand and ignores Exhaustiveness."
+CO_DOCK_LABEL = "Dock all ligands together in one box (co-dock)"
+CO_DOCK_CAPTION = (
+    "One docking of every ligand at once; repeat a ligand ID for each copy. The affinity is the "
+    "assembly's, not one ligand's. Not for a ligand folder."
+)
 STOP_REQUESTED = "Stop requested — stopping (docking halts within a few seconds)..."
 
 _CENTER_FIELDS = (("param_center_x", "Center X"), ("param_center_y", "Center Y"), ("param_center_z", "Center Z"))
@@ -146,6 +151,13 @@ class SetupView:
                        placeholder="e.g. ATP, HEM, ADP", commit=form.commit_ligand_ids).classes("w-full")
             self._ligand_upload("upload-mixed-ligands", folder_mode=False)
             self.mixed_ligand_row = self._ligand_caption_row()
+
+        # Every input mode: a ligand folder with it ticked is refused by the source rule.
+        self.co_dock = ui.checkbox(
+            CO_DOCK_LABEL, value=bool(self.state.form.get("param_co_dock")), on_change=self._on_co_dock,
+        )
+        self._register("param_co_dock", self.co_dock)
+        ui.label(CO_DOCK_CAPTION).classes("text-caption text-grey-7")
 
     def _protein_upload(self, marker: str) -> ui.upload:
         return ui.upload(
@@ -441,6 +453,11 @@ class SetupView:
         self.state.form["param_cpu"] = max(1, int(event.value))
         self._sync_advanced()
         self._sync_summary()
+
+    def _on_co_dock(self, event) -> None:
+        if self.controller.syncing:
+            return
+        self.state.form["param_co_dock"] = bool(event.value)
 
     def _on_parallel(self, event) -> None:
         if self.controller.syncing:

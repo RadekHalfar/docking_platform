@@ -26,6 +26,7 @@ from common.docking_stop import current_run_file
 from common.file_io import load_json_dict_or_none
 from common.path_utils import from_container_path
 from services.llm_orchestrator.interactive_session import SAVED_RESULTS_DIRNAME
+from services.llm_orchestrator.step_outcome import dock_entry_label  # noqa: F401 - one wording, both front ends
 from services.llm_orchestrator.step_outcome import outcome_notes as _outcome_notes
 from ui.job_history import escape_markdown
 

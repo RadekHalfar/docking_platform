@@ -41,6 +41,7 @@ DEFAULT_PARAMETERS: Dict[str, object] = {
     "energy_range": 100.0,
     "parallel": False,
     "max_workers": 1,
+    "co_dock": False,
     "docking_algorithm": DEFAULT_DOCKING_ALGORITHM,
     "add_hydrogens": True,
     "remove_waters": True,
@@ -87,6 +88,8 @@ PARAM_INVALIDATION_MAP: Dict[str, FrozenSet[str]] = {
     "energy_range": frozenset({"dock", "visualize"}),
     "parallel": frozenset({"dock", "visualize"}),
     "max_workers": frozenset({"dock", "visualize"}),
+    # One assembly instead of one result per ligand: a new dock and new poses.
+    "co_dock": frozenset({"dock", "visualize"}),
     "docking_algorithm": frozenset({"dock", "visualize"}),
     # Read by both preparers.
     "add_hydrogens": frozenset({"prepare_ligands", "prepare_protein", "dock", "visualize"}),

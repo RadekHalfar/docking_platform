@@ -156,6 +156,9 @@ def apply_parsed_params(state, parsed_params: dict) -> None:
     if cpu is not None:
         form["param_cpu"] = cpu
 
+    if isinstance(parsed_params.get("co_dock"), bool):
+        form["param_co_dock"] = parsed_params["co_dock"]
+
     # The chat callers pass only what the message named, never the
     # validator's defaults, so this moves the selector only on an explicit
     # choice. An unrecognised name is not applied: the
@@ -189,6 +192,7 @@ def load_session_params(state, loaded_params: dict) -> None:
     apply_parsed_params(state, loaded_params)
     if loaded_params.get("parallel") is not None:
         state.form["param_parallel"] = bool(loaded_params["parallel"])
+    state.form["param_co_dock"] = loaded_params.get("co_dock") is True
     if loaded_params.get("max_workers") is not None:
         # Clamped to the field's own bounds (a checkpoint may come from a
         # machine with more cores than this one, or ran more CPUs per ligand).
@@ -261,9 +265,11 @@ _FORM_CONTRADICTIONS = {
 
 
 def _contradicts(error: SourceError) -> bool:
-    """Whether *error* is about sources that exclude each other, not one
-    ligand given twice, which is for the user to correct in the form."""
-    return len(error.keys) > 1
+    """Whether *error* is about sources that exclude each other (a pair
+    :data:`CONTRADICTS` lists), not one ligand given twice or a ligand folder
+    to be co-docked, which are for the user to correct in the form."""
+    first, *others = error.keys
+    return bool(others) and all(other in CONTRADICTS.get(first, ()) for other in others)
 
 
 def _mode_source(state) -> dict:
@@ -281,10 +287,10 @@ def run_source(state) -> dict:
 
     Raises FormError when :func:`resolve_sources` refuses them: Mixed with
     both a Protein ID and a protein upload, a ligand folder with ligand
-    files, or one ligand ID twice."""
+    files, one ligand ID twice without co-dock, or a ligand folder with it."""
     source = _mode_source(state)
     try:
-        resolve_sources(source)
+        resolve_sources({**source, "co_dock": state.form.get("param_co_dock") is True})
     except SourceError as exc:
         if _contradicts(exc):
             raise FormError(exc.field, f"{_FORM_CONTRADICTIONS[exc.field]} are set — clear one.") from exc
@@ -378,6 +384,7 @@ def collect_form_params(state) -> dict:
 
     params["parallel"] = bool(form.get("param_parallel", False))
     params["max_workers"] = whole_number(form.get("param_max_workers")) or 1
+    params["co_dock"] = form.get("param_co_dock") is True
 
     return params
 
@@ -405,6 +412,11 @@ def sync_form_into_params(state) -> dict:
         if key not in collected:
             state.params.pop(key, None)
     source = {k: collected.pop(k) for k in SOURCE_KEYS if k in collected}
+    # A clear co-dock box is the default: the run's Parameters leave it out.
+    if not collected.pop("co_dock", False):
+        state.params.pop("co_dock", None)
+    else:
+        state.params["co_dock"] = True
     state.params.update(collected)
     # The ID fields' values stay in the Parameters too; the run takes only
     # *source*.

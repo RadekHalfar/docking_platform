@@ -62,6 +62,7 @@ def form_defaults(worker_cap: WorkerCap) -> Dict[str, Any]:
         "param_exhaustiveness": "8",
         "param_cpu": 1,
         "param_parallel": False,
+        "param_co_dock": False,
         "param_max_workers": default_worker_count(worker_cap),
         "param_docking_algorithm": DEFAULT_DOCKING_ALGORITHM,
     }

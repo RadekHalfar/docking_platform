@@ -601,3 +601,31 @@ class TestWhatTheComparisonSaysWhenItLeavesSomethingOut:
     def test_load_job_affinities_on_a_folder_without_results_names_it(self, tmp_path):
         with pytest.raises(FileNotFoundError, match="^No results found in "):
             load_job_affinities(str(tmp_path))
+
+
+def test_one_job_with_two_assemblies_names_both_in_the_scope_warning(tmp_path):
+    import json
+
+    from services.llm_orchestrator.job_comparator import compare_jobs, scope_warning
+
+    job = tmp_path / "j"
+    job.mkdir()
+    entries = [
+        {"ligand_id": "complex_2xATP", "affinity_scope": "assembly", "ligand_ids": ["ATP", "ATP"],
+         "best_affinity": -4.5},
+        {"ligand_id": "complex_3xHEM", "affinity_scope": "assembly", "ligand_ids": ["HEM"] * 3,
+         "best_affinity": -3.0},
+    ]
+    (job / "workflow_results.json").write_text(
+        json.dumps({"job_name": "two runs", "results": {"dock": {"results": entries}}}), encoding="utf-8")
+
+    warning = scope_warning(compare_jobs([str(job)]))
+
+    assert warning == ("⚠ two runs reports one affinity for a co-docked assembly (ATP ×2; HEM ×3), "
+                       "which is not comparable with per-ligand affinities.")
+
+
+def test_scope_warning_of_a_comparison_without_the_keys_is_none():
+    from services.llm_orchestrator.job_comparator import scope_warning
+
+    assert scope_warning({"jobs": ["a"]}) is None

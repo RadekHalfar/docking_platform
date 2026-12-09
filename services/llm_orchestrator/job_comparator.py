@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from common.docking_algorithm import docking_algorithm_of
 from common.file_io import load_json_dict
+from services.llm_orchestrator.step_outcome import copies_text
 
 logger = logging.getLogger(__name__)
 
@@ -239,6 +240,57 @@ def preparation_warning(comparison: Dict[str, Any]) -> Optional[str]:
     )
 
 
+def _affinity_scope_of(data: Dict[str, Any]) -> str:
+    """Whether a job's affinities are per ligand, for co-docked assemblies, or both
+    (``"assembly, ligand"``). An entry without ``affinity_scope`` -- every run before
+    co-docking -- is per ligand."""
+    scopes = {
+        "assembly" if entry.get("affinity_scope") == "assembly" else "ligand"
+        for entry in _dock_entries(data) if isinstance(entry, dict)
+    }
+    return ", ".join(sorted(scopes)) if scopes else "ligand"
+
+
+def _assemblies_of(data: Dict[str, Any]) -> Dict[str, List[str]]:
+    """A job's co-docked assemblies: ``{assembly id: [ligand ids]}``, from the entries' own
+    ``ligand_ids``."""
+    return {
+        str(entry.get("ligand_id")): [str(ligand) for ligand in entry["ligand_ids"]]
+        for entry in _dock_entries(data)
+        if isinstance(entry, dict) and entry.get("affinity_scope") == "assembly"
+        and isinstance(entry.get("ligand_ids"), list)
+    }
+
+
+def scope_warning(comparison: Dict[str, Any]) -> Optional[str]:
+    """One plain-text warning line naming every job of *comparison* whose affinities are for a
+    co-docked assembly, or None when no job has one.
+
+    An assembly's affinity is the engine's estimate for all its copies at once, so it is not
+    comparable with a per-ligand affinity -- the same shape of warning as
+    :func:`preparation_warning`."""
+    assemblies = comparison.get("assemblies") or []
+    jobs = comparison.get("jobs") or []
+    named = [
+        (jobs[index] if index < len(jobs) else f"job {index + 1}",
+         "; ".join(filter(None, (copies_text(ids) for ids in held.values()))))
+        for index, held in enumerate(assemblies) if held
+    ]
+    if not named:
+        return None
+    if len(named) == 1:
+        [(job, copies)] = named
+        subject = f"{job} reports"
+        copies_note = f" ({copies})"
+    else:
+        subject = " and ".join(f"{job} ({copies})" for job, copies in named) + " report"
+        copies_note = ""
+    return (
+        f"⚠ {subject} one affinity for a co-docked assembly{copies_note}, which is not "
+        "comparable with per-ligand affinities."
+    )
+
+
 def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
     """
     Compare binding affinities across multiple completed job runs.
@@ -259,6 +311,10 @@ def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
                    from before either fix reads as version None on that side,
                    so a cross-version comparison is visible whichever side
                    changed,
+          "affinity_scope": per job, aligned with "jobs": "ligand",
+                   "assembly" (a co-docked run), or "assembly, ligand",
+          "assemblies": per job, aligned with "jobs": {assembly id: [ligand
+                   ids]} of its co-docked assemblies ({} for none),
           "affinities": list-of-lists [ligand_idx][job_idx] = float|None,
           "best_per_ligand": {ligand_id: (job_name, affinity)},
           "warnings": one line per job or dock result left out because it
@@ -301,6 +357,8 @@ def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
     ]
     algorithms = [docking_algorithm_of(_dock_step(data)) for data in per_job_data]
     preparation = [_preparation_of(data) for data in per_job_data]
+    affinity_scope = [_affinity_scope_of(data) for data in per_job_data]
+    assemblies = [_assemblies_of(data) for data in per_job_data]
     per_job_affinities = [
         _affinities(data, f"{name} ({Path(d).name})", warnings)
         for name, d, data in zip(job_names, job_dirs, per_job_data)
@@ -325,6 +383,8 @@ def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
         "jobs": job_names,
         "algorithms": algorithms,
         "preparation": preparation,
+        "affinity_scope": affinity_scope,
+        "assemblies": assemblies,
         "affinities": affinity_table,
         "best_per_ligand": best_per_ligand,
         "warnings": warnings,

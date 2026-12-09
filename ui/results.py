@@ -7,6 +7,7 @@ from typing import Any, Dict
 
 from common.docking_algorithm import docking_algorithm_label
 from services.llm_orchestrator.job_comparator import preparation_warning as comparison_preparation_warning
+from services.llm_orchestrator.job_comparator import scope_warning as comparison_scope_warning
 
 logger = logging.getLogger(__name__)
 
@@ -134,13 +135,16 @@ def build_comparison_html(comparison: Dict[str, Any], *, with_warning: bool = Tr
     # A cross-preparation caveat belongs above the numbers it qualifies, not beside them.
     # Amber, explicit on both colours so it reads in either theme (same reason as the
     # "best" cell below).
-    warning = comparison_preparation_warning(comparison) if with_warning else None
-    banner = (
+    # An assembly's affinity is not a ligand's (co-docking): the same kind of caveat.
+    warnings = (
+        [w for w in (comparison_preparation_warning(comparison), comparison_scope_warning(comparison)) if w]
+        if with_warning else []
+    )
+    banner = "".join(
         "<div style='margin-bottom:8px;padding:6px 10px;border-radius:4px;"
         "background-color:#fff3cd;color:#664d03;font-size:0.85rem;'>"
         f"{_html.escape(warning)}</div>"
-        if warning
-        else ""
+        for warning in warnings
     )
 
     return (

@@ -128,3 +128,25 @@ def test_a_run_without_a_result_has_failed():
 def test_a_step_that_names_no_problem_still_gets_one_line(status):
     assert interpret_step("dock", {"status": status}) == StepOutcome(
         step="dock", status=status, notes=(f"the tool reported {status} without naming why",))
+
+
+def test_an_assembly_label_lists_each_ligand_once_in_first_appearance_order():
+    from services.llm_orchestrator.step_outcome import dock_entry_label
+
+    entry = {"ligand_id": "complex_HEM_2xATP", "affinity_scope": "assembly",
+             "ligand_ids": ["HEM", "ATP", "ATP"]}
+
+    assert dock_entry_label(entry) == "HEM, ATP ×2, co-docked"
+
+
+def test_an_assembly_without_its_ligand_ids_falls_back_to_its_id():
+    from services.llm_orchestrator.step_outcome import dock_entry_label
+
+    assert dock_entry_label({"ligand_id": "complex_2xATP", "affinity_scope": "assembly"}) == "complex_2xATP"
+
+
+def test_a_label_never_fails_on_a_malformed_entry():
+    from services.llm_orchestrator.step_outcome import dock_entry_label
+
+    assert dock_entry_label({}) == ""
+    assert dock_entry_label({"ligand_id": 7, "affinity_scope": "assembly", "ligand_ids": "ATP"}) == "7"

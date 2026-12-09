@@ -136,6 +136,24 @@ def test_sync_keeps_the_id_fields_in_the_params(state):
     assert state.params["ligand_ids"] == ["ATP", "HEM"]
 
 
+def test_a_clear_co_dock_box_leaves_co_dock_out_of_the_run(state):
+    state.params["co_dock"] = True
+    state.form.update(input_mode="rcsb", param_protein_id="6LU7", param_ligand_ids_text="ATP")
+    _fill_box(state)
+
+    params = form.sync_form_into_params(state)
+
+    assert "co_dock" not in params and "co_dock" not in state.params
+
+
+def test_a_ticked_co_dock_box_runs_the_copies_together(state):
+    state.form.update(input_mode="rcsb", param_protein_id="6LU7", param_ligand_ids_text="ATP, ATP",
+                      param_co_dock=True)
+    _fill_box(state)
+
+    assert form.sync_form_into_params(state)["co_dock"] is True
+
+
 # ---------------------------------------------------------------------------
 # follow_named_source
 # ---------------------------------------------------------------------------
@@ -219,3 +237,28 @@ def test_an_unknown_input_mode_uses_no_source(state):
     state.form.update(input_mode="bogus", param_protein_id="6lu7")
 
     assert form.run_source(state) == {}
+
+
+def test_a_chat_reply_that_asks_to_co_dock_ticks_the_box(state):
+    form.apply_parsed_params(state, {"ligand_ids": ["ATP", "ATP"], "co_dock": True})
+
+    assert state.form["param_co_dock"] is True
+
+
+def test_a_chat_reply_without_co_dock_leaves_the_box_alone(state):
+    state.form["param_co_dock"] = True
+
+    form.apply_parsed_params(state, {"ph": 6.5})
+
+    assert state.form["param_co_dock"] is True
+
+
+def test_the_co_dock_folder_refusal_is_not_read_as_two_sources(state):
+    """Only the pairs CONTRADICTS lists are two sources excluding each other."""
+    state.form.update(input_mode="folder", param_protein_id="6LU7", param_co_dock=True)
+    state.params["ligand_folder"] = "/data/ligs"
+
+    with pytest.raises(FormError) as raised:
+        form.run_source(state)
+
+    assert "cannot be co-docked" in str(raised.value)

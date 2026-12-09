@@ -700,3 +700,21 @@ async def test_a_cross_preparation_caveat_is_shown_once_not_twice(user: User, pa
     assert element(user, "compare-version-warning").visible
     table = element(user, "compare-table")
     assert "preparation" not in table.content.lower()
+
+
+async def test_a_co_docked_row_names_the_copies_and_keeps_its_id(user: User, page, output_base):
+    """The ligand grid labels an assembly by its copies; clicks still key on the assembly id."""
+    job_dir = completed_job_on_disk(output_base, JOB_ID)
+    results_file = job_dir / "workflow_results.json"
+    data = json.loads(results_file.read_text())
+    data["results"]["dock"]["results"][1].update(affinity_scope="assembly", ligand_ids=["HEM", "HEM"])
+    results_file.write_text(json.dumps(data))
+    _view(page)
+    await user.open("/")
+    open_results(user, page)
+    await results_loaded(page)
+
+    rows = element(user, "ligand-grid").options["rowData"]
+    assert [(r["ligand"], r["label"]) for r in rows] == [("ATP", "ATP"), ("HEM", "HEM ×2, co-docked")]
+    user.find(marker="ligand-grid").trigger("cellClicked", {"data": {"ligand": "HEM"}})
+    assert _text_of(user, "pose-caption") == "Poses of HEM ×2, co-docked"

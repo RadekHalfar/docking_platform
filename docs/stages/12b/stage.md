@@ -1,6 +1,6 @@
 # Stage 12b — Copies of a ligand dock
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 
 Design approved 2026-12-09 (owner, no notes; the open question's "cap's default of 8" corrected to 4, matching EC4 and the frozen checks).
 
@@ -9,6 +9,8 @@ Acceptance amended 2026-12-09: `test_co_dock_travels_with_the_other_parameters` 
 Design re-approved 2026-12-09 (owner, no notes): the amended acceptance and the proposed EC11 change below (read copies and co-docking from the request's words after the LLM reply).
 
 Acceptance amended 2026-12-09: EC11's eval set runs on MetaCentrum's `gemma4` (e-INFRA CZ gateway, free for academic users) instead of the local `gemma3:1b`, on the owner's instruction ("you can use larger model with metacentrum. Test again"); cases, threshold and grading unchanged; the scorer reaches only that gateway or a local server and never prints the token. Measured: `gemma3:1b` 9/12, `gemma4` 12/12; the amended eval passes.
+
+Design re-approved 2026-12-09 (owner, no notes), with EC11 on MetaCentrum `gemma4`.
 
 Kind: **feature** · Modules: M1 (docking runner, ligand preparer) and M2 (orchestrator), M3 (both
 front ends) · Requested by the owner 2026-12-08, while Stage 12 was designed

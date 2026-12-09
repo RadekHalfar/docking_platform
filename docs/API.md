@@ -595,7 +595,7 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
 
 **Docking Process:**
 1. Write the search box to `center_<run_id>.txt` and the run's settings to `parameters_<run_id>.txt`
-2. Run one Moldina process per ligand (PSO mode adds `--population N --search_alg_PSO`; Vina mode omits both)
+2. Run one Moldina process per ligand (PSO mode adds `--population N --search_alg_PSO`; Vina mode omits both) — or, with `co_dock`, one process for every ligand together in one box, reported as one assembly entry
 3. Parse docking results and affinities
 4. Return sorted results (best affinity first)
 
@@ -617,6 +617,7 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
 | `parallel` | boolean | No | Dock up to `max_workers` ligands concurrently (default: false) |
 | `max_workers` | integer | No | Concurrent ligands when `parallel` is true (default: 1); clamped to the ligand count and to the container's CPU budget divided by `cpu` in Vina mode (PSO uses 1 CPU per ligand); the count actually used is returned as `workers` |
 | `run_id` | string | No | The **Docking run id** that names this run's per-run files; 1–64 of `A-Z a-z 0-9 _ -`, generated when omitted. The orchestrator passes its own, so it can stop the run |
+| `co_dock` | boolean | No | Dock every path in `ligand_paths` together in one box, in one invocation; a repeated path is one more copy (default: false). One result entry for the assembly (`complex_2xATP`, `affinity_scope: "assembly"`, `ligand_ids`, `ligand_paths`); `parallel` and `max_workers` are ignored; refused past `MAX_CO_DOCK_LIGANDS` (default 4) or when its time estimate is past `MAX_JOB_RUNTIME_SECONDS` — see [MOLDINA_DOCKING.md § Co-docking](MOLDINA_DOCKING.md#co-docking-co_dock) |
 
 **Request Example:**
 ```json

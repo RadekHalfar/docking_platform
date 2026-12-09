@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.0.0 |
-| Status | draft: only `run_record.json` is described so far |
+| Version | 1.1.0 |
+| Status | draft: `run_record.json` and the per-ligand file names are described so far |
 | Producer (owner) | orchestrator (`services/llm_orchestrator`) |
 | Consumers | CLI (`nlp_orchestrator.py`), GUI (`ui/core`) |
 | Format | JSON files in `<OUTPUT_BASE>/<job id>/` on the shared volume |
@@ -65,6 +65,18 @@ Top level: `version` (1), `job_id`, and `runs`, oldest first. Each run:
 - **Damaged:** treated as a missing file, except that saving is refused and a Rerun includes every
   Step. The next run replaces it.
 
+## Per-ligand file names
+Each docked ligand's files are named after its `ligand_id`: `docking_results/<id>_out.pdbqt`,
+`docking_results/<id>_moldina_output.log` (moldina-runner) and
+`visualization/<id>_poses.{sdf,pdb,mol2}` (the pose converter). A **co-docked** run (`co_dock`)
+has one id for the whole assembly, `complex_` and each distinct ligand in first-appearance order,
+a repeated one written `<n>x<ligand>` (`complex_2xATP`, `complex_2xATP_HEM`, or
+`complex_<N>ligands` past 64 characters), so its files are `complex_2xATP_out.pdbqt`,
+`complex_2xATP_moldina_output.log` and `complex_2xATP_poses.sdf`. The id is a value, not a new
+shape: readers that strip the `_out` / `_poses` suffixes map these files back to the assembly's
+entry in `workflow_results.json`, whose `ligand_ids` name the copies. A reader never parses the
+copies out of the id.
+
 ## Compatibility policy
 Additive keys only. Readers ignore unknown keys. The file can be deleted: the Job then behaves as one
 without a record.
@@ -72,4 +84,5 @@ without a record.
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.1.0 | 2026-12-09 | Per-ligand file names, and the co-docked assembly id as one of their values | — |
 | 1.0.0 | 2026-12-07 | `run_record.json` | — |

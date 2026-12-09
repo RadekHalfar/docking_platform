@@ -52,6 +52,7 @@ jobs:
           tests/acceptance/6/test_stage6_gui_load.py
           tests/acceptance/6b/test_stage6b_gui.py
           tests/acceptance/7/test_stage7_gui.py
+          tests/acceptance/12b/test_stage12b_gui.py
 
   # The chemistry tier: RDKit, Meeko, gemmi and dimorphite-dl exist only in the preparer images.
   chemistry:
@@ -74,6 +75,7 @@ jobs:
           tests/characterization/3
           tests/test_redocking_chemistry.py
           tests/acceptance/5/test_stage5_rmsd_chemistry.py
+          tests/acceptance/12b/test_stage12b_pose_conversion.py
 
   # The receptor tier: pdb2pqr and PROPKA exist only in mcp-protein-preparer, so the chemistry
   # job above (which runs in mcp-ligand-preparer) cannot exercise the receptor path at all. A

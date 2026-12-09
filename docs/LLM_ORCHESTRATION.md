@@ -656,7 +656,16 @@ The LLM can identify these workflow stages:
 
 **Structure selection:**
 - `protein_id` - PDB ID (e.g., "6lu7", "1ABC")
-- `ligand_ids` - List of ligands (e.g., "ATP", "HEM", "NAD")
+- `ligand_ids` - List of ligands (e.g., "ATP", "HEM", "NAD"); a count is written out as copies
+  ("two ATP" → `["ATP", "ATP"]`)
+- `co_dock` - `true` to dock every ligand together in one box (one affinity for the assembly,
+  not comparable with a per-ligand one); default `false`. The parser sets it when the request
+  names copies of a ligand ("two ATP", "a pair of", "copies of") or asks for ligands together, in
+  one box or co-docked, and leaves it false for one ligand, a plain list of different ligands,
+  "separately", a screen and a ligand folder (a folder is never co-docked). A repeated ligand ID
+  without `co_dock` is refused, naming co-docking as the way to dock copies. The shape gate keeps
+  only a JSON boolean. All four prompts that read Parameters (the workflow, the follow-up, the
+  command extractor and the session intent) state the rule
 
 **Preparation:**
 - `ph` - pH value (default: 7.4)

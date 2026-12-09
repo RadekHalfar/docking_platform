@@ -240,6 +240,7 @@ needs; keeping a cofactor would need a Meeko residue template for it.
 | `energy_range` | number | No | `100.0` | Max energy difference for modes (kcal/mol) |
 | `parallel` | boolean | No | `false` | Dock up to `max_workers` ligands concurrently instead of one at a time |
 | `max_workers` | integer | No | `1` | Max ligands docked concurrently when `parallel` is true |
+| `co_dock` | boolean | No | `false` | Dock every ligand together in one box, in one invocation; a repeated ligand is one more copy. One affinity for the assembly, not comparable with a per-ligand one; ignores `parallel`/`max_workers`; at most `MAX_CO_DOCK_LIGANDS` (default 4) — see [MOLDINA_DOCKING.md § Co-docking](MOLDINA_DOCKING.md#co-docking-co_dock) |
 
 ### Critical Parameters
 

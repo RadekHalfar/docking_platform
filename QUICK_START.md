@@ -48,6 +48,13 @@ Example with explicit docking box:
 docker compose --profile dev run --rm script-runner python nlp_orchestrator.py "Download 6lu7 and ATP, prepare and dock with center 10,20,30 and box size 25,30,35 and visualize"
 ```
 
+Two copies of a ligand docked together in one box (co-docking: one affinity for the pair, not
+comparable with a single-ligand run):
+
+```powershell
+docker compose --profile dev run --rm script-runner python nlp_orchestrator.py "Dock 6lu7 with two ATP, center 10,20,30 and box size 25,30,35"
+```
+
 Example without docking box (you will be prompted):
 
 ```powershell

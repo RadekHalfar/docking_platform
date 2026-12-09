@@ -133,6 +133,17 @@ take hours, and the whole `dock` step is one long-running MCP call. The runner w
 `docking_progress_<run_id>.json` as ligands finish, so the GUI shows live per-ligand progress, but
 the results themselves arrive when the call completes (or is stopped).
 
+Ligands are **never batched** into one Moldina invocation, with one exception the caller has to
+ask for: **co-docking** (`co_dock`, the GUI's "Dock all ligands together in one box (co-dock)"
+checkbox, or "two ATP" / "dock ATP and HEM together" in a chat request). A co-dock run places
+every ligand of the call in the same Docking box at once — a repeated ligand ID is one more copy —
+and reports **one** affinity for the whole assembly, which is not comparable with a per-ligand
+affinity. It is one process, so it is bounded by `MAX_CO_DOCK_LIGANDS` (default 4) and refused
+when its time estimate is past `MAX_JOB_RUNTIME_SECONDS`
+([MOLDINA_DOCKING.md](MOLDINA_DOCKING.md#co-docking-co_dock)). Batch Processing (a ligand folder)
+never co-docks: a folder with co-dock switched on is refused, so screening keeps one comparable
+affinity per ligand.
+
 ### Optional parallel docking
 
 `moldina-runner`'s resource budget is set in `docker-compose.yml`

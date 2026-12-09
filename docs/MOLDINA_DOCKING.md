@@ -82,6 +82,51 @@ Both modes write the same `<ligand>_out.pdbqt` and
 record `docking_algorithm`. `parameters_<run_id>.txt` lists
 `population`/`search_alg_PSO` only for PSO runs.
 
+## Co-docking (`co_dock`)
+
+Moldina's point as a fork of Vina is docking several ligands **simultaneously**: given more than
+one path on `--ligand`, it docks them together in one box and reports one affinity for the
+assembly. `run_docking` uses that only when asked: with `co_dock: true` every path in
+`ligand_paths` goes on one `--ligand` flag of one invocation, and a repeated path is one more
+copy (`["ATP.pdbqt", "ATP.pdbqt"]` is two ATP). Without it — the default — each ligand is its own
+invocation, as above.
+
+The result is one entry for the **assembly**, named `complex_2xATP` (each distinct ligand in
+first-appearance order, a repeated one written `<n>x<ligand>`), with `affinity_scope:
+"assembly"`, `ligand_ids` listing the copies and one pose file whose every `MODEL` holds one
+placement per copy. Its affinity is the assembly's, **not** a per-copy affinity, and not
+comparable with a single-ligand run: the Results view labels the row "ATP ×2, co-docked" and a
+Comparison including such a job carries a warning line. The binary needs `--out` for a
+multi-ligand call, which the runner always passes.
+
+Measured on the committed binary on 2026-12-09 (6lu7 receptor and the ATP this platform prepares,
+center `[-30.2105, 6.383, 34.547]`, box 24 Å, `num_modes 5`, inside `mcp-moldina-runner:latest`):
+
+| Search | Copies of ATP | Wall time | Best affinity (kcal/mol) |
+|--------|--------------:|----------:|-------------------------:|
+| PSO (`population 50`) | 1 | 3 s | -4.1 |
+| PSO (`population 50`) | 2 | 7 s | -4.5 / -4.0 (two runs) |
+| PSO (`population 50`) | 4 | 28 s | -0.1 |
+| Vina (`exhaustiveness 8`, `cpu 4`) | 1 | 33.7 s | (table above) |
+| Vina (`exhaustiveness 8`, `cpu 4`) | 2 | 1008 s | -8.547 |
+
+- The cost grows faster than the count: about ×n² for PSO and ×n³ for Vina (the second Vina copy
+  cost a factor of 30).
+- Four copies of a 15-torsion ligand already overflow a 24 Å box (-0.1 kcal/mol, still exit 0):
+  the copies must fit the box. The service bounds their number (`MAX_CO_DOCK_LIGANDS`, default 4,
+  bounds 2–16) but does not judge the geometry.
+
+**Time budget.** A co-dock call is one invocation, so it gets no parallelism credit. Its budget is
+`common/docking_budget.co_dock_seconds`: `max(300, per_ligand × n²)` for PSO and
+`max(300, per_ligand × n³)` for Vina, where `per_ligand` is 120 s for PSO and 30 s per
+`exhaustiveness` unit for Vina (never below 120 s). The orchestrator's HTTP timeout for the call is
+that number, and `moldina-runner` refuses a co-dock call whose budget is past its own
+`MAX_JOB_RUNTIME_SECONDS` (default 3600) before writing any file, rather than discovering the
+limit as a timeout mid-run. At the defaults that allows four PSO copies (1920 s, against 28 s
+measured) and two Vina copies (1920 s, against 1008 s measured), and refuses a three-copy Vina
+co-dock (6480 s). Raising `MAX_JOB_RUNTIME_SECONDS` is the operator's decision. No automated check
+runs a Vina co-dock; the two Vina numbers above are the evidence for that mode.
+
 ## Installation
 
 **Docker users don't need any of this** — a prebuilt binary is already
@@ -253,8 +298,8 @@ result = response.json()
 
 `run_docking` takes `receptor_path`, `ligand_paths`, `output_dir`, `center`,
 `box_size` (required) and `docking_algorithm`, `cpu`, `population`,
-`exhaustiveness`, `num_modes`, `energy_range`, `parallel`, `max_workers`
-(optional). For the full parameter
+`exhaustiveness`, `num_modes`, `energy_range`, `parallel`, `max_workers`,
+`run_id`, `co_dock` (optional; see [Co-docking](#co-docking-co_dock)). For the full parameter
 table — types, defaults, ranges, tuning guidance, and the `cpu` vs.
 `parallel`/`max_workers` distinction — see
 [DOCKING_PARAMETERS.md § Stage 4: Molecular Docking](DOCKING_PARAMETERS.md#stage-4-molecular-docking).

@@ -107,13 +107,26 @@ _Avoid_: job id (a job holds many runs), session id
 
 **Pose**:
 One placement of a **Ligand** in the **Docking box** produced by a docking run, with its
-**Affinity**.
+**Affinity**. A **Co-dock** pose holds one placement per ligand of the assembly, scored as one.
 _Avoid_: mode (except where the engine's own output says "mode"), conformation
 
 **Affinity**:
 The engine's estimated binding energy of a **Pose**, in kcal/mol; lower is better. A
 **Ligand**'s best affinity is that of its best **Pose**.
 _Avoid_: score, binding energy
+
+**Co-dock**:
+A docking run that places every **Ligand** of one call in the same **Docking box** at once, in
+one engine invocation; a ligand named n times is n copies. Asked for explicitly (`co_dock`);
+without it every ligand is docked on its own. A **Ligand folder** is never co-docked. Its result
+is one entry for the assembly, named `complex_<ligands>` (`complex_2xATP`).
+_Avoid_: batch docking (that is many separate dockings), multi-ligand screening, repeats
+
+**Assembly affinity**:
+The **Affinity** of a **Co-dock** pose: the engine's estimate for the assembly as a whole, not
+for any one ligand in it, and not comparable with a per-ligand affinity. Results label it
+("ATP ×2, co-docked") and a **Comparison** including it warns.
+_Avoid_: per-copy affinity, ligand affinity
 
 **Skipped ligand**:
 A requested **Ligand** that could not be fetched or prepared and so took no part in docking;

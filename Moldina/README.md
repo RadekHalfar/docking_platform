@@ -57,7 +57,7 @@ records what could be recovered from the binary and git history.
 1. Build from source per the "Source" section above (or obtain a build
    through whatever process was actually used — see the gap noted above).
 2. Overwrite `Moldina/moldina`.
-3. Verify it still speaks the expected CLI: `chmod +x Moldina/moldina && ./Moldina/moldina --help` should list `--receptor`, `--ligand`, `--config`, `--out`, `--cpu`, `--exhaustiveness`, `--num_modes`, `--energy_range` (the flags `services/moldina_runner/__init__.py::_build_docking_command()` passes it), and it must still accept `--population` and `--search_alg_PSO` (PSO mode) and run without them (Vina mode).
+3. Verify it still speaks the expected CLI: `chmod +x Moldina/moldina && ./Moldina/moldina --help` should list `--receptor`, `--ligand`, `--config`, `--out`, `--cpu`, `--exhaustiveness`, `--num_modes`, `--energy_range` (the flags `services/moldina_runner/__init__.py::_build_docking_command()` passes it), it must still accept several paths on one `--ligand` with `--out` (a co-dock call, `co_dock`), and it must still accept `--population` and `--search_alg_PSO` (PSO mode) and run without them (Vina mode).
 4. Rebuild the image: `docker build -f docker/moldina_runner.Dockerfile -t mcp-moldina-runner:latest .`
    Then run the real-docking test, which docks with both searches and
    parses the output; it needs RDKit too, so it runs in the ligand-preparer image with the

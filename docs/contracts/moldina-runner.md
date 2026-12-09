@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.0.0 |
+| Version | 1.1.0 |
 | Status | draft (result fields; Stage 14 assembles the full tool contract) |
 | Producer (owner) | `services/moldina_runner` |
 | Consumers | `services/llm_orchestrator`, the GUI's progress view and Stop button (`ui/core/results_view`, `ui/orchestrator_bridge`), `benchmark_docking.py`, the pose converter in `ligand-preparer`, the redocking validation tier (`tools/redocking_run.py`) |
@@ -24,7 +24,36 @@ codes) from this and its siblings.
 ## Operations or messages
 | Name | Direction | Request / payload | Response | Errors |
 |---|---|---|---|---|
-| `run_docking` | orchestrator → moldina-runner | `receptor_path`, `ligand_paths`, `output_dir`, `center`, `box_size` (required); `docking_algorithm`, `cpu`, `population`, `exhaustiveness`, `num_modes`, `energy_range`, `parallel`, `max_workers`, `run_id` (optional) | the result object below | the call fails (`-32000`) when every ligand failed, on duplicate ligand stems, on a live run in `output_dir`, on an invalid `run_id` or algorithm, or on an invalid `center` or `box_size` (each must be three finite numbers, no bools, the sizes > 0; nothing is written); `-32003` on the server's tool timeout |
+| `run_docking` | orchestrator → moldina-runner | `receptor_path`, `ligand_paths`, `output_dir`, `center`, `box_size` (required); `docking_algorithm`, `cpu`, `population`, `exhaustiveness`, `num_modes`, `energy_range`, `parallel`, `max_workers`, `run_id`, `co_dock` (optional) | the result object below | the call fails (`-32000`) when every ligand failed, on duplicate ligand stems without `co_dock`, on a co-dock call past `MAX_CO_DOCK_LIGANDS` or past `MAX_JOB_RUNTIME_SECONDS`, on a live run in `output_dir`, on an invalid `run_id` or algorithm, or on an invalid `center` or `box_size` (each must be three finite numbers, no bools, the sizes > 0; nothing is written); `-32003` on the server's tool timeout |
+
+### Co-docking (`co_dock`)
+`co_dock: true` docks every path in `ligand_paths` **together in one Docking box, in one
+Moldina invocation** (all paths on one `--ligand` flag); a repeated path is one more copy of that
+ligand, so `["ATP.pdbqt", "ATP.pdbqt"]` docks two ATP at once. The default, `false`, docks one
+invocation per ligand, as before. A co-dock call:
+
+- reports **one** result entry for the **assembly**, whose `ligand_id` is the assembly id:
+  `complex_` and each distinct stem in first-appearance order joined with `_`, a stem given n
+  times written `<n>x<stem>` (`complex_2xATP`, `complex_2xATP_HEM`); longer than 64 characters it
+  is `complex_<N>ligands`. Its files are named after that id (`complex_2xATP_out.pdbqt`,
+  `complex_2xATP_moldina_output.log`);
+- reports `best_affinity` and every mode's `affinity` for the **assembly as a whole**
+  (`affinity_scope: "assembly"`): the engine's estimate for all copies at once, **not
+  comparable** with a per-ligand affinity and not decomposed per copy. Every pose holds one
+  placement per copy;
+- ignores `parallel` and `max_workers` and reports `workers: 1`, `total: 1`;
+- is refused before any file is written (`-32000`) with more ligands than
+  `MAX_CO_DOCK_LIGANDS` (checked-in default 4, bounds 2–16; an out-of-bounds value stops the
+  service at startup): `co_dock asked for 5 ligands; at most 4 fit one box (MAX_CO_DOCK_LIGANDS)`;
+- is refused before any file is written (`-32000`) when its time estimate
+  (`common/docking_budget.co_dock_seconds`: `max(300, per_ligand × n²)` for PSO,
+  `max(300, per_ligand × n³)` for Vina) is past the service's own `MAX_JOB_RUNTIME_SECONDS`,
+  naming the estimate and the limit. A call breaking both rules is refused by the cap. The
+  orchestrator's HTTP timeout for the call is the same estimate;
+- with a single ligand is a no-op: the result says `co_dock: false`, `affinity_scope: "ligand"`.
+
+The copies must fit the box: the service bounds their number but does not judge whether an
+assembly fits (four ATP in a 24 Å box scored −0.1 kcal/mol and still exited 0).
 
 ### Result
 | Field | Type | Meaning |
@@ -33,11 +62,12 @@ codes) from this and its siblings.
 | `stopped` | bool | true only with `status: "stopped"` |
 | `run_id` | string | the **Docking run id** that names this run's per-run files: the caller's `run_id`, or one generated (`uuid4().hex[:12]`) |
 | `docking_algorithm` | `"moldina"` / `"vina"` | the search that ran |
-| `workers` | int | ligands docked at a time, after the CPU clamp |
+| `co_dock` | bool | true when the call docked its ligands together (two or more ligands with `co_dock` asked for) |
+| `workers` | int | ligands docked at a time, after the CPU clamp; 1 for a co-dock call |
 | `total`, `successful`, `failed`, `skipped` | int | `skipped` counts ligands never docked because of a stop |
 | `errors` | array of string | one `"<ligand_id>: <reason>"` per failed ligand |
-| `failed_ligands` | array | one `{ligand_id, ligand_path, error}` per failed ligand, `error` without the id prefix |
-| `results` | array | one per docked ligand, best `best_affinity` first: `{ligand_id, ligand_path, output_path, log_path, best_affinity, modes, num_modes_found, checksum}`; `log_path` is `<ligand_id>_out.log` when that file exists and otherwise `null`, which is what the runner produces today (the per-ligand log is `<ligand_id>_moldina_output.log`) |
+| `failed_ligands` | array | one `{ligand_id, ligand_path, error}` per failed ligand, `error` without the id prefix; a failed co-dock call has one entry keyed by the assembly id, with `ligand_ids` and `ligand_paths` instead of `ligand_path` |
+| `results` | array | one per docked ligand (or one for a co-docked assembly), best `best_affinity` first: `{ligand_id, ligand_path, co_dock, affinity_scope, output_path, log_path, best_affinity, modes, num_modes_found, checksum}`; `affinity_scope` is `"ligand"` (`co_dock: false`) or `"assembly"` (`co_dock: true`, with `ligand_ids` — each copy's stem, in input order — and `ligand_paths` in place of `ligand_path`). `log_path` is `<ligand_id>_out.log` when that file exists; otherwise `null` for a ligand (the per-ligand log is `<ligand_id>_moldina_output.log`) and that `_moldina_output.log` for an assembly. A reader that meets no `affinity_scope` (a result from before 1.1.0) reads it as `"ligand"` |
 | `config_file` | string | `<output_dir>/center_<run_id>.txt`, the Docking box this run used |
 | `parameters_file` | string | `<output_dir>/parameters_<run_id>.txt` |
 | `progress_file` | string | `<output_dir>/docking_progress_<run_id>.json` |
@@ -57,7 +87,7 @@ output`, `no output file` or `empty output file`.
 | `docking_progress_<run_id>.json` | moldina-runner | the progress snapshot below |
 | `STOP_REQUESTED_<run_id>` | any stopper (`common/docking_stop.request_docking_stop`) | empty; its presence stops that run |
 | `current_docking_run.json` | the orchestrator, before each call | `{"run_id": str, "started_at": ISO-8601 UTC}`: which run is current in this folder |
-| `<ligand_id>_out.pdbqt`, `<ligand_id>_moldina_output.log` | moldina-runner | per ligand; one live run per folder keeps them unshared |
+| `<ligand_id>_out.pdbqt`, `<ligand_id>_moldina_output.log` | moldina-runner | per ligand, or per assembly under the assembly id (`complex_2xATP_out.pdbqt`); one live run per folder keeps them unshared |
 
 The progress snapshot is
 `{"run_id", "total", "completed", "failed", "status", "in_progress", "error"?}`.
@@ -91,10 +121,14 @@ when it is absent.
   polls. No caller-facing stop exists without the pointer: the service's only MCP tool is
   `run_docking`, and `MoldinaRunner.stop_live_run` is called only by its own timeout hook, so a
   caller that starts runs without the orchestrator must write the pointer or pass the run id.
-- **Duplicate stems**: two ligand paths with the same stem are refused before anything is
-  written, naming the stem and both paths, because their pose and log files would collide.
+- **Duplicate stems**: without `co_dock`, two ligand paths with the same stem are refused
+  before anything is written, naming the stem and both paths, because their pose and log
+  files would collide. With `co_dock` a repeated path is a copy, and the copies share the
+  assembly's files.
 - **Size and rate limits**: one Moldina process per ligand; `parallel` docks up to
-  `max_workers` at once, clamped to the container's CPU budget.
+  `max_workers` at once, clamped to the container's CPU budget. A co-dock call is one process
+  holding every ligand, bounded by `MAX_CO_DOCK_LIGANDS` and by its time estimate against
+  `MAX_JOB_RUNTIME_SECONDS`.
 - **Time, ids and units**: `run_id` matches `^[A-Za-z0-9_-]{1,64}$`. Affinities are
   kcal/mol, coordinates and box sizes ångström, `started_at` ISO-8601 UTC, `checksum` MD5.
 
@@ -104,7 +138,9 @@ when it is absent.
 | entry in `failed_ligands` | that ligand produced no pose; `error` says why | report it as not docked, never substitute an affinity |
 | `status: "partial"` | some ligand failed | keep the docked results and show the failures beside them |
 | `-32000 ... failed for all ligands: ...` | nothing docked | stop the workflow; the message lists every ligand's reason |
-| `-32000 ... duplicate ligand stem ...` | two ligands would share files | rename one input |
+| `-32000 ... duplicate ligand stem ...` | two ligands would share files | rename one input, or ask for `co_dock` if they are copies |
+| `-32000 co_dock asked for <n> ligands; at most <cap> fit one box (MAX_CO_DOCK_LIGANDS)` | the assembly is larger than the deployment allows | co-dock fewer ligands, or raise `MAX_CO_DOCK_LIGANDS` |
+| `-32000 co-docking <n> ligands with the <algorithm> search needs about <s> s, past this service's MAX_JOB_RUNTIME_SECONDS of <limit>; ...` | the call would be cut off by the tool timeout | co-dock fewer ligands, use the moldina search, or raise `MAX_JOB_RUNTIME_SECONDS` |
 | `-32000 ... already live in ...` | another run is docking into this folder | wait for it, or stop it |
 | `-32003 ...; stop requested` | the call outlived the tool timeout and its run was told to stop | treat the dock step as failed; the run ends `stopped` within seconds |
 
@@ -130,6 +166,7 @@ refused. It holds no credentials and makes no outbound calls. Path confinement o
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.1.0 | 2026-12-09 | Additive: the optional request field `co_dock`; the result's top-level `co_dock` and each entry's `co_dock` and `affinity_scope`; an assembly entry's `ligand_ids` and `ligand_paths`; the assembly id as a file stem; two new `-32000` refusals (the cap and the time budget) | — |
 | 1.0.0 | 2026-12-03 | Result fields written. Adds `run_id`, `failed_ligands`, `progress_file` and `status: "partial"`; per-run files carry the run id and `current_docking_run.json` points at the current run; progress gains `run_id`, `failed`, `error` and the terminal states `completed`/`failed` (replacing `done`); "no poses produced" is a failure | — |
 
 ## One real example

@@ -17,7 +17,6 @@ import requests
 pytest.importorskip("rdkit")
 
 import nlp_orchestrator as cli
-from common import mcp_client
 from services.ligand_preparer import LigandPreparer
 from services.ligand_preparer.server import LigandPreparerServer
 from services.llm_orchestrator import WorkflowOrchestrator
@@ -112,10 +111,12 @@ def stack(tmp_path, monkeypatch):
     orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "output"))
     routes = {f"{orchestrator.services[name]}/mcp": server for name, server in servers.items()}
 
-    def post(url, json, timeout):
+    def post(_self, url, json, timeout):
         return _Reply(routes[url].app.test_client().post("/mcp", json=json))
 
-    monkeypatch.setattr(mcp_client._session, "post", post)
+    # On the class: an instance attribute left by the undo would hide every later test's
+    # patch of requests.Session.post.
+    monkeypatch.setattr(requests.Session, "post", post)
     return types.SimpleNamespace(
         servers=servers,
         orchestrator=orchestrator,

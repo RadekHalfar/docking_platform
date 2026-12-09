@@ -1,6 +1,6 @@
 # A Stage 12 spec test leaves the shared HTTP session patched
 
-Status: open, needs `/amend-acceptance 12` (fits Stage 12b, which amends the same checks)
+Status: resolved
 Severity: low (tests only)
 
 ## Evidence
@@ -11,3 +11,8 @@ Severity: low (tests only)
 
 ## Recommendation
 Patch `requests.Session.post` in the spec test, then remove the fixture.
+
+## Answer
+The Stage 12 amendment moved the spec test's stub to `requests.Session.post`. The last test that patched the
+shared session's instance, `tests/test_mcp_contract.py`, now patches the class too, so the autouse
+fixture `_shared_http_session_unpatched` is gone from `tests/conftest.py`. The whole host suite passes without it.

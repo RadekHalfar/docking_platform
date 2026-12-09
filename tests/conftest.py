@@ -56,20 +56,6 @@ def umask_022():
 
 
 @pytest.fixture(autouse=True)
-def _shared_http_session_unpatched():
-    """Each test starts with ``common.mcp_client``'s shared session as made.
-
-    ``monkeypatch.setattr(mcp_client._session, "post", ...)`` undoes itself by
-    setting the method on the instance, where it hides every later test's
-    patch of ``requests.Session.post``."""
-    import sys
-
-    mcp_client = sys.modules.get("common.mcp_client")
-    if mcp_client is not None:
-        vars(mcp_client._session).pop("post", None)
-
-
-@pytest.fixture(autouse=True)
 def _cli_logging_left_as_found():
     """A test that runs the CLI's ``main()`` in-process configures logging for
     this process: the verbosity filter lands on pytest's own capture handlers,

@@ -24,6 +24,24 @@ def test_a_counted_ligand_the_reply_undercounted_gets_its_copies(request_text, r
     assert parameters["co_dock"] is True
 
 
+def test_a_count_written_with_wide_spacing_still_counts():
+    """The count word is read whatever spacing the request used."""
+    assert read_copies("dock a  pair  of ATP", {"ligand_ids": ["ATP"]})["ligand_ids"] == ["ATP", "ATP"]
+
+
+def test_copies_are_inserted_beside_their_own_ligand():
+    """The copies follow the ligand they belong to; the ligands after it keep their places."""
+    parameters = read_copies("dock 6lu7 with two ATP, HEM and NAD", {"ligand_ids": ["ATP", "HEM", "NAD"]})
+
+    assert parameters["ligand_ids"] == ["ATP", "ATP", "HEM", "NAD"]
+
+
+def test_an_empty_ligand_list_is_left_alone():
+    parameters = {"ligand_ids": [], "co_dock": False}
+
+    assert read_copies("dock them all together", parameters) == parameters
+
+
 def test_a_ligand_the_reply_dropped_stays_dropped():
     assert read_copies("dock two ATP and HEM", {"ligand_ids": ["HEM"]})["ligand_ids"] == ["HEM"]
 

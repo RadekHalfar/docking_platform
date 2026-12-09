@@ -16,6 +16,19 @@ def test_per_ligand_budget(algorithm, exhaustiveness, expected):
     assert per_ligand_seconds(algorithm, exhaustiveness) == expected
 
 
+@pytest.mark.parametrize("ligands, algorithm, expected", [
+    (1, "moldina", 300),    # the floor: one ligand is never a long call
+    (2, "moldina", 480),
+    (4, "moldina", 1920),
+    (16, "moldina", 30720),
+    (2, "vina", 1920),      # the cube, and vina's own per-ligand budget
+    (3, "vina", 6480),
+])
+def test_a_co_dock_budget_is_the_measured_growth(ligands, algorithm, expected):
+    """The square for PSO, the cube for vina, never under the floor."""
+    assert co_dock_seconds(ligands, algorithm, 8) == expected
+
+
 def test_a_co_dock_budget_grows_faster_than_the_count():
     """Each added copy costs more than the last: the measured runs grew super-linearly."""
     pso = [co_dock_seconds(n, "moldina", 8) for n in range(2, 7)]

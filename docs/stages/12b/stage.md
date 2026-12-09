@@ -1,6 +1,8 @@
 # Stage 12b — Copies of a ligand dock
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
+
+Design approved 2026-12-09 (owner, no notes; the open question's "cap's default of 8" corrected to 4, matching EC4 and the frozen checks).
 
 Kind: **feature** · Modules: M1 (docking runner, ligand preparer) and M2 (orchestrator), M3 (both
 front ends) · Requested by the owner 2026-12-08, while Stage 12 was designed
@@ -393,7 +395,7 @@ None.
   file alone (57), in a mixed run (278) and in the whole non-spec suite (2677). Reads like a Windows
   directory-replace flake in the overwrite path, which this stage does not touch. Filed with this
   stage's first commit after approval, beside the empty-ligand-list finding above.
-- Open question for the owner at approval: the cap's default of 8 and the assembly id's spelling
+- Open question for the owner at approval: the cap's default of 4 and the assembly id's spelling
   (`complex_2xATP`) are agent choices — both are checked-in config and a naming rule, cheap to
   change now and awkward after saved bundles exist.
 

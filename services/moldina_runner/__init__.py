@@ -27,11 +27,13 @@ import tempfile
 import threading
 import time
 import json
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
-from typing import Callable, Dict, List, Optional, Any, Tuple
+from typing import Callable, Dict, Iterator, List, Optional, Any, Sequence, Tuple, Union
 
 from common.docking_algorithm import (
     DEFAULT_DOCKING_ALGORITHM,
@@ -47,9 +49,11 @@ from common.docking_stop import (
     validate_run_id,
 )
 from common import batch_status as rule
+from common.config import get_max_co_dock_ligands, get_max_tool_runtime_seconds
+from common.docking_budget import co_dock_seconds
 from common.docking_box import require_docking_box
 from common.file_io import atomic_write_json
-from common.utils import ensure_directory, compute_file_checksum
+from common.utils import ensure_directory, compute_file_checksum, sanitize_filename
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +157,7 @@ def _clamp_docking_params(
 def _build_docking_command(
     moldina_path: str,
     receptor: str,
-    ligand: str,
+    ligands: Union[str, Sequence[str]],
     config: str,
     out: str,
     *,
@@ -164,7 +168,11 @@ def _build_docking_command(
     num_modes: int,
     energy_range: float,
 ) -> List[str]:
-    """Build one ligand's Moldina command line.
+    """Build one invocation's Moldina command line.
+
+    *ligands* is one path, or the paths of a co-dock call: all of them follow the one
+    ``--ligand`` flag, and the binary docks them together in one box (it needs ``--out``
+    for that, which this command always has).
 
     ``algorithm`` is a canonical name from ``DOCKING_ALGORITHMS``. PSO
     ("moldina") adds ``--population`` and ``--search_alg_PSO``; without
@@ -174,7 +182,7 @@ def _build_docking_command(
     cmd = [
         moldina_path,
         '--receptor', receptor,
-        '--ligand', ligand,
+        '--ligand', *([ligands] if isinstance(ligands, str) else ligands),
         '--config', config,
         '--out', out,
         '--cpu', str(cpu),
@@ -189,6 +197,78 @@ def _build_docking_command(
 
 class DuplicateLigandStemError(ValueError):
     """Two ligand paths share a stem, so their poses and logs would share file names."""
+
+
+class CoDockLimitError(ValueError):
+    """A co-dock call holds more ligands than ``MAX_CO_DOCK_LIGANDS`` allows."""
+
+
+class CoDockBudgetError(ValueError):
+    """A co-dock call's time estimate is past this service's own tool-runtime limit."""
+
+
+# Longest assembly id; a longer one is written as a count (``complex_<N>ligands``).
+_ASSEMBLY_ID_MAX = 64
+
+
+def assembly_ligand_id(ligand_paths: Sequence[str]) -> str:
+    """The id of a co-docked assembly: ``complex_`` and each distinct stem in first-appearance
+    order joined with ``_``, a stem given n times written ``<n>x<stem>``; ``complex_2xATP``,
+    ``complex_2xATP_HEM``. Longer than 64 characters it is ``complex_<N>ligands``."""
+    counts = Counter(sanitize_filename(Path(path).stem) for path in ligand_paths)
+    parts = [stem if n == 1 else f"{n}x{stem}" for stem, n in counts.items()]
+    assembly = "complex_" + "_".join(parts)
+    if len(assembly) > _ASSEMBLY_ID_MAX:
+        return f"complex_{len(ligand_paths)}ligands"
+    return assembly
+
+
+def _check_co_dock(count: int, algorithm: str, exhaustiveness: int) -> None:
+    """Refuse a co-dock call of *count* ligands that breaks the cap, then one whose time
+    estimate is past this service's tool-runtime limit (the cap names the operator's own
+    number, so it answers first)."""
+    cap = get_max_co_dock_ligands()
+    if count > cap:
+        raise CoDockLimitError(
+            f"co_dock asked for {count} ligands; at most {cap} fit one box (MAX_CO_DOCK_LIGANDS)"
+        )
+    estimate = co_dock_seconds(count, algorithm, exhaustiveness)
+    limit = get_max_tool_runtime_seconds()
+    if estimate > limit:
+        advice = "co-dock fewer ligands, use the moldina search, or raise the limit" if (
+            algorithm == "vina") else "co-dock fewer ligands, or raise the limit"
+        raise CoDockBudgetError(
+            f"co-docking {count} ligands with the {algorithm} search needs about {estimate} s, "
+            f"past this service's MAX_JOB_RUNTIME_SECONDS of {limit}; {advice}"
+        )
+
+
+@dataclass(frozen=True)
+class _DockUnit:
+    """What one Moldina invocation docks: one ligand, or a co-docked assembly."""
+
+    ligand_id: str
+    paths: Tuple[str, ...]
+
+    @property
+    def co_dock(self) -> bool:
+        return len(self.paths) > 1
+
+
+@dataclass(frozen=True)
+class _DockSettings:
+    """The checked settings of one docking run."""
+
+    cpu: int
+    population: int
+    exhaustiveness: int
+    num_modes: int
+    energy_range: float
+    parallel: bool
+    max_workers: int
+    algorithm: str
+    run_id: str
+    co_dock: bool
 
 
 class DockingRunInProgressError(RuntimeError):
@@ -218,6 +298,16 @@ def _claim_output_dir(output_dir: str, run_id: str) -> str:
 def _release_output_dir(key: str) -> None:
     with _LIVE_RUNS_LOCK:
         _LIVE_RUNS.pop(key, None)
+
+
+@contextmanager
+def _claimed_output_dir(output_dir: str, run_id: str) -> Iterator[None]:
+    """*output_dir* claimed for *run_id* for the length of the block."""
+    key = _claim_output_dir(output_dir, run_id)
+    try:
+        yield
+    finally:
+        _release_output_dir(key)
 
 
 def _live_run_id(output_dir: str) -> Optional[str]:
@@ -395,6 +485,14 @@ class _DockingProgress:
             self._write_snapshot("stopped")
 
 
+def _unit_inputs(unit: _DockUnit) -> Dict[str, Any]:
+    """The input fields of a unit's entry: ``ligand_path`` for one ligand, ``ligand_ids`` and
+    ``ligand_paths`` for an assembly."""
+    if unit.co_dock:
+        return {"ligand_ids": [Path(path).stem for path in unit.paths], "ligand_paths": list(unit.paths)}
+    return {"ligand_path": unit.paths[0]}
+
+
 def _missing_poses_reason(ligand_result: Dict[str, Any]) -> Optional[str]:
     """Why a ligand that exited 0 has no poses, or None when it has them."""
     if not ligand_result["modes"]:
@@ -568,63 +666,53 @@ class MoldinaRunner:
 
         return _run_cancellable(wsl_cmd, stop_check, timeout=timeout)
     
-    def _dock_one_ligand(
+    def _dock_unit(
         self,
-        ligand_path: str,
+        unit: _DockUnit,
         index: int,
         receptor_wsl: str,
         config_wsl: str,
         output_dir: str,
-        cpu: int,
-        population: int,
-        exhaustiveness: int,
-        num_modes: int,
-        energy_range: float,
+        settings: _DockSettings,
         progress: "_DockingProgress",
         stop_check: Callable[[], bool] = lambda: False,
-        algorithm: str = DEFAULT_DOCKING_ALGORITHM,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str], bool]:
         """
-        Dock a single ligand against the already-prepared receptor/config.
+        Dock one unit -- a single ligand, or a co-docked assembly -- in one Moldina invocation,
+        against the already-prepared receptor/config.
 
-        Safe to call concurrently from multiple threads for different ligands
+        Safe to call concurrently from multiple threads for different units
         in the same batch — every path this method touches (output PDBQT, log
-        file) is uniquely named per ligand_id, and it shares no mutable state
+        file) is uniquely named per unit id, and it shares no mutable state
         with other concurrent calls besides `progress`, which is internally
         locked.
 
         Returns ``(result, error, stopped)``: ``(result, None, False)`` on
         success, ``(None, error_message, False)`` on failure (the message
-        without the ligand id; the caller prefixes it), and
+        without the unit id; the caller prefixes it), and
         ``(None, None, True)`` when a stop was requested -- before this
-        ligand started (it is skipped) or while it ran (its Moldina process
-        is killed). A stopped ligand is neither a result nor an error.
+        unit started (it is skipped) or while it ran (its Moldina process
+        is killed). A stopped unit is neither a result nor an error.
         """
-        ligand_id = Path(ligand_path).stem
+        ligand_id = unit.ligand_id
         if stop_check():
             return None, None, True
         progress.start(ligand_id, index)
 
-        if self.is_windows:
-            ligand_wsl = self._windows_path_to_wsl(ligand_path)
-        else:
-            ligand_wsl = os.path.abspath(ligand_path)
-
+        ligands_wsl = [self._linux_path(path) for path in unit.paths]
         output_prefix = os.path.join(output_dir, f"{ligand_id}_out.pdbqt")
-        if self.is_windows:
-            output_prefix_wsl = self._windows_path_to_wsl(output_prefix)
-        else:
-            output_prefix_wsl = os.path.abspath(output_prefix)
+        output_prefix_wsl = self._linux_path(output_prefix)
 
         moldina_cmd = _build_docking_command(
-            self.moldina_path, receptor_wsl, ligand_wsl, config_wsl, output_prefix_wsl,
-            algorithm=algorithm, cpu=cpu, population=population,
-            exhaustiveness=exhaustiveness, num_modes=num_modes, energy_range=energy_range,
+            self.moldina_path, receptor_wsl, ligands_wsl, config_wsl, output_prefix_wsl,
+            algorithm=settings.algorithm, cpu=settings.cpu, population=settings.population,
+            exhaustiveness=settings.exhaustiveness, num_modes=settings.num_modes,
+            energy_range=settings.energy_range,
         )
 
-        # The process run and the log write are this ligand's I/O boundary:
+        # The process run and the log write are this unit's I/O boundary:
         # an OSError there (a missing binary, an unwritable log) or a
-        # subprocess failure fails this ligand only. Anything else propagates
+        # subprocess failure fails this unit only. Anything else propagates
         # and ends the whole run ``failed``.
         try:
             if self.is_windows:
@@ -648,7 +736,7 @@ class MoldinaRunner:
             progress.abandon(ligand_id)
             return None, None, True
 
-        # Save stdout/stderr as a per-ligand log file unconditionally, so a
+        # Save stdout/stderr as a per-unit log file unconditionally, so a
         # failure is still debuggable from disk (the error text is often on
         # stdout, not stderr).
         log_file = os.path.join(output_dir, f"{ligand_id}_moldina_output.log")
@@ -674,7 +762,7 @@ class MoldinaRunner:
                 f"{result.stderr or result.stdout or '(no output captured)'}"
             ), False
 
-        ligand_result = self._build_ligand_result(ligand_path, output_dir, result.stdout)
+        ligand_result = self._build_unit_result(unit, output_dir, result.stdout)
         missing = _missing_poses_reason(ligand_result)
         if missing is not None:
             logger.error(f"Moldina exited 0 for {ligand_id} but produced no poses ({missing})")
@@ -682,6 +770,10 @@ class MoldinaRunner:
             return None, f"no poses produced ({missing})", False
         progress.finish(ligand_id)
         return ligand_result, None, False
+
+    def _linux_path(self, path: str) -> str:
+        """*path* as the binary sees it: through WSL on Windows, absolute on Linux."""
+        return self._windows_path_to_wsl(path) if self.is_windows else os.path.abspath(path)
 
     def stop_live_run(self, output_dir: str) -> Optional[str]:
         """Stop the run that is live in *output_dir*, if any, and return its id."""
@@ -692,10 +784,6 @@ class MoldinaRunner:
         logger.info(f"Stop requested for docking run {run_id} in {output_dir}")
         return run_id
 
-    # Revisit (R2-31, docs/reviews/R2-2026-12-04.md): the settings travel as 14 positional
-    # arguments into _run_claimed only for the try/finally around the claim. Fix: a
-    # `with _claimed_output_dir(...)` context manager and one frozen settings dataclass.
-    # Trigger: the next edit of this function.
     def run_moldina_docking(
         self,
         receptor_path: str,
@@ -712,6 +800,7 @@ class MoldinaRunner:
         max_workers: int = 1,
         docking_algorithm: str = DEFAULT_DOCKING_ALGORITHM,
         run_id: Optional[str] = None,
+        co_dock: bool = False,
     ) -> Dict[str, Any]:
         """
         Run Moldina docking.
@@ -746,10 +835,22 @@ class MoldinaRunner:
                 (``common/docking_stop.run_file_path``); generated when
                 omitted. An id outside ``[A-Za-z0-9_-]{1,64}`` raises
                 ValueError before any file is written.
+            co_dock: Dock every path in *ligand_paths* together in one box, in
+                one invocation (default False: one invocation per ligand).
+                A path may then repeat -- each repeat is one more copy. The
+                run reports one entry for the assembly, named by
+                ``assembly_ligand_id``, whose affinity is the assembly's
+                (``affinity_scope: "assembly"``); ``parallel`` and
+                ``max_workers`` are ignored. With one ligand it is a no-op.
 
         Raises:
-            DuplicateLigandStemError: two ligand paths share a stem (nothing
-                is written).
+            DuplicateLigandStemError: two ligand paths share a stem and
+                co_dock is off (nothing is written).
+            CoDockLimitError: a co-dock call holds more ligands than
+                ``MAX_CO_DOCK_LIGANDS`` (nothing is written).
+            CoDockBudgetError: a co-dock call's time estimate
+                (``common/docking_budget.co_dock_seconds``) is past this
+                service's ``MAX_JOB_RUNTIME_SECONDS`` (nothing is written).
             DockingRunInProgressError: a run is already live in
                 *output_dir* (nothing is written).
             RuntimeError: every ligand failed; the message lists each one.
@@ -766,14 +867,18 @@ class MoldinaRunner:
             Otherwise ``status`` is ``"ok"``, or ``"partial"`` when some
             ligand failed; ``failed_ligands`` names each failure. The run's
             progress file always ends ``completed``, ``failed`` or
-            ``stopped``.
+            ``stopped``. Every entry carries ``co_dock`` and
+            ``affinity_scope`` (``"ligand"`` or ``"assembly"``); a per-ligand
+            entry has ``ligand_path``, an assembly entry ``ligand_ids`` and
+            ``ligand_paths`` instead.
 
-        Note: ligands are docked one Moldina invocation at a time per worker
-        (never batched into a single invocation). This keeps per-invocation
-        memory usage flat regardless of batch size and stops one bad ligand
-        from killing the whole run — batching all ligands into a single
-        process can trigger the Linux OOM killer (SIGKILL / exit -9) once
-        the container's memory limit is exceeded. Running several
+        Note: ligands are docked one Moldina invocation at a time per worker,
+        never batched into a single invocation except when the caller asks to
+        co-dock, which is bounded by ``MAX_CO_DOCK_LIGANDS``. This keeps
+        per-invocation memory usage flat regardless of batch size and stops
+        one bad ligand from killing the whole run — batching all ligands into
+        a single process can trigger the Linux OOM killer (SIGKILL / exit -9)
+        once the container's memory limit is exceeded. Running several
         single-ligand invocations concurrently (parallel=True) carries a
         similar-but-smaller memory risk, which is why the worker count is
         opt-in and capped rather than unbounded.
@@ -786,41 +891,40 @@ class MoldinaRunner:
             )
         center, box_size = require_docking_box(center, box_size)
         run_id = new_run_id() if run_id is None else validate_run_id(run_id)
-        _check_unique_stems(ligand_paths)
+        co_dock = bool(co_dock) and len(ligand_paths) > 1
+        if co_dock:
+            _check_co_dock(len(ligand_paths), algorithm, exhaustiveness)
+            units = [_DockUnit(assembly_ligand_id(ligand_paths), tuple(ligand_paths))]
+        else:
+            _check_unique_stems(ligand_paths)
+            units = [_DockUnit(Path(path).stem, (path,)) for path in ligand_paths]
 
-        live_key = _claim_output_dir(output_dir, run_id)
-        try:
+        cpu, population, exhaustiveness, num_modes, energy_range = _clamp_docking_params(
+            cpu, population, exhaustiveness, num_modes, energy_range,
+        )
+        settings = _DockSettings(
+            cpu=cpu, population=population, exhaustiveness=exhaustiveness,
+            num_modes=num_modes, energy_range=energy_range, parallel=parallel,
+            max_workers=max_workers, algorithm=algorithm, run_id=run_id, co_dock=co_dock,
+        )
+        with _claimed_output_dir(output_dir, run_id):
             return self._run_claimed(
-                receptor_path, ligand_paths, output_dir, center, box_size,
-                cpu, population, exhaustiveness, num_modes, energy_range,
-                parallel, max_workers, algorithm, run_id,
+                receptor_path, ligand_paths, units, output_dir, center, box_size, settings
             )
-        finally:
-            _release_output_dir(live_key)
 
     def _run_claimed(
         self,
         receptor_path: str,
         ligand_paths: List[str],
+        units: List[_DockUnit],
         output_dir: str,
         center: Tuple[float, float, float],
         box_size: Tuple[float, float, float],
-        cpu: int,
-        population: int,
-        exhaustiveness: int,
-        num_modes: int,
-        energy_range: float,
-        parallel: bool,
-        max_workers: int,
-        algorithm: str,
-        run_id: str,
+        settings: _DockSettings,
     ) -> Dict[str, Any]:
-        """The body of ``run_moldina_docking`` once *output_dir* is claimed for *run_id*."""
+        """The body of ``run_moldina_docking`` once *output_dir* is claimed for the run."""
         ensure_directory(output_dir)
-
-        cpu, population, exhaustiveness, num_modes, energy_range = _clamp_docking_params(
-            cpu, population, exhaustiveness, num_modes, energy_range,
-        )
+        algorithm, run_id = settings.algorithm, settings.run_id
 
         # Convert Windows paths to WSL paths if needed
         if self.is_windows:
@@ -846,7 +950,7 @@ size_z = {box_size[2]}
         else:
             config_wsl = os.path.abspath(config_path)
 
-        # Save parameters summary (informational; one Moldina invocation per ligand below)
+        # Save parameters summary (informational; one Moldina invocation per unit below)
         params_path = str(run_file_path(output_dir, "parameters", run_id))
         with open(params_path, 'w') as f:
             f.write("# Docking run parameters\n")
@@ -856,12 +960,14 @@ size_z = {box_size[2]}
             for lig in ligand_paths:
                 f.write(f"ligand = {lig}\n")
             f.write(f"config = {config_wsl}\n")
-            f.write(f"cpu = {cpu}\n")
+            if settings.co_dock:
+                f.write("co_dock = true\n")
+            f.write(f"cpu = {settings.cpu}\n")
             if algorithm == "moldina":
-                f.write(f"population = {population}\n")
-            f.write(f"exhaustiveness = {exhaustiveness}\n")
-            f.write(f"num_modes = {num_modes}\n")
-            f.write(f"energy_range = {energy_range}\n")
+                f.write(f"population = {settings.population}\n")
+            f.write(f"exhaustiveness = {settings.exhaustiveness}\n")
+            f.write(f"num_modes = {settings.num_modes}\n")
+            f.write(f"energy_range = {settings.energy_range}\n")
             if algorithm == "moldina":
                 f.write("search_alg_PSO\n")
 
@@ -875,7 +981,7 @@ size_z = {box_size[2]}
             return docking_stop_requested(output_dir, run_id)
 
         def _record(
-            ligand_path: str,
+            unit: _DockUnit,
             ligand_result: Optional[Dict[str, Any]],
             error: Optional[str],
             stopped: bool,
@@ -885,10 +991,9 @@ size_z = {box_size[2]}
                 if stopped:
                     stopped_count += 1
                 elif error is not None:
-                    ligand_id = Path(ligand_path).stem
-                    errors.append(f"{ligand_id}: {error}")
+                    errors.append(f"{unit.ligand_id}: {error}")
                     failed_ligands.append(
-                        {"ligand_id": ligand_id, "ligand_path": ligand_path, "error": error}
+                        {"ligand_id": unit.ligand_id, **_unit_inputs(unit), "error": error}
                     )
                 else:
                     results.append(ligand_result)
@@ -903,43 +1008,42 @@ size_z = {box_size[2]}
         # allows.
         workers = (
             max(1, min(
-                max_workers,
-                _detect_effective_cpu_count() // cpus_per_ligand(algorithm, cpu),
-                len(ligand_paths),
+                settings.max_workers,
+                _detect_effective_cpu_count() // cpus_per_ligand(algorithm, settings.cpu),
+                len(units),
             ))
-            if parallel and len(ligand_paths) > 1
+            if settings.parallel and len(units) > 1
             else 1
         )
 
         logger.info(
             f"Running {algorithm} docking run {run_id} for {len(ligand_paths)} ligand(s), "
-            + (f"up to {workers} at a time" if workers > 1 else "one at a time")
+            + ("co-docked in one invocation" if settings.co_dock
+               else f"up to {workers} at a time" if workers > 1 else "one at a time")
         )
 
         progress_path = str(run_file_path(output_dir, "progress", run_id))
-        progress = _DockingProgress(progress_path, run_id, total=len(ligand_paths))
+        progress = _DockingProgress(progress_path, run_id, total=len(units))
 
-        def _dock(idx: int, ligand_path: str):
-            return self._dock_one_ligand(
-                ligand_path, idx, receptor_wsl, config_wsl, output_dir,
-                cpu, population, exhaustiveness, num_modes, energy_range,
-                progress, _stop_check, algorithm,
+        def _dock(idx: int, unit: _DockUnit):
+            return self._dock_unit(
+                unit, idx, receptor_wsl, config_wsl, output_dir, settings, progress, _stop_check,
             )
 
         try:
             if workers <= 1:
-                for idx, ligand_path in enumerate(ligand_paths, start=1):
-                    outcome = _dock(idx, ligand_path)
-                    _record(ligand_path, *outcome)
+                for idx, unit in enumerate(units, start=1):
+                    outcome = _dock(idx, unit)
+                    _record(unit, *outcome)
                     if outcome[2]:
                         break
             else:
-                # Ligands still queued when a stop arrives each see the flag on
-                # entry to _dock_one_ligand and return at once without starting.
+                # Units still queued when a stop arrives each see the flag on
+                # entry to _dock_unit and return at once without starting.
                 with ThreadPoolExecutor(max_workers=workers) as executor:
                     futures = {
-                        executor.submit(_dock, idx, ligand_path): ligand_path
-                        for idx, ligand_path in enumerate(ligand_paths, start=1)
+                        executor.submit(_dock, idx, unit): unit
+                        for idx, unit in enumerate(units, start=1)
                     }
                     for future in as_completed(futures):
                         _record(futures[future], *future.result())
@@ -950,7 +1054,7 @@ size_z = {box_size[2]}
             raise
 
         was_stopped = stopped_count > 0
-        skipped = len(ligand_paths) - len(results) - len(errors)
+        skipped = len(units) - len(results) - len(errors)
         if was_stopped:
             progress.stopped()
             logger.info(
@@ -984,10 +1088,11 @@ size_z = {box_size[2]}
             "stopped": was_stopped,
             "run_id": run_id,
             "docking_algorithm": algorithm,
+            "co_dock": settings.co_dock,
             "workers": workers,
             "skipped": skipped,
             "receptor": receptor_path,
-            "total": len(ligand_paths),
+            "total": len(units),
             "successful": len(results),
             "failed": len(errors),
             "errors": errors,
@@ -999,19 +1104,22 @@ size_z = {box_size[2]}
             "output_dir": output_dir,
         }
 
-    def _build_ligand_result(self, ligand_path: str, output_dir: str, stdout: str) -> Dict[str, Any]:
+    def _build_unit_result(self, unit: _DockUnit, output_dir: str, stdout: str) -> Dict[str, Any]:
         """
-        Build a single ligand's result dict from its own (non-batched) Moldina run.
+        Build one unit's result dict from its own Moldina invocation.
 
         Args:
-            ligand_path: Path to the input ligand file
-            output_dir: Directory containing this ligand's output/log files
-            stdout: This ligand's own Moldina stdout (not combined with other ligands)
+            unit: the ligand, or the co-docked assembly, the invocation docked
+            output_dir: Directory containing this unit's output/log files
+            stdout: This invocation's own Moldina stdout
 
         Returns:
-            Result dictionary for this ligand
+            Result dictionary for this unit. A per-ligand entry reports
+            ``log_path`` only for a Vina-style ``<id>_out.log``; an assembly
+            entry falls back to the ``<id>_moldina_output.log`` the runner
+            writes, so the one log of the one invocation is named.
         """
-        ligand_id = Path(ligand_path).stem
+        ligand_id = unit.ligand_id
         output_file = os.path.join(output_dir, f"{ligand_id}_out.pdbqt")
         log_file = os.path.join(output_dir, f"{ligand_id}_out.log")
 
@@ -1019,11 +1127,18 @@ size_z = {box_size[2]}
         if not affinity_data["modes"] and os.path.exists(log_file):
             affinity_data = self._parse_vina_log(log_file)
 
+        log_path = log_file if os.path.exists(log_file) else None
+        if log_path is None and unit.co_dock:
+            runner_log = os.path.join(output_dir, f"{ligand_id}_moldina_output.log")
+            log_path = runner_log if os.path.exists(runner_log) else None
+
         return {
             "ligand_id": ligand_id,
-            "ligand_path": ligand_path,
+            **_unit_inputs(unit),
+            "co_dock": unit.co_dock,
+            "affinity_scope": "assembly" if unit.co_dock else "ligand",
             "output_path": output_file if os.path.exists(output_file) else None,
-            "log_path": log_file if os.path.exists(log_file) else None,
+            "log_path": log_path,
             "best_affinity": affinity_data.get("best_affinity"),
             "modes": affinity_data.get("modes", []),
             "num_modes_found": affinity_data.get("num_modes_found", 0),

@@ -52,6 +52,7 @@ class MoldinaRunnerServer(MCPServer):
             max_workers: int = 1,
             docking_algorithm: str = DEFAULT_DOCKING_ALGORITHM,
             run_id: str | None = None,
+            co_dock: bool = False,
         ) -> dict:
             """Handler for run_docking tool."""
             # Initialize runner if needed
@@ -92,6 +93,7 @@ class MoldinaRunnerServer(MCPServer):
                 max_workers=max_workers,
                 docking_algorithm=docking_algorithm,
                 run_id=run_id,
+                co_dock=co_dock,
             )
             
             return results
@@ -110,7 +112,10 @@ class MoldinaRunnerServer(MCPServer):
                 "(docking_algorithm='moldina', default) or classic Vina Monte Carlo search "
                 "(docking_algorithm='vina'). Ligands are docked "
                 "one at a time by default; set parallel=true to dock up to max_workers "
-                "ligands concurrently instead."
+                "ligands concurrently instead. Set co_dock=true to co-dock: every path in "
+                "ligand_paths (a repeated path is one more copy) is docked together in one box "
+                "in one invocation, and the one result entry's affinity is the assembly's "
+                "(affinity_scope 'assembly'), bounded by MAX_CO_DOCK_LIGANDS."
             ),
             handler=run_docking_handler,
             on_timeout=stop_on_timeout,
@@ -128,6 +133,7 @@ class MoldinaRunnerServer(MCPServer):
                 ("parallel", "boolean", "Dock ligands concurrently, up to max_workers at a time, instead of one at a time (default: false)"),
                 ("max_workers", "number", "Maximum number of ligands to dock concurrently when parallel is true; clamped to the container's CPU quota divided by cpu in Vina mode (PSO uses 1 CPU per ligand) (default: 1)"),
                 ("docking_algorithm", "string", "Search algorithm: 'moldina' (PSO, default) or 'vina' (classic Monte Carlo search)"),
+                ("co_dock", "boolean", "Dock every path in ligand_paths together in one box, in one invocation; a repeated path is one more copy. One result entry for the assembly, with affinity_scope 'assembly'; parallel and max_workers are ignored; at most MAX_CO_DOCK_LIGANDS ligands (default: false)"),
                 ("run_id", "string", "Docking run id naming this run's per-run files (center_<run_id>.txt, parameters_<run_id>.txt, docking_progress_<run_id>.json, STOP_REQUESTED_<run_id>); 1-64 of [A-Za-z0-9_-], generated when omitted; single-use, since a stop flag is never deleted"),
             ]),
         )

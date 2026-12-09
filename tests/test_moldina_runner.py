@@ -25,6 +25,7 @@ from services.moldina_runner import (
     _build_docking_command,
     _clamp_docking_params,
     _detect_effective_cpu_count,
+    _DockUnit,
 )
 
 
@@ -542,7 +543,7 @@ class TestResultsParsing:
             "mode |   affinity\n-----+------\n   1       -9.9      0.000      0.000\n"
         )
 
-        result = runner._build_ligand_result("lig.pdbqt", temp_dir, MOLDINA_PSO_STDOUT)
+        result = runner._build_unit_result(_DockUnit("lig", ("lig.pdbqt",)), temp_dir, MOLDINA_PSO_STDOUT)
 
         assert result["best_affinity"] == -0.4
 
@@ -1637,3 +1638,76 @@ def test_the_box_file_keeps_each_axis(temp_dir, mock_platform_linux, mock_subpro
         "center_x = 1.5\ncenter_y = -2.5\ncenter_z = 3.25\n"
         "size_x = 20.0\nsize_y = 22.0\nsize_z = 24.0\n"
     )
+
+
+class TestCoDock:
+    """A co_dock call: every ligand in one invocation, reported as one assembly."""
+
+    @pytest.fixture
+    def runner(self, temp_dir, mock_platform_linux):
+        with patch.object(MoldinaRunner, '_find_moldina_executable', return_value='/usr/bin/Moldina'):
+            return MoldinaRunner(cache_dir=temp_dir)
+
+    @staticmethod
+    def _files(temp_dir, *stems):
+        receptor = os.path.join(temp_dir, "receptor.pdbqt")
+        Path(receptor).touch()
+        ligands = []
+        for stem in stems:
+            p = os.path.join(temp_dir, f"{stem}.pdbqt")
+            Path(p).touch()
+            ligands.append(p)
+        return receptor, ligands, os.path.join(temp_dir, "output")
+
+    def test_the_command_builder_puts_every_ligand_on_one_flag(self):
+        cmd = _build_docking_command(
+            "m", "r", ["a", "a", "b"], "c", "o", algorithm="vina",
+            cpu=1, population=5, exhaustiveness=8, num_modes=9, energy_range=3.0,
+        )
+        assert cmd[:8] == ["m", "--receptor", "r", "--ligand", "a", "a", "b", "--config"]
+
+    def test_the_command_builder_still_takes_one_path_as_a_string(self):
+        cmd = _build_docking_command(
+            "m", "r", "lig.pdbqt", "c", "o", algorithm="vina",
+            cpu=1, population=5, exhaustiveness=8, num_modes=9, energy_range=3.0,
+        )
+        assert cmd[3:6] == ["--ligand", "lig.pdbqt", "--config"]
+
+    def test_the_parameters_file_records_the_co_dock(self, runner, temp_dir, mock_subprocess):
+        receptor, ligands, output_dir = self._files(temp_dir, "ATP", "ATP")
+        mock_subprocess.run.return_value = Mock(returncode=0, stdout='', stderr='')
+
+        runner.run_moldina_docking(receptor, ligands, output_dir, (0, 0, 0), (20, 20, 20), co_dock=True)
+
+        text = Path(_only(output_dir, "parameters*.txt")).read_text()
+        assert "co_dock = true" in text and text.count("ligand = ") == 2
+
+    def test_progress_names_the_assembly_while_it_runs(self, runner, temp_dir, mock_subprocess):
+        receptor, ligands, output_dir = self._files(temp_dir, "ATP", "ATP")
+        seen = []
+
+        def run(cmd):
+            snapshot = json.loads(Path(_only(output_dir, "docking_progress*.json")).read_text())
+            seen.append([entry["ligand"] for entry in snapshot["in_progress"]])
+            return Mock(returncode=0, stdout='', stderr='')
+
+        mock_subprocess.run.side_effect = run
+        runner.run_moldina_docking(receptor, ligands, output_dir, (0, 0, 0), (20, 20, 20), co_dock=True)
+
+        assert seen == [["complex_2xATP"]]
+
+    def test_a_failed_co_dock_names_every_copy(self, runner, temp_dir, mock_subprocess):
+        receptor, ligands, output_dir = self._files(temp_dir, "ATP", "HEM")
+        mock_subprocess.run.return_value = Mock(returncode=1, stdout='', stderr='bad')
+
+        with pytest.raises(RuntimeError, match="complex_ATP_HEM: exit 1"):
+            runner.run_moldina_docking(receptor, ligands, output_dir, (0, 0, 0), (20, 20, 20), co_dock=True)
+
+    def test_a_stop_before_the_co_dock_skips_every_copy(self, runner, temp_dir, mock_subprocess):
+        receptor, ligands, output_dir = self._files(temp_dir, "ATP", "ATP")
+        with patch('services.moldina_runner.docking_stop_requested', return_value=True):
+            result = runner.run_moldina_docking(
+                receptor, ligands, output_dir, (0, 0, 0), (20, 20, 20), co_dock=True)
+
+        assert result["status"] == "stopped" and result["skipped"] == 1 and result["total"] == 1
+        mock_subprocess.Popen.assert_not_called()

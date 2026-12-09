@@ -1,10 +1,12 @@
 # Stage 12b — Copies of a ligand dock
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 
 Design approved 2026-12-09 (owner, no notes; the open question's "cap's default of 8" corrected to 4, matching EC4 and the frozen checks).
 
 Acceptance amended 2026-12-09: `test_co_dock_travels_with_the_other_parameters` ran the Workflow without a state manager, so no Parameters could be saved; it now drives the Workflow as a front end does (a `WorkflowStateManager` for the Job folder) and also requires the run to complete (row A7).
+
+Design re-approved 2026-12-09 (owner, no notes): the amended acceptance and the proposed EC11 change below (read copies and co-docking from the request's words after the LLM reply).
 
 Kind: **feature** · Modules: M1 (docking runner, ligand preparer) and M2 (orchestrator), M3 (both
 front ends) · Requested by the owner 2026-12-08, while Stage 12 was designed
@@ -353,7 +355,7 @@ Mutation testing at close on `services/moldina_runner/__init__.py`, `run_sources
 None.
 
 ### Risks and open questions
-- **Proposed design change, awaiting the owner (EC11).** On `gemma3:1b` the eval scores 3/12
+- **Design change approved 2026-12-09 (EC11).** On `gemma3:1b` the eval scores 3/12
   (threshold 10): the model folds "two ATP" into one `ATP` and sometimes drops ligands. Two prompt
   rewrites scored 3/12 and 1/12, so prompt work stopped (G8). Proposal: after the LLM reply, the
   parser reads the copy count and co-docking from the request's own words — a number word or

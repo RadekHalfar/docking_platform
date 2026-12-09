@@ -297,9 +297,12 @@ Changed:
 - `services/llm_orchestrator/orchestrator.py` — `co_dock` in the dock request,
   `docking_timeout_seconds(..., co_dock=False)` delegating to `co_dock_seconds`, one preparation per
   distinct input with one `prepared_ligands` entry per copy.
-- `services/ligand_preparer/__init__.py` — the same input twice prepares once (and the standing
-  R1-28 note at `_check_output_free` is answered in place: different inputs that would share an id
-  are still refused, because a copy now shares one prepared file instead of needing a rename).
+- `services/ligand_preparer/__init__.py` — the standing R1-28 note at `_check_output_free` is
+  answered in place: different inputs that would share an id are still refused, because a copy
+  shares one prepared file instead of needing a rename. *Changed while building:* the preparer
+  itself does not dedupe. The orchestrator gives it each distinct input once (EC5), and a dedupe in
+  `prepare_ligands` broke the frozen Stage 3 characterisation check
+  `test_the_same_input_twice_is_not_a_collision` (two listings, two entries), so it was reverted.
 - `services/llm_orchestrator/run_sources.py` — the two refusal changes.
 - `services/llm_orchestrator/workflow_llm_parser.py` — `co_dock` in the schema gate and in the four
   prompts (workflow, follow-up, command extraction, session intent).

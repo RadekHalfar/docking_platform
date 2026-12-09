@@ -313,6 +313,11 @@ Changed:
 - Documents and the contract fixtures listed above; `docs/architecture.md` only if the module map
   wording changes.
 
+- `tests/conftest.py`, `tests/test_mcp_contract.py` — Stage 12's amendment moved its own HTTP stub to
+  `requests.Session`; `test_mcp_contract.py:118` is the last patch of the shared
+  `common.mcp_client._session` instance, so converting it (a leading `_self` parameter, the patch on
+  the class) lets the `_shared_http_session_unpatched` workaround fixture go and closes
+  `.scratch/stage12-findings/issues/02`.
 - `.github/workflows/tests.yml` — `tests/acceptance/12b/test_stage12b_pose_conversion.py` added to
   the `chemistry` job's file list and `test_stage12b_gui.py` to `gui-tier`'s, with CLAUDE.md's two
   commands kept in step, so no spec test of this stage runs nowhere.
@@ -382,6 +387,12 @@ None.
   before approval: it is filed with this stage's first commit after `/approve-stage 12b`. Either
   return the promised `ok` result or delete the branch and say so in the contract — Stage 14
   assembles that contract and is the natural place to settle it.
+- **Seen once, not reproducible** (G4): in the full host run of Stage 12's amendment,
+  `tests/test_save_bundle.py::test_save_bundle_overwrite_with_narrower_scope_drops_stale_artifacts`
+  failed with `save_results_bundle(..., overwrite=True)` returning no bundle path; it passed in that
+  file alone (57), in a mixed run (278) and in the whole non-spec suite (2677). Reads like a Windows
+  directory-replace flake in the overwrite path, which this stage does not touch. Filed with this
+  stage's first commit after approval, beside the empty-ligand-list finding above.
 - Open question for the owner at approval: the cap's default of 8 and the assembly id's spelling
   (`complex_2xATP`) are agent choices — both are checked-in config and a naming rule, cheap to
   change now and awkward after saved bundles exist.

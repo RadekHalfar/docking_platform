@@ -166,7 +166,10 @@ REFUSED = {"error": {"code": -32000, "message": "no such ligand"}}
 
 
 def _call(monkeypatch, tmp_path, verbosity, answer, **kwargs):
-    from common import mcp_client
+    """`call_mcp_tool` with the HTTP call stubbed. The stub is on `requests.Session.post`, the class
+    `common.mcp_client`'s shared session is made from: patching the shared instance would leave a
+    `post` attribute on it that hides every later test's patch of the class (amended 2026-12-09)."""
+    import requests
 
     class Response:
         status_code = 200
@@ -177,7 +180,7 @@ def _call(monkeypatch, tmp_path, verbosity, answer, **kwargs):
         def json(self):
             return {"jsonrpc": "2.0", "id": "1", **answer}
 
-    monkeypatch.setattr(mcp_client._session, "post", lambda *_a, **_k: Response())
+    monkeypatch.setattr(requests.Session, "post", lambda *_a, **_k: Response())
     orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), verbosity=verbosity, **kwargs)
     return orchestrator.call_mcp_tool(URL, "search_ligands", {"name": "adenosine"})
 

@@ -1,6 +1,14 @@
 # Stage 12 — C2: LLM-boundary validation and parser hardening
 
-Status: DONE (2026-12-08)
+Status: AWAITING APPROVAL
+
+Acceptance amended 2026-12-09: a repeated ligand ID is refused in a run that does **not** ask to
+co-dock, so Stage 12b can make copies dock together (EC9 and EC11 above; the owner typed
+`/amend-acceptance 12`). The same amendment moves the EC7 demo check's HTTP stub from the shared
+`common.mcp_client._session` instance to `requests.Session`
+(`.scratch/stage12-findings/issues/02`). The delivered work of Stage 12 is unchanged, and its spec
+set is green on today's code (548 + 78 checks); it was accepted on 2026-12-08 and goes back to
+AWAITING APPROVAL only because the checks are unfrozen until the owner re-approves it.
 
 Design approved 2026-12-08
 
@@ -43,15 +51,17 @@ inputs the same way in the CLI, the GUI and Step 1.
   `validate_workflow`, Step 1, the GUI form and the CLI (flags against each other, and a flag against
   what the LLM read in the request). Nothing is downloaded, and no Job folder or Revision is written
   by the parser, the CLI or the form.
-- EC9. **Duplicates.** `ligand_ids` naming one ligand twice (letter case and outer spaces ignored) are
-  refused in the same places, naming the ligand, also when the repeat appears only after a ligand name
-  is resolved to an ID. In a Session with ATP and HEM docked, `set ligands to ATP` read as
-  `['ATP', 'ATP']` writes no Revision and leaves nothing pending.
+- EC9. **Duplicates.** `ligand_ids` naming one ligand twice (letter case and outer spaces ignored),
+  in a run that does **not** ask to co-dock, are refused in the same places, naming the ligand, also
+  when the repeat appears only after a ligand name is resolved to an ID. In a Session with ATP and
+  HEM docked, `set ligands to ATP` read as `['ATP', 'ATP']` writes no Revision and leaves nothing
+  pending. What a repeat means when the run *does* ask to co-dock is Stage 12b's criterion, not
+  this one (amended 2026-12-09).
 - EC10. **Follow-ups replace.** A source given in a later message, command or answer replaces the one
   it contradicts, in the CLI as in the GUI chat: after `--protein-file`, `set protein to 6lu7` gives a
   Session with `protein_id` 6lu7 and no protein file.
-- EC11. **Old Jobs.** A Job saved with duplicate ligands still loads in the GUI; Run refuses it until
-  the form is corrected. One saved with a contradiction still loads view only.
+- EC11. **Old Jobs.** A Job saved with duplicate ligands still loads in the GUI; with co-docking off,
+  Run refuses it until the form is corrected. One saved with a contradiction still loads view only.
 - EC12 (checked at close). Characterisation stays green.
 
 ## Real-data example

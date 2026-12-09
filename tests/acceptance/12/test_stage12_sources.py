@@ -2,6 +2,9 @@
 front ends) and EC10 (`replace_sources`).
 
     python3 -m pytest tests/acceptance/12/test_stage12_sources.py -p no:cacheprovider
+
+Amended 2026-12-09 (`/amend-acceptance 12`): a repeated ligand is refused in a run that does not ask to
+co-dock. Co-docking itself -- the pass path and the message that names it -- is Stage 12b's criterion.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ pytestmark = pytest.mark.acceptance
 KEYS = {"protein_id", "protein_file", "ligand_ids", "ligand_files", "ligand_folder"}
 PROTEIN = {"protein_id": "6LU7"}
 # What is set together: (the Parameters, the field refused, the keys involved, what the message names).
-REFUSED = {
+CONTRADICTORY = {
     "protein ID and file": (
         {"protein_id": "6LU7", "protein_file": "/data/receptor.pdb", "ligand_ids": ["ATP"]},
         "Protein", {"protein_id", "protein_file"}, ["6lu7", "receptor.pdb"]),
@@ -32,13 +35,25 @@ REFUSED = {
     "ligand folder and IDs": (
         {**PROTEIN, "ligand_folder": "/data/ligs", "ligand_ids": ["ATP"]},
         "Ligands", {"ligand_folder", "ligand_ids"}, ["ligs", "atp"]),
-    "one ligand twice": ({**PROTEIN, "ligand_ids": ["ATP", "ATP"]}, "Ligands", {"ligand_ids"}, ["atp"]),
-    "in another case": ({**PROTEIN, "ligand_ids": ["HEM", "atp", "ATP"]}, "Ligands", {"ligand_ids"}, ["atp"]),
-    "with outer spaces": ({**PROTEIN, "ligand_ids": ["ATP", "HEM", " Atp "]}, "Ligands", {"ligand_ids"}, ["atp"]),
-    "a name twice": ({**PROTEIN, "ligand_ids": ["aspirin", "Aspirin"]}, "Ligands", {"ligand_ids"}, ["aspirin"]),
+}
+# One ligand named twice: (the Parameters, what the message names). EC9 refuses these in a run that
+# does **not** ask to co-dock, so every row below is run in each way a run can leave co-docking
+# unasked (`NOT_CO_DOCKING`). What a repeat means when the run *does* ask to co-dock is Stage 12b's
+# criterion, checked in `tests/acceptance/12b/test_stage12b_sources.py` (amended 2026-12-09).
+REPEATED = {
+    "one ligand twice": ({**PROTEIN, "ligand_ids": ["ATP", "ATP"]}, ["atp"]),
+    "in another case": ({**PROTEIN, "ligand_ids": ["HEM", "atp", "ATP"]}, ["atp"]),
+    "with outer spaces": ({**PROTEIN, "ligand_ids": ["ATP", "HEM", " Atp "]}, ["atp"]),
+    "a name twice": ({**PROTEIN, "ligand_ids": ["aspirin", "Aspirin"]}, ["aspirin"]),
     "twice, beside a file": (
-        {**PROTEIN, "ligand_ids": ["ATP", "ATP"], "ligand_files": ["/data/benzene.sdf"]},
-        "Ligands", {"ligand_ids"}, ["atp"]),
+        {**PROTEIN, "ligand_ids": ["ATP", "ATP"], "ligand_files": ["/data/benzene.sdf"]}, ["atp"]),
+}
+NOT_CO_DOCKING = {"unasked": {}, "off": {"co_dock": False}}
+REFUSED = {
+    **CONTRADICTORY,
+    **{f"{case}, co-docking {how}": ({**parameters, **asked}, "Ligands", {"ligand_ids"}, named)
+       for case, (parameters, named) in REPEATED.items()
+       for how, asked in NOT_CO_DOCKING.items()},
 }
 ALLOWED = {
     "nothing": {},
@@ -77,7 +92,8 @@ def _error(parameters) -> str:
 
 @refused
 def test_a_contradiction_is_refused(case):
-    """EC8, EC9: the source table; `SourceError`'s field, keys and message."""
+    """EC8, EC9: the source table; `SourceError`'s field, keys and the values its message names. The
+    rest of the wording is not pinned here: Stage 12b rewrites a repeat's message."""
     parameters, field, keys, named = REFUSED[case]
 
     with pytest.raises(_rules().SourceError) as raised:

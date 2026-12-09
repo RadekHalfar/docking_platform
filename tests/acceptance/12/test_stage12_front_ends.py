@@ -1,6 +1,11 @@
 """Stage 12, the one source rule in the CLI and the GUI: EC8, EC9, EC10 and EC11.
 
     python3 -m pytest tests/acceptance/12/test_stage12_front_ends.py -p no:cacheprovider
+
+Amended 2026-12-09 (`/amend-acceptance 12`): every repeated-ligand check below is a run that does not
+ask to co-dock -- co-docking is left unasked, or set false. A run that *does* ask to co-dock is Stage
+12b's criterion (`tests/acceptance/12b/test_stage12b_front_ends.py`), so nothing here pins the
+refusal's full wording, only the field, the ligand it names and that nothing was written.
 """
 
 from __future__ import annotations
@@ -57,7 +62,10 @@ BY_THE_LLM = {
                               "Ligands: ", ["ligs", "atp"]),
     "ligand folder and files": ({"protein_id": "6LU7", "ligand_folder": "FOLDER", "ligand_files": [str(LIGAND_FILE)]},
                                 "Ligands: ", ["ligs", LIGAND_FILE.name]),
+    # EC9's repeats: read without co-docking, and read with co-docking switched off.
     "duplicates": ({"protein_id": "6LU7", "ligand_ids": ["ATP", "HEM", " atp"]}, "Ligands: ", ["atp"]),
+    "duplicates, co-docking off": (
+        {"protein_id": "6LU7", "ligand_ids": ["ATP", "ATP"], "co_dock": False}, "Ligands: ", ["atp"]),
     "a ligand's name twice": ({"protein_id": "6LU7", "ligand_ids": ["protoheme", "Protoheme"]}, "Ligands: ", ["protoheme"]),
 }
 BY_A_FLAG = {
@@ -138,7 +146,8 @@ def test_two_contradictory_flags_are_refused_at_startup(mode, folder, monkeypatc
 
 @pytest.mark.parametrize("ligands", [["HEM", "protoheme"], ["protoheme", "ferroprotoporphyrin"]], ids=str)
 def test_a_repeat_that_appears_once_a_name_is_resolved(ligands, monkeypatch, tmp_path, capsys):
-    """EC9: "also when the repeat appears only after a ligand name is resolved to an ID"."""
+    """EC9: "also when the repeat appears only after a ligand name is resolved to an ID"; the request
+    asks for no co-docking."""
     code, _client, tools = cli(monkeypatch, tmp_path / "out", REQUEST, answers=["1", "1", "y"],
                                replies=[workflow_reply(protein_id="6LU7", ligand_ids=ligands, **BOX)])
 
@@ -167,7 +176,7 @@ modes = pytest.mark.parametrize("mode", ["hybrid", "legacy"])
 
 @modes
 def test_a_repeated_ligand_in_an_answer_is_asked_again(mode, monkeypatch, tmp_path, capsys):
-    """"prints the message and asks again"."""
+    """"prints the message and asks again", for an answer that asks for no co-docking."""
     replies, typed = _clarify(mode, workflow_reply(protein_id="6LU7", **BOX), [["ATP", "atp"], ["HEM"]])
     asked: list = []
 
@@ -259,6 +268,7 @@ def _docked_atp_and_hem(driver):
 
 REFUSED_UPDATES = {
     "duplicates": ({"ligand_ids": ["ATP", "ATP"]}, "❌ Ligands: ", "ATP"),
+    "duplicates, co-docking off": ({"ligand_ids": ["ATP", "ATP"], "co_dock": False}, "❌ Ligands: ", "ATP"),
     "ligands": ({"ligand_ids": ["ATP"], "ligand_folder": "/data/ligs", "ph": 3.0}, "❌ Ligands: ", "ligs"),
     "protein": ({"protein_id": "1ABC", "protein_file": str(PROTEIN_FILE)}, "❌ Protein: ", "1ABC"),
 }
@@ -266,8 +276,8 @@ REFUSED_UPDATES = {
 
 @pytest.mark.parametrize("case", REFUSED_UPDATES)
 def test_a_refused_session_command_changes_nothing(case, monkeypatch, tmp_path):
-    """EC9: "`set ligands to ATP` read as `['ATP', 'ATP']` writes no Revision and leaves nothing pending";
-    "prints `❌ <message>`; nothing changes"."""
+    """EC9: "`set ligands to ATP` read as `['ATP', 'ATP']` writes no Revision and leaves nothing pending",
+    in a run that does not ask to co-dock; "prints `❌ <message>`; nothing changes"."""
     from session_driver import CliDriver
 
     import nlp_orchestrator
@@ -341,10 +351,18 @@ forms = pytest.mark.parametrize("case", FORMS)
 
 
 def _says(message, text):
-    """*message* is *text*, one of today's two, or else names the repeated ligand."""
+    """*message* is *text*, one of today's two, or else names the repeated ligand. A repeat's wording
+    beyond the field and the ligand belongs to Stage 12b."""
     if text is not None:
         return message is not None and message.endswith(text)
     return message is not None and "Ligands: " in message and "atp" in message.lower()
+
+
+def _not_co_docking(state):
+    """EC9 refuses a repeat in a run that does not ask to co-dock, which is what every form here is:
+    the co-dock choice is left as it comes, and it never asks for co-docking."""
+    assert not state.form.get("param_co_dock"), state.form
+    return state
 
 
 @forms
@@ -352,7 +370,7 @@ def test_run_docking_refuses_the_form(case, tmp_path):
     from ui.core import run_control
 
     form, uploads, text = FORMS[case]
-    state, bridges = gui_state(**form), Bridges()
+    state, bridges = _not_co_docking(gui_state(**form)), Bridges()
     state.params.update(uploads)
 
     outcome = run_control.run_docking(state, tmp_path, bridges)
@@ -366,7 +384,7 @@ def test_the_box_picker_refuses_the_form(case, tmp_path):
     from ui.core import box_picker
 
     form, uploads, text = FORMS[case]
-    state, bridges = gui_state(**form), Bridges()
+    state, bridges = _not_co_docking(gui_state(**form)), Bridges()
     state.params.update(uploads)
 
     started, message, severity = box_picker.start_box_picker_prep(state, tmp_path, bridges)
@@ -387,6 +405,7 @@ def test_a_redock_and_save_session_refuse_the_form(case, monkeypatch, tmp_path):
     before = front.sm.list_revisions(), front.sm.load_latest_parameters()
     front.state.form.update(form)
     front.state.params.update(uploads)
+    _not_co_docking(front.state)
 
     redock = run_control.run_docking(front.state, tmp_path, bridges)
     save = run_control.save_session(front.state)
@@ -426,11 +445,13 @@ def test_a_contradictory_first_message_is_refused(case, caplog):
 
 @pytest.mark.parametrize("updates, field", [
     ({"ligand_ids": ["ATP", "ATP"]}, "Ligands: "),
+    ({"ligand_ids": ["ATP", "ATP"], "co_dock": False}, "Ligands: "),
     ({"ligand_ids": ["HEM"], "ligand_folder": "/data/ligs"}, "Ligands: "),
     ({"protein_id": "1ABC", "protein_file": "/data/r.pdb"}, "Protein: "),
 ], ids=str)
 def test_a_contradictory_follow_up_is_refused(updates, field, monkeypatch, tmp_path):
-    """EC9 in the chat, on a Session with ATP and HEM docked."""
+    """EC9 in the chat, on a Session with ATP and HEM docked, for a follow-up that asks for no
+    co-docking."""
     from session_driver import GuiDriver
 
     front = _docked_atp_and_hem(GuiDriver(tmp_path, monkeypatch))
@@ -527,13 +548,15 @@ def _next_message_is_a_new_request(state):
 
 
 def test_a_job_with_duplicate_ligands_loads_and_runs_once_corrected(tmp_path):
-    """EC11: "still loads in the GUI; Run refuses it until the form is corrected"."""
+    """EC11: "still loads in the GUI; with co-docking off, Run refuses it until the form is corrected".
+    The saved Job asks for no co-docking, so loading it leaves the form asking for none either."""
     from ui.core import run_control
 
     sm, state, bridges = _old_job(tmp_path, DUPLICATES), gui_state(), Bridges()
 
     assert _load(state, tmp_path) is True
     assert state.job_id == OLD_JOB and state.form["param_ligand_ids_text"] == "ATP, ATP"
+    _not_co_docking(state)
     revisions = sm.list_revisions()
 
     refused = run_control.run_docking(state, tmp_path, bridges)

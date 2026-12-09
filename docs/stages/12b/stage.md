@@ -1,33 +1,407 @@
 # Stage 12b — Copies of a ligand dock
 
-Status: NOT STARTED
+Status: AWAITING APPROVAL
 
-Kind: **feature** · Modules: M1 (docking runner) and M2 · Requested by the owner 2026-12-08, while
-Stage 12 was designed
+Kind: **feature** · Modules: M1 (docking runner, ligand preparer) and M2 (orchestrator), M3 (both
+front ends) · Requested by the owner 2026-12-08, while Stage 12 was designed
 
 ## Goal
-"Dock 6lu7 with two ATP" docks two copies of ATP. Today the LLM prompt and the docs ask for
-`['ATP', 'ATP']`, and the docking runner refuses it as a duplicate.
+"Dock 6lu7 with two ATP" docks two copies of ATP together in one Docking box, and says so: the
+affinity it reports is the assembly's, not one copy's. Today the LLM prompt asks for
+`['ATP', 'ATP']`, the source gate refuses it and the docking runner would refuse the repeated stem.
 
 ## Scope
-- In: what copies mean for a run, in preparation, docking, results and Comparison; lifting Stage 12's
-  refusal of repeated `ligand_ids`.
-- Out: anything else about multi-ligand docking.
+- In: what copies mean for a run — in preparation, docking, poses, results and Comparison; a
+  `co_dock` parameter on `run_docking` and through both front ends; lifting Stage 12's refusal of
+  repeated `ligand_ids` exactly where co-docking is asked for.
+- Out: anything else about multi-ligand docking — no feasibility check that the copies fit the box,
+  no per-copy affinity decomposition, no co-docking of a Ligand folder, no repeats of a run
+  (docking the same ligand n times separately to see the search's spread).
 
 ## Exit criteria
-To be written by /plan-stage 12b, after this question for the owner: do copies dock *together* in one
-box (what Moldina's multiple-ligand docking is for), or as independent repeats of the same docking?
-It changes the `run_docking` contract, so it comes before Stage 14.
+- **EC1. Copies dock together.** A run whose `ligand_ids` name one ligand twice with `co_dock`
+  set makes exactly one `run_docking` call and exactly one Moldina invocation, with both prepared
+  paths on one `--ligand` flag. Its dock result holds exactly one entry, with
+  `ligand_id: "complex_2xATP"`, `ligand_ids: ["ATP", "ATP"]`, `co_dock: true`,
+  `affinity_scope: "assembly"`, one `best_affinity` and one pose file.
+- **EC2. Repeats are allowed only for co-docking.** With `co_dock` unset or false, repeated
+  `ligand_ids` are still refused in every place Stage 12 refuses them (parser, Session,
+  Step 1, both front ends), and the message names co-docking as the way to dock copies. With
+  `co_dock` true they pass all four, and no Revision is written by a refusal.
+- **EC3. Screening is untouched.** `co_dock` defaults to false; a run with distinct ligands and no
+  `co_dock` docks one invocation per ligand, one result entry each, exactly as before
+  (characterisation green). `co_dock` true beside `ligand_folder` is refused by the one source
+  rule, in the CLI and in the GUI form.
+- **EC4. A bounded assembly.** A co-dock call with more ligands than `MAX_CO_DOCK_LIGANDS`
+  (checked-in default 4, bounds 2–16) is refused as `-32000` before any file is written, naming the
+  count and the limit; an out-of-bounds value of the variable stops the service at startup with the
+  variable named. The default is 4 because four copies of ATP already overflow a 24 Å box (−0.1
+  kcal/mol, measured) and because the time budget below allows four copies of the default PSO search
+  inside a one-hour tool limit.
+- **EC5. A copy is prepared once.** The download request names each distinct ligand once, in
+  first-appearance order, and the preparer is given each distinct input once — no "would overwrite
+  the prepared ligand" refusal, no second preparation of the same file — while the dock call
+  receives the prepared path once per copy.
+- **EC6. Poses carry every copy.** `convert_docked_poses` on a co-docked pose file writes
+  `complex_2xATP_poses.{sdf,pdb,mol2}` in which every pose record holds both copies (two fragments,
+  one record per mode), and the GUI's pose viewer and pose downloads offer that one entry.
+- **EC7. An assembly affinity is never mistaken for a ligand's** (Q1). The Results view labels a
+  co-docked row as the assembly of its copies, and a Comparison that includes a job with
+  assembly-scope affinities carries a warning line naming those jobs, in the GUI and in the CLI.
+- **EC8. Front-end parity** (Q3). The same request through the chat/CLI path and the same choice in
+  the GUI form produce the same `co_dock`, the same refusals and the same `run_docking` request.
+- **EC9. A co-dock call is not cut off.** `docking_timeout_seconds` gives a co-dock call one
+  invocation's budget with no parallelism credit, scaled as the two searches were measured to
+  scale: `max(300, per_ligand × n²)` for the PSO default and `max(300, per_ligand × n³)` for Vina,
+  so the measured two-copy Vina run (1008 s) sits inside its budget (1920 s) where today's
+  per-ligand rule would cut it off at 480 s, and four PSO copies get 1920 s against a measured 28 s.
+  The measured growth is recorded in `docking_timeout_seconds`' docstring and in
+  `docs/MOLDINA_DOCKING.md`. A co-dock budget larger than the service's own
+  `MAX_JOB_RUNTIME_SECONDS` is reported to the caller as the reason the call cannot be made, not
+  discovered as a timeout mid-run.
+- **EC10. Documents say the rule.** The `run_docking` contract, the job-folder contract's filenames,
+  `docs/BATCH_DOCKING.md`'s "never batched" paragraph, `docs/MOLDINA_DOCKING.md`, the LLM prompt
+  documentation and GLOSSARY's new terms all state when ligands are docked together and what the
+  affinity then means; `python3 tools/check_contracts.py` and the CI guard stay green.
+- **EC11. The parser really reads "two ATP"** — on the local Ollama with `gemma3:1b`, at least 10
+  of the 12 committed phrasings yield both the right multiplicity in `ligand_ids` and the right
+  `co_dock`, and the score goes in the close report. A miss is prompt work, not a lower threshold
+  (G2). The model is the small one on purpose: measured on this host, `gemma3:1b` answers a parse in
+  12.8 s on the CPU where `gemma3:4b` needs 489 s and exceeds the adapter's read timeout, so the
+  12 cases fit a few minutes (Q7) — and a prompt a 1B model reads correctly is the stronger result.
 
 ## Real-data example
-"Dock 6lu7 with two ATP" through the CLI completes, and the results show both copies.
+`python nlp_orchestrator.py "Dock 6lu7 with two ATP"` through the live stack completes; the Results
+view shows one row, "ATP ×2, co-docked", with one affinity; `complex_2xATP_poses.sdf` opens in the
+viewer with two ATP molecules per pose, and the Comparison against an earlier single-ATP job on
+6lu7 shows the warning that the two affinities are not comparable.
 
 ## Design
 
+### Approach
+The Moldina binary is a fork of AutoDock Vina 1.2.x whose point is simultaneous multi-ligand
+docking, and this platform has never used that: `_build_docking_command()` passes exactly one
+`--ligand` and the runner docks one ligand per invocation. Measured against the committed binary on
+2026-12-09 (6lu7 receptor and the ATP prepared by this platform, centre `[-30.2105, 6.383, 34.547]`,
+box 24 Å, PSO `population 50`, `num_modes 5`, inside `mcp-moldina-runner:latest`):
+
+| `--ligand` paths | header | wall | best affinity |
+|---|---|---|---|
+| `ATP.pdbqt` | `Ligand: …` | 3 s | −4.1 |
+| `ATP.pdbqt ATP_copy2.pdbqt` | `Ligands:` + one `- ` line each | 7 s | −4.5 / −4.0 (two runs) |
+| four copies | `Ligands:` ×4 | 28 s | −0.1 |
+
+and once in Vina mode (`exhaustiveness 8`, `cpu 4`, everything else as above): two copies took
+**1008 s** and found −8.547, where `docs/MOLDINA_DOCKING.md`'s table records 33.7 s for one ATP at
+the same settings — a factor of 30 for the second copy.
+
+So one invocation with repeated `--ligand` paths really docks the copies at once: in the two-copy
+output every `MODEL` holds both copies (two `ROOT`/`TORSDOF` blocks, 39 atoms each), their centroids
+10.0–11.6 Å apart with a 2.7 Å closest approach, and `REMARK VINA RESULT` is one affinity for the
+pair. Four copies of a 15-torsion ligand in a 24 Å box is already past what the box can hold (−0.1),
+and the cost grows faster than the count — hence a bounded assembly (EC4) and documentation that
+copies must fit the box, not a feasibility check this stage could not defend.
+
+The platform's own flag set was checked against the multi-ligand form the same day: `--receptor R
+--ligand p1 p2 --config center_<run_id>.txt --out O --cpu 1 --exhaustiveness 8 --num_modes 5
+--energy_range 100 --population 50 --search_alg_PSO` runs and reports both ligands, so `--ligand`
+keeps being multi-token when the existing `--config` Docking box file follows it. The binary refuses
+a multi-ligand call with no `--out` ("Output name must be defined when docking simultaneously
+multiple ligands"), which the runner always passes.
+
+The stage therefore adds one honest parameter rather than changing what a run means:
+`run_docking` gains `co_dock`, default false, which is today's behaviour exactly. When it is true
+the runner makes one invocation of every path it was given and reports **one** result entry whose
+affinity is the assembly's, marked `affinity_scope: "assembly"`. Everything that keys on a ligand id
+keeps working because the assembly has its own id, `complex_2xATP`, rather than two entries fighting
+over `ATP`.
+
+Owner decisions taken during this design (2026-12-09):
+1. Copies dock **together in one box**, not as independent repeats. Rejected: independent repeats
+   (that is a `repeats` parameter, not a repeated ligand id — Future Work).
+2. When a run co-docks, **every ligand in that call** goes into the one box, copies and distinct
+   ligands alike, so "two ATP and one HEM" is one assembly of three.
+3. Co-docking happens **only when the caller asks**: `co_dock` is explicit, default off. Batch
+   Processing and Ligand folders never set it, so ligand screening — one comparable affinity per
+   ligand — is unchanged. Rejected: inferring it from the input mode (the input mode would then
+   decide the science) and co-docking every run (it would end screening and make per-ligand
+   Comparison rows meaningless).
+
+Agent decisions, with reasons:
+4. `co_dock: true` beside `ligand_folder` is a `SourceError`, not a silent demotion: it makes
+   decision 3 mechanical and testable in one place instead of a convention.
+5. `co_dock` with a single ligand is a no-op, not an error: the result records `co_dock: false` and
+   `affinity_scope: "ligand"`, because that is what the invocation did.
+6. The cap (EC4) is enforced **once**, in `moldina-runner` where the files are written; the source
+   gate does not duplicate it, so the number can be configured per deployment without two rules
+   drifting apart.
+7. No `--co-dock` CLI flag: no docking parameter has one — they all arrive through the request or a
+   Session command — and Stage 12's rule that a flag contradicting what the LLM read is refused
+   exists precisely to keep that boundary narrow.
+
+### Public interface (used by the acceptance checks)
+
+**`run_docking` (MCP tool, `moldina-runner`)** — one new optional request field:
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `co_dock` | boolean | `false` | Dock every path in `ligand_paths` together in one box, in one invocation |
+
+Refusals (each before any file is written, `-32000`):
+- `CoDockLimitError(ValueError)`: `"co_dock asked for 5 ligands; at most 4 fit one box (MAX_CO_DOCK_LIGANDS)"`
+- `CoDockBudgetError(ValueError)`: `"co-docking 3 ligands with the vina search needs about 6480 s, past this service's MAX_JOB_RUNTIME_SECONDS of 3600; co-dock fewer ligands, use the moldina search, or raise the limit"`
+  — the service knows both the estimate and its own tool-runtime limit, so a call that would be
+  killed at 60 minutes is refused in milliseconds instead. The estimate comes from
+  `common/docking_budget.py::co_dock_seconds(n, algorithm, exhaustiveness)`, the one place the rule
+  lives; `docking_timeout_seconds` in the orchestrator calls the same function, so the client's
+  timeout and the server's refusal can never disagree. At the defaults this allows four copies of
+  the PSO search (1920 s) and two of Vina's (1920 s), and refuses a three-copy Vina co-dock, which
+  the measurements say would run for hours.
+- A call that breaks both rules is refused by the **cap** first: the count is the operator's own
+  limit, and that message names the one number to change.
+- `DuplicateLigandStemError` stays exactly as it is for `co_dock: false`, and is **not** raised for
+  `co_dock: true` (the copies share one output file by design).
+- `parallel` and `max_workers` are accepted and ignored for a co-dock call, which reports
+  `workers: 1`.
+
+Result, for `co_dock: true` with `ligand_paths = [ATP.pdbqt, ATP.pdbqt]`:
+
+```json
+{"status": "ok", "run_id": "…", "co_dock": true, "workers": 1,
+ "total": 1, "successful": 1, "failed": 0, "errors": [], "failed_ligands": [],
+ "results": [{"ligand_id": "complex_2xATP",
+              "ligand_ids": ["ATP", "ATP"],
+              "ligand_paths": ["…/prepared/ATP.pdbqt", "…/prepared/ATP.pdbqt"],
+              "co_dock": true, "affinity_scope": "assembly",
+              "output_path": "…/docking_results/complex_2xATP_out.pdbqt",
+              "log_path": "…/docking_results/complex_2xATP_moldina_output.log",
+              "best_affinity": -4.5, "modes": [...], "num_modes_found": 5, "checksum": "…"}]}
+```
+
+The per-ligand file names follow today's rule with the assembly id as the stem, so `log_path` stays
+whatever that search writes (`<stem>_moldina_output.log` in PSO mode, `<stem>_out.log` in Vina mode,
+`None` when none was written); single-ligand entries keep their names unchanged. A single-ligand
+entry gains `affinity_scope: "ligand"` and `co_dock: false` — every reader can ask the same two
+questions of any entry — and keeps `ligand_path`; a co-docked entry carries `ligand_ids` and
+`ligand_paths` and no `ligand_path`. A failed co-dock call reports one `failed_ligands` entry keyed
+by the assembly id.
+
+**`dock_entry_label(entry) -> str`** in `services/llm_orchestrator/step_outcome.py`, re-exported as
+`ui.core.results_view.dock_entry_label` (the same object, as `outcome_notes` already is): the
+`ligand_id` for a per-ligand entry, and `"ATP ×2, co-docked"` for an assembly, built from the
+entry's `ligand_ids`. It is the one place the copy wording lives, for the Results view, the step
+summary and the Comparison warning.
+
+**Assembly id** — `assembly_ligand_id(ligand_paths)`, in `services/moldina_runner/__init__.py`:
+`"complex_"` followed by each distinct stem in first-appearance order joined with `_`, a stem
+repeated n times written `<n>x<stem>`, each stem through `sanitize_filename`; `complex_2xATP`,
+`complex_2xATP_HEM`. Longer than 64 characters it becomes `complex_<N>ligands`, so a filename stays
+inside every filesystem's limit.
+
+**Parameters** (both front ends, the parser, the Session, `workflow_parameters.json`): `co_dock`,
+boolean, default false, alongside `parallel`. The GUI form field is `param_co_dock`, the checkbox
+"Dock all ligands together in one box (co-dock)".
+
+**`resolve_sources(params)`** — repeated `ligand_ids` raise `SourceError("Ligands", …)` only when
+`params.get("co_dock")` is not true; the message becomes
+`"ATP is given more than once; switch co-dock on to dock copies together, or give it once."`
+A new refusal: `co_dock` true beside `ligand_folder` →
+`SourceError("Ligands", "a ligand folder cannot be co-docked; co-dock ligand IDs or files, or switch co-dock off.", ("ligand_folder", "co_dock"))`.
+`ui/core/form.py::_contradicts()` currently reads "more than one key" as "two sources exclude each
+other" and would print the ligand-files message for this one: it is narrowed to the pairs
+`CONTRADICTS` actually lists, so the co-dock message reaches the form unchanged.
+
+**`compare_jobs(job_dirs)`** — two new keys, both per job and aligned with `"jobs"`:
+`"affinity_scope"` (`"ligand"`, `"assembly"`, or both joined, for a job holding each kind) and
+`"assemblies"`, `{assembly_id: [ligand ids]}` read from the entries' own `ligand_ids` — the copy
+wording is never re-derived by parsing `complex_2xATP`. New
+`scope_warning(comparison) -> Optional[str]`, beside `preparation_warning`, returning plain text:
+`"⚠ <job> reports one affinity for a co-docked assembly (ATP ×2), which is not comparable with per-ligand affinities."`
+
+**LLM parser** — the workflow JSON gains an optional `"co_dock": true|false`; the shape gate
+type-checks it as a boolean and drops anything else, as it does for the other scalars. The prompt
+keeps its `["ATP","ATP"]` multiplicity rules and adds: set `co_dock` true when the request names
+copies of a ligand or asks for ligands together or in one box; leave it false for a list of
+different ligands, for a folder, and for screening.
+
+### Slices, ports and adapters touched (A4 category for each dependency)
+1. **The engine call** (`services/moldina_runner/`): `co_dock` through `run_docking_handler` and
+   `run_moldina_docking`, `_build_docking_command` taking a list of ligands, the assembly id, the
+   cap, one progress unit, the result fields. Dependency: the Moldina binary — *local-substitutable*
+   (a subprocess, faked in the host tier by the existing `subprocess` patch fixture; real in the
+   `image` and `docker` tiers).
+2. **Preparation of copies** (`services/ligand_preparer/`, `services/llm_orchestrator/orchestrator.py`):
+   the same input twice is downloaded and prepared once and appears once per copy in
+   `prepared_ligands`. Dependencies: filesystem — *local-substitutable* (`tmp_path`); RDKit/Meeko —
+   *in-process*.
+3. **Pose conversion** (`services/ligand_preparer/convert_docked_poses`): the assembly id names the
+   files; Meeko's `from_pdbqt_mol` → `combine_rdkit_mols` already returns one molecule per copy and
+   combines them, verified 2026-12-09 on the two-copy output (`mol_list` of 2 × 47 atoms → 94 atoms,
+   2 fragments, 5 conformers), so this slice is naming, tests and the OpenBabel fallback, not new
+   chemistry.
+4. **The source gate and the LLM boundary** (`run_sources.py`, `workflow_llm_parser.py`,
+   `workflow_parser.py`, `interactive_session.py`): `co_dock` as a Parameter, the two refusal
+   changes, the prompt and its eval set. Dependency: the LLM — *true external*, behind the Stage 11
+   port, faked by the recorded-reply fixtures; the eval set runs in the opt-in live tier.
+5. **Front ends** (`ui/core/form.py`, `ui_nice/setup_tab.py`, `ui/core/results_view.py`,
+   `ui/results.py`, `nlp_orchestrator.py`, `services/llm_orchestrator/job_comparator.py`): the
+   checkbox, the labelled assembly row, the pose and download entries, the Comparison warning in
+   both front ends. Dependency: the tool services — *remote but owned* (the Stage 13 port is not
+   here yet; the existing `call_mcp_tool` patch seams stand in).
+6. **Documents and contracts**: `docs/contracts/moldina-runner.md`, `docs/contracts/job-folder.md`,
+   `docs/BATCH_DOCKING.md`, `docs/MOLDINA_DOCKING.md`, `docs/LLM_ORCHESTRATION.md`, `docs/API.md`,
+   `QUICK_START.md`, `GLOSSARY.md`, `Moldina/README.md`'s flag list, `docs/API.md`'s `run_docking`
+  table and its "one Moldina process per ligand" step, and ADR `0003-co-docking.md`. GLOSSARY gains
+  **Co-dock** (a run that places every ligand of one call in the same Docking box at once) and
+  **Assembly affinity** (the engine's estimate for a co-docked assembly as a whole, not for one
+  ligand in it), and **Pose** notes that a co-docked pose holds one placement per copy.
+
+No port is added, no adapter changes shape.
+
+### Level check (does this stage fire an A0 trigger?)
+No. No new part, runtime, inbound adapter or external system: one tool gains an optional field and
+one parameter travels the existing paths. The level stays L3 (ADR 0001) with the parts flat inside
+(CF-11).
+
+### Data shapes and contract changes
+- **`run_docking` (contract change, minor/additive)**: the `co_dock` request field, the per-entry
+  `affinity_scope`, `co_dock`, `ligand_ids`, `ligand_paths` fields and the top-level `co_dock`. No
+  field is removed or retyped; a `co_dock`-unaware caller gets exactly today's behaviour and a
+  `co_dock`-unaware reader sees the keys it knows. The new `-32000` reason (the cap) is a new
+  message, not a new code. Because it is a contract change it belongs to **X1**'s scope (both sides
+  against the contracts) and to Stage 14's assembly; `docs/contracts/moldina-runner.md` is updated
+  in this stage, with its consumer example copies under `tests/fixtures/contracts/`.
+- **Job folder (additive values, no shape change)**: per-ligand files may now be named for an
+  assembly (`complex_2xATP_out.pdbqt`, `complex_2xATP_moldina_output.log`,
+  `complex_2xATP_poses.sdf`). `_ligand_of()`'s suffix stripping and `_POSE_FILE_RE` already map
+  these back, so saved bundles need no change; the contract document gains the naming rule.
+- **`workflow_parameters.json` / saved bundles**: `co_dock` is one more scalar Parameter; readers
+  that do not know it ignore it, and a Parameter diff shows it like `parallel`.
+- **Comparison**: `"affinity_scope"` added to `compare_jobs`' return, consumed by both front ends.
+
+### Files
+Changed:
+- `services/moldina_runner/__init__.py` — `co_dock` through `run_moldina_docking` / `_run_claimed`,
+  `_build_docking_command(ligands: List[str], …)`, `assembly_ligand_id`, `CoDockLimitError`,
+  `_check_unique_stems` skipped for co-dock, one progress unit, the new result fields. The
+  docstring's "never batched into a single invocation" paragraph (and its OOM reason) becomes "never
+  batched except when the caller asks to co-dock, which is bounded by `MAX_CO_DOCK_LIGANDS`".
+  `co_dock` would be the 15th positional setting handed to `_run_claimed`, which fires Future Work
+  row **R2-31** ("the next edit of `run_moldina_docking`"): the settings become one frozen dataclass
+  in the same slice, and the row is closed in the plan.
+- `services/moldina_runner/server.py` — the handler signature and the tool schema entry.
+- `common/config.py` — `MAX_CO_DOCK_LIGANDS_ENV/_DEFAULT/_BOUNDS` and `get_max_co_dock_ligands()`,
+  named after `get_max_tool_runtime_seconds()`, in the existing bounded-int pattern.
+- `services/llm_orchestrator/orchestrator.py` — `co_dock` in the dock request,
+  `docking_timeout_seconds(..., co_dock=False)` delegating to `co_dock_seconds`, one preparation per
+  distinct input with one `prepared_ligands` entry per copy.
+- `services/ligand_preparer/__init__.py` — the same input twice prepares once (and the standing
+  R1-28 note at `_check_output_free` is answered in place: different inputs that would share an id
+  are still refused, because a copy now shares one prepared file instead of needing a rename).
+- `services/llm_orchestrator/run_sources.py` — the two refusal changes.
+- `services/llm_orchestrator/workflow_llm_parser.py` — `co_dock` in the schema gate and in the four
+  prompts (workflow, follow-up, command extraction, session intent).
+- `services/llm_orchestrator/workflow_parser.py`, `interactive_session.py` — `co_dock` as a
+  Parameter (defaults, diffs, checkpoints).
+- `services/llm_orchestrator/job_comparator.py` — `affinity_scope` per job and `scope_warning`.
+- `services/llm_orchestrator/step_outcome.py` — `dock_entry_label`, so a co-docked dock entry reads
+  as "ATP ×2, co-docked".
+- `nlp_orchestrator.py` — the Comparison warning line, the dock-step summary.
+- `ui/core/form.py`, `ui_nice/setup_tab.py` — `param_co_dock`, its load/sync and the folder refusal.
+- `ui/core/results_view.py`, `ui/results.py`, `ui_nice/` results and comparison tabs — the labelled
+  assembly row, its poses and downloads, the warning line.
+- Documents and the contract fixtures listed above; `docs/architecture.md` only if the module map
+  wording changes.
+
+- `.github/workflows/tests.yml` — `tests/acceptance/12b/test_stage12b_pose_conversion.py` added to
+  the `chemistry` job's file list and `test_stage12b_gui.py` to `gui-tier`'s, with CLAUDE.md's two
+  commands kept in step, so no spec test of this stage runs nowhere.
+
+New: `common/docking_budget.py` (the co-dock time estimate, shared by the orchestrator's timeout and
+the service's refusal) and `docs/adr/0003-co-docking.md`.
+
+### Test seams (unit, contract/integration, live, evals)
+| Tier / seam | What it catches | What it misses |
+|---|---|---|
+| Host unit — `MoldinaRunner.run_moldina_docking` with `services.moldina_runner.subprocess` patched (existing fixture) and `tmp_path` | one invocation for a co-dock call and the exact `--ligand` argument list; the assembly id and the file names; the cap refusal writing nothing; stems not refused for co-dock but still refused without it; `workers: 1`; the result fields; progress counting one unit | that the real binary accepts the argument list, and anything about the poses it writes |
+| Host unit — `common/config.py`, `common/docking_budget.py` | the bounds and the startup failure naming the variable; the estimate's values at n = 1–16 in both searches, and that the client timeout and the server refusal read the same function | whether the estimate matches a real run on another host |
+| Host unit — `resolve_sources`, `WorkflowParser`, `InteractiveSession`, `nlp_orchestrator` command paths, `ui/core/form.py` | the refusal moving with `co_dock` in all four callers and in the form; no Revision written by a refusal; parity of the decision between front ends | the real LLM's output |
+| Host unit — `orchestrator` dock step with `call_mcp_tool` patched | `co_dock` reaching the request, the timeout for a co-dock call, one preparation per distinct input with one `prepared_ligands` entry per copy | real service behaviour |
+| Host unit — `job_comparator`, `ui/results.py`, `ui/core/results_view.py` with fixture results files | `affinity_scope` per job, the warning text, the labelled row, the pose and download entries keyed by the assembly id | how it looks |
+| Chemistry tier (`mcp-ligand-preparer`) — `convert_docked_poses` on a committed two-copy pose PDBQT | both copies in every pose record (fragments and conformer count), the file names, the OpenBabel fallback | that the file came from a real co-dock run |
+| GUI tier (`mcp-docking-ui`) — NiceGUI harness | the checkbox's state and its effect on Parameters, the folder refusal as a form error, the results row and the Comparison warning rendering | a real browser |
+| `-m image` (ligand-preparer image with the repo's binary) — one real two-copy PSO dock (~7 s) | that the committed binary really docks two copies in one invocation and that its output parses, converts and yields one assembly affinity | timing on other hosts; Vina-mode co-docking, which no check runs (17 minutes for two copies) |
+| `-m docker` — throwaway stack, `run_docking` over JSON-RPC | the field surviving the envelope, the `-32000` refusal, the files in the shared volume | the GUI |
+| `-m integration` — eval set against the local Ollama | whether a real model sets multiplicity and `co_dock` from everyday phrasings | paid providers (never in CI, Q7) |
+
+Mutation testing at close on `services/moldina_runner/__init__.py`, `run_sources.py` and
+`job_comparator.py` (the host-tier reachable changes).
+
+### Dependencies added (with reasons)
+None.
+
+### Risks and open questions
+- **Stage 12's frozen checks contradict EC2.** `tests/acceptance/12/` pins the refusal of repeated
+  `ligand_ids` (EC9, A13, A16) and `docs/stages/12/acceptance.md` says so in as many words. They are
+  the owner's contract, so this stage cannot touch them: the owner types **`/amend-acceptance 12`**
+  so the refusal is re-stated as "refused unless co-docking is asked for". Until that happens, slice
+  4 cannot go green. This is the one hard ordering constraint in the stage.
+- **Four copies of a 15-torsion ligand do not fit a 24 Å box** (measured: −0.1 kcal/mol). The stage
+  bounds the count and documents the limit; it does not judge whether an assembly fits. A user can
+  therefore ask for a co-dock whose answer is meaningless but well-formed. Mitigation: the Results
+  view names the assembly and its copy count, and the docs say the box must hold them.
+- **The combined affinity is not a per-copy affinity, and not comparable with single-ligand runs.**
+  EC7 is the whole mitigation (labelled row, `affinity_scope`, Comparison warning); it is the same
+  shape of risk as CF-3's preparation versions, handled the same way.
+- **A co-dock call is one process with every copy in it** — the OOM reason the "never batched"
+  paragraph records. The cap is the guard; `MAX_JOB_RUNTIME_SECONDS` still ends a runaway call.
+- **Vina-mode co-docking is practically limited to two copies.** Measured: 33.7 s for one ATP,
+  1008 s for two. At the `n³` estimate a three-copy Vina co-dock asks for 6480 s and is refused
+  against the default one-hour tool limit; raising `MAX_JOB_RUNTIME_SECONDS` is the operator's
+  decision, recorded in the docs rather than worked around. The PSO default stays cheap (7 s for two
+  copies), so the acceptance checks exercise co-docking in PSO mode; **no automated check runs a
+  Vina co-dock** — a 17-minute run does not belong in any tier — and the two numbers above are the
+  stage's whole evidence for that mode.
+- **The estimate is a bound, not a model**: three points in PSO (3 / 7 / 28 s) and two in Vina
+  (33.7 / 1008 s), all on this host, all with `population 50` where the product default is 500. It
+  is deliberately generous (1.9× headroom on the one Vina measurement, ×68 on the four-copy PSO one)
+  because its only effects are an HTTP read timeout and the fail-fast refusal; if it proves tight on
+  real data the fix is one number in one file.
+- **PSO run-to-run spread** (−4.0 to −4.5 across two two-copy runs) means no acceptance check may
+  assert an affinity value; the real-dock checks assert shape, copy count and parse-ability only.
+- **The `-0.1` four-copy run exited 0 with poses**, so "success" is not evidence of a sensible
+  assembly — related to the open issue `.scratch/r3-findings/issues/02` (a dock with no receptor
+  contact reports success at zero). Not fixed here; the stage adds no new claim of soundness.
+- **Found while characterising, not fixed** (G4): `run_moldina_docking` with an empty `ligand_paths`
+  raises `RuntimeError("Moldina execution failed for all ligands: ")`, although its docstring,
+  `common/batch_status.py`'s rule and GLOSSARY's **Partial** entry all say a docking call with no
+  ligands reports *ok* — that branch is dead code. No caller reaches it (Step 1 and both front ends
+  refuse a run with no ligand), so it is low. Pinned as-found in
+  `tests/characterization/12b/test_12b_screening_unchanged.py`. It belongs in the issue tracker as
+  `.scratch/stage12b-findings/issues/01`, which the playbook's guardrail will not let me commit
+  before approval: it is filed with this stage's first commit after `/approve-stage 12b`. Either
+  return the promised `ok` result or delete the branch and say so in the contract — Stage 14
+  assembles that contract and is the natural place to settle it.
+- Open question for the owner at approval: the cap's default of 8 and the assembly id's spelling
+  (`complex_2xATP`) are agent choices — both are checked-in config and a naming rule, cheap to
+  change now and awkward after saved bundles exist.
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
+- Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/12b/`
+- Characterisation: needed — `tests/characterization/12b/`: the single-ligand path with `co_dock`
+  absent (one invocation per ligand, one result entry each, today's file names and fields), so EC3
+  can show that screening did not move.
+- Port contract suite: not needed (no port added; the tool-call port is Stage 13)
+- Eval set: needed — `evals/12b/`, 12 committed phrasings of copies/together/screening requests,
+  pass threshold ≥ 10 of 12 on both `ligand_ids` multiplicity and `co_dock`, run with
+  `-m integration` against the local Ollama (`gemma3:1b`, the `tests/contract/11` pattern, its own
+  180 s read timeout), skipped when it is not reachable, never in CI (Q7).
 
 ## Close report
+<!-- Written by /close-stage. -->
 
 ## Acceptance findings
+<!-- Added by /accept-stage when the owner sends findings back. -->
 
 ## Delivered
+<!-- Past-tense account, written at close. Ends with: Accepted YYYY-MM-DD. -->

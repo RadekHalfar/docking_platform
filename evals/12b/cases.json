@@ -1,0 +1,134 @@
+{
+  "stage": "12b",
+  "criterion": "EC11. The parser really reads \"two ATP\" -- on the local Ollama with gemma3:1b, at least 10 of the 12 committed phrasings yield both the right multiplicity in ligand_ids and the right co_dock.",
+  "model": "gemma3:1b",
+  "endpoint": "http://localhost:11434",
+  "read_timeout_seconds": 180,
+  "threshold": 10,
+  "total": 12,
+  "grading": "A case passes only when the ligand_ids multiplicity (compared case-insensitively, order ignored) and co_dock both match. An absent co_dock counts as false.",
+  "cases": [
+    {
+      "id": "two-atp",
+      "request": "Dock 6lu7 with two ATP",
+      "why": "the stage's own example",
+      "ligand_ids": [
+        "ATP",
+        "ATP"
+      ],
+      "co_dock": true
+    },
+    {
+      "id": "two-copies-of",
+      "request": "dock two copies of ATP into 6LU7",
+      "why": "\"copies\" said outright",
+      "ligand_ids": [
+        "ATP",
+        "ATP"
+      ],
+      "co_dock": true
+    },
+    {
+      "id": "two-together",
+      "request": "dock 1hsg with 2 HEM molecules together",
+      "why": "a digit, and \"together\"",
+      "ligand_ids": [
+        "HEM",
+        "HEM"
+      ],
+      "co_dock": true
+    },
+    {
+      "id": "three-in-one-box",
+      "request": "put three ATP in one box with 6lu7 and dock them",
+      "why": "three copies, \"one box\"",
+      "ligand_ids": [
+        "ATP",
+        "ATP",
+        "ATP"
+      ],
+      "co_dock": true
+    },
+    {
+      "id": "pair-co-dock",
+      "request": "co-dock a pair of ATP into 6LU7",
+      "why": "the word co-dock, and \"a pair\"",
+      "ligand_ids": [
+        "ATP",
+        "ATP"
+      ],
+      "co_dock": true
+    },
+    {
+      "id": "different-ligands-together",
+      "request": "dock ATP and HEM together in one box into 6lu7",
+      "why": "distinct ligands, but asked for together (owner decision 2)",
+      "ligand_ids": [
+        "ATP",
+        "HEM"
+      ],
+      "co_dock": true
+    },
+    {
+      "id": "two-and-one",
+      "request": "dock 6lu7 with two ATP and one HEM",
+      "why": "copies beside a distinct ligand: one assembly of three",
+      "ligand_ids": [
+        "ATP",
+        "ATP",
+        "HEM"
+      ],
+      "co_dock": true
+    },
+    {
+      "id": "two-separate-ligands",
+      "request": "dock ATP and HEM into 6lu7",
+      "why": "a list of different ligands is screening, not an assembly",
+      "ligand_ids": [
+        "ATP",
+        "HEM"
+      ],
+      "co_dock": false
+    },
+    {
+      "id": "screen-three",
+      "request": "screen ATP, HEM and NAD against 6LU7",
+      "why": "\"screen\" must never co-dock",
+      "ligand_ids": [
+        "ATP",
+        "HEM",
+        "NAD"
+      ],
+      "co_dock": false
+    },
+    {
+      "id": "one-ligand",
+      "request": "dock ATP into 6LU7",
+      "why": "the ordinary single-ligand run",
+      "ligand_ids": [
+        "ATP"
+      ],
+      "co_dock": false
+    },
+    {
+      "id": "one-ligand-with-parameters",
+      "request": "dock HEM into 1hsg with exhaustiveness 16 at pH 6.5",
+      "why": "other parameters must not drag co_dock along",
+      "ligand_ids": [
+        "HEM"
+      ],
+      "co_dock": false
+    },
+    {
+      "id": "each-of-two",
+      "request": "dock 6lu7 with ATP and with HEM, each on its own",
+      "why": "\"each on its own\" is the opposite of one box",
+      "ligand_ids": [
+        "ATP",
+        "HEM"
+      ],
+      "co_dock": false
+    }
+  ],
+  "model_reason": "gemma3:1b answers a parse in 12.8 s on this host's CPU where gemma3:4b needs 489 s and exceeds the adapter's 120 s read timeout; the eval asks for 180 s so a cold model load cannot turn the set into a skip."
+}

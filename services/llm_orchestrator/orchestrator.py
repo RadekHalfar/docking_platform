@@ -12,8 +12,9 @@ import threading
 import time
 import traceback
 import uuid
+from collections import Counter
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 from pathlib import Path, PurePath
 
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM
@@ -30,7 +31,7 @@ from common.file_utils import scan_ligand_folder
 from common.job_log import append_job_log
 from common.mcp_client import call_mcp_tool as _shared_call_mcp_tool, service_is_healthy
 from common.path_utils import to_container_path
-from common.utils import ensure_shared_directory
+from common.utils import ensure_shared_directory, sanitize_filename
 from services.llm_orchestrator.job_comparator import preparation_of_job
 from services.llm_orchestrator.run_sources import resolve_sources
 from services.llm_orchestrator.step_outcome import RunVerdict, interpret_step, run_outcome
@@ -98,6 +99,41 @@ def _skipped_ligand_lines(failed_ligands: List[Dict[str, Any]]) -> List[str]:
         for entry in failed_ligands
         if isinstance(entry, dict)
     ]
+
+
+def distinct_ligand_ids(ligand_ids: Sequence[str]) -> List[str]:
+    """Each ligand id once, as first written, in first-appearance order (compared
+    case-insensitively and with whitespace collapsed, as ``run_sources`` compares repeats)."""
+    seen: Dict[str, str] = {}
+    for ligand_id in ligand_ids:
+        name = " ".join(str(ligand_id).split())
+        seen.setdefault(name.casefold(), name)
+    return list(seen.values())
+
+
+def downloaded_per_copy(paths: Sequence[str], ligand_ids: Sequence[str]) -> List[str]:
+    """Each downloaded ligand file once per copy of its id in *ligand_ids*.
+
+    The downloader names a ligand's file after its id (``<id>.sdf``), so a file whose stem
+    matches no requested id is kept once."""
+    copies = Counter(
+        sanitize_filename(" ".join(str(i).split())).casefold() for i in ligand_ids
+    )
+    return [path for path in paths for _ in range(copies.get(PurePath(path).stem.casefold(), 1))]
+
+
+def prepared_per_copy(ligand_files: Sequence[str], prepared_entries: Sequence[Mapping[str, Any]]) -> List[str]:
+    """The prepared PDBQT paths to dock: for each entry of *ligand_files* (one per copy), the
+    paths its input was prepared into. A repeated input is prepared once and docked once per
+    copy; an input that failed to prepare docks no copy. Entries that do not name their
+    ``input_path`` are docked as the preparer listed them."""
+    entries = [entry for entry in prepared_entries if entry.get("pdbqt_path")]
+    if not all(entry.get("input_path") for entry in entries):
+        return [entry["pdbqt_path"] for entry in entries]
+    by_input: Dict[str, List[str]] = {}
+    for entry in entries:
+        by_input.setdefault(entry["input_path"], []).append(entry["pdbqt_path"])
+    return [path for ligand_file in ligand_files for path in by_input.get(ligand_file, [])]
 
 
 @dataclass(frozen=True)
@@ -511,7 +547,8 @@ class WorkflowOrchestrator:
                         "download_structures",
                         {
                             "protein_id": sources.protein_id,
-                            "ligand_ids": remote_ligand_ids if needs_remote_ligands else [],
+                            # A copy is fetched once (its repeats are refused unless co-docked).
+                            "ligand_ids": distinct_ligand_ids(remote_ligand_ids) if needs_remote_ligands else [],
                             "enable_name_resolution": False,
                             "formats": params.get("formats", {"protein": "pdb", "ligand": "sdf"}),
                             "save_dir": self.normalize_path(download_dir)
@@ -520,7 +557,9 @@ class WorkflowOrchestrator:
                     if needs_remote_protein:
                         protein_path = download_result.get("protein_path")
                     if needs_remote_ligands:
-                        downloaded_ligand_paths = download_result.get("ligand_paths", [])
+                        downloaded_ligand_paths = downloaded_per_copy(
+                            download_result.get("ligand_paths", []), remote_ligand_ids
+                        )
                 skipped = _skipped_ligand_lines(download_result.get("failed_ligands") or []) if needs_remote_ligands else []
 
                 if local_protein_file:
@@ -604,11 +643,12 @@ class WorkflowOrchestrator:
                 if not self.workflow_state.get("ligand_files"):
                     raise RuntimeError("No ligand files available for preparation")
                 
+                # ligand_files holds one entry per copy; each distinct input is prepared once.
                 prepare_ligands_result = self.call_mcp_tool(
                     self.services["ligand_preparer"],
                     "prepare_ligands",
                     {
-                        "ligand_paths": self.workflow_state["ligand_files"],  # Already in container format
+                        "ligand_paths": list(dict.fromkeys(self.workflow_state["ligand_files"])),  # Already in container format
                         "output_dir": self.normalize_path(prepared_dir),
                         "ph": params.get("ph", 7.4),
                         "add_hydrogens": params.get("add_hydrogens", True),
@@ -620,11 +660,11 @@ class WorkflowOrchestrator:
                 results["results"]["prepare_ligands"] = prepare_ligands_result
                 results["services_executed"].append("prepare_ligands")
                 
-                # Store prepared ligand paths
-                prepared_ligands = []
-                for result in prepare_ligands_result.get("prepared_ligands", []):
-                    if result.get("pdbqt_path"):
-                        prepared_ligands.append(result["pdbqt_path"])
+                # Store prepared ligand paths, one per copy
+                prepared_ligands = prepared_per_copy(
+                    self.workflow_state["ligand_files"],
+                    prepare_ligands_result.get("prepared_ligands", []),
+                )
                 
                 self.workflow_state["prepared_ligands"] = prepared_ligands
                 self._report_step(
@@ -728,12 +768,14 @@ class WorkflowOrchestrator:
                 
                 parallel = bool(params.get("parallel", False))
                 max_workers = max(1, int(params.get("max_workers", 1)))
+                co_dock = params.get("co_dock") is True
                 algorithm = params.get("docking_algorithm", DEFAULT_DOCKING_ALGORITHM)
                 dock_timeout = docking_timeout_seconds(
                     len(self.workflow_state["prepared_ligands"]),
                     max_workers if parallel else 1,
                     algorithm,
                     params.get("exhaustiveness", 8),
+                    co_dock=co_dock,
                 )
 
                 try:
@@ -755,6 +797,7 @@ class WorkflowOrchestrator:
                             "max_workers": max_workers,
                             "docking_algorithm": algorithm,
                             "run_id": docking_run_id,
+                            "co_dock": co_dock,
                         },
                         timeout=dock_timeout,
                     )

@@ -21,7 +21,8 @@ sources the selected mode shows, and the "Current parameters" summary shows
 exactly those. Uploads are kept when you switch modes, so switching back to
 Local Files finds them again. In Mixed, a protein upload clears the Protein
 ID field; a Protein ID typed next to an upload is refused until one is
-cleared. A ligand ID given twice is refused in every mode. A chat message that names a source the current mode does not show
+cleared. A ligand ID given twice is refused in every mode unless **Dock all
+ligands together in one box (co-dock)** is ticked. A chat message that names a source the current mode does not show
 (e.g. "dock 6lu7" in Local Files) switches the mode, and the reply says so.
 A cleared or invalid Docking Box, pH or Exhaustiveness field is refused,
 naming the field, instead of keeping its earlier value.
@@ -249,6 +250,14 @@ the selector too, without an LLM call (see
 using moldina") also switches, then runs as a `run` command does. A chat message changes only
 the fields it names: one that doesn't name an algorithm, CPUs per ligand,
 Exhaustiveness or pH leaves your values in those fields alone.
+
+**Dock all ligands together in one box (co-dock)** (clear by default) docks
+every ligand of the run in one Moldina call, in the same Docking box; repeat a
+ligand ID for each copy ("ATP, ATP"). The run reports one affinity for the
+assembly, labelled e.g. "ATP ×2, co-docked" in Results, and the Comparison warns
+when it meets per-ligand affinities. It is refused beside a ligand folder, and
+ignores parallel workers. A chat request such as "dock two ATP" ticks it. See
+[MOLDINA_DOCKING.md § Co-docking](MOLDINA_DOCKING.md#co-docking-co_dock).
 
 **Max parallel workers** (enabled with **Parallel ligand docking**) goes up
 to the docking service's CPU limit divided by CPUs per ligand, so workers ×

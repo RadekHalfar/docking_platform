@@ -470,7 +470,10 @@ missing from a job's results shows `N/A`. Affinity is more favorable the more ne
 is, so `compare_jobs()`'s `best_per_ligand` picks the *minimum* (most negative) value per
 ligand row across jobs.
 
-If a job docks the same `ligand_id` more than once (e.g. "two WWO ligands"), each
+A co-docked job ("two WWO ligands" with `co_dock`) has one row for its assembly
+(`complex_2xWWO`, `affinity_scope: "assembly"`), and `compare_jobs()` reports each job's
+`affinity_scope` so both front ends warn when it meets per-ligand rows. If a job's dock result
+holds the same `ligand_id` more than once (only jobs from before repeats were refused), each
 occurrence after the first is disambiguated as `WWO #2`, `WWO #3`, etc. in dock-result
 order, so no duplicate result is silently dropped. These disambiguated rows only align
 across jobs that have the same number of occurrences of that ligand — a job with a single

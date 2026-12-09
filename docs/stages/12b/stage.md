@@ -1,6 +1,6 @@
 # Stage 12b — Copies of a ligand dock
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Design approved 2026-12-09 (owner, no notes; the open question's "cap's default of 8" corrected to 4, matching EC4 and the frozen checks).
 
@@ -437,11 +437,153 @@ None.
   is no token or the gateway is not reachable, never in CI (Q7); the scorer reaches only the
   MetaCentrum gateway or a local server, never a paid provider.
 
-## Close report
-<!-- Written by /close-stage. -->
+## Close report (2026-12-09)
+
+**Delivered:** Co-docking: a run may name a ligand more than once, and with `co_dock` every ligand of
+the call goes into one Moldina invocation in one Docking box, reported as one assembly entry
+(`complex_2xATP`, `affinity_scope: "assembly"`) with one affinity. The count is capped
+(`MAX_CO_DOCK_LIGANDS`, default 4) and a call whose time estimate passes the service's runtime limit
+is refused before it starts, by two distinct typed errors. The orchestrator downloads and prepares a
+copied ligand once and docks it once per copy; both front ends offer the choice, label the assembly
+by its copies ("ATP ×2, co-docked") and warn when an assembly affinity meets per-ligand ones. The
+parser reads copies and co-docking from the request's own words after the model's reply, which is
+what carried EC11.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `5868 passed, 128 skipped, 117 deselected in 871.61s` · spec tests:
+`tests/acceptance/12b` + `tests/characterization/12b` → 229 passed, 2 skipped (host-only imports),
+6 deselected; chemistry tier 231 passed; GUI tier 246 passed; receptor tier 108 passed; `image` tier
+(real binary) 5 passed; `docker` tier 3 passed; `evals/12b` on MetaCentrum `gemma4` → 3 passed
+(12/12 cases, threshold 10) · lint `pre-commit run --all-files` → all hooks passed (ruff,
+import-linter, gitleaks) · types: mypy 19 errors in a container against the baseline of 20 (a
+container without stubs counts one fewer: no change) · ratchet `ruff_baseline 106 -> 106`,
+`importlinter_ignores 3 -> 3` · `tools/check_contracts.py` and `tools/ci_guard.py` green · spec files
+changed only by the two recorded amendments (`d4661b9`, `741dc74`).
+
+**Mutation testing:** `tools/mutate.sh --tag stage12b` on the six logic files the stage changed →
+1946/2371 killed (82.1%), 416 survived, 9 timeouts. Survivors by file: `moldina_runner` 359
+(its stdout/log parsers and logging, older than the stage), `job_comparator` 36, `run_sources` 10,
+`docking_budget` 6, `request_copies` 5, `step_outcome` 0. The 11 in the two files the stage added
+were worked: five unit tests (`929fa62`) pin the budget's measured numbers, a count written with
+wide spacing, insertion beside the right ligand, and an empty ligand list; a re-run of those two
+files left **135/138 (97.8%)** with three equivalent mutants — `max(1, …)` vs `max(2, …)` under a
+floor of 120 s that dominates either way, a `.get(ligand, 0)` default the loop cannot reach (every
+ligand it iterates appears at least once), and `missing > 0` vs `>= 0`, where the difference inserts
+an empty list. The rest are reported, not fixed (plan Future Work).
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| A negative box centre lost its sign: "center -10.7 12.4 68.9" parsed as `[10.7, 12.4, 68.9]` and docked there | the LLM boundary, `gemma3:1b` | the stage's real-data run in a throwaway stack | Fix: read the box numbers from the request's words when the reply disagrees, as `request_copies` now does for copies. Not this stage's code, and higher stakes than multiplicity | `.scratch/stage12b-findings/issues/03` |
+| An assembly entry names `<id>_moldina_output.log` where a single-ligand PSO entry keeps `log_path: None` | `services/moldina_runner/__init__.py` | the real-data run, both entry kinds compared | Leave: no reader breaks (`log_path` is optional). Settle it with the `run_docking` contract in Stage 14 | `.scratch/stage12b-findings/issues/04` |
+| A docking call with no ligands raises instead of reporting ok | `services/moldina_runner/__init__.py` | found while characterising | Settle with the contract in Stage 14; no caller reaches it | `.scratch/stage12b-findings/issues/01` |
+| A save bundle overwrite returned no path once | the Session's bundle writer | seen once in a full run, not reproduced | Leave until seen again | `.scratch/stage12b-findings/issues/02` |
+| 413 mutation survivors older than the stage | the six measured files | the mutation run above | Reported, not a gate | plan Future Work |
+
+Fixed while closing: the Sessions list counted a co-docked job as "1 ligand(s)" because it counted
+result entries; it now counts the copies the entries stand for (`d3ff86e`, with a unit test). The CLI
+workflow summary did not say when ligands dock together, which the run sheet's first step asks for;
+it now does (`95e6237`, test-first).
+
+**3. Docs updated:** `docs/contracts/moldina-runner.md` (1.1.0), `docs/contracts/job-folder.md`
+(1.1.0), `docs/MOLDINA_DOCKING.md`, `docs/BATCH_DOCKING.md`, `docs/LLM_ORCHESTRATION.md`,
+`docs/API.md`, `docs/DOCKING_PARAMETERS.md`, `docs/GUI_GUIDE.md`, `docs/STATE_PERSISTENCE_STRATEGY.md`,
+`QUICK_START.md`, `Moldina/README.md`, `docs/adr/0003-co-docking.md` (new), `CLAUDE.md` and
+`.github/workflows/tests.yml` (12b's chemistry and GUI checks), `docs/status/` (a plain-language entry
+for 12b) · pre-existing drift fixed: the GUI guide said a ligand given twice is refused in every mode,
+and the Comparison notes described per-ligand disambiguation that repeats no longer reach ·
+GLOSSARY: **Co-dock**, **Assembly affinity**, and the Pose note.
+
+**4. Acceptance run sheet** (the real-data steps of `acceptance.md`, run by the agent in a throwaway
+stack with the local Ollama; the owner repeats them):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| 1 | The summary names 6LU7 and two ATP, and says the copies will be docked together in one box; answer `y` | `Ligands: ATP, ATP` and `Co-dock: every ligand together in one box`. The summary line was missing and was added during the close (`95e6237`) |
+| 2 | The run completes; the dock step reports one result | `✅ Docking completed: 1 successful (ATP ×2, co-docked)`; one entry, `complex_2xATP`, `affinity_scope: "assembly"`, `best_affinity: -6.0`, 15 modes |
+| 3 | One row labelled as the ATP ×2 assembly, one affinity; the pose viewer offers that one entry and shows two ATP per pose; `complex_2xATP_poses.sdf` offered for download | In a real browser (Chromium, headless): the Ligands grid holds one row `ATP ×2, …` with −6 and 15 poses, the pose panel reads "Poses of ATP ×2, co-docked", the 3D viewer shows two ATP molecules, and the download link is `complex_2xATP`. The file holds 15 records of 86 atoms, two copies each |
+| 4 | The Comparison warns, naming the co-docked job; an `ATP` row and a `complex_2xATP` row, not one shared row | `⚠ job_…_85ec60 reports one affinity for a co-docked assembly (ATP ×2), which is not comparable with per-ligand affinities.`, above a table with separate `ATP` (−1.8) and `complex_2xATP` (−6.0) rows |
+| 5 | `python3 -m pytest evals/12b -m integration` passes (≥ 10 of 12) against MetaCentrum's `gemma4`; without a token it skips, which is not a pass | 3 passed; the same 12 cases scored 12/12 through the scorer. The token came from `.env`; it was never printed |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/12b tests/characterization/12b
+-p no:cacheprovider` → 229 passed, 2 skipped, 6 deselected · acceptance files unchanged since
+approval: amended twice, 2026-12-09 (the Parameters check now drives the Workflow as a front end
+does; EC11's eval moved to MetaCentrum `gemma4` on the owner's instruction).
+
+**5. Real-data example:** `python nlp_orchestrator.py "Dock 6lu7 with two ATP, center -10.7 12.4 68.9,
+box 24 24 24"`, in a throwaway stack (`dockingtest-83b99727`, images `stage12b`); the owner's live
+stack was not touched.
+
+```
+Parameters:
+  Protein: 6lu7
+  Ligands: ATP, ATP
+  Docking Center: [10.7, 12.4, 68.9]
+  Box Size: [24, 24, 24]
+  pH: 7.4
+  Docking Algorithm: moldina
+  Exhaustiveness: 8
+  CPUs: 1
+  Co-dock: every ligand together in one box
+
+📥 STEP 1: Getting input files...
+   ✅ Got protein (RCSB download) and 2 ligand(s) (RCSB download)
+🧪 STEP 2: Preparing ligands...
+   ✅ Prepared 2 ligand(s)
+🧬 STEP 3: Preparing protein...
+   ✅ Protein prepared
+⛛️  STEP 4: Running molecular docking...
+   ✅ Docking completed: 1 successful (ATP ×2, co-docked)
+✅ WORKFLOW COMPLETED SUCCESSFULLY
+```
+
+The centre's minus sign is missing from the parsed Parameters: the model dropped it
+(`.scratch/stage12b-findings/issues/03`), which is why the request above names it.
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-12b-start..HEAD"` → no leaks found; the diff's
+`key|token|secret|password|Authorization:|sk-|ghp_|AKIA` matches are all field names and test code;
+`.env` is ignored by git, and the eval reads its token without printing it.
+
+**7. Commits in this stage:**
+```
+929fa62 test: pin the co-dock budget's numbers and the copy-insertion edges
+ec57b9c docs(issues): file a lost negative box centre and the assembly log_path difference
+d3ff86e fix(sessions): a co-docked job lists the copies it docked, not its one entry
+0f1eb03 docs(status): stage 12b built, awaiting the owner's test
+193fdce docs: the GUI guide and the Comparison notes describe co-docking
+95e6237 feat(cli): the workflow summary says when every ligand docks together
+601f841 docs(plan): approve stage 12b
+741dc74 test(acceptance): amend stage 12b
+d59dcad docs(plan): record EC11 on gemma3:1b (9/12) and MetaCentrum gemma4 (12/12)
+cd232a9 feat(llm): read copies and co-docking from the request's own words
+3f0687d docs(plan): approve stage 12b
+d4661b9 test(acceptance): amend stage 12b
+8bd56d2 docs(plan): stage 12b built; two spec checks wait on the owner
+ecf7a8a docs: state when ligands are docked together, and run 12b's tier checks in CI
+24c4ee3 test: patch the shared HTTP session at its class, so no test leaks a stub
+ffb16b2 feat(front-ends): offer co-dock, label co-docked rows, warn in the Comparison
+434de74 feat(orchestrator): the dock Step's summary names a co-docked assembly
+fd05811 fix(ligand-preparer): a path given twice is prepared per listing again
+94ab982 feat(llm): the parser reads co_dock as a boolean Parameter
+37b3ff1 feat(ligand-preparer): a ligand path given twice is prepared once
+6c69902 feat(orchestrator): fetch and prepare a copied ligand once, dock it once per copy
+5dca02f feat(sources): repeated ligand ids are copies when co_dock is asked for
+d5d7eb4 feat(moldina-runner): co_dock docks every ligand of a call in one invocation
+7452916 feat(budget): one co-dock time estimate and the MAX_CO_DOCK_LIGANDS cap
+7e96d6d docs(issues): file the two findings from stage 12b's design
+```
+Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
 <!-- Added by /accept-stage when the owner sends findings back. -->
 
 ## Delivered
-<!-- Past-tense account, written at close. Ends with: Accepted YYYY-MM-DD. -->
+Copies of a ligand now dock. A request may name a ligand more than once when it asks for co-docking,
+and the whole call then runs as one Moldina invocation in one Docking box: one assembly entry, one
+affinity, one pose file whose every record holds every copy. Screening was left as it was —
+`co_dock` defaults to false, repeats without it are still refused, and the refusal now names
+co-docking as the way to dock copies. The count is capped and over-long calls are refused before
+they start, each with its own typed error. The orchestrator fetches and prepares a copied ligand
+once and docks it once per copy. Both front ends offer the choice, label the assembly by its copies
+and warn when its affinity meets per-ligand ones; the chat reads copies and co-docking from the
+request's own words after the model answers, because a small model folds "two ATP" into one.

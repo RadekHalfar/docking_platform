@@ -203,6 +203,46 @@ construction moves into `tests/harness/` before the batch is approved:
 Not affected: Stages 1, 2, 3, 5 (the throwaway stack and `stack.run` gain the secret inside
 `tools/stack_harness.py`, which the builder owns).
 
+#### Harness for the migration (fix-v3-harness, owner 2026-12-11)
+The done stages' spec files are frozen, so the move is an `/amend-acceptance <id>` per stage (the
+acceptance-author rewrites them to build through `tests/harness/`), and `fix-v3-harness` then
+builds the harness against today's code. The amended files must pass before Stage 13 and after it
+with only the harness changed, so they use the functions above plus the ones below, and they
+import no name that Stage 13 adds or removes (`FakeToolServices`, `HttpToolServices`, the port's
+errors, `call_mcp_tool`, `orchestrator.services`). Before Stage 13, the harness wires the
+orchestrator through lines marked `# harness-ok:`; Stage 13 deletes them.
+
+- A spec test's own Tool fake implements the port's shape: `call(service, tool, arguments, *,
+  timeout=300) -> dict` and `healthy() -> dict[str, bool]`, with service names from
+  `harness.SERVICE_NAMES`.
+- `harness.fake_tools(handlers=None, *, healthy=True)`: Stage 13's `FakeToolServices` (`calls:
+  list[ToolCall]`; a Tool with no handler raises `ToolRefusedError(code=-32601)`). Before Stage
+  13 a harness stand-in with the same constructor, `calls` and errors; it does not check that a
+  handler returned a dict.
+- `harness.ToolCall`, `harness.ToolCallError`, `harness.ToolUnreachableError`,
+  `harness.ToolRefusedError`, `harness.ToolReplyError`, `harness.SERVICE_NAMES`: re-exports of
+  `common.tool_port` after Stage 13; harness definitions with the same keyword constructors before.
+- `harness.orchestrator(root, tools, **kwargs)`: before Stage 13, it builds the orchestrator and
+  routes `call_mcp_tool` (service URL → service name) to `tools.call` and `check_services_health`
+  to `tools.healthy`.
+- `harness.bridge(tools)`: before Stage 13, `OrchestratorBridge()` (a test that patches
+  `WorkflowOrchestrator` keeps doing so itself).
+- `harness.cli_tools(monkeypatch, tools)`: the CLI's `main()` then builds its orchestrator on
+  `tools`. Before Stage 13 this patches `WorkflowOrchestrator` as above; after it, it patches the
+  composition root's adapter construction. Both lines are `# harness-ok`.
+- `harness.service_urls() -> dict[str, str]` (the default service URLs) and
+  `harness.http_tools(urls=None)`: the real adapter with `TEST_SECRET` (before Stage 13, a stand-in
+  over today's `call_mcp_tool` and `service_is_healthy`).
+- `harness.tool_server(service, root, **settings)` and `harness.probe_server(tools, **settings)`
+  as above; before Stage 13 the settings replace the server's loaded `ServerSettings` after
+  construction (the tool timeout takes effect; pool sizes do not).
+- `harness.service_env() -> dict[str, str]`: the environment a service's `main()` needs beyond the
+  test's own (`MCP_SHARED_SECRET` = `TEST_SECRET`; harmless before Stage 13).
+- `harness.stack_call(stack, service, tool, arguments, **kwargs) -> dict`: the raw JSON-RPC reply
+  from a throwaway stack's service, errors returned rather than raised; and
+  `harness.stack_headers(stack) -> dict[str, str]` for a raw request (the stack's secret after
+  Stage 13).
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/13/`
 - Characterisation: needed — `tests/characterization/13/` over `mcp_client` and `mcp_base` request

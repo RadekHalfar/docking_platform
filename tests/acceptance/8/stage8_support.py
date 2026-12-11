@@ -1,10 +1,14 @@
 """Shared stand-ins for the Stage 8 acceptance checks (not a test module).
 
 The seams are the ones the stage design names ("Test seams"): the CLI's functions with an
-in-process fake orchestrator, a temp Job folder and a scripted `input()`; `main()` in-process with
-`sys.argv`; `ui/core` with a plain `GuiSession`. Job folders are real `WorkflowStateManager`
-folders under a tmp `output_base`.
+in-process orchestrator whose Workflow runs are scripted, a temp Job folder and a scripted
+`input()`; `main()` in-process with `sys.argv`; `ui/core` with a plain `GuiSession`. Job folders
+are real `WorkflowStateManager` folders under a tmp `output_base`.
 
+`FakeOrchestrator` is the real orchestrator, built by `harness.orchestrator` on a Tool fake
+(`harness.fake_tools`) that answers the ligand search, with only `execute_workflow` played in
+memory: every other attribute the CLI reaches (its Tool calls among them) is the real
+orchestrator's, so the checks neither name nor patch the orchestrator's tool-call method.
 `FakeOrchestrator.execute_workflow` does what the real one does to the Job folder: one state
 checkpoint per Step that ran, and `workflow_results.json` merged with the one already there
 (Steps this call ran replace their entries; Steps it was asked to run but did not finish are no
@@ -22,6 +26,7 @@ from unittest.mock import Mock
 import nlp_orchestrator as cli
 from services.llm_orchestrator import InteractiveSession, WorkflowParser, WorkflowStateManager
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
+from tests import harness
 
 REPO = Path(__file__).resolve().parents[3]
 PARAMS: Dict[str, Any] = {
@@ -75,19 +80,29 @@ class FakeOrchestrator:
     An ending is a status, or ``(status, steps_that_ran)``. Defaults: ``completed`` runs every
     Step asked for; ``failed`` runs none (the download fails); ``cancelled`` runs every Step
     before ``dock`` (a stopped dock). ``candidates`` maps a lower-case ligand search to its
-    RCSB candidates (``search_ligands``).
+    RCSB candidates: the Tool fake's ``search_ligands`` answers from it (read at call time) and
+    records the searched name in ``searches``; any other Tool is refused by the fake.
+
+    Everything but ``execute_workflow`` and the attributes set here is the real orchestrator's
+    (``harness.orchestrator(output_base, tools)``), so the CLI's ligand search goes through the
+    orchestrator's own tool call to ``tools``.
     """
 
     def __init__(self, output_base: Path, *endings, candidates: Optional[dict] = None):
         self.output_base = Path(output_base)
-        self.services = {"rcsb_downloader": "http://rcsb-downloader.invalid"}
         self.endings = list(endings)
         self.candidates = candidates or {}
         self.runs: List[dict] = []
         self.searches: List[str] = []
+        self.tools = harness.fake_tools({"search_ligands": self._search_ligands})
+        self._real = harness.orchestrator(self.output_base, self.tools)
 
-    def call_mcp_tool(self, service_url, tool, arguments):
-        assert tool == "search_ligands", tool
+    def __getattr__(self, name):
+        if name == "_real":  # not built yet
+            raise AttributeError(name)
+        return getattr(self._real, name)
+
+    def _search_ligands(self, arguments: dict) -> dict:
         self.searches.append(arguments["name"])
         return {"candidates": copy.deepcopy(self.candidates.get(arguments["name"].lower(), []))}
 

@@ -1,7 +1,8 @@
 """Stage 8, ligand answers (R0-35) and the default Docking box (R0-48): EC7 and EC8.
 
-Hermetic: the ligand search is an in-process fake (`call_mcp_tool`), `input()` is scripted, the
-protein file is the repository's `tests/fixtures/mini_protein.pdb`.
+Hermetic: the ligand search reaches an in-process Tool fake (`search_ligands`, through the
+orchestrator `stage8_support.FakeOrchestrator` builds with `tests/harness/`), `input()` is
+scripted, the protein file is the repository's `tests/fixtures/mini_protein.pdb`.
 
     python3 -m pytest tests/acceptance/8/test_stage8_ligand_and_box.py -p no:cacheprovider
 """

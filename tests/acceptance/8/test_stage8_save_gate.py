@@ -1,6 +1,7 @@
 """Stage 8, the save gate (R0-8): EC1 and EC2.
 
-Hermetic: real Job folders under tmp, an in-process fake orchestrator, scripted `input()`, and
+Hermetic: real Job folders under tmp, an in-process orchestrator whose Workflow runs are scripted
+(`stage8_support.FakeOrchestrator`, built through `tests/harness/`), scripted `input()`, and
 `ui/core` with a plain `GuiSession` for the GUI half.
 
     python3 -m pytest tests/acceptance/8/test_stage8_save_gate.py -p no:cacheprovider

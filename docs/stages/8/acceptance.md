@@ -3,6 +3,14 @@
 Written by the acceptance-author subagent before implementation; frozen when the owner
 approves the stage. Changes only through `/amend-acceptance 8`.
 
+Amended 2026-12-11 (`/amend-acceptance 8`, owner): construction moves into `tests/harness/` so
+the checks survive Stage 13 with only the harness changed (see "Harness needed"). The stand-in
+orchestrators (`stage8_support.FakeOrchestrator`, characterisation's `_Orchestrator`) are now
+the real orchestrator from `harness.orchestrator` on a Tool fake, with only `execute_workflow`
+played in memory; `main()` builds its tool services through `harness.cli_tools`; the server
+built in a child interpreter comes from `harness.tool_server`, and the services' `main()` get
+`harness.service_env()`. No check's meaning, ID or expected value changed.
+
 Spec-test folders: `tests/acceptance/8/` (148 host checks in five files plus
 `stage8_support.py`) and `tests/characterization/8/` (39 checks over the CLI's dispatch, Rerun
 and save paths and the GUI save gate's messages; all pass on today's code). No port contract
@@ -47,12 +55,16 @@ _is_probable_chem_comp_id, _collect_missing_parameters, _docking_box_offer, conf
 VerbosityFilter, NO_LLM_MESSAGE, CLARIFICATION_MODE_HYBRID, CLARIFICATION_MODE_LEGACY}`, the
 module attributes the existing CLI tests already replace (`parse_workflow_with_llm`,
 `extract_updates_from_command_with_llm`, `create_llm_client`, `WorkflowOrchestrator`,
-`compare_jobs`), and the orchestrator's `output_base`, `services["rcsb_downloader"]`,
-`call_mcp_tool(url, "search_ligands", {"name", "max_results"})` and
-`execute_workflow(workflow, job_id=, state_manager=)`. The fake orchestrator
-(`stage8_support.FakeOrchestrator`) writes one state checkpoint per Step that ran and a merged
-`workflow_results.json`, as the real one does. The tool services' server classes are
-`RCSBDownloaderServer`, `LigandPreparerServer`, `ProteinPreparerServer`, `MoldinaRunnerServer`.
+`compare_jobs`), and the orchestrator's `output_base`, its ligand search (the CLI asks the
+orchestrator to call the Tool `search_ligands` of `rcsb_downloader` with `{"name",
+"max_results"}`; the checks see that call at the Tool fake, not at the orchestrator's tool-call
+method) and `execute_workflow(workflow, job_id=, state_manager=)`. The stand-in orchestrator
+(`stage8_support.FakeOrchestrator`) is the real orchestrator built by `harness.orchestrator` on
+a Tool fake (`harness.fake_tools` with a `search_ligands` handler) with `execute_workflow`
+replaced: it writes one state checkpoint per Step that ran and a merged `workflow_results.json`,
+as the real one does. The tool services' modules are `services.<service>.server` with server
+classes `RCSBDownloaderServer`, `LigandPreparerServer`, `ProteinPreparerServer`,
+`MoldinaRunnerServer` and a `main()` each.
 
 | # | Exit criterion / quality attribute | Check | Expected result |
 |---|---|---|---|
@@ -88,7 +100,7 @@ module attributes the existing CLI tests already replace (`parse_workflow_with_l
 | A30 | EC8 — "`nlp_orchestrator.py` holds no Docking box default of its own (no `[10, 20, 30]` default)" | `test_stage8_ligand_and_box.py::test_the_cli_holds_no_docking_box_default_of_its_own` | The source has no bracketed `[10, 20, 30]` or `[25, 30, 35]` list (any `.0` spelling) |
 | A31 | EC9 — "An unknown `CLARIFICATION_MODE` makes `main()` exit 2 with a message naming `CLARIFICATION_MODE` and the value, before any LLM client is built" | `test_stage8_startup.py::test_an_unknown_clarification_mode_exits_2_naming_it` (both modes), `::test_a_known_clarification_mode_passes_the_startup_check` (hybrid, legacy) | `CLARIFICATION_MODE=fancy`: exit code 2, output names `CLARIFICATION_MODE` and `fancy`, `create_llm_client` never called; `hybrid`/`legacy` reach today's no-LLM message |
 | A32 | EC9 — "Importing `nlp_orchestrator` adds no handler to the root logger and leaves its level alone; `main()` configures logging" | `test_stage8_startup.py::test_importing_the_cli_leaves_the_root_logger_alone`, `::test_main_configures_the_cli_logging` | Fresh interpreter: 0 handlers added and the level kept on import; after `main()` (`compare`, exit 1) the root logger has a handler with a `VerbosityFilter`; `configure_cli_logging(debug=True)` sets DEBUG |
-| A33 | EC9 — "Constructing an `MCPServer` configures no logging; each tool service's `main()` does" | `test_stage8_startup.py::test_constructing_an_mcp_server_configures_no_logging`, `::test_each_tool_services_main_configures_logging` (4 services), `::test_configure_service_logging_uses_the_format_mcpserver_used` | Building `RCSBDownloaderServer` adds no root handler and keeps the level; each service's `main()` (server class stubbed, nothing listens) leaves a root handler whose format starts `[<service name>]`, at INFO; `configure_service_logging("demo_service")` gives `[demo_service] %(asctime)s - %(levelname)s - %(message)s` |
+| A33 | EC9 — "Constructing an `MCPServer` configures no logging; each tool service's `main()` does" | `test_stage8_startup.py::test_constructing_an_mcp_server_configures_no_logging`, `::test_each_tool_services_main_configures_logging` (4 services), `::test_configure_service_logging_uses_the_format_mcpserver_used` | Building the RCSB downloader's server (`harness.tool_server("rcsb_downloader", …)`, the harness and the service module imported first) adds no root handler and keeps the level; each service's `main()` (server class stubbed, nothing listens; `harness.service_env()` in the environment) leaves a root handler whose format starts `[<service name>]`, at INFO; `configure_service_logging("demo_service")` gives `[demo_service] %(asctime)s - %(levelname)s - %(message)s` |
 | A34 | EC10 — "With stdout a cp1250 pipe (`PYTHONIOENCODING=cp1250`), `compare <missing folder>` prints its error line (emoji replaced) and exits 1 with no `UnicodeEncodeError`" | `test_stage8_startup.py::test_compare_on_a_cp1250_pipe_prints_its_error_line_and_exits_1` | Subprocess `python nlp_orchestrator.py compare <tmp>/missing_job_folder`: exit 1; no `UnicodeEncodeError` or traceback on stderr; exactly one stdout line names the folder, starting `?` where `❌` was |
 | A35 | EC10 — "`compare --help` prints usage and exits 0 without reading any folder; `compare` with no folder prints usage and exits 1 (as today)" | `test_stage8_startup.py::test_compare_help_prints_usage_and_exits_0_without_reading_a_folder`, `::test_compare_with_no_folder_prints_todays_usage_line_and_exits_1` | `--help`: exit 0, `usage: nlp_orchestrator.py compare … JOB_DIR`, `compare_jobs` never called; no folder: exit 1 and `Usage: python nlp_orchestrator.py compare JOB_DIR [JOB_DIR ...]` |
 | A36 | EC11 — "Characterisation tests over the CLI's dispatch, rerun and save paths, and the GUI save gate's messages, stay green" | `python3 -m pytest tests/characterization/8 -p no:cacheprovider` | 39 passed |
@@ -96,6 +108,72 @@ module attributes the existing CLI tests already replace (`parse_workflow_with_l
 | A38 | Q2 State integrity — "no Pose is ever labelled with Parameters that did not produce it" (this stage: the CLI's save) | A1–A5, A8, A12 | After any Rerun or `new` that did not complete, the CLI refuses the save and writes no bundle |
 | A39 | Q3 Front-end parity — "The same Session command yields the same decision in the CLI and the GUI, proven by one shared suite run against both front ends" (this stage: the save gate only; Stage 10 owns the rest) | A7, A8, A9 (one table, run through `save_block`, the CLI and the GUI) | Every row gives the same allow-or-refuse and the same code through both front ends |
 | A40 | Q6 Suite trustworthiness — the default `pytest` run opens no socket and writes no repo state | Manual: `python3 -m pytest -q -p no:cacheprovider` | Green with this stage's folders included (the subprocess checks write only under tmp and `__pycache__`) |
+
+## Harness needed
+
+Added by `/amend-acceptance 8` (2026-12-11): construction moved into `tests/harness/` so these
+checks survive Stage 13 with only the harness changed. They use the functions of
+`docs/stages/13/stage.md` ("Harness functions" and "Harness for the migration") as written, and
+import nothing Stage 13 adds or removes (no `call_mcp_tool`, no `orchestrator.services`, no
+`call_tool`, no port class or adapter, no server constructor called directly). Used, and the
+behaviour the checks rely on:
+
+- `harness.fake_tools(handlers: Mapping[str, Callable[[dict], dict]] | None = None, *,
+  healthy: bool = True)`: with `{"search_ligands": handler}` (`stage8_support.FakeOrchestrator`,
+  A11–A18, A25–A27 and every check that builds one) and with no handlers (characterisation's
+  `_Orchestrator`; the `main()` checks of A23, A24, A31). The checks rely on: the handler is
+  called with the call's arguments (the dict the CLI passed: `name`, `max_results`) and its
+  return value is the Tool's result, unchanged; a Tool with no handler raises an exception
+  (`ToolRefusedError`, a `RuntimeError`), which the CLI's ligand search catches as it caught any
+  failed search before.
+- `harness.orchestrator(root: Path, tools: ToolServices, **kwargs) -> WorkflowOrchestrator`:
+  with `root` an existing tmp folder (the test's `output_base`, or `tmp_path`) and no kwargs.
+  The checks rely on: building it creates nothing inside `root` (A15–A17 and A11 compare the
+  list of Job folders under it); the orchestrator's ligand search (today `call_mcp_tool` with
+  the RCSB downloader's URL, after Stage 13 `call_tool("rcsb_downloader", ...)`) reaches
+  `tools.call("rcsb_downloader", "search_ligands", {"name": ..., "max_results": 10}, ...)`
+  synchronously, returns its result unchanged, and lets the fake's exception reach the caller;
+  outside a Job (no `execute_workflow` of the real orchestrator has run) a Tool call writes no
+  file under `root`. The stand-ins read every attribute they do not set themselves from this
+  object (`__getattr__`), so whatever the CLI reaches besides `output_base` and
+  `execute_workflow` is the real orchestrator's.
+- `harness.cli_tools(monkeypatch, tools) -> None`: `main()` then builds its tool services on
+  `tools` and needs no `MCP_SHARED_SECRET` or service URL in the environment (A14, A23, A24, A31).
+  The checks rely on: it is called before the test's own `monkeypatch.setattr(cli,
+  "WorkflowOrchestrator", …)` (A14's scripted orchestrator; the `guarded` fixture's "an
+  orchestrator was built" guard in A23 and A31), and that later replacement of
+  `nlp_orchestrator.WorkflowOrchestrator` wins: `main()` still builds its orchestrator by calling
+  the module attribute `nlp_orchestrator.WorkflowOrchestrator` (with whatever arguments), so the
+  guard still fires when an orchestrator is built and A14 still gets its scripted one; building
+  the tool services is not an orchestrator build. Without a replacement (A24, A31's known
+  modes), `main()` builds a real orchestrator on `tools` and reaches today's no-LLM message.
+- `harness.tool_server(service: str, root: Path, **settings) -> MCPServer`: in a child
+  interpreter (`PYTHONPATH` = the repository, `from tests import harness`), for
+  `"rcsb_downloader"` with `root` the test's existing `tmp_path` (the cache goes under it) and
+  no settings (A33). The checks rely on: importing `tests.harness` works in a plain interpreter (no pytest,
+  no conftest); building the server opens no socket, adds no handler to the root logger and
+  leaves its level, beyond what the server's own construction does (the harness itself
+  configures no logging).
+- `harness.service_env() -> dict[str, str]`: added to the child interpreter's environment that
+  runs each tool service's `main()` with its server class stubbed (A33). The checks rely on
+  `main()` getting past its startup (the secret, the settings) to build the stubbed server
+  class (`services.<service>.server.<ServerClass>`, looked up on the module when `main()` runs)
+  and call its `run()`, and configuring logging before that.
+
+No function beyond the design's list is needed.
+
+The old `FakeOrchestrator` and `_Orchestrator` were test-local objects that the CLI's ligand
+search reached through `services["rcsb_downloader"]` and `call_mcp_tool(url, tool, arguments)`;
+Stage 13 replaces that with `call_tool(service, tool, arguments, ...)`, so no test-local shape
+fits both sides. They now wrap the real orchestrator from `harness.orchestrator` and keep only
+the in-memory `execute_workflow` (not a tool call, and unchanged by Stage 13); the ligand
+search's candidates and the recorded searches moved into the Tool fake's `search_ligands`
+handler. A33's child interpreter built `RCSBDownloaderServer(port, host, cache_dir)`, which
+Stage 13 changes, so it builds through `harness.tool_server`. A14's `main()`, A23's and A31's
+guarded `main()` and A24's and A31's no-LLM `main()` now get `harness.cli_tools`, because after
+Stage 13 `main()` builds the tool-call adapter from `MCP_SHARED_SECRET` (unverified where in
+`main()`; the call makes the checks independent of it). The `compare` checks (A32, A34, A35)
+are unchanged: `compare` returns before anything is built.
 
 ## Real-data run (performed by the owner)
 In a CLI Session against the live stack (or the close's throwaway stack `script-runner` with the
@@ -149,8 +227,9 @@ completed run (protein_id) — click Run Docking first, or restore a revision." 
 ## Not covered
 - A real terminal or Windows console (only a cp1250 pipe is in scope); Ctrl+C during a Rerun
   (today's goodbye, unchanged by the design).
-- A real orchestrator run, a real RCSB download failure and a real stopped dock: the fake
-  orchestrator stands in (the real-data run covers them once).
+- A real orchestrator run, a real RCSB download failure and a real stopped dock: the stand-in
+  orchestrator's in-memory `execute_workflow` plays them (the real-data run covers them once).
+- A real ligand search over HTTP: the Tool fake answers `search_ligands`.
 - The hybrid clarification's ligand names (A27 drives the legacy collector, which needs no LLM;
   the design runs the same resolver after either collector).
 - `process_workflow` raising `ValueError` for an unknown mode (design slice 7): not an exit

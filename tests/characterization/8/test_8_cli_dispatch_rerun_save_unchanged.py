@@ -6,8 +6,8 @@ complete and the `rerun` dispatch's value then (R0-8), a save after a run that d
 the ligand search's answers (R0-35), the clarification's box defaults (R0-48). Every Rerun here
 completes, every save is on a Job whose last run completed.
 
-Hermetic: real Job folders under tmp, an in-process orchestrator that completes every run,
-scripted `input()`.
+Hermetic: real Job folders under tmp, an in-process orchestrator that completes every run (the
+real one from `tests/harness/` with its Workflow runs played in memory), scripted `input()`.
 
     python3 -m pytest tests/characterization/8 -p no:cacheprovider
 """
@@ -24,6 +24,7 @@ import pytest
 import nlp_orchestrator as cli
 from services.llm_orchestrator import InteractiveSession, WorkflowParser, WorkflowStateManager
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
+from tests import harness
 
 JOB_ID = "job_20261205_000001_char08"
 PARAMS = {"protein_id": "6lu7", "ligand_ids": ["ATP"], "center": [1.0, 2.0, 3.0], "box_size": [20.0, 20.0, 20.0]}
@@ -47,12 +48,21 @@ def _script(monkeypatch, *answers) -> List[str]:
 
 
 class _Orchestrator:
-    """Completes every run: a state checkpoint per Step, `workflow_results.json` written."""
+    """Completes every run: a state checkpoint per Step, `workflow_results.json` written.
+
+    Everything but `execute_workflow` and the attributes set here is the real orchestrator's,
+    built by `harness.orchestrator` on a Tool fake with no Tools (`harness.fake_tools()`): no path
+    pinned here calls a Tool."""
 
     def __init__(self, output_base):
         self.output_base = Path(output_base)
-        self.services = {"rcsb_downloader": "http://rcsb-downloader.invalid"}
         self.runs = []
+        self._real = harness.orchestrator(self.output_base, harness.fake_tools())
+
+    def __getattr__(self, name):
+        if name == "_real":  # not built yet
+            raise AttributeError(name)
+        return getattr(self._real, name)
 
     def execute_workflow(self, workflow, job_id=None, state_manager=None):
         steps = [s for s in WORKFLOW_STEPS if s in workflow["services"]]

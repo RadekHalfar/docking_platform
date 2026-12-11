@@ -312,6 +312,7 @@ Design approved 2026-12-05 (owner, no requested changes).
 Acceptance amended 2026-12-06: the real-data run uses protein 9ZZX instead of 9ZZZ, which became a real RCSB entry in January 2026, says to check the ID is missing first, and says the GUI's refusal is seen in the chat's `save results as trial` (the Save results as… panel is hidden after a failed run); the `set_protein` helper's default ID in `stage8_support.py` follows. No check's logic changed.
 Re-approved 2026-12-06 (by /approve-stage; no owner notes). No code changes: the amended checks pass on the closed build (187 passed), so the stage returns to AWAITING ACCEPTANCE.
 Accepted 2026-12-06 (owner).
+Acceptance amended 2026-12-11: the CLI checks' stand-in orchestrator wraps the real one built by `tests/harness/` on a Tool fake (only `execute_workflow` stays scripted), `main()` gets its Tool services from `harness.cli_tools`, and the server and startup checks build through the harness with `harness.service_env()` ("Harness needed" in acceptance.md), so Stage 13's changes touch only the harness; no check changed meaning (owner, /amend-acceptance 8).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/8/`

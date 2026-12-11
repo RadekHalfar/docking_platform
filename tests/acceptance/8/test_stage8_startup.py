@@ -1,10 +1,11 @@
 """Stage 8, the CLI's startup and output (R0-34, R0-88, R0-89): EC6, EC9 and EC10.
 
-Hermetic. `main()` runs in-process with `sys.argv`, the environment and `capsys`; building an LLM
-client, `input()` and the orchestrator fail the test if reached. Import-time logging, the tool
-services' logging and the cp1250 pipe run in a fresh `python` subprocess (no socket, no Docker,
-`__pycache__` only), because the test process's own root logger already carries pytest's
-handlers.
+Hermetic. `main()` runs in-process with `sys.argv`, the environment and `capsys`, its tool
+services built through `harness.cli_tools` on a Tool fake; building an LLM client, `input()` and
+the orchestrator fail the test if reached. Import-time logging, the tool services' logging and the
+cp1250 pipe run in a fresh `python` subprocess (no socket, no Docker, `__pycache__` only), because
+the test process's own root logger already carries pytest's handlers; a server is built there by
+`harness.tool_server`, and a service's `main()` gets `harness.service_env()`.
 
     python3 -m pytest tests/acceptance/8/test_stage8_startup.py -p no:cacheprovider
 """
@@ -21,6 +22,7 @@ import pytest
 from stage8_support import REPO, script
 
 import nlp_orchestrator as cli
+from tests import harness
 
 pytestmark = pytest.mark.acceptance
 
@@ -28,10 +30,12 @@ pytestmark = pytest.mark.acceptance
 @pytest.fixture
 def guarded(monkeypatch, tmp_path):
     """An LLM is configured, so a client *would* be built; building one, asking a question or
-    building the orchestrator fails the test."""
+    building the orchestrator fails the test. The tool services `main()` would build come from
+    `harness.cli_tools` (a Tool fake), set before the orchestrator guard so the guard wins."""
     monkeypatch.setenv("LLM_PROVIDER", "ollama")
     monkeypatch.setenv("LLM_MODEL", "gemma3:4b")
     monkeypatch.delenv("CLARIFICATION_MODE", raising=False)
+    harness.cli_tools(monkeypatch, harness.fake_tools())
     monkeypatch.setattr(cli, "create_llm_client", Mock(side_effect=AssertionError("an LLM client was built")))
     monkeypatch.setattr(cli, "WorkflowOrchestrator", Mock(side_effect=AssertionError("an orchestrator was built")))
     script(monkeypatch)  # no answers: any input() fails the test
@@ -131,6 +135,7 @@ def test_valid_local_file_flags_pass_the_startup_check(monkeypatch, capsys, tmp_
     monkeypatch.delenv("LLM_PROVIDER", raising=False)
     monkeypatch.delenv("CLARIFICATION_MODE", raising=False)
     monkeypatch.setattr(cli, "create_llm_client", Mock(side_effect=AssertionError("no client for 'none'")))
+    harness.cli_tools(monkeypatch, harness.fake_tools())
 
     rc = _run_main(monkeypatch, tmp_path / "out", "--protein-file", str(inputs / "upper.PDB"),
                    "--ligand-files", str(inputs / "a.sdf"), "--ligand-folder", str(inputs / "ligands"),
@@ -199,6 +204,7 @@ def test_a_known_clarification_mode_passes_the_startup_check(monkeypatch, capsys
     monkeypatch.setenv("CLARIFICATION_MODE", value)
     monkeypatch.delenv("LLM_PROVIDER", raising=False)
     monkeypatch.setattr(cli, "create_llm_client", Mock(side_effect=AssertionError("no client for 'none'")))
+    harness.cli_tools(monkeypatch, harness.fake_tools())
 
     assert _run_main(monkeypatch, tmp_path / "out", "Download ATP") == 1
     assert capsys.readouterr().out.strip() == cli.NO_LLM_MESSAGE
@@ -255,18 +261,22 @@ def test_main_configures_the_cli_logging(tmp_path):
 
 def test_constructing_an_mcp_server_configures_no_logging(tmp_path):
     """EC9: "Constructing an `MCPServer` configures no logging." (R0-88 reproduced: today
-    `MCPServer.__init__` calls `basicConfig`.)"""
+    `MCPServer.__init__` calls `basicConfig`.) The RCSB downloader's server is built by
+    `harness.tool_server` (no socket); the harness and the service module are imported first, so
+    only the construction is measured."""
     result = _python(
         """
         import logging, sys
-        from services.rcsb_downloader.server import RCSBDownloaderServer
+        from pathlib import Path
+        import services.rcsb_downloader.server
+        from tests import harness
         root = logging.getLogger()
         handlers, level = len(root.handlers), root.level
-        RCSBDownloaderServer(port=18001, host="127.0.0.1", cache_dir=sys.argv[1])
+        harness.tool_server("rcsb_downloader", Path(sys.argv[1]))
         print("HANDLERS_ADDED", len(root.handlers) - handlers)
         print("LEVEL_KEPT", root.level == level)
         """,
-        cwd=tmp_path, args=(str(tmp_path / "cache"),),
+        cwd=tmp_path, args=(str(tmp_path),),
     )
 
     out = result.stdout.decode("utf-8", "replace")
@@ -287,7 +297,8 @@ SERVICES = {
 def test_each_tool_services_main_configures_logging(tmp_path, service):
     """EC9: "each tool service's `main()` does" configure logging, in the format `MCPServer` used
     (`[<name>] …`). The server class is replaced by a stand-in that only records it was built,
-    so nothing listens."""
+    so nothing listens; the environment carries `harness.service_env()`, what a service's
+    `main()` needs beyond the test's own."""
     result = _python(
         f"""
         import logging, sys
@@ -306,7 +317,7 @@ def test_each_tool_services_main_configures_logging(tmp_path, service):
         print("NAMED", any(f.startswith("[{service}]") for f in fmts))
         print("LEVEL_INFO", root.level == logging.INFO)
         """,
-        cwd=tmp_path, args=(str(tmp_path / "cache"),),
+        cwd=tmp_path, env_extra=harness.service_env(), args=(str(tmp_path / "cache"),),
     )
 
     out = result.stdout.decode("utf-8", "replace")

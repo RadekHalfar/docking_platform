@@ -1,6 +1,7 @@
 """Stage 8, a failed `new` Workflow (R0-33): EC3 and EC4.
 
-Hermetic: real Job folders under tmp, an in-process fake orchestrator, a faked LLM parse, scripted
+Hermetic: real Job folders under tmp, an in-process orchestrator whose Workflow runs are scripted
+(`stage8_support.FakeOrchestrator`, built through `tests/harness/`), a faked LLM parse, scripted
 `input()`. The interactive loop is driven in-process to read the prompt it shows.
 
     python3 -m pytest tests/acceptance/8/test_stage8_failed_new.py -p no:cacheprovider
@@ -27,6 +28,7 @@ from stage8_support import (
 
 import nlp_orchestrator as cli
 from services.llm_orchestrator import WorkflowParser
+from tests import harness
 
 pytestmark = pytest.mark.acceptance
 
@@ -126,8 +128,10 @@ def test_the_prompt_shows_the_new_job_after_its_run_failed(monkeypatch, output_b
 
 def test_a_single_command_run_that_fails_still_exits_1(monkeypatch, output_base, capsys):
     """EC3: "A single-command run still exits 1." Through `main()`, the orchestrator faked; the
-    run is started and fails with no Step executed."""
+    run is started and fails with no Step executed. `main()` builds its tool services through
+    `harness.cli_tools` (no secret or service URL needed), then gets the scripted orchestrator."""
     orchestrator = FakeOrchestrator(output_base, "failed")
+    harness.cli_tools(monkeypatch, orchestrator.tools)
     monkeypatch.setattr(cli, "WorkflowOrchestrator", lambda *a, **k: orchestrator)
     monkeypatch.setattr(cli, "create_llm_client", Mock(return_value=Mock()))
     monkeypatch.setenv("LLM_PROVIDER", "ollama")

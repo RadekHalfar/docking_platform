@@ -1,6 +1,7 @@
 # Stage 13 — C3: tool-call port, fake, JSON-RPC error codes and the shared secret
 
-Status: NOT STARTED
+Status: AWAITING APPROVAL
+Batch: 13 14 → review R5
 
 Kind: **structural** · Module: M1 (envelope) and M2 (port) · Closes: R0-13, R0-14, R0-44, R0-85
 (`.scratch/r0-baseline/issues/05-stage-c-ports-and-contracts.md`) and SEC-02's authentication half
@@ -27,42 +28,180 @@ is still being authored, so Stage 14 writes an authenticated contract and X1 rev
 - Carried in from R3 (R3-24, owner 2026-12-06): `MCPServer` takes its `ServerSettings` from the
   composition root (`mcp_bootstrap`) instead of loading them itself; `get_max_tool_runtime_seconds`,
   which has no production caller, is removed through /amend-acceptance 6b.
+- In, found at planning: the scripts that call Tools directly (`benchmark_docking.py`,
+  `example_complete_workflow.py`, `example_prepare_ligand.py`, `tools/redocking_run.py`) read
+  `MCP_SHARED_SECRET` and send it; `tools/stack_harness.py` gives each throwaway stack its own secret
+  and passes it to `run` containers, so Stage 5's validation keeps running.
 - Out: the contract documents themselves (Stage 14); the Workflow runner loop (Stage 15); path
   confinement and input bounds (Stage 17).
 
 ## Exit criteria
-- The orchestrator's tests run against the fake with no patching of `call_mcp_tool`; the patch
-  count drops from 41 to 0 (counted in the close report).
-- A JSON-RPC error body on a non-2xx response reaches the caller with the server's message, and
-  `raise_on_error=False` returns it instead of raising.
-- Invalid JSON, an array body and a non-dict `params` return -32700, -32600 and -32602 (verified
-  with the Flask test client), matching `docs/API.md`.
-- An unknown argument name is rejected rather than ignored.
-- A `/mcp` request without the shared secret is refused by every service, the port's real adapter
-  sends it, and a full Workflow still runs end to end in the documented local setup (compose,
-  `.env.example` and the installer updated together); `/health` stays reachable without it.
-- Service URLs and the secret are injected from the composition root; importing
-  `services.llm_orchestrator` imports no adapter (asserted), and the CLI touches no
-  `orchestrator.services` internals.
-- No literal JSON-RPC code remains beside `JSONRPCErrorCodes` (grep asserted).
-- The port's contract suite passes for the fake and, in the live tier, against the real services.
-- Characterisation tests of the orchestrator's five Step calls stay green.
+Sharpened at planning (2026-12-11); the numbers are the acceptance checks.
+1. **No patching of the tool call.** `WorkflowOrchestrator` has no `call_mcp_tool` and no
+   `services` attribute; its Steps call Tools through the injected `ToolServices` port. Outside the
+   spec folders, no test patches or replaces a tool call: the count of
+   `call_mcp_tool"`, `call_mcp_tool'`, `.call_mcp_tool =` and `setattr(…call_mcp_tool…)` under
+   `tests/` drops from 44 (counted 2026-12-11; R0 counted 41) to 0, reported in the close report.
+2. **Replies reach the caller.** A JSON-RPC error body on any HTTP status (2xx or not) reaches the
+   caller with the server's code and message: `HttpToolServices.call` raises `ToolRefusedError`
+   carrying both, and `call_mcp_tool(..., raise_on_error=False)` returns the reply's `error` object
+   instead of raising or returning `None`. A body that is not JSON, or a reply with neither `result`
+   nor `error`, or a `result` that is not an object, raises `ToolReplyError`; no connection or a read
+   timeout raises `ToolUnreachableError`. All three are `ToolCallError`, which is a `RuntimeError`.
+3. **No silent success.** A Step whose Tool reply is malformed fails with the `ToolReplyError`
+   message in its result; the orchestrator never turns a missing result into `{}` with status `ok`.
+4. **Envelope errors carry the right codes** (Flask test client): invalid JSON → HTTP 400, -32700;
+   a body that is a JSON array or scalar → HTTP 400, -32600; `jsonrpc` other than `"2.0"` or a
+   missing/non-string `method` → HTTP 400, -32600; `params` that is not an object, or `arguments`
+   that is not an object → -32602. None of them is -32603, and none carries a Python traceback.
+   `docs/API.md`'s error table matches.
+5. **Unknown argument names are refused.** A `tool_call` naming an argument the Tool does not
+   declare returns -32602 with every unknown name in the message, and the handler does not run.
+6. **The shared secret.** Every `/mcp` request (`tools/list` and `tool_call`) without
+   `Authorization: Bearer <secret>`, or with a different secret, is answered HTTP 401 with JSON-RPC
+   error -32004 (`JSONRPCErrorCodes.UNAUTHORIZED`) and runs nothing, in all four services; `/health`
+   answers 200 without it. A service's `main()` refuses to start, naming `MCP_SHARED_SECRET`, when the
+   variable is unset, empty or shorter than 32 characters. The secret appears in no log line and in
+   no `repr`.
+7. **The documented setup still runs.** `docker-compose.yml` passes `MCP_SHARED_SECRET` to the four
+   services, `script-runner`, `chem-runner` and `ui`, and `docker compose up` stops with a message
+   naming it when `.env` lacks it; `installer/install.py` writes a generated secret into `.env` when
+   none is there and never replaces an existing one; `.env.example` documents it;
+   `tools/stack_harness.py` gives every throwaway stack its own secret. `HttpToolServices` and
+   `call_mcp_tool` send it. A full Workflow runs end to end through the real adapter in a throwaway
+   stack (`-m docker`), and Stage 5's redocking validation still runs there.
+8. **Configuration is injected.** The composition roots (`nlp_orchestrator.py::main`, the GUI's
+   `ui_nice` app, each service's `server.py::main`) read the service URLs and the secret once
+   (`common.config.load_tool_service_settings`) and pass them in; `orchestrator.py` and
+   `workflow_definition.py` read no environment variable. `MCPServer` takes its `ServerSettings` and
+   secret as arguments and loads nothing itself (R3-24); `get_max_tool_runtime_seconds` is gone.
+   Importing `services.llm_orchestrator` imports none of `llm_adapters` (a fresh interpreter's
+   `sys.modules`, asserted). `nlp_orchestrator.py` reads no `orchestrator.services`.
+9. **One home for the codes.** No literal JSON-RPC code (`-32xxx`) appears in `common/mcp_base.py`
+   outside the `JSONRPCErrorCodes` class (grep asserted).
+10. **Port contract suite.** `tests/contract/13/` passes for `FakeToolServices` on the host tier
+    and for `HttpToolServices` against a throwaway stack (`-m docker`).
+11. **Characterisation.** `tests/characterization/13/` (the five Step calls' requests and the
+    request handling of `mcp_client` and `mcp_base`, outside the named defects) stays green.
 
 ## Real-data example
-Against the running tool services in a throwaway stack: `curl` with a truncated JSON body returns
--32700, a valid `tools/call` still runs, and the orchestrator completes a full Workflow through the
-real adapter while the same Workflow runs offline through the fake.
+In a throwaway stack (`python3 tools/stack_harness.py up --tag <tag>`): `curl` with a truncated JSON
+body and the secret returns -32700; the same `tools/list` without the secret returns HTTP 401 and
+-32004; `curl …/health` without it returns 200; `nlp_orchestrator.py "Download 1HSG and MK1, prepare
+and dock"` inside the stack's `script-runner` completes a full Workflow through `HttpToolServices`;
+and the same Workflow completes offline through `FakeToolServices` on the host tier.
 
 ## Design
-### Approach
+Batch stage: this is the stage's contract (scope, exit criteria, public interface, real-data
+example). Its detailed design (slices, seams, files, risks) is written when the stage starts,
+against the code as it then is (`/approve-stage` step 4).
+
 ### Public interface (used by the acceptance checks)
-### Slices, ports and adapters touched (A4 category for each dependency)
-### Level check (does this stage fire an A0 trigger?)
-### Data shapes and contract changes
-### Files
-### Test seams (unit, contract/integration, live, evals)
-### Dependencies added (with reasons)
-### Risks and open questions
+**The tool-call port** (A4 *remote but owned*; the port speaks Tools, not URLs):
+- `common/tool_port.py`
+  - `SERVICE_NAMES = ("rcsb_downloader", "ligand_preparer", "protein_preparer", "moldina_runner")`
+  - `class ToolServices(Protocol)`:
+    `call(service: str, tool: str, arguments: Mapping[str, Any], *, timeout: float = 300) -> dict`
+    and `healthy() -> dict[str, bool]` (one entry per service name).
+  - `@dataclass(frozen=True) class ToolCall`: `service`, `tool`, `arguments` (a copy), `timeout`.
+  - Errors: `ToolCallError(RuntimeError)` (attributes `service`, `tool`); `ToolUnreachableError`
+    (no reply: connection refused, read timeout); `ToolRefusedError` (the service answered with a
+    JSON-RPC error; `code: int`, `message: str`, `http_status: int`); `ToolAuthError(ToolRefusedError)`
+    (code -32004); `ToolReplyError` (the reply is not a JSON-RPC reply, or has neither `result` nor
+    `error`, or its `result` is not an object). A service name outside `SERVICE_NAMES` raises
+    `ValueError`. Constructors take keywords: `ToolRefusedError(*, service, tool, code, message,
+    http_status)`, `ToolAuthError` likewise, `ToolUnreachableError(*, service, tool, message)`,
+    `ToolReplyError(*, service, tool, message)`.
+- `common/tool_fake.py`: `FakeToolServices(handlers: Mapping[str, Callable[[dict], dict]] | None = None,
+  *, healthy: bool = True)`. `handlers` maps a Tool name to a function of the arguments; `calls:
+  list[ToolCall]` records every call in order. A Tool with no handler raises
+  `ToolRefusedError(code=-32601)`; a handler may raise any `ToolCallError`; a handler returning a
+  non-dict raises `ToolReplyError`. `healthy()` reports `healthy` for every service.
+- `common/mcp_client.py`: `HttpToolServices(urls: Mapping[str, str], secret: str, *, session=None)`
+  (the real adapter, built on the retry session) and the lower-level
+  `call_mcp_tool(service_url, tool_name, arguments, *, secret: str, request_id="1",
+  raise_on_error=True, timeout=300, wrap_connection_errors=False, on_request=None, on_response=None)`
+  used by the scripts; `service_is_healthy(service_url)` unchanged.
+- `common/config.py`: `load_tool_service_settings(environ: Mapping[str, str] | None = None) ->
+  ToolServiceSettings` (`urls: dict[str, str]` from `MCP_*_URL` over the defaults, `secret: str` from
+  `MCP_SHARED_SECRET`, hidden from `repr`); `ConfigError` names `MCP_SHARED_SECRET` when it is unset,
+  empty or shorter than 32 characters. `load_shared_secret(environ=None) -> str` for the services.
+
+**The orchestrator:**
+- `WorkflowOrchestrator(output_base: str = "./orchestrator_output", *, tools: ToolServices,
+  verbosity: int = VERBOSITY_NORMAL, on_message: Callable[[str], None] = print)`; `tools` is required.
+- `WorkflowOrchestrator.call_tool(service: str, tool: str, arguments: Dict[str, Any],
+  timeout: int = 300) -> Dict[str, Any]` replaces `call_mcp_tool`: it keeps the per-Job request
+  log, the `job.log` line on failure and the MCP-demo blocks through `on_message`, and raises the
+  port's errors unchanged. `check_services_health()` returns `tools.healthy()`. The port has no
+  JSON-RPC hooks, so a demo block shows the service, the Tool, its arguments and its result (or
+  error), not the envelope.
+- `installer/install.py`: the installer's `.env` step writes a generated `MCP_SHARED_SECRET` (64 hex
+  characters) into `<install dir>/.env` when the file, the line or its value is absent or empty, and
+  changes nothing when one is set. `.env.example` documents the variable with no value of 32 or
+  more characters, so a copied example never hands everyone one known secret.
+- The CLI searches ligands through `orchestrator.call_tool("rcsb_downloader", "search_ligands", …)`.
+- `ui.orchestrator_bridge.OrchestratorBridge(tools: ToolServices)`; the GUI's composition root
+  builds the adapter once and passes it.
+
+**The envelope** (`common/mcp_base.py`):
+- `MCPServer(name: str, port: int, host: str = "0.0.0.0", *, settings: ServerSettings,
+  shared_secret: str)`; each service's server class takes the same two keyword arguments after its
+  own (`RCSBDownloaderServer(port, host, cache_dir, *, settings, shared_secret)`, and likewise
+  `LigandPreparerServer`, `ProteinPreparerServer`, `MoldinaRunnerServer`).
+- `JSONRPCErrorCodes.UNAUTHORIZED = -32004` beside the existing codes.
+- Request rules, in order: the `Authorization: Bearer <secret>` check (HTTP 401, -32004, `id`
+  null); the JSON parse (400, -32700); the body shape (400, -32600); the method (`tools/list`,
+  `tool_call`; else 404, -32601, as today); `params` and `arguments` objects (-32602); unknown
+  Tool (-32601, as today); missing or unknown argument names (-32602). The method name stays
+  `tool_call` (Part 2 of the plan said `tools/call`; the services have always answered `tool_call`).
+
+**Harness functions** (`tests/harness/`, construction only; the spec tests build through these):
+- `harness.TEST_SECRET: str` (32+ characters, fixed).
+- `harness.tool_server(service: str, root: Path, **settings) -> MCPServer`: one of the four service
+  servers by service name, built with `ServerSettings` from `settings` over the defaults, the
+  cache under `root`, and `TEST_SECRET`; no socket.
+- `harness.probe_server(tools: Sequence[MCPTool], **settings) -> MCPServer`: a bare `MCPServer`
+  with the given Tools, built the same way.
+- `harness.auth_headers(secret: str = TEST_SECRET) -> dict[str, str]`.
+- `harness.orchestrator(root: Path, tools: ToolServices, **kwargs) -> WorkflowOrchestrator`.
+- `harness.bridge(tools: ToolServices) -> OrchestratorBridge`.
+- `harness.prepare_install_env(install_dir: Path) -> None`: runs the installer's `.env` step for a
+  clone at `install_dir` (no Docker, no network).
+- `harness.stack_tool_services(stack) -> HttpToolServices`: the real adapter for a throwaway stack,
+  with that stack's URLs and secret (`ThrowawayStack.secret`).
+
+### Level check
+No A0 trigger: the platform is already L3; this stage adds the port L3 owes its remote-but-owned
+dependency.
+
+### Contract changes
+The JSON-RPC envelope v1 gains the required `Authorization` header and error code -32004 before
+Stage 14 writes the envelope contract, so v1 is authored authenticated (owner, 2026-12-01). X1
+reviews it.
+
+### Done stages whose spec tests this stage breaks (for `/approve-fix v3-harness`)
+Under the interface above, these done stages' spec files construct or patch what changes, so their
+construction moves into `tests/harness/` before the batch is approved:
+- the orchestrator gains a required `tools` and loses `call_mcp_tool` and `services`: acceptance
+  4 (`test_stage4_timeouts`), 6 (`test_stage6_tolerant_readers`), 6b (`stage6b_support`), 9 and 10
+  (through `characterization/9/session_driver`), 11 (`test_stage11_swap_and_source`), 12
+  (`stage12_support`, `test_stage12_parsing_rules` EC7, `test_stage12_sources`), 12b
+  (`stage12b_support`, `test_stage12b_orchestrator`, `test_stage12b_sources`); characterisation 6b,
+  9, 10, 11 (`orchestrator.services` in the health check) and 12b;
+- the CLI's ligand search: acceptance 8 (`stage8_support`'s stand-in orchestrator) and
+  characterisation 8;
+- the GUI bridge gains `tools`: acceptance 4 (`test_stage4_per_run_files`), 7
+  (`test_stage7_run_ending`);
+- servers take settings and the secret, and `/mcp` needs the secret: acceptance 4
+  (`test_stage4_rcsb_integrity`, `test_stage4_timeouts`), 6 (`test_stage6_docking_box`), 6b
+  (`test_stage6b_config`), 8 (`test_stage8_startup`: `main()` now needs `MCP_SHARED_SECRET`), 12b
+  (`test_stage12b_docker`: unauthenticated `tools/list` and `call_mcp_tool` against a throwaway
+  stack); characterisation 6b;
+- `get_max_tool_runtime_seconds` removed (R3-24): acceptance 6b and characterisation 6b need
+  `/amend-acceptance 6b`, not a harness move, because the function itself is what they test.
+Not affected: Stages 1, 2, 3, 5 (the throwaway stack and `stack.run` gain the secret inside
+`tools/stack_harness.py`, which the builder owns).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/13/`

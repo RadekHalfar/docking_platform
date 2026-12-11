@@ -1,8 +1,10 @@
 # Stage 14 — C4: interchange contracts
 
-Status: NOT STARTED
+Status: AWAITING APPROVAL
+Batch: 13 14 → review R5
 
-Kind: **structural** · Module: M1 · Closes: R0-46, CF-6, CF-7 · Run with `/define-contract`
+Kind: **structural** · Module: M1 · Closes: R0-46, CF-6, CF-7, R2-48 · Built as a batch stage with
+`/define-contract`'s method (P-5)
 
 ## Goal
 Assemble the contracts an L3 system owes — the six MCP tools, the authenticated JSON-RPC envelope,
@@ -20,45 +22,115 @@ from the result-field sections Stages 2, 3, 4, 9 and 13 already wrote.
   (`read_results(job_dir, *, strict)` plus typed accessors) that the comparator, the Sessions
   listing, the Step-outcome reader, the save gate, Load and the CLI use, written with
   `job-folder.md`; today seven modules spell `workflow_results.json` with three tolerance policies.
+- Carried in at planning: R5's open question R2-20 is answered here: `job-folder.md` takes the
+  live-run protocol (`current_docking_run.json`, `STOP_REQUESTED_<run_id>` and the other per-run
+  names), which the orchestrator, the GUI and `moldina-runner` share; R2-48 (`note` and the
+  multi-molecule fields `ligand-preparer` emits are declared in its schema).
 - Out: changing tool behaviour (earlier stages); the compatibility review itself (X1).
 
 ## Exit criteria
-- Each of the seven contract files names producer, consumers, format, version, location and
-  compatibility policy, and carries at least one request and one response (or file) example.
-- The examples run as tests in the `contracts` tier: every producer's real reply validates against
-  its schema, and the consumer code paths are exercised with the example payloads.
-- `tools/list` declares complete `returns` for all six tools, matching the contracts.
-- The job-folder contract covers the whole tree — `workflow_manifest.json`, `checkpoints/`,
-  `workflow_results.json`, `docking_progress.json`, `job.log`, the Stage 9 run record,
-  `docking_box.json`, the per-run files (`center.txt`, `parameters.txt`, the stop flag) and
-  `docking_results/*_moldina_output.log` — each with its writer, its readers and its mount-path
-  mapping; `saved-bundle.md` covers `metadata.json`, `docking_box.json`, the poses and the results
-  snapshot.
-- Every reader tolerates an unknown key added to each file, asserted per file.
-- The envelope contract states that requiring or removing authentication is a major version needing
-  a compatibility review.
-- `docs/architecture.md` links the contracts; `docs/API.md` agrees with the envelope contract,
-  including the secret and the error codes.
+Sharpened at planning (2026-12-11).
+1. **Seven contracts.** `docs/contracts/` holds `mcp-envelope.md`, `rcsb-downloader.md`,
+   `ligand-preparer.md`, `protein-preparer.md`, `moldina-runner.md`, `job-folder.md` and
+   `saved-bundle.md`, each naming producer, consumers, format, version, location and compatibility
+   policy, with no `_template.md` placeholder left. Each has a machine-readable folder
+   `contracts/<name>/` with `<name>.v1.schema.json` and at least one request and one response (or,
+   for the two file contracts, one file) example under `examples/`, and `python3
+   tools/check_contracts.py` passes. The existing pages, schemas and example files keep their paths
+   and names; earlier sections change only additively.
+2. **Producers checked against their schemas.** On the host tier, every Tool's reply built by its
+   real handler with its chemistry or network stubbed validates against its contract; in a
+   throwaway stack (`-m docker`), the real reply of each of the six Tools in a real Workflow
+   validates.
+3. **Consumers checked with the examples.** Each consumer code path (the orchestrator's Step
+   readers, `step_outcome`, the comparator, the Results view, Load, the save gate) runs on its
+   contract's example payloads without error and reads the values the example holds.
+4. **`tools/list` is complete.** All six Tools declare a `returns` map whose top-level field names
+   equal the result properties of their contract schema (asserted per Tool through
+   `tools/list`).
+5. **The job folder, whole.** `job-folder.md` covers `workflow_manifest.json`, `checkpoints/`,
+   `workflow_results.json`, `job.log`, `run_record.json`, `docking_box.json` (Jobs from before
+   Stage 10), the per-run files (`center_<run_id>.txt`, `parameters_<run_id>.txt`,
+   `docking_progress_<run_id>.json`, `STOP_REQUESTED_<run_id>`, the pointer
+   `docking_results/current_docking_run.json`, and the fixed-name fallbacks older Jobs have) and
+   `docking_results/*_moldina_output.log`, and every other JSON file a Job folder holds
+   (`workflow_parameters.json`, `draft_parameters.json`, `workflow_state.json`,
+   `downloads/*_download_meta.json`, `prepared/preparation_meta.json`), each with its writer, its readers, its mount-path mapping
+   and a schema (JSON files) or a format statement (text files). `saved-bundle.md` covers
+   `metadata.json`, `docking_box.json`, the poses and the results snapshot.
+6. **Unknown keys are tolerated**, per file: each JSON file of both file contracts with an unknown
+   top-level key added is read by every reader named for it exactly as without the key.
+7. **One results reader.** The file name `workflow_results.json` is spelled only in
+   `services/llm_orchestrator/workflow_results.py` (asserted over product code); every reader calls
+   `read_results(job_dir, *, strict)` and every writer names the file through that module; each
+   of today's seven readers keeps its current answer on a valid, a missing, a corrupt and an
+   unknown-key file (characterisation).
+8. **Authentication is a major change.** `mcp-envelope.md` states the `Authorization: Bearer`
+   requirement, `/health` being open, every error code with its HTTP status, and that adding or
+   removing the authentication requirement is a major version needing a compatibility review.
+9. **The docs agree.** `docs/architecture.md` links all seven contracts; `docs/API.md`'s method
+   name, header and error table equal `mcp-envelope.md`'s; plan Part 2 names the method `tool_call`.
 
 ## Real-data example
-A real Workflow in a throwaway stack: every file in its job folder validates against
-`job-folder.md`'s schemas unchanged, a saved bundle from it validates against `saved-bundle.md`, and
-each tool's real reply validates against its own contract.
+A real Workflow in a throwaway stack (1HSG with MK1, prepared and docked): every JSON file in its
+job folder validates against `job-folder.md`'s schemas unchanged, a saved bundle from it validates
+against `saved-bundle.md`'s, and each Tool's real reply validates against its own contract.
 
 ## Design
-### Approach
+Batch stage: this is the stage's contract. Its detailed design is written when the stage starts,
+against the code Stage 13 leaves (`/approve-stage` step 4).
+
 ### Public interface (used by the acceptance checks)
-### Slices, ports and adapters touched (A4 category for each dependency)
-### Level check (does this stage fire an A0 trigger?)
-### Data shapes and contract changes
-### Files
-### Test seams (unit, contract/integration, live, evals)
-### Dependencies added (with reasons)
-### Risks and open questions
+- **Contract files**: `docs/contracts/<name>.md` and `contracts/<name>/<name>.v1.schema.json` plus
+  `contracts/<name>/examples/*.json`, for the seven names in EC1. The two file contracts hold one
+  schema per file in `$defs`, keyed by the file's name (`$defs.workflow_results`,
+  `$defs.run_record`, `$defs.metadata`, …). The Tool contracts use the same layout:
+  `$defs.<tool>` for a result and `$defs.<tool>_request` for its arguments; the envelope uses
+  `$defs.request` and `$defs.response`. Each example is named `<def>.<case>.json` and the checker
+  (`tools/check_contracts.py` learns the naming) validates it against that definition. Every
+  schema's root also accepts each of its examples (an `anyOf` over its definitions), because Stages
+  2 and 3 validate every example in their folders against the root schema.
+- **`returns` maps** list a Tool's top-level result fields only; per-entry fields are described
+  inside their list field's value. The names Stages 2 and 3 look for in the service sources
+  (`charges`, `ph_applied`, `ph_method`, `repairs`, `preparation_version`) stay in those sources,
+  nested, and each preparer keeps exactly its two `returns=` keyword arguments.
+- **The results reader**: `services/llm_orchestrator/workflow_results.py`
+  - `read_results(job_dir: Path | str, *, strict: bool) -> WorkflowResults | None`: `None` when
+    the file is missing; a corrupt file raises `file_io`'s corrupt-file error when `strict`, and
+    is logged and read as `None` when not.
+  - `WorkflowResults` (frozen): `raw: Mapping[str, Any]`, `job_id: str | None`,
+    `status: str | None`, `services_executed: tuple[str, ...]`,
+    `step_result(step: str) -> Mapping[str, Any] | None`. Unknown keys stay in `raw`.
+  - Today's public readers (`ui.core.sessions.load_workflow_results`,
+    `job_comparator.load_job_affinities`, the session readers in `interactive_session`) keep their
+    names and answers and call it.
+- **`tools/list`**: each Tool's `returns` map, as served.
+- **Harness functions**: from Stage 13 (`tool_server`, `orchestrator`, `stack_tool_services`,
+  `auth_headers`), plus `harness.contract_schema(name: str) -> dict` (the parsed v1 schema),
+  `harness.stubbed_tool_server(service: str, root: Path) -> MCPServer` (the real server class and
+  handlers with RCSB HTTP, the chemistry stack and the Moldina binary replaced, Tools registered)
+  and `harness.real_workflow(stack, root: Path) -> Path` (runs the real-data Workflow through the
+  stack's `HttpToolServices` and returns a host copy of its job folder under `root`).
+- Nothing in the code reads a saved bundle's `metadata.json` or `docking_box.json` today, so EC6
+  holds for those two through the page's policy and the schema, not a reader.
+
+### Level check
+No A0 trigger.
+
+### Contract changes
+Authors the seven v1 contracts. Every field the services emit today is declared; none is
+removed or retyped, so no producer or consumer changes behaviour. X1 reviews both sides.
+
+### Done stages whose spec tests this stage breaks
+None, provided the constraints in EC1 and the reader bullet above hold: Stages 2, 3, 4, 6b, 9, 10
+and 12b read the contract pages, schemas and examples by their current paths and phrases (kept);
+Stages 6, 6b and 9 call today's results readers (kept, delegating); Stages 3 and 12b count
+`returns=` in the service sources (kept as keyword arguments).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/14/`
-- Characterisation: not needed (documents plus schema checks; no behaviour change)
+- Characterisation: needed — `tests/characterization/14/`: each of today's seven
+  `workflow_results.json` readers on a valid, missing, corrupt and unknown-key file (EC7)
 - Port contract suite: the contract examples in `tests/contract/14/`, run against producers and
   consumers
 - Eval set: not needed

@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Batch 13 14 → review R5 designed 2026-12-11 (contracts and spec tests in `docs/stages/13/`, `docs/stages/14/`). Owner, in order: (1) decide where X1 runs: the batch's review R5 runs without an owner command, and X1 needs `/compat-review` while one work item is open at a time (recommendation: R5 carries X1's checks by the compatibility-review method and writes its report beside R5's, and the X1 row records that; alternative: approve with `stop-after=14`, and accept the batch before X1, dropping R5's re-check of X1); (2) `/approve-fix v3-harness` for the done stages Stage 13 breaks (named in `docs/stages/13/stage.md`, "Done stages whose spec tests this stage breaks": acceptance 4, 6, 6b, 7, 8, 9, 10, 11, 12, 12b, characterisation 6b, 8, 9, 10, 11, 12b; Stage 14 breaks none), plus `/amend-acceptance 6b` for `get_max_tool_runtime_seconds`; (3) review the design and acceptance checks, then `/approve-stage 13 14`. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`, `.scratch/stage12-findings/issues/` (three, low), `.scratch/stage12b-findings/issues/` (two, low).
+**Next step:** Batch 13 14 → review R5 designed 2026-12-11 (contracts and spec tests in `docs/stages/13/`, `docs/stages/14/`). Owner, in order: (1) `/approve-fix v3-harness` for the done stages Stage 13 breaks (named in `docs/stages/13/stage.md`, "Done stages whose spec tests this stage breaks": acceptance 4, 6, 6b, 7, 8, 9, 10, 11, 12, 12b, characterisation 6b, 8, 9, 10, 11, 12b; Stage 14 breaks none), plus `/amend-acceptance 6b` for `get_max_tool_runtime_seconds`; (2) review the design and acceptance checks, then `/approve-stage 13 14`. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`, `.scratch/stage12-findings/issues/` (three, low), `.scratch/stage12b-findings/issues/` (two, low).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -189,7 +189,13 @@ first, then state integrity, then the ports and contracts an L3 system owes.
 
 **Architecture level:** L3 — evidence: four tool services and the GUI each run in their own container and runtime, talking MCP JSON-RPC over HTTP; plus long-running services, external RCSB and LLM APIs, and CLI, GUI and MCP inbound adapters. ADR: `docs/adr/0001-architecture-level.md`.
 **Process profile:** Full (follows the level; workplan guide §10)
-**Process:** follows playbook v2.4.8; deviations: (1) the contract *documents* are completed at
+**Process:** follows playbook v2.4.8; deviations: (0) X1, the compatibility review, is carried by
+R5 inside the batch of Stages 13 and 14 (owner, 2026-12-11) rather than opened by `/compat-review`:
+R5 runs X1's scope by the compatibility-review method (§5), writes its findings to their own report,
+and both reports are accepted at the R5 stop. Why: the batch's review runs without an owner command
+while only one work item is open, R5's scope already overlaps most of X1's, and inside the batch X1
+runs right after Stage 14 authors the contracts. A later breaking contract change still gets its own
+`/compat-review`; (1) the contract *documents* are completed at
 Stage 14 rather than alongside the first producing stage, because the owner's accepted order fixes
 the scientific output first — Stages 2, 3 and 4 each write the result-field section of their own
 tool contract as those fields land, so Stage 14 assembles rather than invents; (2) acceptance tests
@@ -254,7 +260,7 @@ Decided at Stage 1 (which plays the playbook's Stage-0 role; the rows below are 
   3 ratchet exceptions today, 0 at Stage 20), in pre-commit and the CI `architecture` job, with a
   check that the exception count cannot grow
 - Process: engineering playbook v3 (adopted 2026-12-11, after Stage 12b's acceptance). Work runs
-  in batches of up to three stages and the review that ends them (Stages 13 and 14 are the first, followed by X1 and R5),
+  in batches of up to three stages and the review that ends them (Stages 13 and 14 are the first, ended by R5, which carries X1),
   accepted together at that review. Why: two owner commands per batch instead of two per stage,
   and the remaining stages already form review-ended groups. The spec gate
   (`.playbook/spec_gate.py`, loaded by the root `conftest.py`) skips the spec tests of a stage
@@ -301,8 +307,8 @@ adds mutation testing on each stage's changed files.
 | 12b | Copies of a ligand dock: co-docking in one box ("two ATP") (feature) | DONE (2026-12-09) | [stage](stages/12b/stage.md) |
 | 13 | C3 — tool-call port, fake, JSON-RPC error codes, shared secret, injected config (structural) | AWAITING APPROVAL (batch 13 14 → R5) | [stage](stages/13/stage.md) |
 | 14 | C4 — interchange contracts: six tools, the envelope, the job folder, the saved bundle (structural) | AWAITING APPROVAL (batch 13 14 → R5) | [stage](stages/14/stage.md) |
-| X1 | Cross-module compatibility review: both sides against the contracts | NOT STARTED | [stage](stages/X1/stage.md) |
-| R5 | Review: Stages 12–14 (Tier 2), re-checking X1's findings | NOT STARTED | [stage](stages/R5/stage.md) |
+| X1 | Cross-module compatibility review: both sides against the contracts | CARRIED BY R5 (batch 13 14; owner, 2026-12-11) | [stage](stages/X1/stage.md) |
+| R5 | Review: Stages 12–14 (Tier 2), with X1's compatibility checks | NOT STARTED | [stage](stages/R5/stage.md) |
 | 15 | D2 — step-table Workflow runner; mypy becomes blocking (structural) | NOT STARTED | [stage](stages/15/stage.md) |
 | 16 | F1 — credential exposure, Host checks and mounts (defect) | NOT STARTED | [stage](stages/16/stage.md) |
 | 17 | F2 — path confinement and input bounds (defect) | NOT STARTED | [stage](stages/17/stage.md) |

@@ -1,6 +1,12 @@
 # Stage X1 — Cross-module compatibility review
 
-Status: NOT STARTED
+Status: CARRIED BY R5 (owner, 2026-12-11)
+
+R5, the review that ends the batch of Stages 13 and 14, runs this stage's scope and exit criteria by
+the compatibility-review method and writes its findings to
+`docs/reviews/compat-orchestrator-services-<date>.md`; see `docs/stages/R5/stage.md`, "Compatibility".
+This file keeps the scope R5 works from. The rule below about later breaking contract changes stays:
+such a change gets its own `/compat-review`.
 
 Tier: compatibility (owned by no single module) · Covers: all seven contracts — the six tool
 contracts, the authenticated JSON-RPC envelope, the job-folder tree and the saved bundle — as

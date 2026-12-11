@@ -44,10 +44,13 @@ SOURCE_KEYS = ("protein_id", "protein_file", "ligand_ids", "ligand_files", "liga
 
 @pytest.fixture
 def bridges(monkeypatch):
-    """Every bridge a run makes; each ends "cancelled", so the page stays on the Setup tab."""
+    """Every bridge a run makes; each ends "cancelled", so the page stays on the Setup tab.
+
+    The stand-in takes whatever the GUI's composition root passes the bridge class (nothing
+    today, the tool-call port once Stage 13 lands) and ignores it."""
     made = []
 
-    def make():
+    def make(*_args, **_kwargs):
         bridge = FakeBridge(result={"status": "cancelled", "results": {}})
         made.append(bridge)
         return bridge

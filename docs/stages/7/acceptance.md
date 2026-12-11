@@ -3,6 +3,12 @@
 Written by the acceptance-author subagent before implementation; frozen when the owner
 approves the stage. Changes only through `/amend-acceptance 7`.
 
+Amended 2026-12-11 (`/amend-acceptance 7`, owner): construction moves into `tests/harness/` so
+the checks survive Stage 13 with only the harness changed (see "Harness needed"). The real
+bridge of A15 is built by `harness.bridge` on a Tool fake instead of `OrchestratorBridge()`, and
+the GUI checks' bridge stand-in accepts whatever the composition root passes the bridge class.
+No check's assertion or expected value changed.
+
 Spec-test folders: `tests/acceptance/7/` (116 host checks in six files, plus 4 GUI-tier checks in
 `test_stage7_gui.py`) and `tests/characterization/7/` (55 checks over `ui/core` form, uploads, run
 control and sessions; all pass on today's code). No port contract suite (no port changes) and no
@@ -65,7 +71,7 @@ bridge protocol already defines.
 | A12 | EC4 — "If all three Center fields (or all three Box size fields) are empty, `center` (or `box_size`) is removed from the Parameters, and Run is refused naming `center` (`box_size`) as missing … A refusal starts no bridge, writes no checkpoint or draft … That includes an all-empty group in a redock: the plan checks for missing Parameters before it checkpoints" | `tests/acceptance/7/test_stage7_cleared_fields.py::test_an_emptied_docking_box_group_is_removed_and_run_is_refused_naming_it`, `::test_an_emptied_docking_box_group_in_a_redock_is_refused_and_writes_nothing` (center, box_size each) | The key is absent from `collect_form_params` and from `state.params`; no bridge, no Job folder; in a redock no staged plan, no new revision and no draft; `center`/`box_size` named in the error or the reply |
 | A13 | EC4 — "A partly filled or unparsable Docking box field, or an empty or unparsable pH or Exhaustiveness field, returns an `Outcome.error` that names the field's label … This holds for Run, the redock plan and Save Session. A refusal starts no bridge, writes no checkpoint or draft, and leaves `state.params` unchanged" | `test_stage7_cleared_fields.py::test_collect_form_params_raises_a_form_error_naming_the_field`, `::test_run_is_refused_naming_the_field_and_changes_nothing`, `::test_a_redock_plan_is_refused_naming_the_field_and_changes_nothing`, `::test_save_session_is_refused_naming_the_field_and_writes_no_draft` (8 field cases each) | `FormError` (a `ValueError`) with `field` = the label and `str(e)` starting with it; each action's `Outcome.error` contains the label; no bridge, no Job folder, revision count unchanged, no draft, `state.params` equal to before |
 | A14 | EC5 — "`max_workers(state)` with `param_max_workers` set to None or `""` returns the bound without raising" | `test_stage7_cleared_fields.py::test_max_workers_tolerates_an_empty_workers_field` | Returns `max_workers_for(cap, effective_cpu)` |
-| A15 | EC6 — "A run raising an exception with an empty message ends as failed: `get_error()` is non-empty, the traceback is logged (logger `ui.orchestrator_bridge`), and `process_docking_bridge` sets `job_done` and posts a "Workflow failed: …" reply. The same holds for a `BaseException` that is not an `Exception`" | `tests/acceptance/7/test_stage7_run_ending.py::test_an_exception_with_an_empty_message_ends_as_a_failure`, `::test_a_base_exception_ends_as_a_failure`, `::test_an_exception_with_a_message_keeps_it` | Real bridge thread: `get_error()` is `"RuntimeError"` / `"Halt"` (the type name) or the message when there is one; a `ui.orchestrator_bridge` record carries that exception's `exc_info`; `job_done` True and the reply starts "Workflow failed: " |
+| A15 | EC6 — "A run raising an exception with an empty message ends as failed: `get_error()` is non-empty, the traceback is logged (logger `ui.orchestrator_bridge`), and `process_docking_bridge` sets `job_done` and posts a "Workflow failed: …" reply. The same holds for a `BaseException` that is not an `Exception`" | `tests/acceptance/7/test_stage7_run_ending.py::test_an_exception_with_an_empty_message_ends_as_a_failure`, `::test_a_base_exception_ends_as_a_failure`, `::test_an_exception_with_a_message_keeps_it` | Real bridge thread (the bridge built by `harness.bridge(harness.fake_tools())`, `WorkflowOrchestrator` patched by the test to raise): `get_error()` is `"RuntimeError"` / `"Halt"` (the type name) or the message when there is one; a `ui.orchestrator_bridge` record carries that exception's `exc_info`; `job_done` True and the reply starts "Workflow failed: " |
 | A16 | EC6 — "A finished bridge with no result and no error, or a result whose status is not `completed`, `cancelled` or `failed`, also ends as failed with a reply" | `test_stage7_run_ending.py::test_a_finished_run_without_a_known_outcome_ends_as_failed` (no result, `running`, `""`, no status) | Returns True, `job_done` True, reply starts "Workflow failed"; a second poll posts nothing |
 | A17 | EC7 — "any ending other than `completed` (including `cancelled`, or no result and no error) sets the panel error, and a geometry command waiting for it gets a chat reply" | `test_stage7_run_ending.py::test_the_box_picker_prep_ends_visibly` (cancelled, no result, unknown status), `::test_the_box_picker_prep_sets_the_panel_error_without_a_waiting_command` | `box_picker_error` set; exactly one new assistant reply when a command waited; the bridge and the queue are cleared; no geometry applied |
 | A18 | EC8 — "While this client's docking bridge runs, or a save or a delete is in progress (`state.busy`), `run_control.run_docking`, `confirm_redock` and `save_session` return an `Outcome.error` with the reason. They start no bridge, write no checkpoint or draft, and keep a staged redock plan. The guard is `ui.core.run_control.blocked_reason(state)`" | `tests/acceptance/7/test_stage7_guards.py::test_busy_lives_in_the_gui_session_with_its_reasons`, `::test_blocked_reason_names_a_running_bridge_first_then_busy`, `::test_run_docking_is_refused_while_blocked`, `::test_a_redock_is_not_planned_while_blocked`, `::test_confirm_redock_is_refused_while_blocked_and_keeps_the_plan`, `::test_save_session_is_refused_while_blocked` (running, saving, deleting each) | `blocked_reason` None when idle, `BUSY_REASONS[busy]` while busy, the running reason first; each action's error contains that reason; no new bridge, no Job folder, revision count unchanged, no draft; `pending_rerun` equal to the staged plan |
@@ -79,6 +85,39 @@ bridge protocol already defines.
 | A26 | EC13 — "… and so do the host tier and the GUI tier" | Manual: `python3 -m pytest -q -p no:cacheprovider` and the GUI-tier command of `CLAUDE.md` with `tests/acceptance/7/test_stage7_gui.py` added | Both green (the GUI tier with `--fail-on-skip`) |
 | A27 | EC "reproduced first" — "Each named defect is reproduced first (a failing test against today's code), then fixed" | Manual (builder, per slice): run the slice's acceptance checks on `stage-7-start` before the fix, and record the failing names in the commit message | Each slice's checks fail before its fix and pass after (the verified baseline is the paragraph at the top) |
 | A28 | Q2 State integrity — "no Pose is ever labelled with Parameters that did not produce it" (the part this stage touches: the checkpointed source is the docked source) | A1 (the checkpoint assertion), A12, A13 (no checkpoint on a refusal), A20, A22 | A checkpoint never names a source or a box the run did not use; a refused or failed action writes none |
+
+## Harness needed
+
+Added by `/amend-acceptance 7` (2026-12-11): construction moved into `tests/harness/` so these
+checks survive Stage 13 with only the harness changed. They use the functions of
+`docs/stages/13/stage.md` ("Harness functions" and "Harness for the migration") as written, the
+same way Stage 4's amended GUI stop checks do, and import nothing Stage 13 adds or removes (no
+`FakeToolServices`, `HttpToolServices`, `common.tool_port`, `call_mcp_tool` or
+`orchestrator.services`; no direct `OrchestratorBridge(...)` call). Used, and the behaviour the
+checks rely on:
+
+- `harness.fake_tools(handlers=None, *, healthy=True)`: with no handlers (A15); never called,
+  because the orchestrator the bridge builds is the test's own raising stand-in.
+- `harness.bridge(tools: ToolServices) -> OrchestratorBridge` (A15's three checks in
+  `test_stage7_run_ending.py`). The checks keep patching
+  `services.llm_orchestrator.orchestrator.WorkflowOrchestrator` themselves (as the design says),
+  so the returned object must be the real `OrchestratorBridge`, which builds its orchestrator
+  through that module attribute when `start_workflow` runs (accepting the patched class whatever
+  arguments the bridge passes it: the stand-in takes `*args, **kwargs`), runs
+  `execute_workflow` in its own thread, and exposes `start_workflow(workflow, job_id,
+  output_base)`, `is_running()` and `get_error()`; an exception from `execute_workflow` is logged
+  with its `exc_info` on logger `ui.orchestrator_bridge`, as today. `harness.bridge` adds no
+  logging, patching or thread of its own.
+
+No function beyond the design's list is needed.
+
+The GUI-tier checks (`test_stage7_gui.py`: A5, A7, A8) replace `ui.orchestrator_bridge.
+OrchestratorBridge` with a recording stand-in; that is the GUI's bridge seam, not a tool call,
+and stays in the test. Its factory now accepts and ignores any arguments, because Stage 13 has
+the GUI's composition root pass the tool-call port to the bridge class
+(`OrchestratorBridge(tools)`). They rely on `tests.nicegui_harness` (not a spec file; the
+builder keeps it working) giving a page whose runs reach `ui.orchestrator_bridge.
+OrchestratorBridge` at call time, as `ui_nice.controller.bridge_factory` does today.
 
 ## Real-data run (performed by the owner)
 In the live GUI (and at close as a headless-browser check against a throwaway stack,

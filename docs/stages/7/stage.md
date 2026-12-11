@@ -332,6 +332,7 @@ None.
   and refusal for a cleared field (2026-12-05).
 
 Design approved 2026-12-05 (owner, no requested changes). Accepted 2026-12-05 (owner).
+Acceptance amended 2026-12-11: the run-ending checks (A15) build the GUI bridge through `tests/harness/` (`harness.bridge(harness.fake_tools())`, "Harness needed" in acceptance.md), and the GUI fixture's bridge stand-in takes any constructor arguments, so Stage 13's `OrchestratorBridge(tools)` touches only the harness; no check changed meaning (owner, /amend-acceptance 7).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/7/`

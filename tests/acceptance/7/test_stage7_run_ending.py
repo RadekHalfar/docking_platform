@@ -1,8 +1,8 @@
 """Stage 7, run ending (R0-5): EC6 and EC7.
 
-Hermetic. `OrchestratorBridge` runs its real thread with `WorkflowOrchestrator` patched to raise
-(the design's second test seam); `process_docking_bridge` and `process_box_picker_bridge` get
-finished in-process bridges.
+Hermetic. The real `OrchestratorBridge`, built by `harness.bridge` on a Tool fake, runs its real
+thread with `WorkflowOrchestrator` patched to raise (the design's second test seam);
+`process_docking_bridge` and `process_box_picker_bridge` get finished in-process bridges.
 
     python3 -m pytest tests/acceptance/7/test_stage7_run_ending.py -p no:cacheprovider
 """
@@ -16,8 +16,8 @@ import time
 import pytest
 from stage7_support import Bridge, new_state
 
+from tests import harness
 from ui.core import box_picker, run_control
-from ui.orchestrator_bridge import OrchestratorBridge
 
 pytestmark = pytest.mark.acceptance
 
@@ -39,7 +39,7 @@ def _orchestrator_raising(exc: BaseException):
     return Raising
 
 
-def _run_to_end(bridge: OrchestratorBridge, tmp_path) -> None:
+def _run_to_end(bridge, tmp_path) -> None:
     bridge.start_workflow({"services": ["dock"], "parameters": {}}, "job_20261205_000001_ended", str(tmp_path))
     deadline = time.monotonic() + 5
     while bridge.is_running():
@@ -62,7 +62,7 @@ def test_an_exception_with_an_empty_message_ends_as_a_failure(monkeypatch, tmp_p
     exc = RuntimeError("")
     monkeypatch.setattr(ORCHESTRATOR, _orchestrator_raising(exc))
     caplog.set_level(logging.DEBUG, logger="ui.orchestrator_bridge")
-    bridge = OrchestratorBridge()
+    bridge = harness.bridge(harness.fake_tools())
 
     _run_to_end(bridge, tmp_path)
 
@@ -84,7 +84,7 @@ def test_a_base_exception_ends_as_a_failure(monkeypatch, tmp_path, caplog):
     escaped = []
     monkeypatch.setattr(threading, "excepthook", lambda args: escaped.append(args.exc_value))
     caplog.set_level(logging.DEBUG, logger="ui.orchestrator_bridge")
-    bridge = OrchestratorBridge()
+    bridge = harness.bridge(harness.fake_tools())
 
     _run_to_end(bridge, tmp_path)
 
@@ -102,7 +102,7 @@ def test_a_base_exception_ends_as_a_failure(monkeypatch, tmp_path, caplog):
 def test_an_exception_with_a_message_keeps_it(monkeypatch, tmp_path):
     """EC6 (edge): a non-empty message is the error as it is."""
     monkeypatch.setattr(ORCHESTRATOR, _orchestrator_raising(RuntimeError("service down")))
-    bridge = OrchestratorBridge()
+    bridge = harness.bridge(harness.fake_tools())
 
     _run_to_end(bridge, tmp_path)
 

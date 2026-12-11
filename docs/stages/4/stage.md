@@ -5,6 +5,7 @@ Status: DONE (2026-12-03)
 Accepted 2026-12-03 (owner, no findings).
 
 Design approved 2026-12-03 (owner, no changes requested).
+Acceptance amended 2026-12-11: servers, orchestrator, GUI bridge and Tool fakes are built through `tests/harness/` ("Harness needed" in acceptance.md), so Stage 13's constructor changes touch only the harness; A14's tool timeout is 1 s instead of 0.5 s (the setting is an integer); no check changed meaning (owner, /amend-acceptance 4).
 Acceptance amended 2026-12-03: the characterisation stop-flag check writes and docks under a run id (`charstop`) instead of the legacy flag, which the design no longer honours; the RCSB good-body check gained the `assert` Stage 1's assertion-free guard requires (Build notes, items 1 and 2).
 Design re-approved 2026-12-03 after the acceptance amendment (owner, no changes requested).
 

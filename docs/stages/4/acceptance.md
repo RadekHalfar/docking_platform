@@ -17,8 +17,10 @@ for `subprocess.Popen` inside `services.moldina_runner` (a *missing* binary is t
 `Popen` on a path that does not exist, so the `FileNotFoundError` is the operating system's
 own); the RCSB file and search APIs are a stand-in for `requests` inside
 `services.rcsb_downloader`, whose good bodies are the real files committed under
-`tests/golden/`; the shared output volume is `tmp_path`; the MCP servers are driven through
-Flask's test client, so no socket is opened.
+`tests/golden/`; the shared output volume is `tmp_path`; the MCP servers are built by the
+harness and driven through Flask's test client with the shared secret, so no socket is opened;
+the orchestrator and the GUI bridge are built by the harness on a Tool fake (see "Harness
+needed").
 
 | # | Exit criterion / quality attribute | Check | Expected result |
 |---|---|---|---|
@@ -37,7 +39,7 @@ Flask's test client, so no socket is opened.
 | A13 | EC4 "A `run_docking` call that hits the server's tool timeout writes the stop flag of the run it started, and that run then stops" | `tests/acceptance/4/test_stage4_timeouts.py::test_a_run_docking_call_that_hits_the_tool_timeout_stops_its_own_run` | JSON-RPC error `-32003` whose message ends `"; stop requested"`; `STOP_REQUESTED_timedout` exists; the run's progress file reaches `stopped` and its engine process was ended |
 | A14 | EC4 at `common/mcp_base`: the `on_timeout` hook | `…test_stage4_timeouts.py::test_the_on_timeout_hook_gets_the_call_arguments_and_cannot_break_the_timeout_reply` | the hook is called once with the call's arguments; a hook that raises still leaves a `-32003` timeout response |
 | A15 | The design's public interface: `run_docking`'s optional `run_id` parameter | `…test_stage4_timeouts.py::test_run_docking_declares_the_optional_run_id_parameter` | `tools/list` shows `run_id`, type `string`, `required: false` |
-| A16 | EC4 "When the orchestrator's own `run_docking` call raises (HTTP timeout or any other failure), it writes the stop flag of the run id it passed" | `…test_stage4_timeouts.py::test_the_orchestrator_stops_its_run_when_its_run_docking_call_raises` (wrapped read timeout / tool failure) | `STOP_REQUESTED_<the run id in the call's arguments>` exists; the workflow is `failed` and `dock` is not in `services_executed` |
+| A16 | EC4 "When the orchestrator's own `run_docking` call raises (HTTP timeout or any other failure), it writes the stop flag of the run id it passed" | `…test_stage4_timeouts.py::test_the_orchestrator_stops_its_run_when_its_run_docking_call_raises` (read timeout: `ToolUnreachableError` caused by `requests.Timeout` / tool failure: `ToolRefusedError` -32000) | `STOP_REQUESTED_<the run id in the call's arguments>` exists; the workflow is `failed` and `dock` is not in `services_executed` |
 | A17 | EC5 "The orchestrator mints the run id, writes `current_docking_run.json` … **before** the call … and passes `run_id`" | `…test_stage4_timeouts.py::test_the_orchestrator_mints_a_run_id_and_writes_the_pointer_before_the_call` | the pointer is on disk when the call is made, holds that `run_id` and an ISO-8601 `started_at`; the id matches `^[A-Za-z0-9_-]{1,64}$`; a successful run leaves no stop flag |
 | A18 | EC5 "Every per-run file carries the run id in its name (`center_<run_id>.txt`, `parameters_<run_id>.txt`, `docking_progress_<run_id>.json`, `STOP_REQUESTED_<run_id>`)" | `tests/acceptance/4/test_stage4_per_run_files.py::test_every_per_run_file_carries_the_run_id_in_its_name`, `::test_a_run_without_a_run_id_mints_one` | the three written files carry the id and the fixed names are absent; `config_file`, `parameters_file`, `progress_file` and `run_id` in the result agree; an absent `run_id` is minted and used |
 | A19 | EC5 "two runs into one folder, one after the other, leave both runs' Docking boxes intact" | `…test_stage4_per_run_files.py::test_two_runs_into_one_folder_leave_both_docking_boxes_intact` | both `center_<run_id>.txt` files exist, each holding its own centre and size; both progress files end `completed` |
@@ -63,6 +65,53 @@ Flask's test client, so no socket is opened.
 | A39 | EC1 on the real engine (the real-data example, second half) | `…test_stage4_real_dock.py::test_a_missing_real_binary_fails_both_ligands_and_ends_failed` (`-m image`) | the call raises naming both ligands; the progress file ends `failed`, never `running` |
 | A40 | EC8 and EC6 against the real RCSB (the real-data example) | `tests/acceptance/4/test_stage4_rcsb_live.py` (`-m integration`, two tests) | `download_structures(ligand_ids=["urea"], enable_name_resolution=true)` returns `URE.sdf` with the `search_after_not_found` resolution; today's real `HEM_ideal.sdf` validates, caches, and is served from the cache on the second call |
 | A41 | Q2 state integrity across containers: stop by run id through the real stack | Manual, at close: `python3 tools/stack_harness.py` tier — `DOCKING_IMAGE_TAG=stage4 python3 -m pytest tests/test_docking_stop_integration.py -m docker -p no:cacheprovider` | the GUI's Stop still halts a live multi-container dock within `MAX_STOP_LATENCY_S` (20 s), with the run-id-suffixed flag and progress file; this is the builder's own test, updated for the new names (design, Files) |
+
+## Harness needed
+
+Added by `/amend-acceptance 4` (2026-12-11): construction moved into `tests/harness/` so these
+checks survive Stage 13 with only the harness changed. They use the functions of
+`docs/stages/13/stage.md` ("Harness functions" and "Harness for the migration") as written, and
+import nothing Stage 13 adds or removes. Used, and the behaviour the checks rely on:
+
+- `harness.TEST_SECRET: str` and `harness.auth_headers(secret: str = TEST_SECRET) -> dict[str, str]`:
+  every `/mcp` request (A13, A14, A15, A33) carries `auth_headers()`; before Stage 13 the servers
+  ignore the header.
+- `harness.tool_server(service: str, root: Path, **settings) -> MCPServer`: for
+  `"moldina_runner"` (A13, A15) and `"rcsb_downloader"` (A33). The checks rely on: the Tools are
+  not yet registered (the check calls `setup_tools()` itself, as the Stage 13 checks do);
+  `root` is an existing directory (`tmp_path`) the server may use for its cache; the returned
+  object is the real `MoldinaRunnerServer`, whose `runner` attribute the check sets to a
+  `MoldinaRunner` built by `stage4_support.make_runner` before the call (A13; the handler and
+  its `on_timeout` hook read `self.runner` at call time); `tool_runtime_seconds=1` takes effect
+  as the server's tool timeout (A13).
+- `harness.probe_server(tools: Sequence[MCPTool], **settings) -> MCPServer`: called with `[]`
+  and `tool_runtime_seconds=1` (A14); the check then registers its two Tools on the returned
+  server with `common.mcp_tooling.register_mcp_tool(server, ..., on_timeout=...)`, so the probe
+  server must accept `register_tool` after construction and the one-second tool timeout must
+  take effect. (Today's check used 0.5 s; the setting is an integer, so it is 1 s now; the
+  handler still blocks for up to 10 s, so the timeout path is still the one exercised.)
+- `harness.fake_tools(handlers: Mapping[str, Callable[[dict], dict]] | None = None, *,
+  healthy: bool = True)`: with `{"run_docking": handler}` (A16, A17) and with no handlers (A23's
+  bridge, never called). The checks rely on: the handler receives the call's arguments (the
+  dict the orchestrator passed, `run_id` included) and its return value is the Tool's result;
+  an exception the handler raises (`harness.ToolUnreachableError`,
+  `harness.ToolRefusedError`) reaches the orchestrator's dock step unchanged; `healthy()`
+  reports every service healthy.
+- `harness.ToolUnreachableError(*, service, tool, message)` and
+  `harness.ToolRefusedError(*, service, tool, code, message, http_status)`: both
+  `RuntimeError` subclasses (through `ToolCallError`); A16 sets `__cause__` on the first.
+- `harness.orchestrator(root: Path, tools: ToolServices, **kwargs) -> WorkflowOrchestrator`:
+  `root` (`tmp_path`) is the orchestrator's `output_base`, so the dock step writes under
+  `<root>/<job_id>/docking_results` (A16, A17); its `run_docking` call reaches `tools.call(
+  "moldina_runner", "run_docking", arguments, timeout=...)`, which for `fake_tools` calls the
+  `run_docking` handler.
+- `harness.bridge(tools: ToolServices) -> OrchestratorBridge`: A23 and A22's GUI stop checks
+  keep patching `services.llm_orchestrator.orchestrator.WorkflowOrchestrator` themselves
+  (as the design says), so the bridge must still build its orchestrator through that module
+  attribute when `start_workflow` runs, and still expose `start_workflow`, `_thread`,
+  `request_stop()` and `stop_requested()`.
+
+No function beyond the design's list is needed.
 
 ## Real-data run (performed by the owner)
 
@@ -127,9 +176,10 @@ number: it depends on the box and the random seed.
 - **Cross-process live runs.** The one-live-run registry is per process (design, slice 5), so
   two `moldina-runner` processes sharing one volume are not covered. The checks run in one
   process, like the deployment.
-- **A real read timeout over HTTP.** A16 raises the error `call_mcp_tool` raises (a
-  `RuntimeError` whose cause is `requests.Timeout`); no check drives a real 300-second HTTP
-  timeout. A13 covers the server-side timeout path end to end instead.
+- **A real read timeout over HTTP.** A16's Tool fake raises the tool call's no-reply error
+  (`harness.ToolUnreachableError`, a `RuntimeError` whose cause is `requests.Timeout`); no
+  check drives a real 300-second HTTP timeout. A13 covers the server-side timeout path end to
+  end instead.
 - **A real process kill.** A11 and A13 assert the stand-in process was terminated; that a real
   Moldina process dies on SIGTERM/SIGKILL is covered only by the docker-tier stop test (A41).
 - **The pose-table parser and the `<stem>_out.log` fallback** (Stage 21) and the

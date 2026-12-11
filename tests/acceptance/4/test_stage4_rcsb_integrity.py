@@ -3,7 +3,8 @@ permanent cache hit (exit criteria 6, 7 and 8; Q1).
 
 Host tier: `services.rcsb_downloader.requests` is replaced by the stand-in of
 `stage4_support`, whose bodies are the real files committed under `tests/golden/` and the real
-404 page's shape (measured with curl on 2026-12-03).
+404 page's shape (measured with curl on 2026-12-03). The `rcsb-downloader` server is built by
+`harness.tool_server` and driven through Flask's test client with the shared secret.
 
     python3 -m pytest tests/acceptance/4 -p no:cacheprovider
 """
@@ -30,6 +31,8 @@ from stage4_support import (
     truncated_pdb,
     truncated_sdf,
 )
+
+from tests import harness
 
 pytestmark = pytest.mark.acceptance
 
@@ -420,12 +423,11 @@ def test_a_404_on_a_plain_component_id_raises_ligand_not_found(tmp_path):
 def test_download_structures_declares_its_new_result_field(tmp_path):
     """The design's Files table: "`services/rcsb_downloader/server.py`: the `returns` map gains
     `name_resolutions` and `failed_ligands`", so a consumer reading `tools/list` sees them."""
-    from services.rcsb_downloader.server import RCSBDownloaderServer
-
-    server = RCSBDownloaderServer(port=0, host="127.0.0.1", cache_dir=str(tmp_path / "cache"))
+    server = harness.tool_server("rcsb_downloader", tmp_path)
     server.setup_tools()
     reply = server.app.test_client().post(
-        "/mcp", json={"jsonrpc": "2.0", "id": "l", "method": "tools/list"}).get_json()
+        "/mcp", json={"jsonrpc": "2.0", "id": "l", "method": "tools/list"},
+        headers=harness.auth_headers()).get_json()
 
     tool = next(t for t in reply["result"]["tools"] if t["name"] == "download_structures")
     assert "name_resolutions" in tool["returns"], tool["returns"]

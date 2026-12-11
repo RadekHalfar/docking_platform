@@ -2,7 +2,7 @@
 current run through the pointer (exit criterion 5; Q2).
 
 Host tier: the engine is the stand-in of `stage4_support`; the GUI and benchmark readers run
-against `tmp_path` job folders.
+against `tmp_path` job folders; the GUI bridge is built by `harness.bridge` on a Tool fake.
 
     python3 -m pytest tests/acceptance/4 -p no:cacheprovider
 """
@@ -27,6 +27,8 @@ from stage4_support import (
     make_runner,
     read_progress,
 )
+
+from tests import harness
 
 pytestmark = pytest.mark.acceptance
 
@@ -275,14 +277,13 @@ def test_the_gui_stop_button_writes_the_pointed_runs_flag(tmp_path):
     `OrchestratorBridge.request_stop()` writes `STOP_REQUESTED_<pointed run>`, and nothing for
     another run."""
     from common.docking_stop import write_current_run
-    from ui.orchestrator_bridge import OrchestratorBridge
 
     with patch("services.llm_orchestrator.orchestrator.WorkflowOrchestrator") as orchestrator:
         orchestrator.return_value.execute_workflow.return_value = {"status": "completed"}
         docking_dir = _job_folder(tmp_path, "job_stop")
         write_current_run(docking_dir, "guirun")
 
-        bridge = OrchestratorBridge()
+        bridge = harness.bridge(harness.fake_tools())
         bridge.start_workflow({}, "job_stop", str(tmp_path))
         bridge._thread.join(timeout=5)
         bridge.request_stop()
@@ -295,13 +296,11 @@ def test_the_gui_stop_button_writes_the_pointed_runs_flag(tmp_path):
 def test_the_gui_stop_button_falls_back_to_the_legacy_flag_for_an_old_job(tmp_path):
     """EC5's compatibility rule at the GUI's stop: an old job folder has no pointer, so the
     fixed `STOP_REQUESTED` is written — the only name a pre-Stage-4 run polls."""
-    from ui.orchestrator_bridge import OrchestratorBridge
-
     with patch("services.llm_orchestrator.orchestrator.WorkflowOrchestrator") as orchestrator:
         orchestrator.return_value.execute_workflow.return_value = {"status": "completed"}
         docking_dir = _job_folder(tmp_path, "job_stop_old")
 
-        bridge = OrchestratorBridge()
+        bridge = harness.bridge(harness.fake_tools())
         bridge.start_workflow({}, "job_stop_old", str(tmp_path))
         bridge._thread.join(timeout=5)
         bridge.request_stop()

@@ -1,6 +1,9 @@
 """Exit criterion "Docking box": one rule for `center` and `box_size`, applied by the parser,
 the CLI's box-size prompt, `MoldinaRunner.run_moldina_docking` and the `run_docking` tool.
 
+The `moldina-runner` server is built by `harness.tool_server` and driven through Flask's test
+client with the shared secret (`harness.auth_headers`).
+
     python3 -m pytest tests/acceptance/6/test_stage6_docking_box.py -p no:cacheprovider
 """
 
@@ -11,6 +14,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+
+from tests import harness
 
 pytestmark = pytest.mark.acceptance
 
@@ -215,9 +220,9 @@ def test_the_runner_refuses_a_bad_box_before_creating_output_dir(tmp_path, field
 def test_the_run_docking_tool_answers_a_bad_box_with_a_tool_error(tmp_path, field, case, value):
     """EC "Docking box": "the `run_docking` tool answers with a JSON-RPC error (`-32000`)", and
     creates nothing."""
-    from services.moldina_runner.server import MoldinaRunnerServer
-
-    server = MoldinaRunnerServer(port=0, host="127.0.0.1", cache_dir=str(tmp_path / "server-cache"))
+    server_root = tmp_path / "server"
+    server_root.mkdir()
+    server = harness.tool_server("moldina_runner", server_root)
     server.runner = _runner(tmp_path)
     server.setup_tools()
     out = tmp_path / "docking_results"
@@ -232,7 +237,7 @@ def test_the_run_docking_tool_answers_a_bad_box_with_a_tool_error(tmp_path, fiel
             "center": box["center"],
             "box_size": box["box_size"],
         }},
-    }).get_json()
+    }, headers=harness.auth_headers()).get_json()
 
     assert reply.get("error", {}).get("code") == -32000, reply
     assert field in reply["error"]["message"], reply

@@ -2,6 +2,9 @@
 `ui/core/sessions.load_workflow_results`, `ui/core/results_view`, `ui/job_history`,
 `ui/settings`) behave as before on a corrupt file (`None`, now with a logged warning)."
 
+The orchestrator is built by `harness.orchestrator` on a Tool fake (`harness.fake_tools`), so
+its download call reaches the fake instead of a service.
+
     python3 -m pytest tests/acceptance/6/test_stage6_tolerant_readers.py -p no:cacheprovider
 """
 
@@ -10,9 +13,10 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from unittest.mock import Mock
 
 import pytest
+
+from tests import harness
 
 pytestmark = pytest.mark.acceptance
 
@@ -27,15 +31,13 @@ def _warned_about(caplog, path: Path) -> bool:
 def test_the_results_merge_ignores_a_corrupt_results_file_and_warns(tmp_path, caplog):
     """The orchestrator's merge treats a corrupt `workflow_results.json` as nothing to merge:
     the run's own results are written, nothing raises, and a warning names the file."""
-    from services.llm_orchestrator.orchestrator import WorkflowOrchestrator
-
     job_dir = tmp_path / JOB_ID
     job_dir.mkdir()
     results_file = job_dir / "workflow_results.json"
     results_file.write_bytes(CORRUPT)
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-    orchestrator.call_mcp_tool = Mock(
-        return_value={"protein_path": "/app/6lu7.pdb", "ligand_paths": ["/app/ATP.sdf"]})
+    tools = harness.fake_tools({"download_structures": lambda arguments: {
+        "protein_path": "/app/6lu7.pdb", "ligand_paths": ["/app/ATP.sdf"]}})
+    orchestrator = harness.orchestrator(tmp_path, tools)
     workflow = {"services": ["get_input_files"],
                 "parameters": {"protein_id": "6lu7", "ligand_ids": ["ATP"],
                                "formats": {"protein": "pdb", "ligand": "sdf"}}}

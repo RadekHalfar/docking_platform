@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Playbook commit-msg hook, installed as .git/hooks/commit-msg by the playbook's init-project
+# script. Git runs it for every commit, however the command is written (`git commit <path>`, -o,
+# -i, -a, -F, after `git apply --cached`), and it sees exactly what will be committed. It blocks
+# a change to a frozen spec file that is not a rewire (the playbook's rule P-1.10) and a rewire
+# without the footer `Rewire: <id>`.
+# The rules live in the playbook's hooks/lib.sh, installed with the playbook (scripts/install.sh).
+# The owner can override deliberately with `git commit --no-verify`; the agent is blocked from that.
+root="$(git rev-parse --show-toplevel)" || exit 1
+lib=""
+for d in "$root/.claude/hooks" "$HOME/.claude/hooks"; do
+  [ -f "$d/lib.sh" ] && { lib="$d/lib.sh"; break; }
+done
+if [ -z "$lib" ]; then
+  echo "commit-msg (playbook): hooks/lib.sh not found in $root/.claude/hooks or ~/.claude/hooks; install the playbook (scripts/install.sh). Owner override: git commit --no-verify." >&2
+  exit 1
+fi
+export CLAUDE_PROJECT_DIR="$root"
+. "$lib" < /dev/null
+[ "$PB_ACTIVE" = 1 ] || exit 0
+branch="$(git symbolic-ref --short -q HEAD)"
+printf ' %s ' "$PB_MAIN_BRANCHES" | grep -q " $branch " || exit 0
+command -v jq >/dev/null 2>&1 || { echo "commit-msg (playbook): jq is needed to check frozen spec files; install it. Owner override: git commit --no-verify." >&2; exit 1; }
+why="$(pb_spec_commit_check "$1")" || { echo "commit-msg (playbook): $why Owner override: git commit --no-verify." >&2; exit 1; }
+exit 0

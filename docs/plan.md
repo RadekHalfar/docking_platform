@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 12b accepted 2026-12-09 and pushed under `stage-12b-done` (with Stage 12's re-acceptance commits). Next: /plan-stage 13 (C3 — the tool-call port, its fake, JSON-RPC error codes, a shared secret and injected config). Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`, `.scratch/stage12-findings/issues/` (three, low), `.scratch/stage12b-findings/issues/` (two, low).
+**Next step:** Stage 12b accepted 2026-12-09 and pushed under `stage-12b-done` (with Stage 12's re-acceptance commits). Playbook v3 adopted 2026-12-11 (Part 3, Process): the owner commits the adoption files (`.playbook/commit-msg`, `.playbook/spec_gate.py`, `conftest.py`, `tests/harness/`, CI checkouts with full history). Next: /plan-stage 13 14 as one batch (X1 is a `/compat-review` work item between 14 and R5; /plan-stage's batch rule decides which review row ends the batch), naming the done stages whose spec tests it would break; then /approve-fix v3-harness for those before /approve-stage (C3 — the tool-call port, its fake, JSON-RPC error codes, a shared secret and injected config). Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`, `.scratch/stage12-findings/issues/` (three, low), `.scratch/stage12b-findings/issues/` (two, low).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -253,6 +253,20 @@ Decided at Stage 1 (which plays the playbook's Stage-0 role; the rows below are 
   `ui_nice/app.py`, `nlp_orchestrator.py::main`; enforcement `lint-imports` (`.importlinter`,
   3 ratchet exceptions today, 0 at Stage 20), in pre-commit and the CI `architecture` job, with a
   check that the exception count cannot grow
+- Process: engineering playbook v3 (adopted 2026-12-11, after Stage 12b's acceptance). Work runs
+  in batches of up to three stages and the review that ends them (Stages 13 and 14 are the first, followed by X1 and R5),
+  accepted together at that review. Why: two owner commands per batch instead of two per stage,
+  and the remaining stages already form review-ended groups. The spec gate
+  (`.playbook/spec_gate.py`, loaded by the root `conftest.py`) skips the spec tests of a stage
+  that has no `stage-<id>-start` tag, so stages planned ahead don't fail the suite.
+  `PLAYBOOK_RUN_ALL_SPECS=1` runs them all. Every CI job that runs pytest checks out with
+  `fetch-depth: 0`, because a shallow clone is an error for the gate. Spec tests build what they
+  need through `tests/harness/`, which the builder owns and which holds construction only (the gate
+  lints it), so a refactor changes the harness or rewires an import, not the frozen test
+  file. Done stages move their construction into the harness only when a planned stage would
+  break their spec tests (owner decision, 2026-12-11): /plan-stage for the batch of Stages 13 and 14 names
+  those stages, and one `/approve-fix v3-harness` migrates them before the batch is approved.
+  Why: about 130 spec files across 14 done stages, most of which no planned change touches
 - Docs tree: README, docs/install.md, docs/architecture.md, docs/security.md, GLOSSARY.md,
   docs/contracts/, docs/adr/, docs/reviews/, docs/stages/, docs/devlog.md, docs/benchmarks/
 

@@ -198,6 +198,7 @@ construction moves into `tests/harness/` before the batch is approved:
   (`test_stage6b_config`), 8 (`test_stage8_startup`: `main()` now needs `MCP_SHARED_SECRET`), 12b
   (`test_stage12b_docker`: unauthenticated `tools/list` and `call_mcp_tool` against a throwaway
   stack); characterisation 6b;
+- the GUI composition root's `OrchestratorBridge(tools)` call: acceptance 7 (`test_stage7_gui`'s bridge stand-in, found at the Stage 7 amendment) and 12b (`test_stage12b_gui`, to check at its amendment); builder side, `tests/nicegui_harness.py` swaps in `tests.ui_fakes.FakeBridge(result=None, error=None)`, which would take `tools` as `result`, and the NiceGUI page fixture may need the secret or a fake adapter once the GUI's root builds the real one (unverified);
 - `get_max_tool_runtime_seconds` removed (R3-24): acceptance 6b and characterisation 6b need
   `/amend-acceptance 6b`, not a harness move, because the function itself is what they test.
 Not affected: Stages 1, 2, 3, 5 (the throwaway stack and `stack.run` gain the secret inside

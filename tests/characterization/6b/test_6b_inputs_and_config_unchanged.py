@@ -4,6 +4,11 @@ Left out on purpose (the stage changes them): a stem or basename clash between l
 (R0-22), the folder local files are copied into (`downloads/` today), out-of-range or non-numeric
 configuration values (R0-53) and the import-time thread constants of `common.mcp_base`.
 
+The orchestrator and the probe server are built by `tests/harness/` (the orchestrator on a Tool
+fake that is never called; the server from settings loaded by `load_server_settings`), so these
+pins survive Stage 13's constructor changes. `get_max_tool_runtime_seconds` is not pinned: Stage 13
+removes it (R3-24); `MAX_JOB_RUNTIME_SECONDS` is pinned through `load_server_settings`.
+
     python3 -m pytest tests/characterization/6b -p no:cacheprovider
 """
 
@@ -15,11 +20,13 @@ from pathlib import Path
 
 import pytest
 
+from tests import harness
+
 
 def _orchestrator(tmp_path):
-    from services.llm_orchestrator.orchestrator import WorkflowOrchestrator
-
-    return WorkflowOrchestrator(output_base=str(tmp_path / "out"))
+    output_base = tmp_path / "out"
+    output_base.mkdir(parents=True, exist_ok=True)
+    return harness.orchestrator(output_base, harness.fake_tools())
 
 
 def _write(path: Path, text: str) -> Path:
@@ -119,14 +126,11 @@ def test_an_unknown_service_name_raises_key_error():
         get_service_port("no_such_service")
 
 
-def test_the_tool_runtime_defaults_to_an_hour_and_follows_a_valid_override(monkeypatch):
-    from common.config import MAX_TOOL_RUNTIME_DEFAULT, MAX_TOOL_RUNTIME_ENV, get_max_tool_runtime_seconds
+def test_the_tool_runtime_defaults_to_an_hour_and_follows_a_valid_override():
+    from common.config import load_server_settings
 
-    assert (MAX_TOOL_RUNTIME_ENV, MAX_TOOL_RUNTIME_DEFAULT) == ("MAX_JOB_RUNTIME_SECONDS", 3600)
-    monkeypatch.delenv("MAX_JOB_RUNTIME_SECONDS", raising=False)
-    assert get_max_tool_runtime_seconds() == 3600
-    monkeypatch.setenv("MAX_JOB_RUNTIME_SECONDS", "120")
-    assert get_max_tool_runtime_seconds() == 120
+    assert load_server_settings({}).tool_runtime_seconds == 3600
+    assert load_server_settings({"MAX_JOB_RUNTIME_SECONDS": "120"}).tool_runtime_seconds == 120
 
 
 def test_the_cache_dir_defaults_and_follows_its_override(monkeypatch):
@@ -138,30 +142,31 @@ def test_the_cache_dir_defaults_and_follows_its_override(monkeypatch):
     assert get_cache_dir() == "/data/cache"
 
 
-def _server(name="probe"):
-    from common.mcp_base import MCPServer, MCPTool
+def _server(environ):
+    """A probe server with one `slow` Tool, built with the settings `load_server_settings` reads
+    from *environ*."""
+    from common.config import load_server_settings
+    from common.mcp_base import MCPTool
 
-    class _Server(MCPServer):
-        def setup_tools(self):
-            def slow(seconds: float = 0) -> dict:
-                time.sleep(float(seconds))
-                return {"status": "ok"}
+    def slow(seconds: float = 0) -> dict:
+        time.sleep(float(seconds))
+        return {"status": "ok"}
 
-            self.register_tool(MCPTool(name="slow", description="sleeps", parameters=[], handler=slow))
-
-    server = _Server(name=name, port=9999)
-    server.setup_tools()
-    return server
+    settings = load_server_settings(environ)
+    tools = [MCPTool(name="slow", description="sleeps", parameters=[], handler=slow)]
+    return harness.probe_server(tools, tool_runtime_seconds=settings.tool_runtime_seconds,
+                                tool_threads=settings.tool_threads,
+                                health_reserve_threads=settings.health_reserve_threads)
 
 
-def test_a_valid_runtime_bounds_each_tool_call(monkeypatch):
+def test_a_valid_runtime_bounds_each_tool_call():
     """MAX_JOB_RUNTIME_SECONDS=1: a call that outlives it is answered with a timeout error."""
-    monkeypatch.setenv("MAX_JOB_RUNTIME_SECONDS", "1")
-    server = _server()
+    server = _server({"MAX_JOB_RUNTIME_SECONDS": "1"})
     client = server.app.test_client()
 
     response = client.post("/mcp", json={"jsonrpc": "2.0", "id": "1", "method": "tool_call",
-                                         "params": {"name": "slow", "arguments": {"seconds": 2.5}}})
+                                         "params": {"name": "slow", "arguments": {"seconds": 2.5}}},
+                           headers=harness.auth_headers())
 
     body = json.loads(response.data)
     assert "error" in body, body
@@ -169,22 +174,23 @@ def test_a_valid_runtime_bounds_each_tool_call(monkeypatch):
 
 
 def test_the_server_with_default_settings_serves_with_twelve_waitress_threads(monkeypatch):
-    for variable in ("MCP_SERVER_THREADS", "MCP_HEALTH_RESERVE_THREADS", "MAX_JOB_RUNTIME_SECONDS"):
-        monkeypatch.delenv(variable, raising=False)
     calls = []
     monkeypatch.setattr("waitress.serve", lambda app, host, port, threads: calls.append((host, port, threads)))
 
-    server = _server()
+    server = _server({})
     server.host = "127.0.0.1"
+    server.port = 9999
     server.run()
 
     assert calls == [("127.0.0.1", 9999, 12)]
 
 
 def test_health_answers_ok_with_the_service_name():
-    client = _server("svc").app.test_client()
+    server = _server({})
+    client = server.app.test_client()
 
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert json.loads(response.data) == {"status": "ok", "service": "svc"}
+    assert isinstance(server.name, str) and server.name
+    assert json.loads(response.data) == {"status": "ok", "service": server.name}

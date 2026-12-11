@@ -1,7 +1,10 @@
 """Shared stand-ins for the Stage 6b acceptance checks (not a test module).
 
 The seam is the one the stage design names ("Test seams"): `WorkflowOrchestrator.execute_workflow`
-with `call_mcp_tool` replaced by a fake that records its arguments and plays the tool services.
+with its Tool calls answered by a fake that records their arguments and plays the tool services.
+The orchestrator is built by `harness.orchestrator` on the fake's tool-call port shape
+(`FakeServices.tools`: `call(service, tool, arguments, *, timeout=300)` and `healthy()`), so the
+checks construct and patch nothing of the orchestrator themselves.
 The fake services behave like the real ones where the checks depend on it, and only there:
 
 - the downloader writes `<id>.sdf` / `<protein_id>.pdb` into the `save_dir` it is given;
@@ -19,6 +22,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+
+from tests import harness
 
 TOOL_OF_STEP = {
     "get_input_files": "download_structures",
@@ -50,20 +55,35 @@ def read(path: Any) -> str:
     return Path(os.fspath(path)).read_text(encoding="utf-8")
 
 
+class _ToolPort:
+    """The tool-call port's shape over a :class:`FakeServices`: what the orchestrator calls."""
+
+    def __init__(self, fake: "FakeServices"):
+        self._fake = fake
+
+    def call(self, service: str, tool: str, arguments: Dict[str, Any], *, timeout: float = 300) -> Dict[str, Any]:
+        return self._fake.answer(service, tool, arguments)
+
+    def healthy(self) -> Dict[str, bool]:
+        return {name: True for name in harness.SERVICE_NAMES}
+
+
 class FakeServices:
-    """`call_mcp_tool` stand-in. ``overrides[tool]`` may post-process the default result
-    (``lambda arguments, result: new_result``)."""
+    """The four tool services, played in memory; ``tools`` is what the orchestrator is built on.
+    ``overrides[tool]`` may post-process the default result (``lambda arguments, result: new_result``)."""
 
     def __init__(self, messages: List[str], overrides: Optional[Dict[str, Callable]] = None,
                  protein_path_missing: bool = False):
         self.messages = messages
         self.overrides = dict(overrides or {})
         self.protein_path_missing = protein_path_missing
-        self.calls: List[Dict[str, Any]] = []  # {"tool", "arguments", "message_index", "inputs"}
+        self.calls: List[Dict[str, Any]] = []  # {"service", "tool", "arguments", "message_index", "inputs"}
+        self.tools = _ToolPort(self)
 
     # -- the call ------------------------------------------------------------------------------
-    def __call__(self, service_url: str, tool_name: str, arguments: Dict[str, Any], **kwargs: Any):
-        record = {"tool": tool_name, "arguments": dict(arguments), "message_index": len(self.messages)}
+    def answer(self, service: str, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+        record = {"service": service, "tool": tool_name, "arguments": dict(arguments),
+                  "message_index": len(self.messages)}
         self.calls.append(record)
         handler = getattr(self, "_" + tool_name)
         result = handler(arguments, record)
@@ -172,16 +192,18 @@ class SpyStateManager:
 def run_workflow(tmp_path: Path, parameters: Dict[str, Any], services: Optional[List[str]] = None,
                  overrides: Optional[Dict[str, Callable]] = None, protein_path_missing: bool = False,
                  job_id: str = "job_6b"):
-    """Run `execute_workflow` against the fake services.
+    """Run `execute_workflow` against the fake services (orchestrator from `harness.orchestrator`,
+    output base ``<tmp_path>/out``).
 
     Returns ``(results, fake, messages, state_manager)``."""
-    from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, WorkflowOrchestrator
+    from services.llm_orchestrator.orchestrator import VERBOSITY_LOW
 
     messages: List[str] = []
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), verbosity=VERBOSITY_LOW,
-                                        on_message=messages.append)
     fake = FakeServices(messages, overrides, protein_path_missing=protein_path_missing)
-    orchestrator.call_mcp_tool = fake
+    output_base = tmp_path / "out"
+    output_base.mkdir(parents=True, exist_ok=True)
+    orchestrator = harness.orchestrator(output_base, fake.tools, verbosity=VERBOSITY_LOW,
+                                        on_message=messages.append)
     state_manager = SpyStateManager()
     workflow = {"services": list(services or ALL_STEPS), "parameters": dict(parameters)}
     results = orchestrator.execute_workflow(workflow, job_id=job_id, state_manager=state_manager)

@@ -7,6 +7,12 @@ Amended 2026-12-05 (`/amend-acceptance 6b`, owner decision): A22's map-wide clos
 the sibling preparer below `get_input_files`, keeping the minimal plans of `protein_id` and the
 ligand inputs that `tests/test_rerun_planner.py` pins.
 
+Amended 2026-12-11 (`/amend-acceptance 6b`, owner): construction moves into `tests/harness/` so
+the checks survive Stage 13 with only the harness changed (see "Harness needed"); the checks of
+`get_max_tool_runtime_seconds` are removed, because Stage 13 deletes that function (R3-24) and a
+bad or valid `MAX_JOB_RUNTIME_SECONDS` stays checked through `load_server_settings` and a
+service's startup.
+
 Spec-test folders: `tests/acceptance/6b/` (203 host checks, one of which runs only on Linux, and
 3 GUI-tier checks) and `tests/characterization/6b/` (56 checks over input copying, `common.config`,
 `job_comparator`, `ui/job_history`, `ui/settings.load_settings` and the four status producers;
@@ -39,8 +45,10 @@ The GUI file belongs in the CI `gui-tier` job's file list and in the GUI-tier co
 
 ## What the checks assume about the interface
 
-1. **The orchestrator seam** is `WorkflowOrchestrator.execute_workflow` with `call_mcp_tool`
-   replaced by `stage6b_support.FakeServices`. The fake preparers write `<output_dir>/<input
+1. **The orchestrator seam** is `WorkflowOrchestrator.execute_workflow` on an orchestrator built
+   by `harness.orchestrator` over `stage6b_support.FakeServices.tools`, which has the tool-call
+   port's shape (`call(service, tool, arguments, *, timeout=300)`, `healthy()`); the checks patch
+   no tool call. The fake preparers write `<output_dir>/<input
    stem>.pdbqt` — the real services' naming — embedding the input's bytes, and the fake dock reads
    every file it is handed; so an overwritten or mixed-up file shows up in what the dock receives.
 2. **A Step's messages** are the `on_message` lines (at `VERBOSITY_LOW`) emitted from that Step's
@@ -51,8 +59,12 @@ The GUI file belongs in the CI `gui-tier` job's file list and in the GUI-tier co
    other than the download called, and `get_input_files` not in `services_executed`.
 4. **The port variables** (EC4) are the four the criterion names (`RCSB_DOWNLOADER_PORT`,
    `LIGAND_PREPARER_PORT`, `PROTEIN_PREPARER_PORT`, `MOLDINA_RUNNER_PORT`): `load_server_settings`
-   checks all of them, so `MCPServer(...)` refuses a bad one at construction. The import check runs a child interpreter
-   (`PYTHONDONTWRITEBYTECODE=1`), so the import really happens under the bad value.
+   checks all of them, so a bad one stops a service at startup. "`MCPServer` construction
+   raises" (EC4) is checked at a service's startup, `services.rcsb_downloader.server.main()`,
+   where the server is built from the environment both today (the server loads its settings)
+   and after Stage 13 (`main()` loads them and passes them in); `waitress.serve` is replaced, so
+   no socket opens. The import check runs a child interpreter (`PYTHONDONTWRITEBYTECODE=1`), so
+   the import really happens under the bad value.
 5. **"Logged"** is checked with `caplog` at WARNING or above, on the logger records' text; the
    failed restore (EC9) is injected at `os.rename`/`os.replace` (what `Path.rename`/`Path.replace`
    call), keyed on the destination being the bundle's final path.
@@ -88,11 +100,11 @@ The GUI file belongs in the CI `gui-tier` job's file list and in the GUI-tier co
 | A11 | EC3 — neither `protein_id` nor `protein_file` | `…::test_a_workflow_with_no_protein_at_all_fails_at_get_input_files` | `failed`, error names `protein_id` and `protein_file`, no checkpoint, no tool called |
 | A12 | EC3 — a download without `protein_path` | `…::test_a_download_that_returns_no_protein_path_fails_at_get_input_files` | as A11, only the download called |
 | A13 | EC4 — every bad value of the runtime, threads, reserve and the four ports raises `ConfigError` naming variable and value | `tests/acceptance/6b/test_stage6b_config.py::test_load_server_settings_refuses_each_bad_value_naming_variable_and_value` (×28) | `ConfigError` (a `ValueError`) with `.variable`, `.value`, `.reason`; `str == "<VAR>=<value!r>: <reason>"` |
-| A14 | EC4 — `MCPServer` construction raises it | `…::test_constructing_an_mcp_server_with_a_bad_value_raises_config_error` (×28) | as A13, from `MCPServer(name=…, port=…)` |
+| A14 | EC4 — `MCPServer` construction raises it | `…::test_constructing_an_mcp_server_with_a_bad_value_raises_config_error` (×28) | as A13, from the RCSB downloader's `main()` under that environment (plus `harness.service_env()`); `waitress.serve` never called |
 | A15 | EC4 — importing `common.mcp_base` with a bad value raises nothing | `…::test_importing_mcp_base_with_a_bad_value_raises_nothing` (×3) | child interpreter exits 0 |
-| A16 | EC4 — `get_service_port`, `get_max_tool_runtime_seconds` raise `ConfigError` | `…::test_get_service_port_and_runtime_raise_config_error` | as A13 |
+| A16 | EC4 — `get_service_port` raises `ConfigError` | `…::test_get_service_port_raises_config_error` | as A13 (`get_max_tool_runtime_seconds` is no longer checked: Stage 13 removes it, R3-24; a bad `MAX_JOB_RUNTIME_SECONDS` stays covered by A13 and A14) |
 | A17 | EC4 — the stated bounds and defaults | `…::test_the_bounds_are_the_stated_ones` | `(1, 604800)`, `(1, 256)`, `(1, 64)`, `(1, 65535)`; defaults 8 and 4 |
-| A18 | EC4 — valid values behave as today, bounds inclusive | `…::test_valid_values_are_accepted_inclusive_of_the_bounds` (×4); `…::test_a_valid_environment_sizes_the_server_from_its_settings`; `…::test_the_import_time_thread_constants_are_gone`; characterisation A44 | defaults 3600/8/4; edges accepted; waitress threads = tool threads + reserve, read at construction; module constants gone |
+| A18 | EC4 — valid values behave as today, bounds inclusive | `…::test_valid_values_are_accepted_inclusive_of_the_bounds` (×4); `…::test_a_valid_environment_sizes_the_server_from_its_settings`; `…::test_the_import_time_thread_constants_are_gone`; characterisation A44 | defaults 3600/8/4; edges accepted; the settings loaded from `MCP_SERVER_THREADS=3`, `MCP_HEALTH_RESERVE_THREADS=2`, `MAX_JOB_RUNTIME_SECONDS=90` give a `harness.probe_server` whose `settings` are 3/2/90 and whose `run()` gives waitress 5 threads, and the RCSB downloader's `main()` under that environment serves with 5 threads (read at startup); module constants gone |
 | A19 | EC5 — `append_job_log` creates a missing Job folder with mode 0o777 under umask 022 | `tests/acceptance/6b/test_stage6b_small_fixes.py::test_append_job_log_creates_a_missing_job_folder_shared` (Linux only) | `S_IMODE == 0o777` |
 | A20 | EC5 — through `ensure_shared_directory` (every platform) | `…::test_append_job_log_goes_through_ensure_shared_directory` | `ensure_shared_directory` called with the Job folder |
 | A21 | EC6 — every key of `DEFAULT_PARAMETERS` and `CORE_PARAMS` mapped or exempt | `…::test_every_default_and_core_parameter_is_mapped_or_exempt` | none unaccounted; `PARAM_INVALIDATION_EXEMPT` is a frozenset disjoint from the map |
@@ -127,6 +139,67 @@ The GUI file belongs in the CI `gui-tier` job's file list and in the GUI-tier co
 | A49 | EC15 — each narrowed catch logs what it swallows | A34, A35 (the two catches the design names); any other catch narrowed during the build: Manual review at close (`git diff stage-6b-start..HEAD` for `except` lines) | each narrowed handler logs at WARNING or above |
 | A50 | EC16 — characterisation stays green | `python3 -m pytest tests/characterization/6b -p no:cacheprovider` (56) | all pass |
 | A51 | EC16 nlp import by hand (design) — `nlp_orchestrator.py` imports `outcome_notes` from `services.llm_orchestrator.step_outcome` only | Manual: `grep -n "step_outcome\|skipped_ligand_notes" nlp_orchestrator.py` | one import from `services.llm_orchestrator.step_outcome`; no `skipped_ligand_notes` |
+
+## Harness needed
+
+Added by `/amend-acceptance 6b` (2026-12-11): construction moved into `tests/harness/` so these
+checks survive Stage 13 with only the harness changed. They use the functions of
+`docs/stages/13/stage.md` ("Harness functions" and "Harness for the migration") as written, the
+same way Stages 4 and 6's amended checks do, and import nothing Stage 13 adds or removes (no
+`call_mcp_tool`, no `orchestrator.services`, no `WorkflowOrchestrator` or `MCPServer`
+constructor or subclass, no port class, no `get_max_tool_runtime_seconds`,
+`MAX_TOOL_RUNTIME_ENV` or `MAX_TOOL_RUNTIME_DEFAULT`). Used, and the behaviour the checks rely on:
+
+- `harness.SERVICE_NAMES`: the four service names; `FakeServices.tools.healthy()` reports each
+  as healthy.
+- `harness.orchestrator(root: Path, tools: ToolServices, **kwargs) -> WorkflowOrchestrator`:
+  - in `stage6b_support.run_workflow` (A1–A12, A42, A42b), with `root = <tmp_path>/out` (created
+    first), `tools = FakeServices.tools` (a test-local object with `call(service, tool,
+    arguments, *, timeout=300) -> dict` and `healthy() -> dict[str, bool]`; it keeps state across
+    calls, so `harness.fake_tools` does not fit), and `verbosity=VERBOSITY_LOW`,
+    `on_message=<list>.append` passed through. The checks rely on: `root` is the `output_base`,
+    so the Job folder is `<root>/<job_id>`; every Tool call of `execute_workflow` reaches
+    `tools.call(<service name>, <tool>, <arguments>, timeout=...)` synchronously and in Step
+    order, at the point the old `call_mcp_tool` was called, and its return value is the Tool's
+    result (the checks split Step messages by the `on_message` count at each call); the harness
+    sends no `on_message` line of its own at `VERBOSITY_LOW`.
+  - in characterisation (`_copy_local_input(s)`, `normalize_path`), with `root = <tmp_path>/out`
+    (created first) and `harness.fake_tools()`, which is never called.
+- `harness.fake_tools(handlers=None, *, healthy=True)`: with no handlers (characterisation;
+  never called).
+- `harness.probe_server(tools: Sequence[MCPTool], **settings) -> MCPServer`: called with
+  `tool_runtime_seconds`, `tool_threads` and `health_reserve_threads` taken from
+  `load_server_settings(environ)` (A18's server check; characterisation's runtime, waitress and
+  health pins). The checks rely on: the given Tools are registered and answer `tool_call` through
+  Flask's test client (`app`); `tool_runtime_seconds=1` takes effect as the tool timeout ("timed
+  out after 1s"); `server.settings` holds the given values and `run()` calls `waitress.serve(app,
+  host=server.host, port=server.port, threads=server.settings.waitress_threads)`, reading the
+  settings at `run()` (before Stage 13 the harness replaces the loaded settings after
+  construction, which `run()` then reads; the pool size does not change, and no check relies on
+  it); `server.host` and `server.port` may be set before `run()`; `server.name` is a non-empty
+  string that `/health` reports.
+- `harness.auth_headers(secret: str = TEST_SECRET) -> dict[str, str]`: on every `/mcp` request
+  (characterisation's runtime pin); before Stage 13 the server ignores it.
+- `harness.service_env() -> dict[str, str]`: set in the environment before
+  `services.rcsb_downloader.server.main()` runs (A14, A18). The checks rely on `main()` (with
+  `sys.argv = ["server.py", "--cache-dir", <tmp>]`) building the server from the environment,
+  letting a `ConfigError` for a bad server variable propagate unchanged before `waitress.serve` is
+  reached, and otherwise calling `waitress.serve` with `threads` = tool threads + health reserve
+  from the environment. Stage 13 must keep that: its `main()` loads the settings with
+  `load_server_settings` and does not turn a `ConfigError` into an exit code.
+
+No function beyond the design's list is needed.
+
+The old A14 and A18 checks built a test subclass of `MCPServer` under a patched environment.
+Stage 13 makes `MCPServer` take its settings as an argument, so "construction from a bad
+environment raises" moves to the service's startup (`main()`), the one place that reads the
+environment on both sides of Stage 13, and "valid values reach the server" is checked both
+through `load_server_settings` plus a harness-built server and through `main()`. The
+characterisation pins that set `MAX_JOB_RUNTIME_SECONDS` in the environment now give it to
+`load_server_settings` and build the probe server from the result. The health pin compares the
+reply with the server's own name instead of the test's former `"svc"`. The waitress pin sets
+`server.port = 9999` as it already set `server.host`, so its expected `("127.0.0.1", 9999, 12)`
+is unchanged.
 
 ## Real-data run (performed by the owner)
 

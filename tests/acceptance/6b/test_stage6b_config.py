@@ -1,9 +1,10 @@
 """Stage 6b, configuration (R0-53): EC4.
 
-Hermetic: `load_server_settings(environ=...)`, `get_service_port`, `get_max_tool_runtime_seconds`
-and `MCPServer(...)` under a patched environment (Flask is on the host; no socket is opened
-before `run()`, and `waitress.serve` is replaced). The import check runs a child interpreter
-so a bad environment can be given to a fresh import.
+Hermetic: `load_server_settings(environ=...)`, `get_service_port`, a server built by
+`harness.probe_server` from loaded settings, and a tool service's startup (`main()` of
+`services.rcsb_downloader.server`, its public entry point) under a patched environment (Flask is
+on the host; no socket is opened, because `waitress.serve` is replaced). The import check runs a
+child interpreter so a bad environment can be given to a fresh import.
 
     python3 -m pytest tests/acceptance/6b/test_stage6b_config.py -p no:cacheprovider
 """
@@ -16,6 +17,8 @@ import sys
 from pathlib import Path
 
 import pytest
+
+from tests import harness
 
 pytestmark = pytest.mark.acceptance
 
@@ -50,14 +53,17 @@ def clean_env(monkeypatch):
     return monkeypatch
 
 
-def _server_class():
-    from common.mcp_base import MCPServer
+def _start_service(monkeypatch, tmp_path, served: list) -> None:
+    """Start the RCSB downloader the way its container does (`main()`), under the environment
+    already set plus `harness.service_env()`; `waitress.serve` records its thread count instead of
+    opening a socket."""
+    from services.rcsb_downloader.server import main
 
-    class _Server(MCPServer):
-        def setup_tools(self):
-            pass
-
-    return _Server
+    for name, value in harness.service_env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr("sys.argv", ["server.py", "--cache-dir", str(tmp_path / "cache")])
+    monkeypatch.setattr("waitress.serve", lambda app, host, port, threads: served.append(threads))
+    main()
 
 
 def _assert_names(error, variable: str, value: str) -> None:
@@ -84,16 +90,20 @@ def test_load_server_settings_refuses_each_bad_value_naming_variable_and_value(v
 
 
 @pytest.mark.parametrize("variable, value", BAD_VALUES)
-def test_constructing_an_mcp_server_with_a_bad_value_raises_config_error(clean_env, variable, value):
+def test_constructing_an_mcp_server_with_a_bad_value_raises_config_error(clean_env, tmp_path, variable, value):
     """EC4: "… make `MCPServer` construction raise `ConfigError` naming the variable and the
-    value" — the service stops at startup, not on its first tool call."""
+    value" — the service stops at startup, not on its first tool call. Checked at the service's
+    startup (`main()`), where the server is built from the environment, so it holds whether the
+    server loads its settings itself or is given them by `main()`."""
     from common.config import ConfigError
 
     clean_env.setenv(variable, value)
+    served: list = []
     with pytest.raises(ConfigError) as caught:
-        _server_class()(name="probe", port=9999)
+        _start_service(clean_env, tmp_path, served)
 
     _assert_names(caught.value, variable, value)
+    assert served == [], "the service started serving with a bad value"
 
 
 @pytest.mark.parametrize("variable, value", [("MCP_SERVER_THREADS", "abc"), ("MAX_JOB_RUNTIME_SECONDS", "0"),
@@ -109,20 +119,17 @@ def test_importing_mcp_base_with_a_bad_value_raises_nothing(variable, value):
     assert completed.returncode == 0, completed.stderr
 
 
-def test_get_service_port_and_runtime_raise_config_error(clean_env):
-    """EC4 / public interface: `get_service_port(name)` and `get_max_tool_runtime_seconds()`
-    "now raise ConfigError"."""
-    from common.config import ConfigError, get_max_tool_runtime_seconds, get_service_port
+def test_get_service_port_raises_config_error(clean_env):
+    """EC4 / public interface: `get_service_port(name)` "now raises ConfigError".
+    (`get_max_tool_runtime_seconds` is no longer checked: Stage 13 removes it, R3-24; a bad
+    `MAX_JOB_RUNTIME_SECONDS` is checked through `load_server_settings` and the service's startup
+    above.)"""
+    from common.config import ConfigError, get_service_port
 
     clean_env.setenv("MOLDINA_RUNNER_PORT", "70000")
     with pytest.raises(ConfigError) as caught:
         get_service_port("moldina_runner")
     _assert_names(caught.value, "MOLDINA_RUNNER_PORT", "70000")
-
-    clean_env.setenv("MAX_JOB_RUNTIME_SECONDS", "0")
-    with pytest.raises(ConfigError) as caught:
-        get_max_tool_runtime_seconds()
-    _assert_names(caught.value, "MAX_JOB_RUNTIME_SECONDS", "0")
 
 
 def test_the_bounds_are_the_stated_ones():
@@ -159,22 +166,33 @@ def test_valid_values_are_accepted_inclusive_of_the_bounds(environ, expected):
     assert settings.waitress_threads == expected[1] + expected[2]
 
 
-def test_a_valid_environment_sizes_the_server_from_its_settings(clean_env, monkeypatch):
-    """EC4: valid values reach the server: `MCPServer.settings` reflects them and waitress gets
-    tool threads + health reserve (read at construction, not at import)."""
-    clean_env.setenv("MCP_SERVER_THREADS", "3")
-    clean_env.setenv("MCP_HEALTH_RESERVE_THREADS", "2")
-    clean_env.setenv("MAX_JOB_RUNTIME_SECONDS", "90")
-    calls = []
-    monkeypatch.setattr("waitress.serve", lambda app, host, port, threads: calls.append(threads))
+def test_a_valid_environment_sizes_the_server_from_its_settings(clean_env, tmp_path):
+    """EC4: valid values reach the server: the settings loaded from the environment carry them,
+    a server built with those settings reports them in `MCPServer.settings` and gives waitress
+    tool threads + health reserve, and a service started under that environment serves with that
+    many threads (read at startup, not at import)."""
+    from common.config import load_server_settings
 
-    server = _server_class()(name="probe", port=9999)
+    environ = {"MCP_SERVER_THREADS": "3", "MCP_HEALTH_RESERVE_THREADS": "2", "MAX_JOB_RUNTIME_SECONDS": "90"}
+    calls: list = []
+    clean_env.setattr("waitress.serve", lambda app, host, port, threads: calls.append(threads))
+
+    settings = load_server_settings(environ)
+    server = harness.probe_server([], tool_runtime_seconds=settings.tool_runtime_seconds,
+                                  tool_threads=settings.tool_threads,
+                                  health_reserve_threads=settings.health_reserve_threads)
     server.run()
 
     assert server.settings.tool_threads == 3
     assert server.settings.health_reserve_threads == 2
     assert server.settings.tool_runtime_seconds == 90
     assert calls == [5]
+
+    for name, value in environ.items():
+        clean_env.setenv(name, value)
+    _start_service(clean_env, tmp_path, calls)
+
+    assert calls == [5, 5]
 
 
 def test_the_import_time_thread_constants_are_gone():

@@ -146,18 +146,23 @@ def test_no_test_outside_the_spec_folders_patches_the_tool_call():
 
 
 def test_the_cli_searches_ligands_through_the_port(tmp_path, monkeypatch):
+    """A name of five or more characters: the CLI reads 1-4 letters or digits as a component ID."""
     import nlp_orchestrator as cli
+    from common.tool_fake import FakeToolServices
 
-    tools = _fake()
+    handlers = world_handlers()
+    handlers["search_ligands"] = lambda _a: {
+        "candidates": [{"component_id": "AIN", "name": "ACETYLSALICYLIC ACID", "score": 1.0}]}
+    tools = FakeToolServices(handlers)
     orchestrator = harness.orchestrator(tmp_path, tools)
     monkeypatch.setattr("builtins.input", lambda _prompt="": "1")
-    request = {"services": list(ALL_STEPS), "parameters": {"ligand_ids": ["heme"]}}
+    request = {"services": list(ALL_STEPS), "parameters": {"ligand_ids": ["aspirin"]}}
 
     assert cli._auto_resolve_named_ligands_for_workflow(orchestrator, request) is True
 
-    assert request["parameters"]["ligand_ids"] == ["HEM"]
+    assert request["parameters"]["ligand_ids"] == ["AIN"]
     assert [(c.service, c.tool, dict(c.arguments)) for c in tools.calls] == [
-        ("rcsb_downloader", "search_ligands", {"name": "heme", "max_results": 10})]
+        ("rcsb_downloader", "search_ligands", {"name": "aspirin", "max_results": 10})]
 
 
 def test_the_cli_reads_no_orchestrator_services():

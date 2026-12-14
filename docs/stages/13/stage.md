@@ -1,9 +1,10 @@
 # Stage 13 — C3: tool-call port, fake, JSON-RPC error codes and the shared secret
 
-Status: IN PROGRESS
+Status: AWAITING APPROVAL
 Batch: 13 14 → review R5
 Design approved 2026-12-14 (`/approve-stage 13 14`; Stage 13 re-approved after its amendment the same day)
 Acceptance amended 2026-12-14: `test_a_server_loads_nothing_from_the_environment` had no assertion (`.scratch/stage13-findings/issues/01`); it now checks each server's `settings` and which secret it accepts (A30)
+Acceptance amended 2026-12-14: the CLI search check used "heme", which the CLI reads as a component ID, so no search ran (`.scratch/stage13-findings/issues/03`); it now searches "aspirin" (A4)
 
 Kind: **structural** · Module: M1 (envelope) and M2 (port) · Closes: R0-13, R0-14, R0-44, R0-85
 (`.scratch/r0-baseline/issues/05-stage-c-ports-and-contracts.md`) and SEC-02's authentication half

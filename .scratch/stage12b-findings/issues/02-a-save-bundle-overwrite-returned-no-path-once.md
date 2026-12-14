@@ -1,7 +1,7 @@
 # A save-bundle overwrite returned no bundle path once
 
 Status: open
-Severity: medium (it reddens about one full host run in three on Windows)
+Severity: medium (it reddened every full host run on Windows on 2026-12-14: three of three)
 
 ## Evidence
 In one full host run during Stage 12's amendment,

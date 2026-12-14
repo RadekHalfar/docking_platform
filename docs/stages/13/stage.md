@@ -255,8 +255,9 @@ orchestrator through lines marked `# harness-ok:`; Stage 13 deletes them.
 **Drift absorbed.** `get_max_tool_runtime_seconds` gained a production caller in Stage 12b
 (`services/moldina_runner/__init__.py::_check_co_dock`), and Stage 12b's frozen engine checks set
 `MAX_JOB_RUNTIME_SECONDS` / `MAX_CO_DOCK_LIGANDS` after the runner is built. So the runner keeps
-reading the service's limits when a co-dock call is checked, through `load_server_settings()` (one
-reader for both limits), and both single-variable getters go. Nothing else has drifted: the
+reading the service's runtime limit when a co-dock call is checked, through
+`load_server_settings().tool_runtime_seconds`; `get_max_co_dock_ligands` stays (Stage 12b's checks
+call it). Nothing else has drifted: the
 harness built by `fix-v3-harness` matches "Harness for the migration".
 
 **Slices** (one commit each, test-first; builder tests in `tests/` beside the spec tests):
@@ -265,7 +266,7 @@ harness built by `fix-v3-harness` matches "Harness for the migration".
 2. *Configuration*: `common/config.py` gains `ToolServiceSettings` (secret hidden from `repr`),
    `load_shared_secret`, `load_tool_service_settings` and the URL defaults and variable names
    (moved from `workflow_definition`, which keeps re-exported constants and reads no environment);
-   `get_max_tool_runtime_seconds` and `get_max_co_dock_ligands` go (drift above).
+   `get_max_tool_runtime_seconds` goes (drift above).
 3. *Client*: `call_mcp_tool(..., *, secret, ...)` parses the body before the status, maps replies to
    the port's errors (`raise_on_error=False` returns the `error` object), keeps the unwrapped
    `requests` errors by default; `HttpToolServices(urls, secret, *, session=None)` over it, mapping

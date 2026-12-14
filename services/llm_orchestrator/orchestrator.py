@@ -25,7 +25,7 @@ from common.docking_stop import (
     run_file_path,
     write_current_run,
 )
-from common.file_io import FileLock, atomic_write_json, load_json_dict_or_none
+from common.file_io import FileLock, atomic_write_json
 from common.file_utils import scan_ligand_folder
 from common.job_log import append_job_log
 from common.path_utils import to_container_path
@@ -35,6 +35,7 @@ from services.llm_orchestrator.job_comparator import preparation_of_job
 from services.llm_orchestrator.run_sources import resolve_sources
 from services.llm_orchestrator.step_outcome import RunVerdict, dock_entry_label, interpret_step, run_outcome
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
+from services.llm_orchestrator.workflow_results import read_results, results_path
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
 
 logger = logging.getLogger(__name__)
@@ -955,7 +956,7 @@ class WorkflowOrchestrator:
         # services list computed by something other than
         # compute_rerun_steps().
         results_lock_file = job_dir / ".workflow_results.lock"
-        results_file = job_dir / "workflow_results.json"
+        results_file = results_path(job_dir)
         if run_recorder is not None and run_number is None and results_file.exists():
             # The run could not be recorded, so it ran nothing: what an
             # earlier run produced is still the Job's result.
@@ -963,7 +964,8 @@ class WorkflowOrchestrator:
         own_steps = list(results["services_executed"])
         try:
             with FileLock(results_lock_file):
-                existing_results = load_json_dict_or_none(results_file)
+                on_disk = read_results(job_dir, strict=False)
+                existing_results = dict(on_disk.raw) if on_disk else None
                 if existing_results:
                     merged_step_results = dict(existing_results.get("results", {}))
                     merged_step_results.update(results.get("results", {}))

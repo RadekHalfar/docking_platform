@@ -59,7 +59,8 @@ from common.config import ConfigError, load_tool_service_settings
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, docking_algorithm_label, normalize_docking_algorithm
 from common.pdb_geometry import read_protein_geometry
 from common.path_utils import from_container_path
-from common.file_io import JsonFileError, load_json_dict_or_none
+from common.file_io import JsonFileError
+from services.llm_orchestrator.workflow_results import read_results
 from common.mcp_client import HttpToolServices
 
 # Global verbosity setting
@@ -1744,9 +1745,9 @@ def process_workflow(
         logger.error(f"Failed to process workflow: {e}", exc_info=not expected)
         print(f"\n❌ Failed to process workflow: {e}")
         if started and new_job is not None and session is not None:
-            on_disk = load_json_dict_or_none(new_job.state_manager.job_dir / "workflow_results.json")
+            on_disk = read_results(new_job.state_manager.job_dir, strict=False)
             new_job.activate(
-                session, last_results=on_disk or {"status": "failed", "services_executed": [], "results": {}}
+                session, last_results=(dict(on_disk.raw) if on_disk else None) or {"status": "failed", "services_executed": [], "results": {}}
             )
         return 1
     finally:

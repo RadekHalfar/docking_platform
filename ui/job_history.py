@@ -10,7 +10,8 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from common.file_io import FileLock, JsonFileError, atomic_write_json, load_json_dict
+from common.file_io import FileLock, JsonFileError, atomic_write_json
+from services.llm_orchestrator.workflow_results import RESULTS_FILE, read_results, results_path
 
 logger = logging.getLogger(__name__)
 
@@ -78,15 +79,16 @@ def _listing_entry(results_file: Path) -> Optional[Tuple[str, Dict[str, Any]]]:
     """
     job = {"job_id": results_file.parent.name, "job_dir": str(results_file.parent)}
     try:
-        data = load_json_dict(results_file)
+        results = read_results(results_file.parent, strict=True)
     except JsonFileError as exc:
         logger.warning("Sessions listing: %s", exc)
         return "failed", {
             **job, "job_name": "", "protein_id": "?", "damaged": True,
             "first_error": f"Results file is damaged: {exc.reason}",
         }
-    if data is None:
+    if results is None:
         return None
+    data = results.raw
     steps = _object(data.get("results"))
     status = data.get("status")
     if status == "completed":
@@ -127,7 +129,7 @@ def list_completed_and_failed_jobs(output_base: str) -> Tuple[List[Dict[str, Any
         return completed, failed
 
     seen: Dict[str, Tuple[Tuple[int, int], Optional[Tuple[str, Dict[str, Any]]]]] = {}
-    for results_file in base.glob("*/workflow_results.json"):
+    for results_file in base.glob(f"*/{RESULTS_FILE}"):
         try:
             st = results_file.stat()
         except OSError:
@@ -167,11 +169,12 @@ def rename_job(job_dir: str, new_name: str) -> None:
     :class:`~common.file_io.JsonFileError` naming the file when it is damaged
     (the file is then left as it was).
     """
-    results_file = Path(job_dir) / "workflow_results.json"
+    results_file = results_path(job_dir)
     lock_file = Path(job_dir) / ".workflow_results.lock"
     with FileLock(lock_file):
-        data = load_json_dict(results_file)
-        if data is None:
+        results = read_results(job_dir, strict=True)
+        if results is None:
             raise FileNotFoundError(f"No results file in {job_dir}")
+        data = dict(results.raw)
         data["job_name"] = new_name.strip()[:JOB_NAME_MAX_CHARS]
         atomic_write_json(results_file, data)

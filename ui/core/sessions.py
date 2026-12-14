@@ -17,11 +17,11 @@ import shutil
 from pathlib import Path
 from typing import Optional
 
-from common.file_io import load_json_dict_or_none
 from services.llm_orchestrator.interactive_session import NoParametersError, save_block
 from services.llm_orchestrator.job_comparator import compare_jobs  # noqa: F401 -- re-exported for ui_nice
 from services.llm_orchestrator.run_sources import SourceError
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
+from services.llm_orchestrator.workflow_results import read_results
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager, describe_revision
 from ui.core.form import (
     clear_box_picker_state,
@@ -44,7 +44,8 @@ def load_workflow_results(output_base: Path, job_id: str) -> Optional[dict]:
     Used to view jobs loaded from history (or run in a previous session /
     via the CLI), which have no in-memory OrchestratorBridge to poll.
     """
-    return load_json_dict_or_none(Path(output_base) / job_id / "workflow_results.json")
+    results = read_results(Path(output_base) / job_id, strict=False)
+    return dict(results.raw) if results else None
 
 
 def load_params_into_form(state, params: dict) -> None:

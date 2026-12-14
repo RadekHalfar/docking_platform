@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import AbstractSet, Any, Dict, List, Optional, Set, cast
 
 from common.docking_stop import read_current_run, run_id_of
-from common.file_io import JsonFileError, atomic_write_json, load_json_dict, load_json_dict_or_none
+from common.file_io import JsonFileError, atomic_write_json, load_json_dict
 from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
 from common.utils import ensure_shared_directory, generate_job_id, sanitize_filename
@@ -31,6 +31,7 @@ from .workflow_definition import (
     get_protein_display_name,
     with_default_parameters,
 )
+from .workflow_results import read_results
 from .workflow_state_manager import WorkflowStateManager
 
 logger = logging.getLogger(__name__)
@@ -242,7 +243,8 @@ _POSE_FILE_RE = re.compile(r"^(?P<ligand>.+)_poses\.[A-Za-z0-9]+$")
 def _ligands_listed(job_dir: Path, step: str, key: str) -> Optional[Set[str]]:
     """The ligands that list *key* of *step*'s result names in
     ``workflow_results.json``; None when there is no such list."""
-    steps = (load_json_dict_or_none(job_dir / "workflow_results.json") or {}).get("results")
+    on_disk = read_results(job_dir, strict=False)
+    steps = (on_disk.raw if on_disk else {}).get("results")
     result = steps.get(step) if isinstance(steps, dict) else None
     entries = result.get(key) if isinstance(result, dict) else None
     if not isinstance(entries, list):
@@ -254,7 +256,7 @@ def _docked_ligand_ids(job_dir: Path) -> Optional[Set[str]]:
     """The ligands the last run's dock Step lists in ``workflow_results.json``,
     or None when the file is missing or unreadable (the save gate refuses that
     case, so only a direct call reaches it)."""
-    if load_json_dict_or_none(job_dir / "workflow_results.json") is None:
+    if read_results(job_dir, strict=False) is None:
         return None
     return _ligands_listed(job_dir, "dock", "results") or set()
 
@@ -733,8 +735,8 @@ def _run_block(sm: WorkflowStateManager) -> Optional[SaveBlock]:
 def _results_block(sm: WorkflowStateManager) -> Optional[SaveBlock]:
     if not sm.parameters_ran():
         return SaveBlock(SaveBlockCode.PARAMETERS_NOT_RUN, revision=sm.get_parameters_revision())
-    results = load_json_dict_or_none(Path(sm.job_dir) / "workflow_results.json")
-    status = (results or {}).get("status")
+    results = read_results(sm.job_dir, strict=False)
+    status = results.status if results else None
     if status != "completed":
         return SaveBlock(SaveBlockCode.LAST_RUN_NOT_COMPLETED, status=status if isinstance(status, str) else None)
     return None

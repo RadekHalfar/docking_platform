@@ -71,6 +71,7 @@ from common.config import load_shared_secret
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, DOCKING_ALGORITHMS
 from common.docking_stop import current_run_file
 from common.mcp_client import call_mcp_tool
+from services.llm_orchestrator.workflow_results import read_results, results_path
 
 REPO_ROOT = Path(__file__).resolve().parent
 OUTPUT_BASE_HOST = REPO_ROOT / "orchestrator_output"
@@ -220,11 +221,12 @@ def load_job_files(job_id: str, num_ligands: Optional[int]) -> Tuple[str, List[s
     """Read a job's workflow_results.json and return (receptor_pdbqt_path,
     [ligand_pdbqt_paths]) — both already in container-side path form, exactly
     as the orchestrator itself passes them to run_docking."""
-    results_path = OUTPUT_BASE_HOST / job_id / "workflow_results.json"
-    if not results_path.exists():
-        raise SystemExit(f"No workflow_results.json found for job '{job_id}' at {results_path}")
+    results = read_results(OUTPUT_BASE_HOST / job_id, strict=True)
+    if results is None:
+        raise SystemExit(f"No workflow_results.json found for job '{job_id}' at "
+                         f"{results_path(OUTPUT_BASE_HOST / job_id)}")
 
-    data = json.loads(results_path.read_text())
+    data = results.raw
     step_results = data.get("results", {})
 
     proteins = (step_results.get("prepare_protein") or {}).get("prepared_proteins") or []

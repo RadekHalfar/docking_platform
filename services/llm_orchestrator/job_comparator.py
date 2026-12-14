@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from common.docking_algorithm import docking_algorithm_of
-from common.file_io import load_json_dict
 from services.llm_orchestrator.step_outcome import copies_text
+from services.llm_orchestrator.workflow_results import read_results
 
 logger = logging.getLogger(__name__)
 
@@ -21,10 +21,10 @@ def _load_results(job_dir: str) -> Dict[str, Any]:
     Raises FileNotFoundError when there is none, and ``JsonFileError`` (an
     OSError or ValueError) naming the file when it is damaged.
     """
-    data = load_json_dict(Path(job_dir) / "workflow_results.json")
-    if data is None:
+    results = read_results(job_dir, strict=True)
+    if results is None:
         raise FileNotFoundError(f"No results found in {job_dir}")
-    return data
+    return dict(results.raw)
 
 
 def _steps(data: Dict[str, Any]) -> Dict[str, Any]:

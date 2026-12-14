@@ -1,5 +1,6 @@
 """Tests for ui/job_history.py."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -346,8 +347,9 @@ class TestEscapeMarkdown:
 
 def _count_reads(monkeypatch):
     reads = []
-    real = job_history.load_json_dict
-    monkeypatch.setattr(job_history, "load_json_dict", lambda path: (reads.append(path.parent.name), real(path))[1])
+    real = job_history.read_results
+    monkeypatch.setattr(job_history, "read_results",
+                        lambda job_dir, *, strict: (reads.append(Path(job_dir).name), real(job_dir, strict=strict))[1])
     return reads
 
 

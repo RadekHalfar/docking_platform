@@ -1,7 +1,7 @@
 # A save-bundle overwrite returned no bundle path once
 
 Status: open
-Severity: low
+Severity: medium (it reddens about one full host run in three on Windows)
 
 ## Evidence
 In one full host run during Stage 12's amendment,
@@ -32,3 +32,9 @@ failed the same way on a first save (no overwrite): `Save failed: Could not writ
 [WinError 5] ...saved_results\\run1`. It passed on rerun (18 tests). The machine was busy (a
 mutation run in Docker). So the rename can fail on any save, not only an overwrite, and any test
 that saves a bundle can redden a full host run on Windows.
+
+A third full host run the same day failed
+`tests/test_save_bundle.py::test_save_bundle_whose_swap_fails_keeps_the_old_bundle[False]`: the
+test's first, unmocked save hit the same `[WinError 5]` on `.trial_a.partial -> trial_a`
+(`job.log`), so `saved_results` was empty. That file passes on rerun (57 passed). Three full host
+runs, three failures in three different save tests: a green full run on this machine is now luck.

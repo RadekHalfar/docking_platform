@@ -77,3 +77,59 @@ class TestMaxCoDockLigands:
         monkeypatch.setenv("MAX_CO_DOCK_LIGANDS", "99")
         with pytest.raises(config.ConfigError, match="MAX_CO_DOCK_LIGANDS"):
             config.get_max_co_dock_ligands()
+
+
+class TestSharedSecret:
+    @pytest.mark.parametrize("environ", [{}, {"MCP_SHARED_SECRET": ""}], ids=["unset", "empty"])
+    def test_a_missing_secret_says_the_installer_writes_one(self, environ):
+        with pytest.raises(config.ConfigError) as caught:
+            config.load_shared_secret(environ)
+
+        assert str(caught.value) == "MCP_SHARED_SECRET: not set; the installer writes one into .env"
+
+    def test_a_short_secret_is_refused_without_showing_it(self):
+        with pytest.raises(config.ConfigError) as caught:
+            config.load_shared_secret({"MCP_SHARED_SECRET": "short-secret"})
+
+        assert str(caught.value) == "MCP_SHARED_SECRET: shorter than 32 characters"
+        assert caught.value.value is None
+
+
+class TestConfigError:
+    def test_it_keeps_the_variable_the_value_and_the_reason(self):
+        error = config.ConfigError("MCP_SERVER_THREADS", "x", "not an integer")
+
+        assert (error.variable, error.value, error.reason) == ("MCP_SERVER_THREADS", "x", "not an integer")
+        assert str(error) == "MCP_SERVER_THREADS='x': not an integer"
+
+    def test_a_secret_value_is_neither_kept_nor_shown(self):
+        error = config.ConfigError("MCP_SHARED_SECRET", "hunter2", "too short", secret=True)
+
+        assert error.value is None
+        assert str(error) == "MCP_SHARED_SECRET: too short"
+
+
+class TestServerSettings:
+    def test_the_thread_counts_come_from_the_environment(self):
+        settings = config.load_server_settings({"MCP_SERVER_THREADS": "3", "MCP_HEALTH_RESERVE_THREADS": "2"})
+
+        assert (settings.tool_threads, settings.health_reserve_threads) == (3, 2)
+
+    @pytest.mark.parametrize("variable, value", [
+        ("RCSB_DOWNLOADER_PORT", "70000"), ("MCP_SERVER_THREADS", "257"), ("MCP_HEALTH_RESERVE_THREADS", "65"),
+    ])
+    def test_a_value_above_its_bound_is_refused_with_the_value_and_the_bounds(self, variable, value):
+        with pytest.raises(config.ConfigError) as caught:
+            config.load_server_settings({variable: value})
+
+        assert (caught.value.variable, caught.value.value) == (variable, value)
+        assert caught.value.reason.startswith("outside ")
+
+    def test_the_upper_bound_itself_is_allowed(self):
+        assert config.load_server_settings({"MCP_SERVER_THREADS": "256"}).tool_threads == 256
+
+    def test_a_value_that_is_not_an_integer_is_refused_with_the_expected_range(self):
+        with pytest.raises(config.ConfigError) as caught:
+            config.load_server_settings({"MCP_SERVER_THREADS": "many"})
+
+        assert (caught.value.value, caught.value.reason) == ("many", "not an integer (expected 1-256)")

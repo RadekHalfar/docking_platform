@@ -412,3 +412,63 @@ def test_a_failing_on_timeout_hook_is_logged(test_server, test_client, caplog):
 
     records = [r for r in caplog.records if "on_timeout hook of 'slow_hooked' failed: hook broke" in r.getMessage()]
     assert len(records) == 1 and records[0].exc_info is not None
+
+
+def _call(**params):
+    return {"jsonrpc": "2.0", "id": "7", "method": "tool_call", "params": params}
+
+
+ENVELOPE_ERRORS = [
+    # (raw body, with secret, HTTP status, code, reply id, message)
+    (json.dumps(_call(name="echo", arguments={"message": "m"})), False, 401, -32004, None,
+     "Unauthorized: send Authorization: Bearer <MCP_SHARED_SECRET>"),
+    ('{"jsonrpc": "2.0", "id": "7", "meth', True, 400, -32700, None, "Parse error: Invalid JSON"),
+    ("[1, 2]", True, 400, -32600, None,
+     "Invalid Request: the body must be a JSON object, not an array or a value"),
+    (json.dumps({**_call(name="echo"), "jsonrpc": "1.0"}), True, 400, -32600, "7",
+     "Invalid Request: jsonrpc must be '2.0'"),
+    (json.dumps({**_call(name="echo"), "method": 5}), True, 400, -32600, "7",
+     "Invalid Request: method must be a string"),
+    (json.dumps({**_call(), "params": []}), True, 200, -32602, "7", "Invalid params: params must be an object"),
+    (json.dumps(_call(name="echo", arguments=[])), True, 200, -32602, "7",
+     "Invalid params: arguments must be an object"),
+    (json.dumps(_call(arguments={})), True, 200, -32602, "7", "Missing 'name' in params"),
+    (json.dumps(_call(name="echo", arguments={"message": "m", "b": 1, "a": 2})), True, 200, -32602, "7",
+     "Unknown parameter(s): b, a"),  # in the order the request names them
+]
+
+
+@pytest.mark.parametrize("body, with_secret, status, code, reply_id, message", ENVELOPE_ERRORS,
+                         ids=["no-secret", "bad-json", "array", "jsonrpc", "method", "params", "arguments",
+                              "no-name", "unknown-names"])
+def test_each_envelope_error_has_its_status_code_id_and_message(test_server, body, with_secret, status, code,
+                                                                 reply_id, message):
+    client = test_server.app.test_client()
+    headers = {"Authorization": f"Bearer {SECRET}"} if with_secret else {}
+
+    response = client.post("/mcp", data=body, content_type="application/json", headers=headers)
+
+    assert response.status_code == status
+    assert json.loads(response.data) == {"jsonrpc": "2.0", "id": reply_id,
+                                         "error": {"code": code, "message": message}}
+
+
+def test_a_failing_tool_answers_with_the_callers_id(test_server, test_client):
+    def broken(message: str) -> dict:
+        raise RuntimeError("boom")
+
+    test_server.tools["echo"].handler = broken
+
+    response = test_client.post("/mcp", data=json.dumps(_call(name="echo", arguments={"message": "m"})),
+                                content_type="application/json")
+
+    assert json.loads(response.data) == {"jsonrpc": "2.0", "id": "7", "error": {
+        "code": JSONRPCErrorCodes.TOOL_EXECUTION_ERROR, "message": "Tool execution failed: boom"}}
+
+
+def test_a_timed_out_call_answers_with_the_callers_id(test_server, test_client):
+    reply = _slow_tool_call(test_server, test_client, on_timeout=None)
+
+    assert reply["id"] == "t"
+    assert reply["error"]["message"] == "Tool 'slow_hooked' timed out after 0.2s"
+

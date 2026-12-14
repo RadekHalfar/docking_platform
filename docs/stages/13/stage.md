@@ -231,7 +231,7 @@ orchestrator through lines marked `# harness-ok:`; Stage 13 deletes them.
   `WorkflowOrchestrator` keeps doing so itself).
 - `harness.cli_tools(monkeypatch, tools)`: the CLI's `main()` then builds its orchestrator on
   `tools`. Before Stage 13 this patches `WorkflowOrchestrator` as above; after it, it patches the
-  composition root's adapter construction. Both lines are `# harness-ok`. A test's own later `monkeypatch.setattr(nlp_orchestrator, "WorkflowOrchestrator", …)` must still win (Stage 8), and `main()` must build the adapter after the `compare` subcommand returns, or Stage 8's `compare` checks need the secret. If `run_control.run_docking` starts passing arguments to its bridge factory, Stage 8's `test_stage8_discard` `_Bridge` factory breaks as Stage 7's did (unverified).
+  composition root's adapter construction. Both lines are `# harness-ok`. A test's own later `monkeypatch.setattr(nlp_orchestrator, "WorkflowOrchestrator", …)` must still win (Stage 8), and `main()` must build the adapter after the `compare` subcommand returns, or Stage 8's `compare` checks need the secret. If `run_control.run_docking` starts passing arguments to its bridge factory, Stage 8's `test_stage8_discard` `_Bridge`, Stage 9's `_InlineBridge` and Stage 10's `_NoStart` factories break as Stage 7's did (unverified; `ui/core/run_control.py` calls `bridge_factory()` with no arguments today).
 - `harness.service_urls() -> dict[str, str]` (the default service URLs) and
   `harness.http_tools(urls=None)`: the real adapter with `TEST_SECRET` (before Stage 13, a stand-in
   over today's `call_mcp_tool` and `service_is_healthy`).

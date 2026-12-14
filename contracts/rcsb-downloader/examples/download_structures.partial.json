@@ -17,8 +17,8 @@
   },
   "failed_ligands": [
     {
-      "ligand_id": "ZZZ",
-      "error": "Ligand ZZZ not found on RCSB; name resolution is off (enable_name_resolution or search_ligands)"
+      "ligand_id": "00Z",
+      "error": "Ligand 00Z not found on RCSB; name resolution is off (enable_name_resolution or search_ligands)"
     }
   ],
   "name_resolutions": [],

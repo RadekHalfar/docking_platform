@@ -10,6 +10,7 @@ Design re-approved 2026-12-09 (owner, no notes): the amended acceptance and the 
 
 Acceptance amended 2026-12-09: EC11's eval set runs on MetaCentrum's `gemma4` (e-INFRA CZ gateway, free for academic users) instead of the local `gemma3:1b`, on the owner's instruction ("you can use larger model with metacentrum. Test again"); cases, threshold and grading unchanged; the scorer reaches only that gateway or a local server and never prints the token. Measured: `gemma3:1b` 9/12, `gemma4` 12/12; the amended eval passes.
 Acceptance amended 2026-12-14: the Workflow, Step 1 and dock-timeout checks build on `harness.orchestrator` with a port-shaped fake (`RecordingTools`, now also recording each call's timeout) or `harness.fake_tools`, the throwaway-stack checks use `harness.stack_call` and `harness.stack_headers`, and the GUI fixture's bridge stand-in takes any arguments ("Harness needed" in acceptance.md), so Stage 13's changes touch only the harness; no check changed meaning (owner, /amend-acceptance 12b).
+Acceptance re-frozen 2026-12-14 (owner, /approve-stage 12b).
 
 Design re-approved 2026-12-09 (owner, no notes), with EC11 on MetaCentrum `gemma4`.
 

@@ -157,6 +157,12 @@ One execution of the **Workflow** for one set of **Parameters**, with its own ou
 and ID.
 _Avoid_: run (as a noun for the stored result), task
 
+**Job folder**:
+A **Job**'s own folder under the shared output volume (`job_<date>_<time>_<id>`), holding
+every file its **Steps**, **Reruns** and **Saved results** write. Its layout and JSON files are an
+**Interchange contract** (`docs/contracts/job-folder.md`).
+_Avoid_: job dir, output folder (for this)
+
 **Revision**:
 A numbered, immutable snapshot of a **Job**'s **Parameters** taken each time they change;
 **Undo** returns to an earlier one.
@@ -249,6 +255,13 @@ _Avoid_: MCP client (for the port as a whole)
 **Shared secret**:
 `MCP_SHARED_SECRET`, at least 32 characters, which every `/mcp` request to a **Tool service**
 carries as `Authorization: Bearer <secret>`; a request without it is refused with -32004.
+
+**Interchange contract**:
+The written agreement for one thing two separately deployed parts exchange: a page in
+`docs/contracts/`, a JSON Schema and examples in `contracts/`, checked by `tools/check_contracts.py`.
+There are seven: the four **Tool** services' results, the JSON-RPC envelope, the **Job folder** and
+the **Saved results** bundle.
+_Avoid_: API spec, schema (for the whole agreement)
 
 **Front end**:
 A way a user drives the **Orchestrator**: the web GUI or the command-line interface.

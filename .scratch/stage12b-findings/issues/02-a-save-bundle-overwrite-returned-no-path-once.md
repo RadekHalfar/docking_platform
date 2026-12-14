@@ -26,3 +26,9 @@ folder was written and the old bundle moved aside. Windows refuses a directory r
 process holds a handle in it; which process held it is unverified (the search indexer or the
 virus scanner are the usual ones). Likely fix: retry that rename a few times with a short back-off
 on `PermissionError` on Windows, which needs an `/approve-fix`.
+
+Later in the same session `tests/test_ui_core_save_results.py::test_chat_save_needs_a_name_and_defaults_to_all`
+failed the same way on a first save (no overwrite): `Save failed: Could not write bundle:
+[WinError 5] ...saved_results\\run1`. It passed on rerun (18 tests). The machine was busy (a
+mutation run in Docker). So the rename can fail on any save, not only an overwrite, and any test
+that saves a bundle can redden a full host run on Windows.

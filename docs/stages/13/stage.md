@@ -226,6 +226,7 @@ orchestrator through lines marked `# harness-ok:`; Stage 13 deletes them.
 - `harness.orchestrator(root, tools, **kwargs)`: before Stage 13, it builds the orchestrator and
   routes `call_mcp_tool` (service URL → service name) to `tools.call` and `check_services_health`
   to `tools.healthy`.
+  The Stage 9 and 10 checks rely on `call_tool` turning any exception a fake raises (a plain `RuntimeError` included, not only a `ToolCallError`) into a failed run with `str(exc)`, and on a `KeyboardInterrupt` propagating out of `execute_workflow`.
 - `harness.bridge(tools)`: before Stage 13, `OrchestratorBridge()` (a test that patches
   `WorkflowOrchestrator` keeps doing so itself).
 - `harness.cli_tools(monkeypatch, tools)`: the CLI's `main()` then builds its orchestrator on

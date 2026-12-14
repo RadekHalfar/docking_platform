@@ -1,6 +1,6 @@
 # files.rcsb.org serves an incomplete certificate chain, so every download fails TLS verification
 
-Status: open (external; watch, then decide on a workaround)
+Status: closed 2026-12-14 (fixed upstream)
 Severity: high while it lasts (no Workflow can download a structure; the live stack is affected too)
 
 ## Evidence
@@ -29,3 +29,9 @@ to be fixed there. Re-run the openssl command above before any live run. If it p
 options are the owner's: wait; or ship the missing intermediate in the images' trust store
 (a pinned file, reviewed, removable once RCSB fixes the chain). Turning certificate checks off
 is not an option.
+
+## Resolution, 2026-12-14 (evening)
+`openssl s_client -connect files.rcsb.org:443 -servername files.rcsb.org` now shows the leaf
+(`CN=files-aws.rcsb.org`) and its intermediate (`SSL.com TLS Issuing RSA CA R1`), `Verify return
+code: 0 (ok)`. Python `requests` downloads `1HSG.pdb` (200), and a real Workflow in a throwaway
+stack (stage14 images) downloaded 1HSG and MK1. Nothing was changed on our side.

@@ -1,5 +1,7 @@
 """Shared helpers of the Stage 12 acceptance checks (not a test module). The scripted CLI is Stage 11's
-(`tests/acceptance/11/stage11_support.py`); the fake Tool services and the Session drivers are Stage 9's."""
+(`tests/acceptance/11/stage11_support.py`); the fake Tool services and the Session drivers are Stage 9's.
+The CLI's `main()` builds its orchestrator on the fake Tool services through `harness.cli_tools`
+(inside `run_cli`); nothing here patches the orchestrator's Tool calls."""
 
 from __future__ import annotations
 
@@ -37,16 +39,15 @@ def updates_reply(**updates) -> str:
 
 
 def cli(monkeypatch, out: Path, *args, replies=(), answers=(), asked=None):
-    """The CLI's `main()` with an LLM that gives *replies* and fake Tool services:
+    """The CLI's `main()` with an LLM that gives *replies* and fake Tool services (Stage 9's `FakeTools`,
+    in the tool-call port's shape, wired by `harness.cli_tools` inside `run_cli`):
     ``(exit code, LLM client, Tool services)``."""
     from session_driver import FakeTools
 
-    from services.llm_orchestrator import WorkflowOrchestrator
-
     tools, client = FakeTools(), fake_client(*replies)
-    monkeypatch.setattr(WorkflowOrchestrator, "call_mcp_tool", lambda _self, *a, **k: tools(*a, **k))
     add_provider(monkeypatch, client)
-    code = run_cli(monkeypatch, out, "--llm-provider", "fake", "--llm-model", "m", *args, answers=answers, asked=asked)
+    code = run_cli(monkeypatch, out, "--llm-provider", "fake", "--llm-model", "m", *args, answers=answers, asked=asked,
+                   tools=tools)
     return code, client, tools
 
 

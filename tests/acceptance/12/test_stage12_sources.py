@@ -18,7 +18,8 @@ from unittest.mock import Mock
 import pytest
 from stage12_support import BOX, REPO, STEPS, job_folders, sources
 
-from services.llm_orchestrator import InteractiveSession, WorkflowOrchestrator, WorkflowParser, WorkflowStateManager
+from services.llm_orchestrator import InteractiveSession, WorkflowParser, WorkflowStateManager
+from tests import harness
 
 pytestmark = pytest.mark.acceptance
 
@@ -213,10 +214,11 @@ def test_change_parameters_refuses_it(case, replace, tmp_path):
 @refused
 def test_step_1_refuses_it(case, held_by, tmp_path):
     """EC8: "the run fails with the message in `errors`; no tool is called", whether the Parameters come
-    with the Workflow or are the Job's latest."""
+    with the Workflow or are the Job's latest. The orchestrator's Tool services are a fake that answers
+    no Tool (`harness.fake_tools()`); its recorded calls must stay empty."""
     parameters = {**REFUSED[case][0], **BOX}
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), on_message=lambda _m: None)
-    orchestrator.call_mcp_tool = Mock(side_effect=AssertionError("no tool may be called"))
+    tools = harness.fake_tools()
+    orchestrator = harness.orchestrator(tmp_path, tools, on_message=lambda _m: None)
     sm, given = None, parameters
     if held_by == "job":
         sm = WorkflowStateManager(tmp_path / "job_x")
@@ -228,7 +230,7 @@ def test_step_1_refuses_it(case, held_by, tmp_path):
 
     assert results["status"] == "failed" and results["services_executed"] == []
     assert results["errors"] == [_error(parameters)]
-    assert orchestrator.call_mcp_tool.call_count == 0
+    assert tools.calls == []
     [job] = job_folders(tmp_path)
     assert [p for p in (job / "local").rglob("*") if p.is_file()] == []
 

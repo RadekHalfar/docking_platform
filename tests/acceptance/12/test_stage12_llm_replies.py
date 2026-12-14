@@ -40,6 +40,7 @@ from services.llm_orchestrator import (
     parse_followup_with_llm,
     parse_workflow_with_llm,
 )
+from tests import harness
 
 pytestmark = pytest.mark.acceptance
 
@@ -192,6 +193,7 @@ REFUSED = {
 def test_the_terminal_shows_no_traceback(case, flags, tmp_path):
     reply, args, named = REFUSED[case]
     environment = {k: v for k, v in os.environ.items() if k not in LLM_ENV}
+    environment.update(harness.service_env())  # what the CLI needs to build its Tool services
     environment.update(PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
     program = PROGRAM.format(repo=str(REPO), cli=str(REPO / "nlp_orchestrator.py"), reply=reply)
 

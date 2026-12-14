@@ -17,6 +17,24 @@ approves the stage. Changes only through `/amend-acceptance 12`.
    every later patch of `requests.Session.post` and reddened four tests of `tests/test_llm_orchestrator.py`
    in a full run. Patching the class leaves the instance untouched.
 
+**Amended 2026-12-14** (`/amend-acceptance 12`, owner): construction moves into `tests/harness/` so the
+checks survive Stage 13 with only the harness changed (see "Harness needed"). Every in-process run of the
+CLI's `main()` (`stage12_support.cli`, through Stage 11's `run_cli`) builds its orchestrator on Stage 9's
+`FakeTools`, in the tool-call port's shape, through `harness.cli_tools`, instead of patching the
+orchestrator's tool-call method; the CLI run as a program (A2) gets `harness.service_env()` in its
+environment; Step 1's "no tool is called" check (A12) builds the orchestrator with `harness.orchestrator`
+over `harness.fake_tools()` and asserts its recorded calls stay empty, instead of a `Mock` that raises;
+the three EC7 demo checks (A10) call the orchestrator's own Tool call through `harness.call_tool` on
+`harness.orchestrator` over the HTTP Tool services (`harness.http_tools()`), with the HTTP call stubbed on
+`requests.Session.request` (which `Session.post` calls, so it catches the shared session today and the
+adapter's retry session after Stage 13) instead of on `requests.Session.post`. **Owner's decision
+(2026-12-14): `test_the_demo_goes_to_on_message` no longer checks the demo blocks for the service URL,
+`"method": "tool_call"` or `"jsonrpc": "2.0"`**, because Stage 13 shows the service, the Tool, its
+arguments and its result (or error) instead of the JSON-RPC envelope; it keeps every other assertion (the
+result returned or the error raised, nothing on stdout, exactly two messages, the Tool and its argument in
+the request, the result or error text in the response). No other check's meaning, ID or expected value
+changed.
+
 Spec-test folders: `tests/acceptance/12/` (548 checks) and `tests/characterization/12/` (78 checks, all
 passing on today's code). Host tier, about 80 seconds:
 
@@ -37,15 +55,65 @@ File names below are in `tests/acceptance/12/` unless they say otherwise.
 | A7 | EC5 JSON | `test_stage12_llm_replies.py`, "EC5: finding the JSON" | Read by every function that reads a reply, with another object or braces before or after it; the first object with the key wins |
 | A8 | EC5 `intent` and `name` | same, "EC5: the intent and the name" | An odd `intent` is `unknown`; `name` is a string or `None`; no command that follows crashes |
 | A9 | EC6 Missing | `test_stage12_parsing_rules.py`, "EC6" | Ten updates give what `validate_workflow` gives |
-| A10 | EC7 Demo output | same, "EC7" | Nothing on stdout; `on_message` gets exactly two messages, request and response, also for an error response; the CLI still prints both; no call of `print` in `orchestrator.py`. The HTTP call is stubbed on `requests.Session.post`, and the shared session is left as it was found |
+| A10 | EC7 Demo output | same, "EC7" | Nothing on stdout; `on_message` gets exactly two messages, request and response, also for an error response; the CLI still prints both; no call of `print` in `orchestrator.py`. The request block names the Tool and its argument and the response block holds the result or the error text; the service URL and the JSON-RPC envelope are not checked (owner's decision 2026-12-14: Stage 13 shows the service, the Tool, its arguments and its result instead of the envelope). The HTTP call is stubbed on `requests.Session.request`, the class, so the shared session is left as it was found |
 | A11 | EC8, EC9 The rule (Q1) | `test_stage12_sources.py`, "resolve_sources" | Each row of the source table is refused with its field, keys and values; a repeat is refused in each way a run can leave co-docking unasked (absent, false) and the message names the ligand; everything else is resolved; the GUI shares `SOURCE_KEYS`; standard library only |
-| A12 | EC8, EC9 Parser, Session, Step 1 (Q2) | same, "WorkflowParser", "The Session", "Step 1" | Each raises or fails with the rule's message, repeats included while co-docking is unasked or off; the parsed Workflow, Revisions, draft and pending keys are unchanged; no tool is called |
+| A12 | EC8, EC9 Parser, Session, Step 1 (Q2) | same, "WorkflowParser", "The Session", "Step 1" | Each raises or fails with the rule's message, repeats included while co-docking is unasked or off; the parsed Workflow, Revisions, draft and pending keys are unchanged; no tool is called (Step 1: the Tool fake's recorded calls stay empty) |
 | A13 | EC8, EC9 The CLI (Q3) | `test_stage12_front_ends.py`, "a CLI request", "a clarification answer", "a CLI Session command" | Refused as the callers table says, for what the LLM read (with co-docking unasked and with it read as false), a flag against it, two flags, and a name that resolves to a repeat; nothing downloaded, no Job folder or Revision left; after the criterion's `['ATP', 'ATP']` the results can still be saved, and a command chain stops without running; a flag's path wins over the LLM's for the same key. Two ligand flags without an LLM: Stage 8's `test_valid_local_file_flags_pass_the_startup_check` stays green |
 | A14 | EC8, EC9 The GUI (Q3) | same, "the GUI's form", "the GUI's chat" | Run, box picker, redock and Save Session give the error (today's two texts kept), for a form that asks for no co-docking; the chat says `Sorry, …` and logs no traceback; nothing changes |
 | A15 | EC10 Follow-ups replace (Q3) | `test_stage12_sources.py`, "EC10"; `test_stage12_front_ends.py`, the `..._replace...` checks | The criterion's `--protein-file` example; the same for ligands, a ligand search, a clarification answer and the chat |
 | A16 | EC11 Old Jobs | `test_stage12_front_ends.py`, "EC11" | Duplicates load, and with co-docking off (which is what a Job saved without it loads as) Run refuses until corrected; a contradiction loads view only; undo to either is no error; after both, a message is a new request |
 | A17 | EC12 Characterisation (at close) | `python3 -m pytest tests/characterization -p no:cacheprovider` | Green |
 | A18 | Scope: "the LLM prompts, which stay as they are" | Manual at close: `git diff stage-12-start -- services/llm_orchestrator/workflow_llm_parser.py` | No prompt text changed |
+
+## Harness needed
+
+Added by `/amend-acceptance 12` (2026-12-14). The checks use the functions of
+`docs/stages/13/stage.md` ("Harness functions" and "Harness for the migration") as written, plus one
+the design lacks (`harness.call_tool`), and import nothing Stage 13 adds or removes (no port class,
+fake, adapter or port error, no `call_tool`, no `orchestrator.services`). Used, and the behaviour the
+checks rely on:
+
+- `harness.cli_tools(monkeypatch, tools: ToolServices) -> None`, called by Stage 11's `run_cli` before
+  every in-process `nlp_orchestrator.main()`; `stage12_support.cli` passes Stage 9's
+  `session_driver.FakeTools` as `tools` (A2, A4, A13, A15). Relied on: every Tool call of the run,
+  the CLI's ligand search included, goes to `tools.call(service, tool, arguments, timeout=...)`, and
+  the returned dict is the Tool's result, unchanged (A13: `tools.calls == ["search_ligands"]` after a
+  clarification answer, `[]` when a request is refused); `main()` needs no `MCP_SHARED_SECRET` and
+  opens no socket; `main()` still builds its LLM client through `LLM_PROVIDERS` as the test patched it.
+- `harness.service_env() -> dict[str, str]`: added to the environment of the CLI run as a program
+  (`test_stage12_llm_replies.py::test_the_terminal_shows_no_traceback`, A2), which a `monkeypatch` in
+  the test process cannot reach. Relied on to hold what the CLI's `main()` needs to build its real
+  Tool services adapter (`MCP_SHARED_SECRET`); the run is refused before any Tool call, so the adapter
+  opens no socket.
+- `harness.fake_tools(handlers=None, *, healthy=True)`, with no handlers, for Step 1
+  (`test_stage12_sources.py::test_step_1_refuses_it`, A12). Relied on: every call is appended to
+  `calls` before the fake answers (a call to a Tool with no handler is recorded, then raises), so `tools.calls == []` proves no Tool was called.
+- `harness.orchestrator(root: Path, tools: ToolServices, **kwargs) -> WorkflowOrchestrator`, over
+  `harness.fake_tools()` with `on_message=` (A12), and over `harness.http_tools()` with `verbosity=` and
+  optionally `on_message=` (A10). Relied on: `kwargs` reach the orchestrator's constructor; the default
+  `on_message` stays `print`.
+- `harness.http_tools(urls: Mapping[str, str] | None = None)`, with no URLs (the default service URLs),
+  for the EC7 checks (A10), together with `harness.orchestrator`. Relied on: the orchestrator's own
+  tool-call method runs around the real HTTP call, so its MCP-demo blocks reach `on_message` at
+  `VERBOSITY_MCP_DEMO` (one request block naming the Tool and its arguments, one response block
+  holding the result or the error message) and none at the other verbosities. Before Stage 13 the
+  harness does not reroute `call_mcp_tool` for an `http_tools` adapter, so the call is today's
+  `call_mcp_tool` over `common.mcp_client`; after it, `HttpToolServices` with `TEST_SECRET`. Either
+  way the request goes out through `requests.Session.request` (the checks' stub), a JSON-RPC
+  `result` is returned as the Tool's result, and a JSON-RPC `error` on HTTP 200 raises a
+  `RuntimeError` whose message holds the server's message.
+- **`harness.call_tool(orchestrator, service: str, tool: str, arguments: dict) -> dict`** (not in the
+  design). Before Stage 13: `orchestrator.call_mcp_tool(<the URL of service>, tool, arguments)`;
+  after: `orchestrator.call_tool(service, tool, arguments)`. Why: the EC7 checks are about one Tool
+  call's demo output, and only a direct call observes it alone. Every public path that reaches a Tool
+  (a Workflow Step, the CLI's ligand search) also prints its own progress, so "nothing on stdout but
+  the demo" and "no messages at the other verbosities" cannot be checked through them. Relied on:
+  it returns the Tool's result and adds no output of its own.
+
+Not used: `harness.bridge` (the GUI checks stop at `ui/core` and pass their own bridge factory,
+`Bridges`, which `run_control.run_docking` and `box_picker.start_box_picker_prep` call with no
+arguments today). `session_driver.FakeTools` (Stage 9) is used only through its port shape (`call`,
+`healthy`, `calls`); no Stage 12 file uses its old `__call__` any more.
 
 ## Real-data run (performed by the owner)
 With `gemma3:4b` in the local Ollama, in Git Bash at the repository root. `<name>` is the

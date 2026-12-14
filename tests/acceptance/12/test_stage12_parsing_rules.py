@@ -13,13 +13,13 @@ import pytest
 from stage12_support import BOX, LIGAND_FILE, PROTEIN_FILE, REPO, fake_client
 
 from services.llm_orchestrator import (
-    WorkflowOrchestrator,
     WorkflowParser,
     _llm_split_command_sequence,
     parse_followup_with_llm,
     parse_workflow_with_llm,
 )
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, VERBOSITY_MCP_DEMO, VERBOSITY_NORMAL
+from tests import harness
 
 pytestmark = pytest.mark.acceptance
 
@@ -160,35 +160,42 @@ def test_missing_required_after_an_update(case):
 # EC7: the MCP demo output
 # ---------------------------------------------------------------------------
 
-URL = "http://rcsb-downloader.invalid"
 OK = {"result": {"candidates": ["a-candidate"]}}
 REFUSED = {"error": {"code": -32000, "message": "no such ligand"}}
 
 
 def _call(monkeypatch, tmp_path, verbosity, answer, **kwargs):
-    """`call_mcp_tool` with the HTTP call stubbed. The stub is on `requests.Session.post`, the class
-    `common.mcp_client`'s shared session is made from: patching the shared instance would leave a
-    `post` attribute on it that hides every later test's patch of the class (amended 2026-12-09)."""
+    """One `search_ligands` call through the orchestrator's own Tool call (`harness.call_tool`), on an
+    orchestrator built by `harness.orchestrator` over the HTTP Tool services (`harness.http_tools()`),
+    with the HTTP call stubbed to answer *answer*.
+
+    The stub is on `requests.Session.request`, on the class: `Session.post` and `Session.get` call it,
+    so it catches the shared session of `common.mcp_client` (which posts) and the HTTP adapter's
+    retry session, however it sends. It sits above the transport adapters, so no retry runs. Patching
+    the shared instance would leave an attribute on it that hides every later test's patch of the
+    class (amended 2026-12-09). Moved into `tests/harness/` 2026-12-14."""
     import requests
 
-    class Response:
-        status_code = 200
+    def answered(_session, method, url, *_args, **_kwargs):
+        response = requests.Response()
+        response.status_code, response.url, response.encoding = 200, url, "utf-8"
+        response.headers["Content-Type"] = "application/json"
+        response._content = json.dumps({"jsonrpc": "2.0", "id": "1", **answer}).encode("utf-8")
+        return response
 
-        def raise_for_status(self):
-            pass
-
-        def json(self):
-            return {"jsonrpc": "2.0", "id": "1", **answer}
-
-    monkeypatch.setattr(requests.Session, "post", lambda *_a, **_k: Response())
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), verbosity=verbosity, **kwargs)
-    return orchestrator.call_mcp_tool(URL, "search_ligands", {"name": "adenosine"})
+    monkeypatch.setattr(requests.Session, "request", answered)
+    orchestrator = harness.orchestrator(tmp_path, harness.http_tools(), verbosity=verbosity, **kwargs)
+    return harness.call_tool(orchestrator, "rcsb_downloader", "search_ligands", {"name": "adenosine"})
 
 
 @pytest.mark.parametrize("answer, says", [(OK, "a-candidate"), (REFUSED, "no such ligand")], ids=["result", "error"])
 def test_the_demo_goes_to_on_message(answer, says, monkeypatch, tmp_path, capsys):
     """EC7: "a tool call writes nothing to stdout, and `on_message` gets the request and the response";
-    decided: "Demo blocks are one message each"."""
+    decided: "Demo blocks are one message each".
+
+    Amended 2026-12-14 (owner's decision): the blocks are no longer checked for the service URL,
+    `"method": "tool_call"` or `"jsonrpc": "2.0"`, because Stage 13 shows the service, the Tool, its
+    arguments and its result (or error) instead of the JSON-RPC envelope."""
     messages: list = []
 
     if answer is OK:
@@ -199,8 +206,8 @@ def test_the_demo_goes_to_on_message(answer, says, monkeypatch, tmp_path, capsys
 
     assert capsys.readouterr().out == ""
     request, response = messages
-    assert all(part in request for part in (URL, '"method": "tool_call"', "search_ligands", "adenosine"))
-    assert URL in response and says in response and '"jsonrpc": "2.0"' in response
+    assert all(part in request for part in ("search_ligands", "adenosine"))
+    assert says in response
 
 
 def test_the_clis_demo_is_still_printed(monkeypatch, tmp_path, capsys):

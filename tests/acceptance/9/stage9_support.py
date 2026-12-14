@@ -1,7 +1,8 @@
 """Shared helpers of the Stage 9 acceptance checks (not a test module).
 
 The front-end drivers and the fake tool services are the characterisation suite's
-(`tests/characterization/9/session_driver.py`), so both suites drive a Session the same way.
+(`tests/characterization/9/session_driver.py`), so both suites drive a Session the same way;
+their orchestrators come from `harness.orchestrator`.
 """
 
 from __future__ import annotations

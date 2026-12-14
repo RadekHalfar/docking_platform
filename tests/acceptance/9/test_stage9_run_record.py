@@ -1,7 +1,7 @@
 """Stage 9, the run record and what is derived from it: EC1, EC2 (one answer), EC5, EC8, EC9, EC10.
 
-`execute_workflow` with a fake `call_mcp_tool` for the write side; `WorkflowStateManager` on a temp
-folder for the rule and its fallbacks.
+`execute_workflow` for the write side, the orchestrator built by `harness.orchestrator` on the Tool
+fake `FakeTools`; `WorkflowStateManager` on a temp folder for the rule and its fallbacks.
 
     python3 -m pytest tests/acceptance/9/test_stage9_run_record.py -p no:cacheprovider
 """

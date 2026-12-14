@@ -1,7 +1,7 @@
 """Stage 9, what the two front ends decide from the run record: EC3 to EC8, EC10, EC15.
 
-Real runs with a fake `call_mcp_tool`; the CLI's dispatch with scripted `input()`, and `ui/core`
-with a plain `GuiSession`.
+Real runs on an orchestrator built by `harness.orchestrator` on the Tool fake `FakeTools`; the
+CLI's dispatch with scripted `input()`, and `ui/core` with a plain `GuiSession`.
 
     python3 -m pytest tests/acceptance/9/test_stage9_sessions.py -p no:cacheprovider
 """

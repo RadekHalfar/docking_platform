@@ -3,6 +3,14 @@
 Written by the acceptance-author subagent before implementation; frozen when the owner
 approves the stage. Changes only through `/amend-acceptance 9`.
 
+Amended 2026-12-14 (`/amend-acceptance 9`, owner): construction moves into `tests/harness/` so
+the checks survive Stage 13 with only the harness changed (see "Harness needed"). Every run's
+orchestrator (`session_driver.make_orchestrator`, used by both drivers and by
+`test_stage9_run_record.py`) is the real orchestrator built by `harness.orchestrator` on the Tool
+fake `session_driver.FakeTools`, which now has the tool-call port's shape (`call(service, tool,
+arguments, *, timeout=300)`, `healthy()`) instead of being set as the orchestrator's tool-call
+method. No check's meaning, ID or expected value changed.
+
 Spec-test folders: `tests/acceptance/9/` (119 host checks in three files plus `stage9_support.py`)
 and `tests/characterization/9/` (111 checks, both front ends through `session_driver.py`; all pass on
 today's code). No port contract suite (no port changes) and no eval set. Everything runs in the host
@@ -30,6 +38,44 @@ File names below are in `tests/acceptance/9/` unless they say otherwise.
 | A15 | EC13 Contract page, glossary | `test_stage9_source_and_docs.py`, "EC13" | Writer, readers, every field and status named; the page's one example is read by `list_runs`; **Run record** defined |
 | A16 | EC14 | Manual at close: `lint-imports` in its container, `python3 tools/ratchet.py check --base stage-9-start`, then the host tier | No new exception; every earlier spec test green |
 | A17 | Q2 State integrity: no Pose labelled with Parameters that did not produce it | A7, A8 and `test_a_parameters_change_during_a_run_is_in_the_record` | Each such case refuses the save until a Rerun |
+
+## Harness needed
+
+Added by `/amend-acceptance 9` (2026-12-14). The checks use the functions of
+`docs/stages/13/stage.md` ("Harness functions" and "Harness for the migration") as written, and
+import nothing Stage 13 adds or removes (no `call_mcp_tool`, no `orchestrator.services`, no
+`call_tool`, no port class, fake or adapter). Used, and the behaviour the checks rely on:
+
+- `harness.orchestrator(root: Path, tools: ToolServices, **kwargs) -> WorkflowOrchestrator`,
+  called as `harness.orchestrator(output_base, FakeTools(), verbosity=VERBOSITY_LOW,
+  on_message=<a function that drops the message>)` by `session_driver.make_orchestrator` (every
+  run of both drivers, the CLI driver's own orchestrator, and `test_stage9_run_record.py`'s
+  `_execute`). The checks rely on:
+  - the result is the real `WorkflowOrchestrator` with `output_base` = *root* and the keyword
+    arguments passed through; its `execute_workflow` and the CLI's dispatch run unchanged
+    (the CLI driver replaces `execute_workflow` on the instance it gets, as before);
+  - every Tool call of a run, and the CLI's ligand search, reaches `tools.call(service, tool,
+    arguments, timeout=...)` with the Tool's name and the arguments the orchestrator built, and
+    the returned dict is the Tool's result, unchanged;
+  - an exception raised inside `tools.call` reaches the orchestrator unchanged: a `RuntimeError`
+    ("the tool service is down") fails the run with that text, a `KeyboardInterrupt` propagates
+    out of `execute_workflow` (A2, A8, A9, A12 and the characterisation's failed and interrupted
+    rows);
+  - building it writes nothing under *root* and calls no Tool and no health check.
+- `harness.SERVICE_NAMES: tuple[str, ...]`: the four service names, used by
+  `FakeTools.healthy()` (one `True` per name). No check calls `healthy()` today; it is there so
+  the fake has the port's whole shape.
+
+Not used: `harness.bridge` (the GUI driver passes its own bridge factory, `_InlineBridge`, to
+`run_control`, and builds no `OrchestratorBridge`) and `harness.cli_tools` (no check runs the
+CLI's `main()`; the CLI driver calls `_dispatch_intent` and `_run_command_chain` with the
+orchestrator above). No function the design lacks.
+
+`FakeTools` keeps a `__call__(service_url, tool_name, arguments, **kwargs)` with the old
+tool-call signature and the same behaviour as `call`, only because Stages 11
+(`test_stage11_swap_and_source`) and 12 (`stage12_support`) still patch the orchestrator's
+tool-call method to call it; their amendments remove that use, and `__call__` can go with the
+last of them.
 
 ## Real-data run (performed by the owner)
 The stage file's "Real-data example", in the GUI on the stack built from this stage. Step 3 runs on a

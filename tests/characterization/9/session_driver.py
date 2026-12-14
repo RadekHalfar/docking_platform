@@ -3,7 +3,10 @@
 `CliDriver` drives `nlp_orchestrator._dispatch_intent` with a scripted `input()`; `GuiDriver`
 drives `ui/core` with a plain `GuiSession`. Both offer the same commands (`change`, `rerun`,
 `undo`, `save`), so one table of Session checks runs against both. Every run is a real
-`WorkflowOrchestrator.execute_workflow` on a temp Job folder whose `call_mcp_tool` is `FakeTools`.
+`WorkflowOrchestrator.execute_workflow` on a temp Job folder, the orchestrator built by
+`harness.orchestrator` on `FakeTools` (the tool-call port's shape: `call(service, tool, arguments,
+*, timeout=300)` and `healthy()`), so nothing here constructs or patches the orchestrator's Tool
+calls itself.
 
 `keep_record=False` removes `run_record.json` after each run, which makes the Job one written
 before the run record existed.
@@ -22,6 +25,7 @@ import nlp_orchestrator as cli
 from services.llm_orchestrator import InteractiveSession, WorkflowParser, WorkflowStateManager
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, WorkflowOrchestrator
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
+from tests import harness
 from ui.core import run_control, save_results, sessions
 from ui.core.form import BOX_FORM_KEYS
 from ui.core.state import GuiSession
@@ -36,7 +40,8 @@ RECORD = "run_record.json"
 
 
 class FakeTools:
-    """`call_mcp_tool` stand-in: plays the tool services and writes the files they write.
+    """The four tool services, played in memory, in the tool-call port's shape: plays each Tool
+    and writes the files it writes. ``calls`` lists the Tool names called, in order.
 
     ``hooks[tool]`` is called (no arguments) before that tool answers and may raise: a
     RuntimeError fails the run, a KeyboardInterrupt interrupts it. ``stop_dock`` makes the dock
@@ -47,7 +52,19 @@ class FakeTools:
         self.hooks: Dict[str, Callable[[], None]] = {}
         self.stop_dock = False
 
+    def call(self, service: str, tool: str, arguments: Dict[str, Any], *, timeout: float = 300) -> Dict[str, Any]:
+        return self._play(tool, arguments)
+
+    def healthy(self) -> Dict[str, bool]:
+        return {name: True for name in harness.SERVICE_NAMES}
+
     def __call__(self, _url, tool, arguments, **_kwargs):
+        # The old `call_mcp_tool(service_url, tool_name, arguments, ...)` signature, kept only for
+        # Stage 11 (`test_stage11_swap_and_source`) and Stage 12 (`stage12_support`), which patch
+        # `WorkflowOrchestrator.call_mcp_tool` to call it, until their own amendments; same play.
+        return self._play(tool, arguments)
+
+    def _play(self, tool: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         self.calls.append(tool)
         if tool in self.hooks:
             self.hooks[tool]()
@@ -133,10 +150,8 @@ def ending(tools: FakeTools, how: str):
 
 
 def make_orchestrator(output_base: Path, tools: FakeTools) -> WorkflowOrchestrator:
-    orchestrator = WorkflowOrchestrator(output_base=str(output_base), verbosity=VERBOSITY_LOW,
-                                        on_message=lambda _m: None)
-    orchestrator.call_mcp_tool = tools
-    return orchestrator
+    """The real orchestrator on *output_base* whose Tool calls go to *tools* (`harness.orchestrator`)."""
+    return harness.orchestrator(Path(output_base), tools, verbosity=VERBOSITY_LOW, on_message=lambda _m: None)
 
 
 class _Driver:

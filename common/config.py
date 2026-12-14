@@ -10,7 +10,7 @@ server is built (:func:`load_server_settings`), so a bad value stops the
 service at startup with the variable named, instead of failing every call.
 """
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Mapping, Optional, Tuple
 
 # Default port numbers per service
@@ -60,15 +60,37 @@ MAX_CO_DOCK_LIGANDS_BOUNDS: Tuple[int, int] = (2, 16)
 
 PORT_BOUNDS: Tuple[int, int] = (1, 65535)
 
+# Where a composition root reaches the four Tool services: MCP_*_URL over these defaults.
+MCP_SERVICE_DEFAULT_URLS: dict[str, str] = {
+    "rcsb_downloader": "http://localhost:8001",
+    "ligand_preparer": "http://localhost:8002",
+    "protein_preparer": "http://localhost:8003",
+    "moldina_runner": "http://localhost:8004",
+}
+MCP_SERVICE_URL_ENV_VARS: dict[str, str] = {
+    "rcsb_downloader": "MCP_RCSB_DOWNLOADER_URL",
+    "ligand_preparer": "MCP_LIGAND_PREPARER_URL",
+    "protein_preparer": "MCP_PROTEIN_PREPARER_URL",
+    "moldina_runner": "MCP_MOLDINA_RUNNER_URL",
+}
+
+# The secret every /mcp request carries (Authorization: Bearer <secret>), shared by the four
+# services and their callers. Required, at least this long: the installer writes 64 hex characters.
+SHARED_SECRET_ENV = "MCP_SHARED_SECRET"
+SHARED_SECRET_MIN_LENGTH = 32
+
 
 class ConfigError(ValueError):
-    """An environment variable holds a value the services cannot run with."""
+    """An environment variable holds a value the services cannot run with.
 
-    def __init__(self, variable: str, value: Optional[str], reason: str):
+    A secret's value is never kept or shown: pass ``value=None`` and ``secret=True``.
+    """
+
+    def __init__(self, variable: str, value: Optional[str], reason: str, *, secret: bool = False):
         self.variable = variable
-        self.value = value
+        self.value = None if secret else value
         self.reason = reason
-        super().__init__(f"{variable}={value!r}: {reason}")
+        super().__init__(f"{variable}: {reason}" if secret else f"{variable}={value!r}: {reason}")
 
 
 @dataclass(frozen=True)
@@ -129,6 +151,40 @@ def load_server_settings(environ: Optional[Mapping[str, str]] = None) -> ServerS
     )
 
 
+def load_shared_secret(environ: Optional[Mapping[str, str]] = None) -> str:
+    """The shared secret from *environ* (default: ``os.environ``).
+
+    Raises :class:`ConfigError` naming the variable, never its value, when it is unset, empty or
+    shorter than ``SHARED_SECRET_MIN_LENGTH`` characters.
+    """
+    env = os.environ if environ is None else environ
+    secret = env.get(SHARED_SECRET_ENV) or ""
+    if not secret:
+        raise ConfigError(SHARED_SECRET_ENV, None, "not set; the installer writes one into .env",
+                          secret=True)
+    if len(secret) < SHARED_SECRET_MIN_LENGTH:
+        raise ConfigError(SHARED_SECRET_ENV, None,
+                          f"shorter than {SHARED_SECRET_MIN_LENGTH} characters", secret=True)
+    return secret
+
+
+@dataclass(frozen=True)
+class ToolServiceSettings:
+    """Where the four Tool services are, and the secret their callers send."""
+
+    urls: dict[str, str]
+    secret: str = field(repr=False)
+
+
+def load_tool_service_settings(environ: Optional[Mapping[str, str]] = None) -> ToolServiceSettings:
+    """The service URLs (``MCP_*_URL`` over the defaults) and the shared secret from *environ*
+    (default: ``os.environ``); :class:`ConfigError` as in :func:`load_shared_secret`."""
+    env = os.environ if environ is None else environ
+    urls = {name: env.get(MCP_SERVICE_URL_ENV_VARS[name], default)
+            for name, default in MCP_SERVICE_DEFAULT_URLS.items()}
+    return ToolServiceSettings(urls=urls, secret=load_shared_secret(env))
+
+
 def get_service_port(service_name: str) -> int:
     """Return the port for *service_name*, respecting env-var override.
 
@@ -141,11 +197,6 @@ def get_service_port(service_name: str) -> int:
 def get_cache_dir() -> str:
     """Return the cache directory path, respecting CACHE_DIR env override."""
     return os.getenv(CACHE_DIR_ENV, CACHE_DIR_DEFAULT)
-
-
-def get_max_tool_runtime_seconds() -> int:
-    """Return the per-tool-call timeout, respecting MAX_JOB_RUNTIME_SECONDS override."""
-    return _bounded_int(os.environ, MAX_TOOL_RUNTIME_ENV, MAX_TOOL_RUNTIME_DEFAULT, MAX_TOOL_RUNTIME_BOUNDS)
 
 
 def get_max_co_dock_ligands() -> int:

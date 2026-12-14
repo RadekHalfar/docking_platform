@@ -11,7 +11,6 @@ This module is the source of truth for:
 from __future__ import annotations
 
 import copy
-import os
 from pathlib import Path
 from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
@@ -132,22 +131,6 @@ STEP_LABELS: Dict[str, str] = {
 }
 
 
-MCP_SERVICE_DEFAULT_URLS: Dict[str, str] = {
-    "rcsb_downloader": "http://localhost:8001",
-    "ligand_preparer": "http://localhost:8002",
-    "protein_preparer": "http://localhost:8003",
-    "moldina_runner": "http://localhost:8004",
-}
-
-
-MCP_SERVICE_URL_ENV_VARS: Dict[str, str] = {
-    "rcsb_downloader": "MCP_RCSB_DOWNLOADER_URL",
-    "ligand_preparer": "MCP_LIGAND_PREPARER_URL",
-    "protein_preparer": "MCP_PROTEIN_PREPARER_URL",
-    "moldina_runner": "MCP_MOLDINA_RUNNER_URL",
-}
-
-
 def get_default_parameters() -> Dict[str, object]:
     """Return a deep-copied defaults dictionary safe for mutation."""
     return copy.deepcopy(DEFAULT_PARAMETERS)
@@ -169,11 +152,12 @@ def with_default_parameters(parameters: Optional[Dict[str, Any]]) -> Dict[str, A
 
 def get_service_urls_from_env() -> Dict[str, str]:
     """Build service endpoint map using env overrides over defaults."""
-    urls: Dict[str, str] = {}
-    for service_name, default_url in MCP_SERVICE_DEFAULT_URLS.items():
-        env_key = MCP_SERVICE_URL_ENV_VARS[service_name]
-        urls[service_name] = os.getenv(env_key, default_url)
-    return urls
+    import os
+
+    from common.config import MCP_SERVICE_DEFAULT_URLS, MCP_SERVICE_URL_ENV_VARS
+
+    return {name: os.getenv(MCP_SERVICE_URL_ENV_VARS[name], default)
+            for name, default in MCP_SERVICE_DEFAULT_URLS.items()}
 
 
 def get_protein_display_name(parameters: Dict[str, Any]) -> Optional[str]:

@@ -49,7 +49,7 @@ from common.docking_stop import (
     validate_run_id,
 )
 from common import batch_status as rule
-from common.config import get_max_co_dock_ligands, get_max_tool_runtime_seconds
+from common.config import get_max_co_dock_ligands, load_server_settings
 from common.docking_budget import co_dock_seconds
 from common.docking_box import require_docking_box
 from common.file_io import atomic_write_json
@@ -233,7 +233,7 @@ def _check_co_dock(count: int, algorithm: str, exhaustiveness: int) -> None:
             f"co_dock asked for {count} ligands; at most {cap} fit one box (MAX_CO_DOCK_LIGANDS)"
         )
     estimate = co_dock_seconds(count, algorithm, exhaustiveness)
-    limit = get_max_tool_runtime_seconds()
+    limit = load_server_settings().tool_runtime_seconds
     if estimate > limit:
         advice = "co-dock fewer ligands, use the moldina search, or raise the limit" if (
             algorithm == "vina") else "co-dock fewer ligands, or raise the limit"

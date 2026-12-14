@@ -43,3 +43,4 @@ assertion about Revisions, treat it as a Q2 defect.
   defect seen). Alone right after, under the same mutmut load, the file passed 3 runs out of 3 (2 passed each, 91–96 s).
   Recommendation unchanged: make the waiters fair or give the test a longer lock timeout through
   `/amend-acceptance 6`.
+- 2026-12-14: failed again on the Windows host, in a run of the ten amended stages' spec folders (2873 passed): `test_concurrent_writers_allocate_gapless_revisions_with_their_files`, thread 2 `TimeoutError` acquiring `.workflow_manifest.lock` within 10.0 s. Passed when re-run alone (2 of 2). Unrelated to fix-v3-harness, which did not touch the file.

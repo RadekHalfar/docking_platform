@@ -313,6 +313,7 @@ Acceptance amended 2026-12-06: the real-data run uses protein 9ZZX instead of 9Z
 Re-approved 2026-12-06 (by /approve-stage; no owner notes). No code changes: the amended checks pass on the closed build (187 passed), so the stage returns to AWAITING ACCEPTANCE.
 Accepted 2026-12-06 (owner).
 Acceptance amended 2026-12-11: the CLI checks' stand-in orchestrator wraps the real one built by `tests/harness/` on a Tool fake (only `execute_workflow` stays scripted), `main()` gets its Tool services from `harness.cli_tools`, and the server and startup checks build through the harness with `harness.service_env()` ("Harness needed" in acceptance.md), so Stage 13's changes touch only the harness; no check changed meaning (owner, /amend-acceptance 8).
+Acceptance re-frozen 2026-12-14 (owner, /approve-stage 8).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/8/`

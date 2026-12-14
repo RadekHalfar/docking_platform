@@ -1,7 +1,8 @@
 # Stage 13 — C3: tool-call port, fake, JSON-RPC error codes and the shared secret
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 Batch: 13 14 → review R5
+Design approved 2026-12-14 (`/approve-stage 13 14`; Stage 13 re-approved after its amendment the same day)
 Acceptance amended 2026-12-14: `test_a_server_loads_nothing_from_the_environment` had no assertion (`.scratch/stage13-findings/issues/01`); it now checks each server's `settings` and which secret it accepts (A30)
 
 Kind: **structural** · Module: M1 (envelope) and M2 (port) · Closes: R0-13, R0-14, R0-44, R0-85

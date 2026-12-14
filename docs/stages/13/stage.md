@@ -235,11 +235,12 @@ orchestrator through lines marked `# harness-ok:`; Stage 13 deletes them.
 - `harness.service_urls() -> dict[str, str]` (the default service URLs) and
   `harness.http_tools(urls=None)`: the real adapter with `TEST_SECRET` (before Stage 13, a stand-in
   over today's `call_mcp_tool` and `service_is_healthy`).
+  Stage 11's characterisation pins the health check through `http_tools`: one `GET <url>/health` per service, `timeout=5`, through `requests`, in `service_urls()` order, `True` only on HTTP 200; `HttpToolServices.healthy()` keeps today's `service_is_healthy` requests.
 - `harness.tool_server(service, root, **settings)` and `harness.probe_server(tools, **settings)`
   as above; before Stage 13 the settings replace the server's loaded `ServerSettings` after
   construction (the tool timeout takes effect; pool sizes do not).
-- `harness.service_env() -> dict[str, str]`: the environment a service's `main()` needs beyond the
-  test's own (`MCP_SHARED_SECRET` = `TEST_SECRET`; harmless before Stage 13).
+- `harness.service_env() -> dict[str, str]`: the environment a composition root's `main()` (a
+  service's, or the CLI's in a child process) needs beyond the test's own (`MCP_SHARED_SECRET` = `TEST_SECRET`; harmless before Stage 13).
 - `harness.stack_call(stack, service, tool, arguments, **kwargs) -> dict`: the raw JSON-RPC reply
   from a throwaway stack's service, errors returned rather than raised; and
   `harness.stack_headers(stack) -> dict[str, str]` for a raw request (the stack's secret after

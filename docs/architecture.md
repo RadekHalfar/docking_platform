@@ -76,7 +76,9 @@ flowchart TD
 ```
 
 The tool services import nothing from each other or from the orchestrator. The orchestrator
-reaches them only through `common/mcp_client`: MCP calls and the `/health` check.
+reaches them only through the tool-call port (`ToolServices`, `common/tool_port.py`), whose
+adapter `HttpToolServices` (`common/mcp_client.py`) sends the MCP calls and the `/health` checks.
+Every `/mcp` request carries the shared secret (`MCP_SHARED_SECRET`) as a Bearer token.
 
 ## External dependencies by A4 category
 | Dependency | Used by | A4 category | Port today |
@@ -84,7 +86,7 @@ reaches them only through `common/mcp_client`: MCP calls and the `/health` check
 | LLM providers (Ollama, OpenAI, Anthropic, OpenAI-compatible) | `services/llm_orchestrator/llm_adapters.py` | True external | `BaseLLMClient` (`llm_base.py`), 5 adapters, one `LLM_PROVIDERS` entry each, built by `llm_factory.create_llm_client`; `docs/adr/0002-llm-port.md` |
 | Ollama's model store | `ui/ollama_models.py` | True external | `ModelServer` (`llm_base.py`), 1 adapter, built by `llm_factory.create_model_server` |
 | RCSB PDB API | `services/rcsb_downloader/__init__.py` | True external | none: `requests` called directly; tests mock `requests` |
-| Tool services (MCP over HTTP) | orchestrator via `common/mcp_client.py` | Remote but owned | none: module function `call_mcp_tool`; tests stub it, `tests/test_mcp_contract.py` checks the request shape |
+| Tool services (MCP over HTTP) | orchestrator, CLI, GUI | Remote but owned | `ToolServices` (`common/tool_port.py`), 1 adapter `HttpToolServices` (`common/mcp_client.py`), injected into `WorkflowOrchestrator` |
 | Moldina binary, Open Babel, pdb2pqr | `moldina_runner`, `ligand_preparer`, `protein_preparer` | Local executable (in-image) | none; called through `subprocess` |
 | RDKit, Meeko, gemmi, dimorphite-dl, PROPKA (through pdb2pqr) | preparers | In-process | none (correct per A4) |
 | Shared output volume, job folders | all parts | Local-substitutable | none; tests use temp dirs (correct per A4) |
@@ -94,21 +96,25 @@ reaches them only through `common/mcp_client`: MCP calls and the `/health` check
 |---|---|---|---|---|
 | `BaseLLMClient` | True external | Ollama, OpenAI, Anthropic, OpenAI-compatible, MetaCentrum | `FakeLLMClient` | `tests/contract/11/` |
 | `ModelServer` | True external | Ollama | `FakeModelServer` | `tests/contract/11/` |
+| `ToolServices` | Remote but owned | `HttpToolServices` (`common/mcp_client.py`) | `FakeToolServices` (`common/tool_fake.py`) | `tests/contract/13/` |
 
 ## Composition roots
 There is no single composition root; each process wires itself:
-- `services/<name>/server.py`: builds the service object and registers its MCP tools.
+- `services/<name>/server.py`: reads `ServerSettings` and the shared secret once
+  (`common/mcp_bootstrap.load_server_config`), builds the service object and registers its MCP tools.
 - `ui_nice/app.py`: loads settings, builds the LLM client (`ui/settings.py` →
-  `llm_factory`), and creates one GUI Session per browser client.
-- `nlp_orchestrator.py` `main()`: parses arguments, builds the LLM client and the
-  `WorkflowOrchestrator`.
+  `llm_factory`) and one `HttpToolServices` from `load_tool_service_settings()`, and creates
+  one GUI Session per browser client.
+- `nlp_orchestrator.py` `main()`: parses arguments, builds the LLM client, an
+  `HttpToolServices` from `load_tool_service_settings()` and the `WorkflowOrchestrator`.
 
 ## Test and validation tooling
 `tools/stack_harness.py` brings up a throwaway compose project (`dockingtest-<id>`, its own
 volumes, ephemeral 127.0.0.1 ports) for the tiers that need real services. No service in it
 takes an LLM provider or key from the repository's `.env`: `ui`, `script-runner` and
 `chem-runner` get `LLM_PROVIDER=none` and an empty key, and a run that needs an LLM passes the
-local Ollama with `-e` (`LLM_PROVIDER=ollama`, `LLM_ENDPOINT`, `LLM_MODEL`).
+local Ollama with `-e` (`LLM_PROVIDER=ollama`, `LLM_ENDPOINT`, `LLM_MODEL`). Each stack
+generates its own `MCP_SHARED_SECRET`; `harness.stack_tool_services(stack)` builds the adapter for it.
 
 The `validation` tier (`tests/validation/`, opt-in, never in CI) is the redocking validation: it
 re-docks the crystal ligand of 1HSG, 6W63 and 1STP through the real services and measures each

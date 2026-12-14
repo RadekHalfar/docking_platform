@@ -428,7 +428,7 @@ These are **CRITICAL** and determine if docking can proceed:
 ### Orchestration
 - **File:** [orchestrator.py](../services/llm_orchestrator/orchestrator.py)
 - **Key:** `execute_workflow()` - Runs services in order
-- **Function:** `call_mcp_tool()` - Calls individual services
+- **Function:** `call_tool()` - Calls individual services through the injected `ToolServices` port
 
 ### Workflow definition
 - **File:** [workflow_definition.py](../services/llm_orchestrator/workflow_definition.py)

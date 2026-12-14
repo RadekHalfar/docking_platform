@@ -183,3 +183,10 @@ def stack_tool_services(stack: Any) -> Any:
     from common.mcp_client import HttpToolServices
 
     return HttpToolServices({name: stack.url(name.replace("_", "-")) for name in SERVICE_NAMES}, stack.secret)
+
+
+def prepare_install_env(install_dir: Path) -> None:
+    """The installer's `.env` step on an install folder: it writes a generated shared secret when none is set."""
+    from installer.install import ensure_env_secret
+
+    ensure_env_secret(Path(install_dir))

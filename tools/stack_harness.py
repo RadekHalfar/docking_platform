@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import secrets
 import subprocess
 import sys
 import uuid
@@ -66,6 +67,12 @@ class ThrowawayStack:
         self.services = tuple(services)
         self.commands: list[list[str]] = []
         self._runner = runner
+        # This stack's own MCP_SHARED_SECRET: compose passes it to the services and to every
+        # `run` container, so no throwaway stack shares the owner's secret or another's.
+        self.secret = secrets.token_hex(32)
+
+    def __repr__(self) -> str:
+        return f"ThrowawayStack(project={self.project!r}, tag={self.tag!r})"
 
     # -- commands ---------------------------------------------------------------
     def _compose(self, *args: str, check: bool = False, timeout: float = 300) -> subprocess.CompletedProcess:
@@ -74,7 +81,7 @@ class ThrowawayStack:
             argv += ["-f", str(REPO / file)]
         argv += list(args)
         self.commands.append(argv)
-        env = {**os.environ, "DOCKING_IMAGE_TAG": self.tag}
+        env = {**os.environ, "DOCKING_IMAGE_TAG": self.tag, "MCP_SHARED_SECRET": self.secret}
         result = self._runner(argv, cwd=str(REPO), env=env, capture_output=True, text=True, timeout=timeout)
         if check and result.returncode != 0:
             raise RuntimeError(f"`{' '.join(args)}` failed for {self.project}: {result.stderr or result.stdout}")

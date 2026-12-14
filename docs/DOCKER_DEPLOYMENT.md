@@ -289,6 +289,10 @@ Create a `.env` file in the project root (`cp .env.example .env`). Compose
 substitutes only these into `docker-compose.yml`:
 
 ```bash
+# Required: the secret every /mcp request carries (at least 32 characters).
+# The installer writes one; by hand: python3 -c "import secrets; print(secrets.token_hex(32))"
+MCP_SHARED_SECRET=
+
 # Host-side ports (the containers keep their own 8001-8004)
 RCSB_DOWNLOADER_PORT=8001
 LIGAND_PREPARER_PORT=8002
@@ -304,7 +308,7 @@ MOLDINA_RUNNER_PORT=8004
 LLM_PROVIDER=none
 ```
 
-Everything else is set in `docker-compose.yml` itself: `MOLDINA_PATH` and
+`docker compose` refuses to start while `MCP_SHARED_SECRET` is unset. Everything else is set in `docker-compose.yml` itself: `MOLDINA_PATH` and
 the `MCP_*_URL` service addresses. Putting them in `.env` changes nothing.
 
 Moldina's CPU and memory limits are not environment variables: they are set

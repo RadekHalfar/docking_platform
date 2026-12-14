@@ -318,10 +318,14 @@ cp .env.example .env
 nano .env  # or your preferred editor
 ```
 
-Docker Compose reads `.env` and passes on only two kinds of setting: the
-host-side service ports and the `LLM_*` variables (to the `ui` and
-`script-runner` containers):
+Docker Compose reads `.env` and passes on only three kinds of setting: the
+shared secret `MCP_SHARED_SECRET` (required, at least 32 characters; the installer
+writes a generated one), the host-side service ports and the `LLM_*` variables
+(to the `ui` and `script-runner` containers):
 ```bash
+# Required; generate one with: python3 -c "import secrets; print(secrets.token_hex(32))"
+MCP_SHARED_SECRET=
+
 # Host-side service ports
 RCSB_DOWNLOADER_PORT=8001
 LIGAND_PREPARER_PORT=8002
@@ -335,6 +339,7 @@ LLM_MODEL=gemma3:4b
 
 No Python code loads `.env`. For a local (non-Docker) run, export the
 variables in your shell instead, e.g. `export LLM_PROVIDER=ollama`.
+A local run of a service, the CLI or the GUI needs `MCP_SHARED_SECRET` exported too.
 `CACHE_DIR`, `RCSB_SEARCH_URL` and `MAX_JOB_RUNTIME_SECONDS` are read only
 this way; `.env.example` describes each one.
 

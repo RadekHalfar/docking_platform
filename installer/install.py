@@ -17,6 +17,7 @@ import argparse
 import hashlib
 import os
 import platform
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -217,6 +218,26 @@ def write_launcher(os_name: str, target_dir: str = ".") -> Path:
     return path
 
 
+SECRET_VARIABLE = "MCP_SHARED_SECRET"
+
+
+def ensure_env_secret(install_dir: Path) -> bool:
+    """Give the install a shared secret: write a generated ``MCP_SHARED_SECRET`` (64 hex
+    characters) into ``<install_dir>/.env`` when the file, the line or its value is missing, and
+    change nothing when one is set. Other lines are kept as they are. True when one was written."""
+    env_file = Path(install_dir) / ".env"
+    text = env_file.read_text(encoding="utf-8") if env_file.exists() else ""
+    lines = text.splitlines()
+    for line in lines:
+        name, sep, value = line.partition("=")
+        if sep and name.strip() == SECRET_VARIABLE and value.strip():
+            return False
+    entry = f"{SECRET_VARIABLE}={secrets.token_hex(32)}"
+    kept = [line for line in lines if line.partition("=")[0].strip() != SECRET_VARIABLE]
+    env_file.write_text("\n".join([*kept, entry]) + "\n", encoding="utf-8")
+    return True
+
+
 def _print_dry_run() -> None:
     print("[DRY RUN] Would check for Docker...")
     print("[DRY RUN] Would build platform images from docker-compose.yml...")
@@ -248,6 +269,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
     compose_file = str(compose_path)
     install_dir = compose_path.parent
+
+    if ensure_env_secret(install_dir):
+        print(f"  Wrote a new {SECRET_VARIABLE} into {install_dir / '.env'}.")
 
     os_name = detect_os()
 

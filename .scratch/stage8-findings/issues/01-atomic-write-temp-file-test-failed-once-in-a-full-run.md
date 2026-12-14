@@ -30,3 +30,6 @@ whose destination is its own target (needs `/amend-acceptance 6`). This is the s
 ## Comments
 - 2026-12-06, Stage 8 close: did not fail in the close's full host run (3156 passed; the one
   failure was the locked-section check, `.scratch/r2-findings/issues/01`). Still open.
+- 2026-12-14: CI run 49260094050 failed it on the Windows runner with a `PermissionError`
+  (a different failure from the extra `os.replace` call above; unverified cause: Windows refusing to replace a file
+  that another handle holds open). Still open.

@@ -380,6 +380,7 @@ Acceptance amended 2026-12-05: the map-wide rerun closure check (A22) exempts th
 Design re-approved 2026-12-05 after the amendment (by /approve-stage; no owner notes).
 Accepted 2026-12-05 (owner: /accept-stage 6b accepted).
 Acceptance amended 2026-12-11: the orchestrator, the probe servers and the Tool fakes are built through `tests/harness/` ("Harness needed" in acceptance.md), and A14 (bad value) and A18 (valid values) check a service's startup (`main()`) instead of a test subclass of `MCPServer`, so Stage 13's constructor changes touch only the harness; the checks of `get_max_tool_runtime_seconds` (A16's second half, one characterisation pin) are removed because Stage 13 deletes it (R3-24), `MAX_JOB_RUNTIME_SECONDS` staying checked through `load_server_settings`; no other check changed meaning (owner, /amend-acceptance 6b).
+Acceptance re-frozen 2026-12-14 (owner, /approve-stage 6b; A14 and A18 checked at the service's `main()` accepted as amended).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/6b/`

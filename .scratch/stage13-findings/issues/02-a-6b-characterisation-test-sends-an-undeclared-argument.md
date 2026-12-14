@@ -11,7 +11,7 @@ then calls it with `{"seconds": 2.5}` (line 168). Stage 13's envelope rule EC5 (
 so the call never reaches the handler and the timeout message the test expects never appears.
 
 ## Proposed amendment
-Declare the parameter in the probe Tool: `parameters=[MCPParameter(name="seconds", type="number",
+Declare the parameter in the probe Tool: `parameters=[MCPToolParameter(name="seconds", type="number",
 description="...", required=False)]`. The pinned behaviour (a call that outlives
 `MAX_JOB_RUNTIME_SECONDS` is answered with a timeout error) is unchanged.
 

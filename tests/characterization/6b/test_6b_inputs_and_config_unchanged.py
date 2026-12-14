@@ -147,13 +147,16 @@ def _server(environ):
     from *environ*."""
     from common.config import load_server_settings
     from common.mcp_base import MCPTool
+    from common.schemas import MCPToolParameter
 
     def slow(seconds: float = 0) -> dict:
         time.sleep(float(seconds))
         return {"status": "ok"}
 
     settings = load_server_settings(environ)
-    tools = [MCPTool(name="slow", description="sleeps", parameters=[], handler=slow)]
+    seconds = MCPToolParameter(name="seconds", type="number", description="how long to sleep",
+                               required=False, default=0)
+    tools = [MCPTool(name="slow", description="sleeps", parameters=[seconds], handler=slow)]
     return harness.probe_server(tools, tool_runtime_seconds=settings.tool_runtime_seconds,
                                 tool_threads=settings.tool_threads,
                                 health_reserve_threads=settings.health_reserve_threads)

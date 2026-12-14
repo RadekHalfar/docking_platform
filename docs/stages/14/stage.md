@@ -128,6 +128,54 @@ and 12b read the contract pages, schemas and examples by their current paths and
 Stages 6, 6b and 9 call today's results readers (kept, delegating); Stages 3 and 12b count
 `returns=` in the service sources (kept as keyword arguments).
 
+### Detailed design (2026-12-14, against the code at `stage-14-start`)
+Drift since the design: Stage 13's changes only (the port, the secret, injected settings), which
+the design expected; the seven results readers and the `returns=` declarations are where it said.
+At start the spec set is 85 failed, 55 passed, 7 errors.
+
+**Slices** (one commit each, footer `Stage: 14`):
+1. **Results reader.** `services/llm_orchestrator/workflow_results.py`: `RESULTS_FILE`,
+   `results_path(job_dir)`, `read_results(job_dir, *, strict)` over `common.file_io`'s JSON reader,
+   and the frozen `WorkflowResults`. The seven modules (`orchestrator.py` (writer),
+   `interactive_session.py`, `job_comparator.py`, `ui/core/sessions.py`, `ui/job_history.py`,
+   `nlp_orchestrator.py`, `benchmark_docking.py`) name the file through it and keep their
+   answers (characterisation 14). A19–A21.
+2. **Tool contracts.** Pages, `v1` schemas (`$defs.<tool>`, `$defs.<tool>_request`, root `anyOf`)
+   and examples for the four services, written from the handlers' real replies; the
+   `<tool>.ok.json` examples form one coherent 1HSG/MK1 run. Each Tool's `returns=` names exactly
+   its schema's result properties (nested names stay nested). `tools/check_contracts.py` validates
+   `<def>.<case>.json` against `$defs[<def>]`. A1–A7, A10, A15, A4.
+3. **Stubbed servers.** Each service object takes its outside world as an optional constructor
+   argument, defaulting to today's: `RCSBDownloader(http=…)` (a `requests`-shaped session),
+   the preparers' chemistry backend, `MoldinaRunner`'s process runner.
+   `harness.stubbed_tool_server(service, root)` builds the real server with fakes for those, and
+   `harness.contract_schema(name)` reads a schema; no patching in the harness. A8, A10, A15.
+4. **Envelope contract.** `docs/contracts/mcp-envelope.md` with schema and examples (request,
+   result, -32004), the error table (code → HTTP statuses) Stage 13's server answers, the
+   authentication-is-major policy; `docs/API.md`'s table equal to it; plan Part 2 says `tool_call`
+   and names the seven pages; `docs/architecture.md` links them. A22, A23.
+5. **File contracts.** `job-folder.md` extended (every file of EC5 with writer, readers, mount
+   mapping, schema or format; the live-run protocol and the fixed-name fallbacks) and
+   `saved-bundle.md` new, with one `$defs` entry per JSON file and an example each; readers
+   tolerate unknown keys (checked per file). A16–A18.
+6. **Consumers.** Whatever the consumer checks still need once the examples exist (the Step
+   readers, `step_outcome`, the comparator, the Results view, Load, the save gate, the run record,
+   the progress reader). A11–A14.
+7. **Docker tier.** `harness.real_workflow(stack, root)` (runs 1HSG + MK1 through
+   `stack_tool_services`, copies the Job folder out of the stack's volume); the live producer
+   checks and the real-data example. A9, A24.
+
+**Seams**: `read_results` and the seven public readers; the stubbed servers through the real
+envelope (Flask test client); `tools/list`; `FakeToolServices` answering with the examples; the
+checker's CLI; a throwaway stack for the docker tier.
+
+**Risks**: the preparers' chemistry is deep inside their modules, so slice 3's backend seam may
+need a small refactor of `LigandPreparer`/`ProteinPreparer` (no behaviour change; the chemistry
+tier proves it); Stages 2 and 3 validate every example against the root schema, so each root
+stays an `anyOf` of its definitions; a `returns` map that grows changes `tools/list`, which Stages
+3 and 12b count by keyword (kept as two `returns=` per preparer); the examples must be real-run
+shaped, so they are copied from the stubbed chain and checked against a real run (A24).
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/14/`
 - Characterisation: needed — `tests/characterization/14/`: each of today's seven

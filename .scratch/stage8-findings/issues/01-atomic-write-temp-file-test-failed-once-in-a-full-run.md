@@ -33,3 +33,5 @@ whose destination is its own target (needs `/amend-acceptance 6`). This is the s
 - 2026-12-14: CI run 49260094050 failed it on the Windows runner with a `PermissionError`
   (a different failure from the extra `os.replace` call above; unverified cause: Windows refusing to replace a file
   that another handle holds open). Still open.
+- 2026-12-14, Stage 13 full host run (6101 passed): failed again with 4 `os.replace` calls
+  instead of 3; passed three times alone right after. Still open.

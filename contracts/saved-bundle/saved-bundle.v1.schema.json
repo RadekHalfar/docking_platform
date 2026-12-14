@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docking-platform.local/contracts/saved-bundle.v1.schema.json",
+  "title": "saved-bundle",
+  "description": "The JSON files of a saved results bundle (`<job>/saved_results/<name>/`), one definition per file.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/metadata"
+    },
+    {
+      "$ref": "#/$defs/docking_box"
+    }
+  ],
+  "$defs": {
+    "metadata": {
+      "type": "object",
+      "description": "`saved_results/<name>/metadata.json`: what the bundle holds and how its results were made.",
+      "required": [
+        "name",
+        "job_id",
+        "source_revision",
+        "timestamp",
+        "scope",
+        "artifacts",
+        "parameters",
+        "preparation_version",
+        "preparation"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "job_id": {
+          "type": "string"
+        },
+        "source_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "ISO 8601, UTC."
+        },
+        "scope": {
+          "enum": [
+            "docking",
+            "visualization",
+            "all"
+          ]
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "docking_results",
+              "visualization",
+              "docking_box.json"
+            ]
+          }
+        },
+        "parameters": {
+          "type": "object"
+        },
+        "preparation_version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The receptor preparation version behind the affinities; null for results from before versioning."
+        },
+        "preparation": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "The receptor provenance (`version`, `method`, `charges`, `ph`) with the ligand's under `ligand`; null when unknown."
+        }
+      }
+    },
+    "docking_box": {
+      "type": "object",
+      "required": [
+        "center",
+        "box_size"
+      ],
+      "properties": {
+        "job_id": {
+          "type": "string"
+        },
+        "center": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "box_size": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "source": {
+          "type": "string",
+          "description": "`parameters_snapshot`, or an older Job's own tag when its `docking_box.json` matched the Parameters."
+        }
+      }
+    }
+  }
+}

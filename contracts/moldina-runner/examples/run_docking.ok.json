@@ -6,7 +6,7 @@
   "co_dock": false,
   "workers": 1,
   "skipped": 0,
-  "receptor": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/1HSG.pdbqt",
+  "receptor": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/receptor/1HSG.pdbqt",
   "total": 1,
   "successful": 1,
   "failed": 0,

@@ -1,0 +1,184 @@
+{
+  "job_id": "job_20261214_120000_s14ex1",
+  "job_name": "1HSG with MK1",
+  "services_executed": [
+    "get_input_files",
+    "prepare_ligands",
+    "prepare_protein",
+    "dock",
+    "visualize"
+  ],
+  "results": {
+    "get_input_files": {
+      "protein_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/downloads/1HSG.pdb",
+      "ligand_paths": [
+        "/app/orchestrator_output/job_20261214_120000_s14ex1/downloads/MK1.sdf"
+      ],
+      "sources": {
+        "protein": "https://files.rcsb.org/download/1HSG.pdb",
+        "ligands": [
+          "https://files.rcsb.org/ligands/view/MK1_ideal.sdf"
+        ]
+      },
+      "checksums": {
+        "protein": "1f2b6c7d0e3a4b5c6d7e8f9a0b1c2d3e",
+        "ligands": [
+          "9a8b7c6d5e4f30211a2b3c4d5e6f7a8b"
+        ]
+      },
+      "failed_ligands": [],
+      "name_resolutions": [],
+      "status": "ok",
+      "input_renames": []
+    },
+    "prepare_ligands": {
+      "prepared_ligands": [
+        {
+          "id": "MK1",
+          "input_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/downloads/MK1.sdf",
+          "pdb_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/MK1_prepared.pdb",
+          "pdbqt_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/MK1.pdbqt",
+          "checksum": "3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f",
+          "rotatable_bonds": 12,
+          "conversion_method": "meeko",
+          "preparation_version": 2,
+          "charges": "gasteiger",
+          "ph_applied": true,
+          "ph_method": "dimorphite-dl",
+          "repairs": [],
+          "warnings": [],
+          "tool_versions": {
+            "rdkit": "2026.09.1",
+            "meeko": "0.8.0",
+            "dimorphite-dl": "2.1.0"
+          },
+          "preparation_params": {
+            "ph": 7.4,
+            "add_hydrogens": true,
+            "generate_3d": true,
+            "optimize": true
+          }
+        }
+      ],
+      "total": 1,
+      "total_ligands": 1,
+      "successful": 1,
+      "failed": 0,
+      "errors": [],
+      "status": "ok",
+      "preparation_version": 2
+    },
+    "prepare_protein": {
+      "status": "ok",
+      "prepared_proteins": [
+        {
+          "id": "1HSG",
+          "input_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/downloads/1HSG.pdb",
+          "pdb_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/receptor/1HSG_prepared.pdb",
+          "pdbqt_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/receptor/1HSG.pdbqt",
+          "preparation_version": 2,
+          "initial_atoms": 1686,
+          "preparation_params": {
+            "ph": 7.4,
+            "add_hydrogens": true,
+            "remove_waters": true,
+            "remove_heteroatoms": false,
+            "keep_residues": []
+          },
+          "tool_versions": {
+            "meeko": "0.8.0",
+            "rdkit": "2026.09.1",
+            "gemmi": "0.7.5",
+            "pdb2pqr": "3.8.0",
+            "propka": "3.5.1"
+          },
+          "conversion_method": "meeko_polymer",
+          "charges": "amber",
+          "ph_applied": true,
+          "ph_method": "propka",
+          "dropped_residues": [
+            "MK1"
+          ],
+          "final_atoms": 1844,
+          "atoms_removed": 172,
+          "checksum": "7e6d5c4b3a2918f7e6d5c4b3a2918f70",
+          "warnings": []
+        }
+      ],
+      "errors": [],
+      "successful": 1,
+      "failed": 0,
+      "total": 1,
+      "preparation_version": 2
+    },
+    "dock": {
+      "status": "ok",
+      "stopped": false,
+      "run_id": "5f0c2a9e41d7",
+      "docking_algorithm": "moldina",
+      "co_dock": false,
+      "workers": 1,
+      "skipped": 0,
+      "receptor": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/receptor/1HSG.pdbqt",
+      "total": 1,
+      "successful": 1,
+      "failed": 0,
+      "errors": [],
+      "failed_ligands": [],
+      "results": [
+        {
+          "ligand_id": "MK1",
+          "ligand_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/MK1.pdbqt",
+          "co_dock": false,
+          "affinity_scope": "ligand",
+          "output_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/docking_results/MK1_out.pdbqt",
+          "log_path": null,
+          "best_affinity": -10.4,
+          "modes": [
+            {
+              "mode": 1,
+              "affinity": -10.4,
+              "rmsd_lb": 0.0,
+              "rmsd_ub": 0.0
+            },
+            {
+              "mode": 2,
+              "affinity": -9.8,
+              "rmsd_lb": 1.734,
+              "rmsd_ub": 2.519
+            },
+            {
+              "mode": 3,
+              "affinity": -9.5,
+              "rmsd_lb": 2.106,
+              "rmsd_ub": 9.877
+            }
+          ],
+          "num_modes_found": 3,
+          "checksum": "b1a2c3d4e5f60718293a4b5c6d7e8f90"
+        }
+      ],
+      "config_file": "/app/orchestrator_output/job_20261214_120000_s14ex1/docking_results/center_5f0c2a9e41d7.txt",
+      "parameters_file": "/app/orchestrator_output/job_20261214_120000_s14ex1/docking_results/parameters_5f0c2a9e41d7.txt",
+      "progress_file": "/app/orchestrator_output/job_20261214_120000_s14ex1/docking_results/docking_progress_5f0c2a9e41d7.json",
+      "output_dir": "/app/orchestrator_output/job_20261214_120000_s14ex1/docking_results"
+    },
+    "visualize": {
+      "converted": [
+        {
+          "ligand_id": "MK1",
+          "num_poses": 3,
+          "conversion_method": "meeko",
+          "sdf_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/visualization/MK1_poses.sdf",
+          "pdb_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/visualization/MK1_poses.pdb",
+          "mol2_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/visualization/MK1_poses.mol2"
+        }
+      ],
+      "errors": [],
+      "status": "ok",
+      "receptor_pdb": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/receptor/1HSG_prepared.pdb"
+    }
+  },
+  "errors": [],
+  "status": "completed"
+}

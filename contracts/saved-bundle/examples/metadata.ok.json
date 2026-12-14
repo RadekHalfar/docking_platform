@@ -1,0 +1,63 @@
+{
+  "name": "first_pass",
+  "job_id": "job_20261214_120000_s14ex1",
+  "source_revision": 6,
+  "timestamp": "2026-12-14T12:04:30.552190+00:00",
+  "scope": "all",
+  "artifacts": [
+    "docking_results",
+    "visualization",
+    "docking_box.json"
+  ],
+  "parameters": {
+    "ph": 7.4,
+    "exhaustiveness": 8,
+    "cpu": 1,
+    "population": 500,
+    "num_modes": 15,
+    "energy_range": 100.0,
+    "parallel": false,
+    "max_workers": 1,
+    "co_dock": false,
+    "docking_algorithm": "moldina",
+    "add_hydrogens": true,
+    "remove_waters": true,
+    "generate_3d": true,
+    "optimize": true,
+    "formats": {
+      "protein": "pdb",
+      "ligand": "sdf"
+    },
+    "protein_file": null,
+    "ligand_files": null,
+    "ligand_folder": null,
+    "protein_id": "1HSG",
+    "ligand_ids": [
+      "MK1"
+    ],
+    "center": [
+      13.0,
+      22.5,
+      5.6
+    ],
+    "box_size": [
+      22.0,
+      22.0,
+      22.0
+    ]
+  },
+  "preparation_version": 2,
+  "preparation": {
+    "version": 2,
+    "method": "meeko_polymer",
+    "charges": "amber",
+    "ph": 7.4,
+    "ligand": {
+      "version": 2,
+      "method": "meeko",
+      "charges": "gasteiger",
+      "ph_method": "dimorphite-dl",
+      "ph": 7.4
+    }
+  }
+}

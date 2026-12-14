@@ -1,0 +1,14 @@
+{
+  "run_id": "5f0c2a9e41d7",
+  "total": 2,
+  "completed": 1,
+  "failed": 0,
+  "status": "running",
+  "in_progress": [
+    {
+      "ligand": "HEM",
+      "index": 2,
+      "started_at": "2026-12-14T12:02:10.918355+00:00"
+    }
+  ]
+}

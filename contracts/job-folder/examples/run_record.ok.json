@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "job_id": "job_20261214_120000_s14ex1",
+  "runs": [
+    {
+      "run": 1,
+      "status": "completed",
+      "started_at": "2026-12-14T12:00:02.201554+00:00",
+      "ended_at": "2026-12-14T12:03:55.102771+00:00",
+      "services": [
+        "get_input_files",
+        "prepare_ligands",
+        "prepare_protein",
+        "dock",
+        "visualize"
+      ],
+      "services_executed": [
+        "get_input_files",
+        "prepare_ligands",
+        "prepare_protein",
+        "dock",
+        "visualize"
+      ],
+      "parameters_revisions": [
+        1
+      ],
+      "end_revision": 6,
+      "preparation_version": {
+        "receptor": 2,
+        "ligand": 2
+      }
+    }
+  ]
+}

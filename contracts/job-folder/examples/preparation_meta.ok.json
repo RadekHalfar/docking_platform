@@ -1,0 +1,37 @@
+{
+  "prepared_ligands": [
+    {
+      "id": "MK1",
+      "input_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/downloads/MK1.sdf",
+      "pdb_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/MK1_prepared.pdb",
+      "pdbqt_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/MK1.pdbqt",
+      "checksum": "3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f",
+      "rotatable_bonds": 12,
+      "conversion_method": "meeko",
+      "preparation_version": 2,
+      "charges": "gasteiger",
+      "ph_applied": true,
+      "ph_method": "dimorphite-dl",
+      "repairs": [],
+      "warnings": [],
+      "tool_versions": {
+        "rdkit": "2026.09.1",
+        "meeko": "0.8.0",
+        "dimorphite-dl": "2.1.0"
+      },
+      "preparation_params": {
+        "ph": 7.4,
+        "add_hydrogens": true,
+        "generate_3d": true,
+        "optimize": true
+      }
+    }
+  ],
+  "total": 1,
+  "total_ligands": 1,
+  "successful": 1,
+  "failed": 0,
+  "errors": [],
+  "status": "ok",
+  "preparation_version": 2
+}

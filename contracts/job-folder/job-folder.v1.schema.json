@@ -1,0 +1,644 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docking-platform.local/contracts/job-folder.v1.schema.json",
+  "title": "job-folder",
+  "description": "The JSON files of a Job folder (`<OUTPUT_BASE>/<job id>/`), one definition per file; the page names each file's writer and readers.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/workflow_manifest"
+    },
+    {
+      "$ref": "#/$defs/checkpoint_parameters"
+    },
+    {
+      "$ref": "#/$defs/checkpoint_state"
+    },
+    {
+      "$ref": "#/$defs/workflow_results"
+    },
+    {
+      "$ref": "#/$defs/run_record"
+    },
+    {
+      "$ref": "#/$defs/docking_box"
+    },
+    {
+      "$ref": "#/$defs/docking_progress"
+    },
+    {
+      "$ref": "#/$defs/current_docking_run"
+    },
+    {
+      "$ref": "#/$defs/workflow_parameters"
+    },
+    {
+      "$ref": "#/$defs/draft_parameters"
+    },
+    {
+      "$ref": "#/$defs/workflow_state"
+    },
+    {
+      "$ref": "#/$defs/download_meta"
+    },
+    {
+      "$ref": "#/$defs/preparation_meta"
+    }
+  ],
+  "$defs": {
+    "workflow_manifest": {
+      "type": "object",
+      "description": "The Job's Revision history: one event per checkpoint, oldest first.",
+      "required": [
+        "current_revision",
+        "events"
+      ],
+      "properties": {
+        "current_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "revision",
+              "timestamp",
+              "event_type",
+              "details"
+            ],
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "timestamp": {
+                "type": "string",
+                "description": "ISO 8601, UTC."
+              },
+              "event_type": {
+                "enum": [
+                  "parameters_update",
+                  "state_update",
+                  "undo_restore"
+                ]
+              },
+              "details": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "checkpoint_parameters": {
+      "type": "object",
+      "description": "One Parameters Revision (`checkpoints/rev_<NNNNNN>_parameters.json`).",
+      "required": [
+        "revision",
+        "parameters"
+      ],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "ISO 8601, UTC."
+        },
+        "source": {
+          "type": "string",
+          "description": "What wrote it: `initial_parse`, `user_update`, `undo_restore_from_rev_<N>`, ..."
+        },
+        "parameters": {
+          "$ref": "#/$defs/parameters"
+        }
+      }
+    },
+    "checkpoint_state": {
+      "type": "object",
+      "description": "The runtime state after one Step (`checkpoints/rev_<NNNNNN>_state.json`).",
+      "required": [
+        "revision",
+        "state"
+      ],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "ISO 8601, UTC."
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "type": "object",
+          "description": "The paths the Steps so far produced: `protein_file`, `ligand_files`, `prepared_ligands`, `prepared_protein`, `prepared_protein_pdb`, `docking_results`."
+        }
+      }
+    },
+    "parameters": {
+      "type": "object",
+      "description": "A Job's Parameters, with every default filled in; `center` and `box_size` are the Docking box.",
+      "properties": {
+        "protein_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ligand_ids": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "center": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "box_size": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "docking_algorithm": {
+          "type": "string"
+        },
+        "co_dock": {
+          "type": "boolean"
+        }
+      }
+    },
+    "workflow_results": {
+      "type": "object",
+      "description": "What the Job's runs produced: one stored result per Step, merged across runs.",
+      "required": [
+        "job_id",
+        "services_executed",
+        "results",
+        "errors",
+        "status"
+      ],
+      "properties": {
+        "job_id": {
+          "type": "string"
+        },
+        "job_name": {
+          "type": "string",
+          "description": "The name a user gave the Session; empty when none."
+        },
+        "services_executed": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "get_input_files",
+              "prepare_ligands",
+              "prepare_protein",
+              "dock",
+              "visualize"
+            ]
+          }
+        },
+        "results": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "get_input_files",
+              "prepare_ligands",
+              "prepare_protein",
+              "dock",
+              "visualize"
+            ]
+          },
+          "properties": {
+            "get_input_files": {
+              "type": "object",
+              "description": "The Step's Tool result as its service's contract defines it, plus the keys this file adds (see the page).",
+              "properties": {
+                "status": {
+                  "type": "string"
+                }
+              }
+            },
+            "prepare_ligands": {
+              "type": "object",
+              "description": "The Step's Tool result as its service's contract defines it, plus the keys this file adds (see the page).",
+              "properties": {
+                "status": {
+                  "type": "string"
+                }
+              }
+            },
+            "prepare_protein": {
+              "type": "object",
+              "description": "The Step's Tool result as its service's contract defines it, plus the keys this file adds (see the page).",
+              "properties": {
+                "status": {
+                  "type": "string"
+                }
+              }
+            },
+            "dock": {
+              "type": "object",
+              "description": "The Step's Tool result as its service's contract defines it, plus the keys this file adds (see the page).",
+              "properties": {
+                "status": {
+                  "type": "string"
+                }
+              }
+            },
+            "visualize": {
+              "type": "object",
+              "description": "The Step's Tool result as its service's contract defines it, plus the keys this file adds (see the page).",
+              "properties": {
+                "status": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "failed",
+            "cancelled"
+          ]
+        }
+      }
+    },
+    "run_record": {
+      "type": "object",
+      "required": [
+        "version",
+        "job_id",
+        "runs"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "job_id": {
+          "type": "string"
+        },
+        "runs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "run",
+              "status",
+              "started_at",
+              "ended_at",
+              "services",
+              "services_executed",
+              "parameters_revisions",
+              "end_revision",
+              "preparation_version"
+            ],
+            "properties": {
+              "run": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "status": {
+                "enum": [
+                  "running",
+                  "completed",
+                  "failed",
+                  "cancelled"
+                ]
+              },
+              "started_at": {
+                "type": "string",
+                "description": "ISO 8601, UTC."
+              },
+              "ended_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "services": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "get_input_files",
+                    "prepare_ligands",
+                    "prepare_protein",
+                    "dock",
+                    "visualize"
+                  ]
+                }
+              },
+              "services_executed": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "get_input_files",
+                    "prepare_ligands",
+                    "prepare_protein",
+                    "dock",
+                    "visualize"
+                  ]
+                }
+              },
+              "parameters_revisions": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "end_revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "preparation_version": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "receptor",
+                      "ligand"
+                    ],
+                    "properties": {
+                      "receptor": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "ligand": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "docking_box": {
+      "type": "object",
+      "description": "An older Job's Docking box (Jobs from before the box lived in the Parameters).",
+      "required": [
+        "center",
+        "box_size"
+      ],
+      "properties": {
+        "job_id": {
+          "type": "string"
+        },
+        "center": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "box_size": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "source": {
+          "type": "string",
+          "description": "How the box was chosen, e.g. `ligand_center`, `parameters_snapshot`."
+        }
+      }
+    },
+    "docking_progress": {
+      "type": "object",
+      "description": "A docking run's live progress (`docking_results/docking_progress_<run_id>.json`; `docking_progress.json` in Jobs from before run ids).",
+      "required": [
+        "total",
+        "completed",
+        "failed",
+        "status",
+        "in_progress"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "completed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "enum": [
+            "running",
+            "completed",
+            "failed",
+            "stopped",
+            "done"
+          ],
+          "description": "`running` until the run ends; then `completed`, `failed` or `stopped` (`done` in older Jobs). A reader treats anything but `running` as finished."
+        },
+        "in_progress": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "ligand"
+            ],
+            "properties": {
+              "ligand": {
+                "type": "string"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "started_at": {
+                "type": "string",
+                "description": "ISO 8601, UTC."
+              }
+            }
+          }
+        },
+        "error": {
+          "type": "string"
+        }
+      }
+    },
+    "current_docking_run": {
+      "type": "object",
+      "description": "Which docking run is the Job's current one (`docking_results/current_docking_run.json`).",
+      "required": [
+        "run_id"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "started_at": {
+          "type": "string",
+          "description": "ISO 8601, UTC."
+        }
+      }
+    },
+    "workflow_parameters": {
+      "$ref": "#/$defs/checkpoint_parameters",
+      "description": "A copy of the latest Parameters Revision."
+    },
+    "draft_parameters": {
+      "type": "object",
+      "description": "Parameter edits not yet checkpointed; overwritten in place.",
+      "required": [
+        "parameters"
+      ],
+      "properties": {
+        "timestamp": {
+          "type": "string",
+          "description": "ISO 8601, UTC."
+        },
+        "parameters": {
+          "$ref": "#/$defs/parameters"
+        }
+      }
+    },
+    "workflow_state": {
+      "$ref": "#/$defs/checkpoint_state",
+      "description": "A copy of the latest state Revision."
+    },
+    "download_meta": {
+      "type": "object",
+      "description": "`downloads/<protein_id>_download_meta.json` (or `ligands_download_meta.json`): the download_structures result as rcsb-downloader returned it.",
+      "required": [
+        "protein_path",
+        "ligand_paths",
+        "failed_ligands",
+        "status"
+      ],
+      "properties": {
+        "protein_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ligand_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sources": {
+          "type": "object"
+        },
+        "checksums": {
+          "type": "object"
+        },
+        "failed_ligands": {
+          "type": "array"
+        },
+        "name_resolutions": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string"
+        }
+      }
+    },
+    "preparation_meta": {
+      "type": "object",
+      "description": "`prepared/preparation_meta.json`: the prepare_ligands result as ligand-preparer returned it.",
+      "required": [
+        "prepared_ligands",
+        "errors",
+        "status"
+      ],
+      "properties": {
+        "prepared_ligands": {
+          "type": "array"
+        },
+        "errors": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string"
+        },
+        "successful": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_ligands": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "preparation_version": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}

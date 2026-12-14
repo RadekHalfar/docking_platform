@@ -1,5 +1,5 @@
 {
-  "receptor_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/1HSG.pdbqt",
+  "receptor_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/receptor/1HSG.pdbqt",
   "ligand_paths": [
     "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/MK1.pdbqt"
   ],

@@ -1,0 +1,9 @@
+{
+  "run_id": "5f0c2a9e41d7",
+  "total": 1,
+  "completed": 1,
+  "failed": 1,
+  "status": "failed",
+  "in_progress": [],
+  "error": "Moldina execution failed for all ligands: MK1: exit 1: Parse error on line 3 in file \"MK1.pdbqt\": Unknown or inappropriate tag"
+}

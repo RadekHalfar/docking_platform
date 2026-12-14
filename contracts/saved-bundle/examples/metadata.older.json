@@ -1,0 +1,50 @@
+{
+  "name": "before_versions",
+  "job_id": "job_20261107_093012_4c1b2a",
+  "source_revision": 5,
+  "timestamp": "2026-11-07T09:40:02.118204+00:00",
+  "scope": "docking",
+  "artifacts": [
+    "docking_results",
+    "docking_box.json"
+  ],
+  "parameters": {
+    "ph": 7.4,
+    "exhaustiveness": 8,
+    "cpu": 1,
+    "population": 500,
+    "num_modes": 15,
+    "energy_range": 100.0,
+    "parallel": false,
+    "max_workers": 1,
+    "co_dock": false,
+    "docking_algorithm": "moldina",
+    "add_hydrogens": true,
+    "remove_waters": true,
+    "generate_3d": true,
+    "optimize": true,
+    "formats": {
+      "protein": "pdb",
+      "ligand": "sdf"
+    },
+    "protein_file": null,
+    "ligand_files": null,
+    "ligand_folder": null,
+    "protein_id": "1HSG",
+    "ligand_ids": [
+      "HEM"
+    ],
+    "center": [
+      13.0,
+      22.5,
+      5.6
+    ],
+    "box_size": [
+      22.0,
+      22.0,
+      22.0
+    ]
+  },
+  "preparation_version": null,
+  "preparation": null
+}

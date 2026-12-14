@@ -4,8 +4,8 @@
     {
       "id": "1HSG",
       "input_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/downloads/1HSG.pdb",
-      "pdb_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/1HSG_prepared.pdb",
-      "pdbqt_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/1HSG.pdbqt",
+      "pdb_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/receptor/1HSG_prepared.pdb",
+      "pdbqt_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/receptor/1HSG.pdbqt",
       "preparation_version": 2,
       "initial_atoms": 1686,
       "preparation_params": {

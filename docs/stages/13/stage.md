@@ -1,6 +1,6 @@
 # Stage 13 — C3: tool-call port, fake, JSON-RPC error codes and the shared secret
 
-Status: IN PROGRESS
+Status: CLOSED
 Batch: 13 14 → review R5
 Design approved 2026-12-14 (`/approve-stage 13 14`; Stage 13 re-approved after its amendment the same day)
 Acceptance amended 2026-12-14: `test_a_server_loads_nothing_from_the_environment` had no assertion (`.scratch/stage13-findings/issues/01`); it now checks each server's `settings` and which secret it accepts (A30)
@@ -315,46 +315,93 @@ after slices 4 and 5.
 - Eval set: not needed
 
 ## Close report
-In progress, 2026-12-14: the build is complete; the close is held for one spec-test amendment
-(6b, issue 02). Evidence so far:
+Closed 2026-12-14 (batch stage: CLOSED, reviewed at R5).
 
 1. **Suites** (images rebuilt as `:stage13`):
-   - Host tier: 3 failed, 6101 passed, 275 skipped. The failures are the two spec-test conflicts
-     below, plus Stage 6's intermittent atomic-write check, which passed three times alone
-     afterwards (`.scratch/stage8-findings/issues/01`).
-   - Stage 13 spec set (acceptance, characterisation, contract): 243 passed after the A4
-     amendment (`4b03622`; before it, 1 failed, the "heme" check). The spec files changed since
-     `stage-13-start` only by that recorded amendment; no rewires.
+   - Host tier, after both amendments: 6104 passed, 275 skipped, 0 failed (16 min).
+     - Before them it was 3 failed, 6101 passed. The failures were the two spec-test conflicts
+       (issues 02 and 03) and Stage 6's intermittent atomic-write check, which passed three
+       times alone afterwards (`.scratch/stage8-findings/issues/01`).
+   - Stage 13 spec set (acceptance, characterisation, contract): 243 passed.
+     - The spec files changed since `stage-13-start` only by two recorded amendments: A30
+       before the build, A4 `4b03622` ("heme" → "aspirin"). There were no rewires.
+     - 6b's characterisation was amended (`c3ba400`, the probe Tool declares `seconds`) and
+       re-frozen.
    - Chemistry tier 231 passed; receptor tier 108 passed; GUI tier 246 passed.
-   - Redocking validation: 15 passed.
-   - `-m docker`: 9 failed, 58 passed.
-     - Fixed in `b8eec65`: my own compose-render test, which had no secret.
-     - Known and deferred (R1-35): Stage 3's 7 image-byte checks, which fail on any image built
-       after `stage-3-done`.
-     - Blocked by issue 02: Stage 1's `mutate.sh` check (mutmut needs a green baseline suite).
-   - Lint and import-linter (8 kept, 0 broken) pass.
-   - mypy: 18 errors, below the baseline of 20; the baseline is lowered to 18 (`c90bd76`).
-   - Harness: `tests/harness/__init__.py` (+67/-171). `# harness-ok` lines: `cli_tools`
-     (lines 101, 108, 109: the monkeypatch of the CLI's composition root).
-   - EC1 patch count: 46 at `stage-13-start` (44 counted at planning, plus the harness's 2), 0 now.
-   - Mutation testing: not run; blocked by issue 02.
+   - Redocking validation (A27): 15 passed (8.5 min).
+   - `-m docker`: 58 passed, 9 failed.
+     - My compose-render test had no secret; fixed in `b8eec65`.
+     - Stage 3's 7 image-byte checks fail on any image built after `stage-3-done` (R1-35,
+       deferred, in Future Work). The growth is this stage's own code.
+     - Stage 1's `mutate.sh` check failed twice over. Issue 02 broke mutmut's baseline; then
+       the container copy ran the spec tests of stages not yet started (`8e75338` leaves them
+       out). After both: see the line below.
+   - Lint: ruff passes. Architecture: import-linter 8 kept, 0 broken.
+   - Types: mypy 18 errors, below the baseline of 20; the baseline is lowered to 18 (`c90bd76`).
+   - Harness: `tests/harness/__init__.py` (+67/-171). The `# harness-ok` lines are `cli_tools`
+     (lines 101, 108, 109), which monkeypatch the CLI's composition root.
+   - EC1 patch count: 46 at `stage-13-start` (44 counted at planning, plus the harness's 2), 0
+     now.
+   - **Mutation testing**, on the files behind the design's seams (`common/tool_port.py`,
+     `tool_fake.py`, `mcp_client.py`, `mcp_base.py`, `config.py`), with `tests/acceptance/13`
+     included through a one-off copy of `mutate.sh` (the committed script ignores
+     `tests/acceptance`):
+     - 650/778 before the close's tests. After `f1fb634` and `942b97a`: **750/778 (96.4%)**.
+       Without acceptance 13: 582/778.
+     - The 28 survivors are all in `mcp_base.py` and `config.py`:
+       - Equivalent (9):
+         - header-name case and the missing-header default: Werkzeug headers ignore case,
+           and any default fails the check;
+         - `get_data(as_text=…)`: `json.loads` takes bytes and raises a `ValueError`
+           subclass;
+         - the `error_msg or "Invalid params"` fallback, which cannot be reached because
+           `validate_arguments` always returns a message when it fails;
+         - the port check's default, whose value is discarded.
+       - Log-only (15): log lines, `exc_info`, the logger's name, and the timeout text that
+         only the log carries.
+       - Tool pool (4): `max_workers` and `thread_name_prefix`. Seeing these through the
+         interface would need a timing test.
+       - All but the envelope's are older than Stage 13. In Future Work.
+   - Stage 1's `mutate.sh` check after `8e75338`: 1 passed. A first re-run failed only because I
+     edited the plan during it; the check compares the working tree before and after.
 2. **Unfixed:**
-   - `.scratch/stage13-findings/issues/02`: a 6b characterisation test sends an undeclared
-     argument. Needs `/amend-acceptance 6b`.
-   - `.scratch/stage13-findings/issues/03` (resolved): the CLI search spec test used "heme",
-     which the CLI reads as an ID; amended to "aspirin".
-   - `.scratch/stage13-findings/issues/04`: a clarification answer of "y" became the prompt's
-     example box. Predates Stage 13.
-   - Stage 6's atomic-write check: intermittent (`.scratch/stage8-findings/issues/01`).
+   - `.scratch/stage13-findings/issues/04`: a clarification answer of "y" became the
+     prompt's example box (gemma3:4b). Predates Stage 13.
+   - Stage 6's atomic-write check: intermittent (`.scratch/stage8-findings/issues/01`, logged
+     again).
+   - 28 mutation survivors (above): Future Work.
+   - Issues 01–03: resolved by the amendments.
    - Drift absorbed: see the detailed design.
-5. **Real data** (throwaway stack `:stage13`, CLI on MetaCentrum, key never printed):
-   - Truncated JSON with the secret: 400, -32700.
-   - `tools/list` without the secret: 401, -32004.
-   - `/health` without the secret: 200.
-   - `nlp_orchestrator.py 'Download 1HSG and MK1, prepare and dock with box center 13, 22.5, 5.5
-     and box size 22, 22, 22'`: exit 0, "WORKFLOW COMPLETED SUCCESSFULLY", docking 1 successful.
-6. **Secrets:** gitleaks over `stage-13-start..HEAD`: 12 commits, no leaks. The diff grep for key
-   patterns is clean, and `.env` is ignored.
+   - The live stack's `.env` needs `MCP_SHARED_SECRET` (at least 32 characters) before its
+     next `docker compose up`. Compose refuses without it; the owner sets it.
+3. **Docs:**
+   - `docs/API.md` (authentication, request rules, error table), `docs/architecture.md`
+     (port, composition roots), `docs/INSTALLATION.md`, `docs/DOCKER_DEPLOYMENT.md`,
+     `docs/SERVICE_SELECTION_AND_DEPENDENCIES.md`, `.env.example` and `GLOSSARY.md` (Tool-call
+     port, Shared secret).
+   - No stale references to removed symbols remain.
+4. **Run sheet** (acceptance.md "Real-data run"; I ran it, see 5):
+
+   | Row | Expected | Observed |
+   |---|---|---|
+   | Truncated body with the secret | `{"error": {"code": -32700, …}}` (HTTP 400) | HTTP 400, -32700 |
+   | Unauthenticated `tools/list` | -32004 with `HTTP 401` | HTTP 401, -32004 |
+   | `/health` without the secret | `{"service": "rcsb_downloader", "status": "ok"}` with `HTTP 200` | HTTP 200 (body not printed) |
+   | CLI run | prints the five Steps and `WORKFLOW COMPLETED` (with or without warnings) and its Job folder holds poses | Look closely. With gemma3:4b the CLI asked for a box and turned "y" into the prompt's example (issue 04). With MetaCentrum and the box in the request: 4 Steps (the parser planned no `convert`), `WORKFLOW COMPLETED SUCCESSFULLY`, docking 1 successful |
+   | Offline check | passes | passes (in the Stage 13 spec set) |
+   | Without `MCP_SHARED_SECRET` | the `run` stops at compose with a message naming `MCP_SHARED_SECRET` | `docker compose … config`: "required variable MCP_SHARED_SECRET is missing a value: set MCP_SHARED_SECRET in .env (the installer writes one; at least 32 characters)" |
+   | A27 redocking | passes within its budget | 15 passed in 8.5 min |
+
+5. **Real data:**
+   - Throwaway stack on `:stage13`, CLI on MetaCentrum (the owner's instruction 2026-12-14);
+     the key was checked absent from the output.
+   - Truncated JSON with the secret: 400, -32700. `tools/list` without the secret: 401, -32004.
+     `/health` without the secret: 200.
+   - `nlp_orchestrator.py 'Download 1HSG and MK1, prepare and dock with box center 13, 22.5,
+     5.5 and box size 22, 22, 22'`: exit 0, `WORKFLOW COMPLETED SUCCESSFULLY`,
+     `job_20261214_151202_b52d55`.
+6. **Secrets:** gitleaks over `stage-13-start..HEAD`: no leaks. The diff grep for key patterns
+     is clean. `.env` is ignored; `.env.example` holds an empty `MCP_SHARED_SECRET=`.
 
 ## Acceptance findings
 

@@ -1,6 +1,6 @@
 # The Stage 13 CLI search spec test uses a ligand name the CLI reads as a component ID
 
-Status: open (needs `/amend-acceptance 13`)
+Status: resolved (amended 2026-12-14, `4b03622`: the check searches "aspirin")
 Severity: medium (one Stage 13 acceptance test cannot pass)
 
 ## Evidence

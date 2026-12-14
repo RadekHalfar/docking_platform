@@ -6,6 +6,7 @@ import time
 import pytest
 
 import benchmark_docking as bench
+from tests.scripted_wire import Wire, answer, rpc_result
 
 MIB = 1024 ** 2
 
@@ -182,12 +183,13 @@ class TestRunDockingArguments:
 
     @staticmethod
     def _sent(monkeypatch, **kwargs) -> dict:
-        sent = {}
-        monkeypatch.setattr(bench, "call_mcp_tool",
-                            lambda url, tool, arguments, timeout: sent.update(arguments) or {})
+        monkeypatch.setenv("MCP_SHARED_SECRET", "b" * 32)
+        wire = Wire(monkeypatch).script("http://x", answer(200, rpc_result({})))
         bench.run_docking("http://x", "r", ["l"], (0, 0, 0), (20, 20, 20), "/out",
                           False, 1, 8, 500, 15, 100.0, 60, **kwargs)
-        return sent
+        (sent,) = wire.posts()
+        assert sent.headers["Authorization"] == "Bearer " + "b" * 32
+        return sent.json()["params"]["arguments"]
 
     @pytest.mark.parametrize("algorithm,cpu", [("moldina", 1), ("vina", 1), ("vina", 4)])
     def test_algorithm_and_cpu_are_sent(self, monkeypatch, algorithm, cpu):

@@ -24,6 +24,7 @@ import os
 import requests
 from pathlib import Path
 
+from common.config import load_shared_secret
 from common.mcp_client import call_mcp_tool as _call_mcp_tool
 from common.path_utils import normalize_path_for_docker
 
@@ -31,7 +32,8 @@ from common.path_utils import normalize_path_for_docker
 def call_mcp_tool(service_url, tool_name, arguments, request_id="1"):
     """Call an MCP tool and print request context."""
     print(f"\n📡 Calling {tool_name} on {service_url}")
-    return _call_mcp_tool(service_url, tool_name, arguments, request_id=request_id)
+    return _call_mcp_tool(service_url, tool_name, arguments, request_id=request_id,
+                          secret=load_shared_secret())
 
 
 def main():

@@ -67,6 +67,7 @@ import uuid
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
+from common.config import load_shared_secret
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, DOCKING_ALGORITHMS
 from common.docking_stop import current_run_file
 from common.mcp_client import call_mcp_tool
@@ -373,7 +374,7 @@ def run_docking(url, receptor, ligands, center, box_size, output_dir,
         "max_workers": max_workers,
         "docking_algorithm": docking_algorithm,
     }
-    return call_mcp_tool(url, "run_docking", arguments, timeout=timeout)
+    return call_mcp_tool(url, "run_docking", arguments, timeout=timeout, secret=load_shared_secret())
 
 
 def timeout_per_ligand(args: argparse.Namespace) -> int:

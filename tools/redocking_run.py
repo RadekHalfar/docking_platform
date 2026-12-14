@@ -34,6 +34,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common.batch_status import OK, is_usable  # noqa: E402
+from common.config import load_shared_secret  # noqa: E402
 from common.mcp_client import call_mcp_tool  # noqa: E402
 from tools.redocking import (  # noqa: E402
     RedockingSetupError,
@@ -130,7 +131,7 @@ def measure(complex_entry: dict[str, Any], tier_repeats: dict[str, int]) -> dict
         "ligand_ids": [comp_id],
         "formats": {"protein": "pdb", "ligand": "sdf"},
         "save_dir": f"{base}/downloaded",
-    }, timeout=DOWNLOAD_TIMEOUT_S)
+    }, timeout=DOWNLOAD_TIMEOUT_S, secret=load_shared_secret())
     if not is_usable(download.get("status")) or not download.get("protein_path"):
         raise MeasurementFailed(f"{pdb_id}: the download failed: {download}")
     if not download.get("ligand_paths"):
@@ -159,7 +160,7 @@ def measure(complex_entry: dict[str, Any], tier_repeats: dict[str, int]) -> dict
         # The crystal geometry is the measurement's reference: never regenerated, never minimised.
         "generate_3d": False,
         "optimize": False,
-    }, timeout=PREPARE_TIMEOUT_S)
+    }, timeout=PREPARE_TIMEOUT_S, secret=load_shared_secret())
     ligand_entry = _one_entry(prepared_ligand, "prepared_ligands", f"{pdb_id}: ligand preparation")
     measured["ligand"] = {**_ligand_facts(ligand_entry),
                           "preparation_version": prepared_ligand.get("preparation_version")}
@@ -167,7 +168,7 @@ def measure(complex_entry: dict[str, Any], tier_repeats: dict[str, int]) -> dict
     prepared_receptor = call_mcp_tool(SERVICES["receptor"], "prepare_proteins", {
         "protein_paths": [download["protein_path"]],
         "output_dir": f"{base}/prepared",
-    }, timeout=PREPARE_TIMEOUT_S)
+    }, timeout=PREPARE_TIMEOUT_S, secret=load_shared_secret())
     receptor_entry = _one_entry(prepared_receptor, "prepared_proteins", f"{pdb_id}: receptor preparation")
     measured["receptor"] = {**_receptor_facts(receptor_entry),
                             "preparation_version": prepared_receptor.get("preparation_version")}
@@ -191,7 +192,7 @@ def measure(complex_entry: dict[str, Any], tier_repeats: dict[str, int]) -> dict
                 "box_size": complex_entry["box_size"],
                 "docking_algorithm": algorithm,
                 **settings,
-            }, timeout=DOCK_TIMEOUT_S)
+            }, timeout=DOCK_TIMEOUT_S, secret=load_shared_secret())
             elapsed = round(time.monotonic() - started, 1)
             # Deliberately strict: a measurement needs every ligand docked.
             if docked.get("status") != OK or not docked.get("results"):
@@ -204,7 +205,7 @@ def measure(complex_entry: dict[str, Any], tier_repeats: dict[str, int]) -> dict
                 "pose_results": docked["results"],
                 "output_dir": f"{out}/poses",
                 "formats": ["sdf"],
-            }, timeout=PREPARE_TIMEOUT_S)
+            }, timeout=PREPARE_TIMEOUT_S, secret=load_shared_secret())
             converted = _one_entry(poses, "converted", f"{pdb_id}/{algorithm}: pose conversion")
             pose_methods.append(str(converted.get("conversion_method")))
 

@@ -8,6 +8,7 @@ This example shows how to:
 import json
 import requests
 
+from common.config import load_shared_secret
 from common.mcp_client import call_mcp_tool
 
 # Server URLs
@@ -17,7 +18,7 @@ LIGAND_SERVER = "http://localhost:8002/mcp"
 def call_mcp(server_url, tool_name, arguments):
     """Helper function to call an MCP tool."""
     try:
-        result = call_mcp_tool(server_url, tool_name, arguments)
+        result = call_mcp_tool(server_url, tool_name, arguments, secret=load_shared_secret())
     except Exception as exc:
         print(f"Error: {exc}")
         return None

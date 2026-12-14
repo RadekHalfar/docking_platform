@@ -199,7 +199,7 @@ class MCPServer(ABC):
             return self._handle_tools_list(request_id), 200
         return self._handle_tool_call(request_id, params), 200
 
-    def _handle_tools_list(self, request_id: str) -> Dict[str, Any]:
+    def _handle_tools_list(self, request_id: Any) -> Dict[str, Any]:
         """Handle tools/list request."""
         tools = [tool.to_definition().model_dump() for tool in self.tools.values()]
         return {
@@ -210,7 +210,7 @@ class MCPServer(ABC):
             }
         }
     
-    def _handle_tool_call(self, request_id: str, params: Dict[str, Any]) -> Dict[str, Any]:
+    def _handle_tool_call(self, request_id: Any, params: Dict[str, Any]) -> Dict[str, Any]:
         """Handle tool_call request."""
         tool_name = params.get('name')
         arguments = params.get('arguments', {})
@@ -232,7 +232,7 @@ class MCPServer(ABC):
         # Validate arguments
         valid, error_msg = tool.validate_arguments(arguments)
         if not valid:
-            return self._error_response(request_id, Codes.INVALID_PARAMS, error_msg)
+            return self._error_response(request_id, Codes.INVALID_PARAMS, error_msg or "Invalid params")
         
         # Execute tool off-thread so a call that hangs past tool_timeout_seconds
         # can be answered instead of leaving the client waiting indefinitely.
@@ -275,7 +275,7 @@ class MCPServer(ABC):
             self.logger.error(f"on_timeout hook of '{tool.name}' failed: {exc}", exc_info=True)
             return False
 
-    def _error_response(self, request_id: Optional[str], code: int, message: str) -> Dict[str, Any]:
+    def _error_response(self, request_id: Any, code: int, message: str) -> Dict[str, Any]:
         """Create JSON-RPC error response."""
         return {
             "jsonrpc": "2.0",

@@ -1,0 +1,10 @@
+{
+  "converted": [],
+  "errors": [
+    {
+      "ligand_id": "MK1",
+      "error": "the pose file /app/orchestrator_output/job_20261214_120000_s14ex1/docking_results/MK1_out.pdbqt does not exist"
+    }
+  ],
+  "status": "failed"
+}

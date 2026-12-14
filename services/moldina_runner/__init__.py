@@ -666,6 +666,20 @@ class MoldinaRunner:
 
         return _run_cancellable(wsl_cmd, stop_check, timeout=timeout)
     
+    def _run_process(
+        self, cmd: List[str], stop_check: Callable[[], bool]
+    ) -> Optional[_ProcessResult]:
+        """Run one Moldina command line: through WSL on Windows, directly on Linux.
+
+        Returns the finished process, or None when *stop_check* stopped it; raises
+        ``subprocess.TimeoutExpired`` after an hour, and OSError or SubprocessError when the
+        process cannot run.
+        """
+        if self.is_windows:
+            command = ' '.join([shlex.quote(arg) for arg in cmd])
+            return self._run_wsl_command(['bash', '-lc', command], stop_check=stop_check)
+        return _run_cancellable(cmd, stop_check, timeout=3600)
+
     def _dock_unit(
         self,
         unit: _DockUnit,
@@ -715,13 +729,7 @@ class MoldinaRunner:
         # subprocess failure fails this unit only. Anything else propagates
         # and ends the whole run ``failed``.
         try:
-            if self.is_windows:
-                moldina_cmd_str = ' '.join([shlex.quote(arg) for arg in moldina_cmd])
-                result = self._run_wsl_command(
-                    ['bash', '-lc', moldina_cmd_str], stop_check=stop_check
-                )
-            else:
-                result = _run_cancellable(moldina_cmd, stop_check, timeout=3600)
+            result = self._run_process(moldina_cmd, stop_check)
         except subprocess.TimeoutExpired:
             logger.error(f"Moldina timed out for {ligand_id} (>1 hour)")
             progress.finish(ligand_id, failed=True)

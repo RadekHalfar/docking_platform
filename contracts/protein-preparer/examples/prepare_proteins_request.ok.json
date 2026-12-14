@@ -1,0 +1,11 @@
+{
+  "protein_paths": [
+    "/app/orchestrator_output/job_20261214_120000_s14ex1/downloads/1HSG.pdb"
+  ],
+  "output_dir": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared",
+  "ph": 7.4,
+  "add_hydrogens": true,
+  "remove_waters": true,
+  "remove_heteroatoms": false,
+  "keep_residues": []
+}

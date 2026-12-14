@@ -1,0 +1,321 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docking-platform.local/contracts/moldina-runner.v1.schema.json",
+  "title": "moldina-runner Tools",
+  "description": "The moldina-runner service's Tool: its result is `$defs.run_docking` and its arguments `$defs.run_docking_request`.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/run_docking"
+    },
+    {
+      "$ref": "#/$defs/run_docking_request"
+    }
+  ],
+  "$defs": {
+    "run_docking": {
+      "type": "object",
+      "description": "One docking run: a result entry per docked unit (a ligand, or a co-docked assembly), best affinity first.",
+      "required": [
+        "status",
+        "stopped",
+        "run_id",
+        "docking_algorithm",
+        "co_dock",
+        "workers",
+        "skipped",
+        "receptor",
+        "total",
+        "successful",
+        "failed",
+        "errors",
+        "failed_ligands",
+        "results",
+        "config_file",
+        "parameters_file",
+        "progress_file",
+        "output_dir"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "partial",
+            "stopped"
+          ],
+          "description": "`ok`: every unit docked (or none was asked for). `partial`: some failed, each in `failed_ligands`. `stopped`: a stop request ended the run; `skipped` counts the units never docked. A run in which every unit failed raises instead (-32000)."
+        },
+        "stopped": {
+          "type": "boolean"
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "docking_algorithm": {
+          "enum": [
+            "moldina",
+            "vina"
+          ]
+        },
+        "co_dock": {
+          "type": "boolean"
+        },
+        "workers": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "successful": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "receptor": {
+          "type": "string"
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "`<unit id>: <reason>`"
+          }
+        },
+        "failed_ligands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/failedUnit"
+          }
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dockedUnit"
+          }
+        },
+        "config_file": {
+          "type": "string"
+        },
+        "parameters_file": {
+          "type": "string"
+        },
+        "progress_file": {
+          "type": "string"
+        },
+        "output_dir": {
+          "type": "string"
+        }
+      }
+    },
+    "dockedUnit": {
+      "type": "object",
+      "required": [
+        "ligand_id",
+        "co_dock",
+        "affinity_scope",
+        "output_path",
+        "log_path",
+        "best_affinity",
+        "modes",
+        "num_modes_found",
+        "checksum"
+      ],
+      "properties": {
+        "ligand_id": {
+          "type": "string"
+        },
+        "ligand_path": {
+          "type": "string",
+          "description": "A single ligand's input."
+        },
+        "ligand_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ligand_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "co_dock": {
+          "type": "boolean"
+        },
+        "affinity_scope": {
+          "enum": [
+            "ligand",
+            "assembly"
+          ]
+        },
+        "output_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Multi-model docked-pose PDBQT."
+        },
+        "log_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "best_affinity": {
+          "type": "number",
+          "description": "kcal/mol, the first mode's."
+        },
+        "modes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "mode",
+              "affinity",
+              "rmsd_lb",
+              "rmsd_ub"
+            ],
+            "properties": {
+              "mode": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "affinity": {
+                "type": "number"
+              },
+              "rmsd_lb": {
+                "type": "number"
+              },
+              "rmsd_ub": {
+                "type": "number"
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "num_modes_found": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "checksum": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      }
+    },
+    "failedUnit": {
+      "type": "object",
+      "required": [
+        "ligand_id",
+        "error"
+      ],
+      "properties": {
+        "ligand_id": {
+          "type": "string"
+        },
+        "ligand_path": {
+          "type": "string"
+        },
+        "ligand_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ligand_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "error": {
+          "type": "string"
+        }
+      }
+    },
+    "run_docking_request": {
+      "type": "object",
+      "description": "The Tool's `arguments`; the envelope refuses any other name (-32602).",
+      "required": [
+        "receptor_path",
+        "ligand_paths",
+        "output_dir",
+        "center",
+        "box_size"
+      ],
+      "properties": {
+        "receptor_path": {
+          "type": "string"
+        },
+        "ligand_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "output_dir": {
+          "type": "string"
+        },
+        "center": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "box_size": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "cpu": {
+          "type": "number"
+        },
+        "population": {
+          "type": "number"
+        },
+        "exhaustiveness": {
+          "type": "number"
+        },
+        "num_modes": {
+          "type": "number"
+        },
+        "energy_range": {
+          "type": "number"
+        },
+        "parallel": {
+          "type": "boolean"
+        },
+        "max_workers": {
+          "type": "number"
+        },
+        "docking_algorithm": {
+          "enum": [
+            "moldina",
+            "vina"
+          ]
+        },
+        "co_dock": {
+          "type": "boolean"
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -135,7 +135,7 @@ def test_download_structures_skips_invalid_ligand_id_without_crashing_batch(
             save_dir=str(tmp_path / "mixed"),
         )
 
-    assert result["status"] == "ok"
+    assert result["status"] == "partial"  # a ligand was lost
     assert len(result["ligand_paths"]) == 1
     assert result["ligand_paths"][0].endswith("ATP.sdf")
     assert result["failed_ligands"] == [
@@ -253,7 +253,7 @@ def test_download_structures_partial_ligand_failure(downloader, tmp_path, sample
         )
         
         # Protein should succeed
-        assert result["status"] == "ok"
+        assert result["status"] == "partial"  # a ligand was lost
         assert os.path.exists(result["protein_path"])
         
         # Only one ligand should be downloaded; the other is reported
@@ -463,7 +463,7 @@ def test_download_structures_with_every_ligand_failing_returns_no_ligands(downlo
             protein_id=None, ligand_ids=["ATP", "HEM"], save_dir=str(save_dir)
         )
 
-    assert result["status"] == "ok"
+    assert result["status"] == "failed"  # nothing arrived
     assert result["ligand_paths"] == []
     assert result["protein_path"] is None
     hint = "; name resolution is off (enable_name_resolution or search_ligands)"
@@ -670,3 +670,84 @@ def test_search_ligands_returns_at_most_max_results_fresh_and_cached(downloader)
 
     assert [c["component_id"] for c in fresh] == ["L0", "L1", "L2"]
     assert cached == fresh
+
+
+class _RecordingHttp:
+    """A `requests`-shaped client answering every GET with *body* and every search with *hits*."""
+
+    def __init__(self, body: bytes, hits: list):
+        self.body, self.hits, self.calls = body, hits, []
+
+    @staticmethod
+    def _response(url: str, status: int, content: bytes) -> requests.Response:
+        response = requests.Response()
+        response.status_code, response._content, response.url = status, content, url
+        return response
+
+    def get(self, url, timeout=None):
+        self.calls.append(("get", url))
+        return self._response(url, 200, self.body)
+
+    def post(self, url, json=None, timeout=None):
+        self.calls.append(("post", url))
+        return self._response(url, 200, __import__("json").dumps({"result_set": self.hits}).encode())
+
+
+class TestGivenHttpClient:
+    """An `http=` client carries every request; the module's `requests` is not touched."""
+
+    def test_search_goes_through_the_given_client(self, tmp_path):
+        http = _RecordingHttp(b"", [{"identifier": "mk1", "score": 0.9}])
+        found = RCSBDownloader(cache_dir=str(tmp_path), http=http).search_ligands("indinavir")
+
+        assert found == [{"component_id": "MK1", "name": "MK1", "score": 0.9}]
+        assert http.calls == [("post", RCSBDownloader.SEARCH_URL)]
+
+    def test_download_goes_through_the_given_client(self, tmp_path, sample_pdb_content):
+        http = _RecordingHttp(sample_pdb_content, [])
+        with patch("services.rcsb_downloader.requests.get", side_effect=AssertionError("module used")):
+            result = RCSBDownloader(cache_dir=str(tmp_path / "c"), http=http).download_structures(
+                protein_id="1abc", save_dir=str(tmp_path / "d"))
+
+        assert result["status"] == "ok", result
+        assert http.calls == [("get", f"{RCSBDownloader.BASE_URL}/1ABC.pdb")]
+        assert open(result["protein_path"], "rb").read() == sample_pdb_content
+
+
+class _OnlyKnown(_RecordingHttp):
+    """Serves *body* for URLs ending in one of *known*; 404 for the rest."""
+
+    def __init__(self, body: bytes, known: tuple):
+        super().__init__(body, [])
+        self.known = known
+
+    def get(self, url, timeout=None):
+        self.calls.append(("get", url))
+        found = url.endswith(self.known)
+        return self._response(url, 200 if found else 404, self.body if found else b"Not Found")
+
+
+class TestDownloadStatus:
+    """`status` says whether the call delivered what it was asked for: `ok` when it did,
+    `partial` when a ligand was lost but something arrived, `failed` when nothing did."""
+
+    @pytest.mark.parametrize("protein_id, ligand_ids, known, expected", [
+        ("1ABC", ["ATP"], ("1ABC.pdb", "ATP_ideal.sdf"), "ok"),
+        ("1ABC", ["ATP", "ZZZ"], ("1ABC.pdb", "ATP_ideal.sdf"), "partial"),
+        ("1ABC", ["ZZZ"], ("1ABC.pdb",), "partial"),
+        (None, ["ATP", "ZZZ"], ("ATP_ideal.sdf",), "partial"),
+        (None, ["ZZZ"], (), "failed"),
+        (None, ["ZZZ", "YYY"], (), "failed"),
+    ])
+    def test_status_follows_what_arrived(self, tmp_path, sample_pdb_content, sample_sdf_content,
+                                         protein_id, ligand_ids, known, expected):
+        body = sample_sdf_content if protein_id is None else sample_pdb_content
+        http = _OnlyKnown(body, known)
+        downloader = RCSBDownloader(cache_dir=str(tmp_path / "c"), http=http)
+        with patch("services.rcsb_downloader.validate_structure_body"):
+            result = downloader.download_structures(protein_id=protein_id, ligand_ids=ligand_ids,
+                                                    save_dir=str(tmp_path / "d"))
+
+        assert result["status"] == expected, result
+        meta = json.loads(next((tmp_path / "d").glob("*_download_meta.json")).read_text())
+        assert meta["status"] == expected

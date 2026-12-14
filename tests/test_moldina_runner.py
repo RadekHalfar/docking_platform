@@ -26,6 +26,7 @@ from services.moldina_runner import (
     _clamp_docking_params,
     _detect_effective_cpu_count,
     _DockUnit,
+    _ProcessResult,
 )
 
 
@@ -1711,3 +1712,32 @@ class TestCoDock:
 
         assert result["status"] == "stopped" and result["skipped"] == 1 and result["total"] == 1
         mock_subprocess.Popen.assert_not_called()
+
+
+class TestProcessSeam:
+    """Every Moldina invocation goes through `_run_process(cmd, stop_check)`, so a runner whose
+    process step is replaced docks without the binary."""
+
+    def test_docking_runs_each_command_through_run_process(self, temp_dir, mock_platform_linux):
+        commands = []
+
+        class ScriptedRunner(MoldinaRunner):
+            def _run_process(self, cmd, stop_check):
+                commands.append(cmd)
+                Path(cmd[cmd.index("--out") + 1]).write_text(POSE_PDBQT)
+                return _ProcessResult(0, MODE_TABLE, "")
+
+        with patch.object(MoldinaRunner, '_find_moldina_executable', return_value='/usr/bin/Moldina'):
+            runner = ScriptedRunner(cache_dir=temp_dir)
+        for name in ("receptor.pdbqt", "lig.pdbqt"):
+            Path(temp_dir, name).touch()
+
+        with patch('services.moldina_runner.subprocess.Popen', side_effect=AssertionError("Popen used")):
+            result = runner.run_moldina_docking(
+                receptor_path=os.path.join(temp_dir, "receptor.pdbqt"),
+                ligand_paths=[os.path.join(temp_dir, "lig.pdbqt")],
+                output_dir=os.path.join(temp_dir, "out"), center=(0, 0, 0), box_size=(20, 20, 20))
+
+        assert [cmd[0] for cmd in commands] == ['/usr/bin/Moldina']
+        assert result["status"] == "ok", result
+        assert result["results"][0]["best_affinity"] == -6.1

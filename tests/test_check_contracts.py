@@ -95,3 +95,34 @@ def test_help_prints_the_usage_and_validates_nothing(capsys):
 def test_an_unknown_option_is_a_usage_error(capsys):
     assert check_contracts.main(["--strict"]) == 2
     assert "usage" in capsys.readouterr().err.lower()
+
+
+DEFS = {"$schema": DRAFT,
+        "$defs": {"alpha": {"type": "object", "required": ["a"], "properties": {"a": {"type": "integer"}}},
+                  "beta": {"type": "object", "required": ["b"], "properties": {"b": {"type": "string"}}}},
+        "anyOf": [{"$ref": "#/$defs/alpha"}, {"$ref": "#/$defs/beta"}]}
+
+
+def test_an_example_named_after_a_definition_is_checked_against_that_definition(tmp_path):
+    _put(tmp_path, "contracts/c/c.v1.schema.json", DEFS)
+    _put(tmp_path, "contracts/c/examples/alpha.ok.json", {"a": 1})
+    _put(tmp_path, "contracts/c/examples/alpha.wrong.json", {"b": "valid for beta only"})
+
+    assert check_contracts.check(tmp_path) == ["contracts/c/examples/alpha.wrong.json: /: 'a' is a required property"]
+
+
+def test_a_consumer_copy_named_after_a_definition_is_checked_against_it(tmp_path):
+    _put(tmp_path, "contracts/c/c.v1.schema.json", DEFS)
+    _put(tmp_path, "contracts/c/examples/beta.ok.json", {"b": "x"})
+    _put(tmp_path, "tests/fixtures/contracts/c/PINNED_VERSION", "1")
+    _put(tmp_path, "tests/fixtures/contracts/c/beta.copy.json", {"a": 1})
+
+    assert check_contracts.check(tmp_path) == [
+        "tests/fixtures/contracts/c/beta.copy.json: /: 'b' is a required property"]
+
+
+def test_an_example_whose_name_is_no_definition_is_checked_against_the_whole_schema(tmp_path):
+    _put(tmp_path, "contracts/c/c.v1.schema.json", DEFS)
+    _put(tmp_path, "contracts/c/examples/other.json", {"b": "x"})
+
+    assert check_contracts.check(tmp_path) == []

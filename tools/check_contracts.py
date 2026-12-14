@@ -10,6 +10,8 @@ Layout (docs/contracts/_template.md):
 
 Exit 0 when everything is valid; otherwise 1, with one line per failure:
     <file>: <json pointer>: <message>
+An example or copy named `<def>.<case>.json`, where `<def>` is a key of the schema's `$defs`, is
+checked against that definition; any other name, against the whole schema.
 A ROOT with no contracts/ folder, and a schema with no producer example, are failures.
 --help prints this text; any other option is a usage error (exit 2).
 """
@@ -49,12 +51,21 @@ def _schemas(folder: Path) -> dict[int, Path]:
     return found
 
 
+def _validator_for(doc_path: Path, schema: dict) -> Draft202012Validator:
+    """The whole *schema*, or the `$defs` entry the file's name (`<def>.<case>.json`) names."""
+    definition = doc_path.name.split(".")[0]
+    if definition not in schema.get("$defs", {}):
+        return Draft202012Validator(schema)
+    kept = {key: schema[key] for key in ("$schema", "$id", "$defs") if key in schema}
+    return Draft202012Validator({**kept, "$ref": f"#/$defs/{definition}"})
+
+
 def _validate(documents: list[Path], schema: dict, root: Path, failures: list[str]) -> None:
-    validator = Draft202012Validator(schema)
     for doc_path in sorted(documents):
         document = _load(doc_path, root, failures)
         if document is None:
             continue
+        validator = _validator_for(doc_path, schema)
         rel = doc_path.relative_to(root).as_posix()
         for error in sorted(validator.iter_errors(document), key=lambda e: list(e.absolute_path)):
             failures.append(f"{rel}: {_pointer(error.absolute_path)}: {error.message}")

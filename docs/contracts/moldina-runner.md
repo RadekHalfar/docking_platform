@@ -2,13 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.1.0 |
-| Status | draft (result fields; Stage 14 assembles the full tool contract) |
+| Version | 1.2.0 |
+| Status | active |
 | Producer (owner) | `services/moldina_runner` |
 | Consumers | `services/llm_orchestrator`, the GUI's progress view and Stop button (`ui/core/results_view`, `ui/orchestrator_bridge`), `benchmark_docking.py`, the pose converter in `ligand-preparer`, the redocking validation tier (`tools/redocking_run.py`) |
-| Format | JSON (the tool result) and files in the job's docking folder |
-| Machine-readable definition | none yet — Stage 14 writes `contracts/moldina-runner/` |
-| Examples | the real example below; Stage 14 moves it to `contracts/moldina-runner/examples/` |
+| Format | JSON Schema 2020-12 (the Tool's arguments and result); files in the job's docking folder |
+| Machine-readable definition | `contracts/moldina-runner/moldina-runner.v1.schema.json`: `$defs.run_docking` is the result, `$defs.run_docking_request` the arguments |
+| Examples | `contracts/moldina-runner/examples/` (`<definition>.<case>.json`) |
 
 ## Purpose
 Docks prepared **Ligands** against a prepared **Receptor** inside a **Docking box**, with the
@@ -17,9 +17,11 @@ Docks prepared **Ligands** against a prepared **Receptor** inside a **Docking bo
 needs live progress and a way to stop the run; every reader needs to know which **Docking
 box** produced which result.
 
-This page covers the `run_docking` result fields and the per-run files the run writes.
-Stage 14 assembles the full tool contract (request schema, the JSON-RPC envelope, error
-codes) from this and its siblings.
+This page covers the `run_docking` Tool (its arguments and result) and the per-run files the
+run writes. The JSON-RPC envelope around it, with the error codes, is
+[mcp-envelope](mcp-envelope.md); the Job folder the files live in is [job-folder](job-folder.md).
+`tools/list` declares the result's top-level fields in the Tool's `returns` map, the same names
+as the schema's.
 
 ## Operations or messages
 | Name | Direction | Request / payload | Response | Errors |
@@ -160,12 +162,15 @@ refused. It holds no credentials and makes no outbound calls. Path confinement o
   finished.
 - A terminal progress state is **required**: a run never leaves its progress file at
   `running` while the process lives.
-- Stage 14 adds the schema and pinned consumer copies (`tests/fixtures/contracts/`), checked
-  by `tools/check_contracts.py`.
+- The schema and its examples are checked by `tools/check_contracts.py` (each example against
+  the definition its name names); the producer is checked against them by
+  `tests/contract/14/`, and its `tools/list` `returns` map names exactly the schema's result
+  fields.
 
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.2.0 | 2026-12-14 | Active (Stage 14). The schema (arguments and result) and examples; `tools/list` declares the result's fields in a `returns` map | — |
 | 1.1.0 | 2026-12-09 | Additive: the optional request field `co_dock`; the result's top-level `co_dock` and each entry's `co_dock` and `affinity_scope`; an assembly entry's `ligand_ids` and `ligand_paths`; the assembly id as a file stem; two new `-32000` refusals (the cap and the time budget) | — |
 | 1.0.0 | 2026-12-03 | Result fields written. Adds `run_id`, `failed_ligands`, `progress_file` and `status: "partial"`; per-run files carry the run id and `current_docking_run.json` points at the current run; progress gains `run_id`, `failed`, `error` and the terminal states `completed`/`failed` (replacing `done`); "no poses produced" is a failure | — |
 

@@ -2,13 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.0.0 |
-| Status | draft (result fields; Stage 14 assembles the full tool contract) |
+| Version | 1.1.0 |
+| Status | active |
 | Producer (owner) | `services/rcsb_downloader` |
 | Consumers | `services/llm_orchestrator` (`download_structures`), the CLI's ligand search in `nlp_orchestrator.py` (`search_ligands`) |
-| Format | JSON (the tool results) and the downloaded structure files |
-| Machine-readable definition | none yet — Stage 14 writes `contracts/rcsb-downloader/` |
-| Examples | the real example below; Stage 14 moves it to `contracts/rcsb-downloader/examples/` |
+| Format | JSON Schema 2020-12 (the Tools' arguments and results); the downloaded structure files |
+| Machine-readable definition | `contracts/rcsb-downloader/rcsb-downloader.v1.schema.json`: `$defs.<tool>` is a Tool's result, `$defs.<tool>_request` its arguments |
+| Examples | `contracts/rcsb-downloader/examples/` (`<definition>.<case>.json`) |
 
 ## Purpose
 Fetches a **Receptor** structure by **PDB ID** and **Ligand** structures by RCSB chemical
@@ -16,8 +16,9 @@ component id (or by name) from the RCSB, so the preparers have whole files to wo
 orchestrator needs each requested ligand's file or the reason it has none, and needs to know
 when a name was turned into a component id on its behalf.
 
-This page covers the `download_structures` and `search_ligands` result fields and the rule
-for what counts as a downloaded file. Stage 14 assembles the full tool contract.
+This page covers both Tools (`download_structures` and `search_ligands`): their arguments,
+their results, and the rule for what counts as a downloaded file. `tools/list` declares each
+result's top-level fields in the Tool's `returns` map, the same names as the schema's.
 
 ## Operations or messages
 | Name | Direction | Request / payload | Response | Errors |
@@ -33,7 +34,7 @@ for what counts as a downloaded file. Stage 14 assembles the full tool contract.
 | `sources`, `checksums` | object | the URL and MD5 of the protein and of each ligand |
 | `failed_ligands` | array | one `{ligand_id, error}` per ligand that could not be downloaded; always present |
 | `name_resolutions` | array | one `{query, component_id, via}` per ligand name resolved through the RCSB search; always present, `[]` when none |
-| `status` | `"ok"` | the call completed; per-ligand failures are in `failed_ligands` |
+| `status` | `"ok"`, `"partial"`, `"failed"` | `ok`: every requested file arrived; `partial`: a ligand was lost (named in `failed_ligands`) but something arrived; `failed`: nothing arrived |
 
 `via` is `"search"` for a name that does not look like a component id and was resolved
 before downloading, and `"search_after_not_found"` for an id-shaped token (1–4
@@ -97,12 +98,15 @@ authentication of the caller is the envelope's, from Stage 13.
 - Removal, rename or changed meaning: major version, with a deprecation window agreed with
   every consumer.
 - `failed_ligands` and `name_resolutions` are **required** result fields.
-- Stage 14 adds the schema and pinned consumer copies (`tests/fixtures/contracts/`), checked
-  by `tools/check_contracts.py`.
+- The schema and its examples are checked by `tools/check_contracts.py` (each example against
+  the definition its name names); the producer is checked against them by
+  `tests/contract/14/`, and its `tools/list` `returns` map names exactly the schema's result
+  fields.
 
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.1.0 | 2026-12-14 | Active (Stage 14). The schema (both Tools' arguments and results) and examples; `status` says whether the call delivered what it was asked for (`partial`, `failed`) instead of always `ok`, a change made while the contract was a draft; the orchestrator, its one reader, the one reader of `download_structures`, reads all three through `step_outcome` | — |
 | 1.0.0 | 2026-12-03 | Result fields written. Adds `name_resolutions`; an empty, HTML or truncated body is a download failure and is never cached; `max_results` is coerced before the cache | — |
 
 ## One real example

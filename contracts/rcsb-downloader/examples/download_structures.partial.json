@@ -1,0 +1,26 @@
+{
+  "protein_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/downloads/1HSG.pdb",
+  "ligand_paths": [
+    "/app/orchestrator_output/job_20261214_120000_s14ex1/downloads/MK1.sdf"
+  ],
+  "sources": {
+    "protein": "https://files.rcsb.org/download/1HSG.pdb",
+    "ligands": [
+      "https://files.rcsb.org/ligands/view/MK1_ideal.sdf"
+    ]
+  },
+  "checksums": {
+    "protein": "1f2b6c7d0e3a4b5c6d7e8f9a0b1c2d3e",
+    "ligands": [
+      "9a8b7c6d5e4f30211a2b3c4d5e6f7a8b"
+    ]
+  },
+  "failed_ligands": [
+    {
+      "ligand_id": "ZZZ",
+      "error": "Ligand ZZZ not found on RCSB; name resolution is off (enable_name_resolution or search_ligands)"
+    }
+  ],
+  "name_resolutions": [],
+  "status": "partial"
+}

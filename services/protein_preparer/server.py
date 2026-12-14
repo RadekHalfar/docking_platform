@@ -24,8 +24,13 @@ class ProteinPreparerServer(MCPServer):
     """MCP Server for protein preparation."""
     
     def __init__(self, port: int = 8003, host: str = "0.0.0.0", cache_dir: str = "./cache",
-                 *, settings: ServerSettings, shared_secret: str):
+                 *, settings: ServerSettings, shared_secret: str,
+                 preparer: Optional[ProteinPreparer] = None):
+        """*preparer* serves the Tools; by default a `ProteinPreparer` (which needs RDKit)."""
         super().__init__("protein_preparer", port, host, settings=settings, shared_secret=shared_secret)
+        if preparer is not None:
+            self.preparer = preparer
+            return
         try:
             self.preparer = ProteinPreparer(cache_dir=cache_dir)
         except RuntimeError as e:
@@ -70,23 +75,34 @@ class ProteinPreparerServer(MCPServer):
                 ("remove_heteroatoms", "boolean", "Remove all heteroatoms/ligands (default: false). Non-standard residues are dropped either way: the receptor path has no parameters for them, and the result lists them in dropped_residues"),
                 ("keep_residues", "array", "Residue names to keep (e.g., ['HEM', 'NAD']). Not honoured by the receptor path, which drops every non-standard residue; the result warns when a request could not be kept"),
             ]),
+            # The batch's fields; `prepared_proteins` shows one prepared receptor's fields.
             returns={
                 "status": "string",
-                "prepared_proteins": "array",
-                "errors": "array",
+                "prepared_proteins": [{
+                    "id": "string",
+                    "input_path": "string",
+                    "pdb_path": "string",
+                    "pdbqt_path": "string",
+                    "checksum": "string",
+                    "charges": "string",
+                    "ph_applied": "boolean",
+                    "ph_method": "string",
+                    "conversion_method": "string",
+                    "dropped_residues": "array",
+                    "preparation_version": "number",
+                    "fallback_reason": "string",
+                    "warnings": "array",
+                    "tool_versions": "object",
+                    "initial_atoms": "number",
+                    "final_atoms": "number",
+                    "atoms_removed": "number",
+                    "preparation_params": "object",
+                }],
+                "errors": [{"protein": "string", "error": "string"}],
                 "successful": "number",
                 "failed": "number",
                 "total": "number",
                 "preparation_version": "number",
-                # Per prepared receptor (each entry of prepared_proteins), listed flat as the
-                # ligand tool lists its own; the fields above are the batch's.
-                "charges": "string",
-                "ph_applied": "boolean",
-                "ph_method": "string",
-                "conversion_method": "string",
-                "dropped_residues": "array",
-                "warnings": "array",
-                "tool_versions": "object",
             },
         )
 

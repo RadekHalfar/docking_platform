@@ -19,6 +19,7 @@ from common.utils import (
     ensure_directory, compute_file_checksum,
     validate_pdb_id, sanitize_filename
 )
+from common.batch_status import batch_status
 from common.file_io import atomic_write_bytes, atomic_write_json
 
 logger = logging.getLogger(__name__)
@@ -102,17 +103,25 @@ class RCSBDownloader:
     LIGAND_URL = "https://files.rcsb.org/ligands/view"
     SEARCH_URL = os.getenv("RCSB_SEARCH_URL", "https://search.rcsb.org/rcsbsearch/v2/query")
     
-    def __init__(self, cache_dir: Optional[str] = None):
+    def __init__(self, cache_dir: Optional[str] = None, *, http: Any = None):
         """
         Initialize the RCSB downloader.
         
         Args:
             cache_dir: Directory to cache downloaded files
+            http: The HTTP client every request goes through, with `requests`' `get` and
+                `post`; by default the `requests` module itself, looked up at each call
         """
         self.cache_dir = cache_dir
+        self._http = http
         self._ligand_name_cache: Dict[str, List[Dict[str, Any]]] = {}
         if cache_dir:
             ensure_directory(cache_dir)
+
+    @property
+    def _web(self) -> Any:
+        """The HTTP client: the one given, else the `requests` module."""
+        return requests if self._http is None else self._http
 
     @staticmethod
     def _is_probable_chem_comp_id(value: str) -> bool:
@@ -171,7 +180,7 @@ class RCSBDownloader:
         last_error: Optional[str] = None
         for payload in payload_candidates:
             try:
-                response = requests.post(self.SEARCH_URL, json=payload, timeout=30)
+                response = self._web.post(self.SEARCH_URL, json=payload, timeout=30)
                 response.raise_for_status()
                 # RCSB answers "no hits" with 204 and an empty body, not JSON.
                 if response.status_code == 204 or not response.content.strip():
@@ -290,7 +299,7 @@ class RCSBDownloader:
         InvalidStructureBody when the body is not a whole file.
         """
         try:
-            response = requests.get(url, timeout=30)
+            response = self._web.get(url, timeout=30)
             response.raise_for_status()
         except requests.RequestException as e:
             status = getattr(getattr(e, "response", None), "status_code", None)
@@ -549,7 +558,8 @@ class RCSBDownloader:
             },
             "failed_ligands": failed_ligands,
             "name_resolutions": name_resolutions,
-            "status": "ok"
+            # Every file that arrived is delivered; every lost ligand is an error.
+            "status": batch_status([r for r in (protein_result, *ligand_results) if r], failed_ligands),
         }
 
         # Save metadata

@@ -1,0 +1,260 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docking-platform.local/contracts/rcsb-downloader.v1.schema.json",
+  "title": "rcsb-downloader Tools",
+  "description": "The rcsb-downloader service's two Tools: each Tool's result is `$defs.<tool>` and its arguments `$defs.<tool>_request`.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/search_ligands"
+    },
+    {
+      "$ref": "#/$defs/search_ligands_request"
+    },
+    {
+      "$ref": "#/$defs/download_structures"
+    },
+    {
+      "$ref": "#/$defs/download_structures_request"
+    }
+  ],
+  "$defs": {
+    "search_ligands": {
+      "type": "object",
+      "description": "Ranked chemical-component candidates for a ligand name.",
+      "required": [
+        "query",
+        "candidates"
+      ],
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "The search text as received (trimmed by the search only)."
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/candidate"
+          }
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "required": [
+        "component_id",
+        "name",
+        "score"
+      ],
+      "properties": {
+        "component_id": {
+          "type": "string",
+          "description": "RCSB chemical component id, upper case."
+        },
+        "name": {
+          "type": "string",
+          "description": "Today the component id again; RCSB's search returns no name."
+        },
+        "score": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "RCSB's relevance score, best first."
+        }
+      }
+    },
+    "search_ligands_request": {
+      "type": "object",
+      "description": "The Tool's `arguments`; the envelope refuses any other name (-32602).",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Ligand search text, e.g. 'adenosine triphosphate'."
+        },
+        "max_results": {
+          "type": "number",
+          "description": "Most candidates returned (default 10, clamped to 1-50)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "download_structures": {
+      "type": "object",
+      "description": "The files one call fetched into `save_dir`, and what it could not fetch.",
+      "required": [
+        "protein_path",
+        "ligand_paths",
+        "sources",
+        "checksums",
+        "failed_ligands",
+        "name_resolutions",
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "partial",
+            "failed"
+          ],
+          "description": "`ok`: every requested file arrived. `partial`: a ligand was lost (named in `failed_ligands`) but something arrived. `failed`: nothing arrived."
+        },
+        "protein_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The protein file, or null when no protein_id was given."
+        },
+        "ligand_paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "sources": {
+          "type": "object",
+          "required": [
+            "protein",
+            "ligands"
+          ],
+          "properties": {
+            "protein": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ligands": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "checksums": {
+          "type": "object",
+          "required": [
+            "protein",
+            "ligands"
+          ],
+          "properties": {
+            "protein": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{32}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ligands": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              }
+            }
+          }
+        },
+        "failed_ligands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/failedLigand"
+          }
+        },
+        "name_resolutions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nameResolution"
+          }
+        }
+      }
+    },
+    "failedLigand": {
+      "type": "object",
+      "required": [
+        "ligand_id",
+        "error"
+      ],
+      "properties": {
+        "ligand_id": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        }
+      }
+    },
+    "nameResolution": {
+      "type": "object",
+      "required": [
+        "query",
+        "component_id",
+        "via"
+      ],
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "component_id": {
+          "type": "string"
+        },
+        "via": {
+          "enum": [
+            "search",
+            "search_after_not_found"
+          ]
+        }
+      }
+    },
+    "download_structures_request": {
+      "type": "object",
+      "description": "The Tool's `arguments`; the envelope refuses any other name (-32602).",
+      "required": [],
+      "properties": {
+        "protein_id": {
+          "type": "string",
+          "description": "PDB id (4 characters); omit to skip the protein."
+        },
+        "ligand_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "enable_name_resolution": {
+          "type": "boolean"
+        },
+        "formats": {
+          "type": "object",
+          "properties": {
+            "protein": {
+              "enum": [
+                "pdb",
+                "cif"
+              ]
+            },
+            "ligand": {
+              "enum": [
+                "sdf",
+                "mol"
+              ]
+            }
+          }
+        },
+        "save_dir": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

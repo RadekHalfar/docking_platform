@@ -1,18 +1,18 @@
 {
   "prepared_ligands": [
     {
-      "id": "HEM_ideal",
-      "input_path": "/app/downloads/HEM_ideal.sdf",
-      "pdb_path": "/app/prepared/HEM_ideal_prepared.pdb",
-      "pdbqt_path": "/app/prepared/HEM_ideal.pdbqt",
-      "checksum": "5cdba934487048859b2968d48ea9d072",
-      "rotatable_bonds": 8,
+      "id": "MK1",
+      "input_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/downloads/MK1.sdf",
+      "pdb_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/MK1_prepared.pdb",
+      "pdbqt_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/MK1.pdbqt",
+      "checksum": "3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f",
+      "rotatable_bonds": 12,
       "conversion_method": "meeko",
       "preparation_version": 2,
       "charges": "gasteiger",
       "ph_applied": true,
       "ph_method": "dimorphite-dl",
-      "repairs": ["metal_ligated_charge"],
+      "repairs": [],
       "warnings": [],
       "tool_versions": {
         "rdkit": "2026.09.1",

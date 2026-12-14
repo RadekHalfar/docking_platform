@@ -1,0 +1,14 @@
+{
+  "converted": [
+    {
+      "ligand_id": "MK1",
+      "num_poses": 3,
+      "conversion_method": "meeko",
+      "sdf_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/visualization/MK1_poses.sdf",
+      "pdb_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/visualization/MK1_poses.pdb",
+      "mol2_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/visualization/MK1_poses.mol2"
+    }
+  ],
+  "errors": [],
+  "status": "ok"
+}

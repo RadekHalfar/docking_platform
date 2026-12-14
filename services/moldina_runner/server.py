@@ -30,13 +30,16 @@ class MoldinaRunnerServer(MCPServer):
         *,
         settings: ServerSettings,
         shared_secret: str,
+        runner: MoldinaRunner | None = None,
     ):
+        """*runner* serves the Tool; by default a `MoldinaRunner` built on the first call, from
+        *moldina_path* (or `MOLDINA_PATH`) and *wsl_distro*."""
         super().__init__("moldina_runner", port, host, settings=settings, shared_secret=shared_secret)
         self.cache_dir = cache_dir or os.path.join(os.path.expanduser("~"), ".docking_cache", "moldina")
         self.moldina_path = moldina_path or os.environ.get("MOLDINA_PATH")
         # Prefer explicit arg, then env var, then default Ubuntu
         self.wsl_distro = wsl_distro or os.environ.get("MOLDINA_WSL_DISTRO") or "Ubuntu"
-        self.runner = None
+        self.runner = runner
     
     def setup_tools(self):
         """Register the run_docking tool."""
@@ -140,6 +143,41 @@ class MoldinaRunnerServer(MCPServer):
                 ("co_dock", "boolean", "Dock every path in ligand_paths together in one box, in one invocation; a repeated path is one more copy. One result entry for the assembly, with affinity_scope 'assembly'; parallel and max_workers are ignored; at most MAX_CO_DOCK_LIGANDS ligands (default: false)"),
                 ("run_id", "string", "Docking run id naming this run's per-run files (center_<run_id>.txt, parameters_<run_id>.txt, docking_progress_<run_id>.json, STOP_REQUESTED_<run_id>); 1-64 of [A-Za-z0-9_-], generated when omitted; single-use, since a stop flag is never deleted"),
             ]),
+            # The run's fields; `results` shows one docked unit's fields (a single ligand carries
+            # ligand_path, a co-docked assembly ligand_ids and ligand_paths).
+            returns={
+                "status": "string",
+                "stopped": "boolean",
+                "run_id": "string",
+                "docking_algorithm": "string",
+                "co_dock": "boolean",
+                "workers": "number",
+                "skipped": "number",
+                "receptor": "string",
+                "total": "number",
+                "successful": "number",
+                "failed": "number",
+                "errors": "array",
+                "failed_ligands": [{"ligand_id": "string", "error": "string"}],
+                "results": [{
+                    "ligand_id": "string",
+                    "ligand_path": "string",
+                    "ligand_ids": "array",
+                    "ligand_paths": "array",
+                    "co_dock": "boolean",
+                    "affinity_scope": "string",
+                    "output_path": "string",
+                    "log_path": "string",
+                    "best_affinity": "number",
+                    "modes": [{"mode": "number", "affinity": "number", "rmsd_lb": "number", "rmsd_ub": "number"}],
+                    "num_modes_found": "number",
+                    "checksum": "string",
+                }],
+                "config_file": "string",
+                "parameters_file": "string",
+                "progress_file": "string",
+                "output_dir": "string",
+            },
         )
 
 

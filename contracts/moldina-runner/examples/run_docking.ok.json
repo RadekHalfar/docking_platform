@@ -1,0 +1,52 @@
+{
+  "status": "ok",
+  "stopped": false,
+  "run_id": "5f0c2a9e41d7",
+  "docking_algorithm": "moldina",
+  "co_dock": false,
+  "workers": 1,
+  "skipped": 0,
+  "receptor": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/1HSG.pdbqt",
+  "total": 1,
+  "successful": 1,
+  "failed": 0,
+  "errors": [],
+  "failed_ligands": [],
+  "results": [
+    {
+      "ligand_id": "MK1",
+      "ligand_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/MK1.pdbqt",
+      "co_dock": false,
+      "affinity_scope": "ligand",
+      "output_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/docking_results/MK1_out.pdbqt",
+      "log_path": null,
+      "best_affinity": -10.4,
+      "modes": [
+        {
+          "mode": 1,
+          "affinity": -10.4,
+          "rmsd_lb": 0.0,
+          "rmsd_ub": 0.0
+        },
+        {
+          "mode": 2,
+          "affinity": -9.8,
+          "rmsd_lb": 1.734,
+          "rmsd_ub": 2.519
+        },
+        {
+          "mode": 3,
+          "affinity": -9.5,
+          "rmsd_lb": 2.106,
+          "rmsd_ub": 9.877
+        }
+      ],
+      "num_modes_found": 3,
+      "checksum": "b1a2c3d4e5f60718293a4b5c6d7e8f90"
+    }
+  ],
+  "config_file": "/app/orchestrator_output/job_20261214_120000_s14ex1/docking_results/center_5f0c2a9e41d7.txt",
+  "parameters_file": "/app/orchestrator_output/job_20261214_120000_s14ex1/docking_results/parameters_5f0c2a9e41d7.txt",
+  "progress_file": "/app/orchestrator_output/job_20261214_120000_s14ex1/docking_results/docking_progress_5f0c2a9e41d7.json",
+  "output_dir": "/app/orchestrator_output/job_20261214_120000_s14ex1/docking_results"
+}

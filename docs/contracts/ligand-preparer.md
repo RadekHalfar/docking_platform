@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.0.0 |
+| Version | 1.1.0 |
 | Status | active |
 | Producer (owner) | `services/ligand_preparer` |
 | Consumers | `services/llm_orchestrator`, the Results and Comparison views, the pose viewer, the saved-bundle writer, the redocking validation tier (`tools/redocking_run.py`) |
@@ -18,15 +18,15 @@ provenance, because affinities produced by different preparation pipelines are n
 comparable — and the **Ligand protonation** this service applies decides which molecule was
 docked at all.
 
-This section covers the `prepare_ligands` and `convert_docked_poses` result fields. Stage 14
-assembles the full tool contract (request shape, the JSON-RPC envelope, error codes) from
-this and its siblings.
+This page covers both Tools, `prepare_ligands` and `convert_docked_poses`: their arguments
+and their results. The JSON-RPC envelope around them, with the error codes, is
+[mcp-envelope](mcp-envelope.md).
 
 ## Operations or messages
 | Name | Direction | Request / payload | Response | Errors |
 |---|---|---|---|---|
 | `prepare_ligands` | orchestrator → ligand-preparer | `ligand_paths` (array, required), `output_dir` (string, `./data/prepared`), `ph` (number, 7.4), `add_hydrogens` (bool, true), `generate_3d` (bool, true), `optimize` (bool, true) | the batch object below | per-ligand failures are listed in `errors`; transport errors follow the envelope's JSON-RPC codes |
-| `convert_docked_poses` | orchestrator → ligand-preparer | `pose_results` (array, required), `output_dir` (string, required), `formats` (array of `sdf`/`pdb`/`mol2`) | `{status, converted, errors}`; each `converted` entry is `{ligand_id, num_poses, conversion_method, <format>_path...}`, one `<format>_path` per requested format that was written | a pose file that could not be read is listed in `errors` with its `ligand_id`; no schema yet (Stage 14 assembles it) |
+| `convert_docked_poses` | orchestrator → ligand-preparer | `pose_results` (array, required), `output_dir` (string, required), `formats` (array of `sdf`/`pdb`/`mol2`) | `{status, converted, errors}`; each `converted` entry is `{ligand_id, num_poses, conversion_method, <format>_path...}`, one `<format>_path` per requested format that was written | a pose file that could not be read is listed in `errors` with its `ligand_id`; `status` is `ok`, `partial` (some poses lost) or `failed` (none converted) |
 
 ### Batch result
 | Field | Type | Meaning |
@@ -60,8 +60,7 @@ this and its siblings.
 | `note` | string | present only on `provided`: the file was used as-is |
 | `source_file` / `molecule_index` / `molecule_count` / `sdf_title` | string / integer / integer / string or null | present only when one SDF held several molecules: which file, which record of how many, and its title |
 
-`note` and the four multi-molecule fields are not declared in the v1 schema, which is open, so
-results carrying them validate. Declaring them is deferred to Stage 14 (R2-48).
+`note` and the four multi-molecule fields are declared in the schema's `preparedLigand`.
 
 ## Semantics
 - **Ordering**: `prepared_ligands` follows `ligand_paths`, and a multi-molecule SDF expands
@@ -150,15 +149,25 @@ envelope's, from Stage 13.
   their pinned copies of the examples) and `tools/check_contracts.py` validates those copies
   against the pinned schema in CI; the producer's examples come from real runs of the
   pipeline — see `tests/golden/3/REGENERATE.md` for the command.
+- The schema holds every Tool's result as `$defs.<tool>` and its arguments as
+  `$defs.<tool>_request`, under a root `anyOf`; `tools/check_contracts.py` checks each example
+  `<definition>.<case>.json` against the definition its name names, the producer is checked
+  against the schema by `tests/contract/14/`, and the Tool's `tools/list` `returns` map names
+  exactly the schema's result fields (an array of entries shows one entry's fields).
+- The `<tool>.ok.json` examples of the four Tool contracts are one 1HSG/MK1 run, written from
+  the producers' real replies with only the chemistry, network and binary stubbed
+  (`tests/service_stubs.py`) and checked against a real run by the docker tier
+  (`tests/contract/14/test_14_producers_live.py`); other cases come from real runs.
 
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.1.0 | 2026-12-14 | Additive: the schema gains `convert_docked_poses` (result and arguments) and both Tools' arguments; `note` and the multi-molecule fields are declared; `tools/list` declares each result's fields in its `returns` map | — |
 | 1.0.0 | 2026-12-02 | Initial version. Adds `charges`, `ph_applied`, `ph_method`, `repairs`, `preparation_version`, `warnings`, `fallback_reason` and `tool_versions`; `rotatable_bonds` may be `null`; `conversion_method` is one of `meeko`, `openbabel`, `provided`; `status` gains `partial`; error entries gain `tool` | — |
 
 ## One real example
 `prepare_ligands` on today's RCSB `HEM_ideal.sdf` at the default pH 7.4
-(`contracts/ligand-preparer/examples/prepare_ligands.ok.json`, abridged) — a metal-coordinated
+(`contracts/ligand-preparer/examples/prepare_ligands.hem.json`, abridged) — a metal-coordinated
 cofactor, so it exercises `repairs` as well:
 
 ```json

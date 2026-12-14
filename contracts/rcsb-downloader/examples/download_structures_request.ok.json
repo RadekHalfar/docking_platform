@@ -1,0 +1,12 @@
+{
+  "protein_id": "1HSG",
+  "ligand_ids": [
+    "MK1"
+  ],
+  "enable_name_resolution": false,
+  "formats": {
+    "protein": "pdb",
+    "ligand": "sdf"
+  },
+  "save_dir": "/app/orchestrator_output/job_20261214_120000_s14ex1/downloads"
+}

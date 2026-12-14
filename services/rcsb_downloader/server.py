@@ -21,9 +21,11 @@ class RCSBDownloaderServer(MCPServer):
     """MCP Server for RCSB PDB downloads."""
     
     def __init__(self, port: int = 8001, host: str = "0.0.0.0", cache_dir: str = "./cache",
-                 *, settings: ServerSettings, shared_secret: str):
+                 *, settings: ServerSettings, shared_secret: str,
+                 downloader: Optional[RCSBDownloader] = None):
+        """*downloader* serves the Tools; by default an `RCSBDownloader` caching in *cache_dir*."""
         super().__init__("rcsb_downloader", port, host, settings=settings, shared_secret=shared_secret)
-        self.downloader = RCSBDownloader(cache_dir=cache_dir)
+        self.downloader = RCSBDownloader(cache_dir=cache_dir) if downloader is None else downloader
     
     def setup_tools(self):
         """Register the download_structures tool."""
@@ -60,9 +62,10 @@ class RCSBDownloaderServer(MCPServer):
                 ("name", "string", "Ligand search text (e.g., 'aspirin')", True),
                 ("max_results", "number", "Maximum number of candidates to return (default: 10)"),
             ]),
+            # The result's top-level fields; an array of entries shows one entry's fields.
             returns={
                 "query": "string",
-                "candidates": "array",
+                "candidates": [{"component_id": "string", "name": "string", "score": "number"}],
             },
         )
         
@@ -79,13 +82,14 @@ class RCSBDownloaderServer(MCPServer):
                 ("save_dir", "string", "Directory to save downloaded files"),
             ]),
             returns={
+                # `partial`: a ligand was lost (named in failed_ligands) but something arrived.
+                "status": "string",
                 "protein_path": "string",
                 "ligand_paths": "array",
-                "sources": "object",
-                "checksums": "object",
-                "failed_ligands": "array",
-                "name_resolutions": "array",
-                "status": "string"
+                "sources": {"protein": "string", "ligands": "array"},
+                "checksums": {"protein": "string", "ligands": "array"},
+                "failed_ligands": [{"ligand_id": "string", "error": "string"}],
+                "name_resolutions": [{"query": "string", "component_id": "string", "via": "string"}],
             },
         )
 

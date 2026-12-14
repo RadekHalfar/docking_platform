@@ -1,0 +1,22 @@
+{
+  "receptor_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/1HSG.pdbqt",
+  "ligand_paths": [
+    "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/MK1.pdbqt"
+  ],
+  "output_dir": "/app/orchestrator_output/job_20261214_120000_s14ex1/docking_results",
+  "center": [
+    13.0,
+    22.5,
+    5.6
+  ],
+  "box_size": [
+    22.0,
+    22.0,
+    22.0
+  ],
+  "docking_algorithm": "moldina",
+  "population": 500,
+  "exhaustiveness": 8,
+  "num_modes": 3,
+  "run_id": "5f0c2a9e41d7"
+}

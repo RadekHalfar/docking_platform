@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.0.0 |
+| Version | 1.1.0 |
 | Status | active |
 | Producer (owner) | `services/protein_preparer` |
 | Consumers | `services/llm_orchestrator`, the Results and Comparison views, the saved-bundle writer, the redocking validation tier (`tools/redocking_run.py`) |
@@ -17,8 +17,8 @@ PDBQT path to start docking and the prepared PDB path for the 3Dmol viewer and t
 Box picker; the Results and Comparison views need the preparation provenance, because
 affinities produced by different preparation pipelines are not comparable.
 
-This section covers the `prepare_proteins` result fields. Stage 14 assembles the full tool
-contract (request shape, the JSON-RPC envelope, error codes) from this and its siblings.
+This page covers the `prepare_proteins` Tool: its arguments and its result. The JSON-RPC
+envelope around it, with the error codes, is [mcp-envelope](mcp-envelope.md).
 
 ## Operations or messages
 | Name | Direction | Request / payload | Response | Errors |
@@ -135,15 +135,25 @@ envelope's, from Stage 13.
   `PINNED_VERSION` beside its copies, and `tools/check_contracts.py` validates them against
   that schema in CI. The producer's examples come from real runs; `tests/golden/2/REGENERATE.md`
   records the command that reproduces the receptor behind them.
+- The schema holds every Tool's result as `$defs.<tool>` and its arguments as
+  `$defs.<tool>_request`, under a root `anyOf`; `tools/check_contracts.py` checks each example
+  `<definition>.<case>.json` against the definition its name names, the producer is checked
+  against the schema by `tests/contract/14/`, and the Tool's `tools/list` `returns` map names
+  exactly the schema's result fields (an array of entries shows one entry's fields).
+- The `<tool>.ok.json` examples of the four Tool contracts are one 1HSG/MK1 run, written from
+  the producers' real replies with only the chemistry, network and binary stubbed
+  (`tests/service_stubs.py`) and checked against a real run by the docker tier
+  (`tests/contract/14/test_14_producers_live.py`); other cases come from real runs.
 
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.1.0 | 2026-12-14 | Additive: the schema gains the Tool's arguments (`$defs.prepare_proteins_request`); the result moves under `$defs.prepare_proteins`; `tools/list` declares the result's fields in its `returns` map | — |
 | 1.0.0 | 2026-12-02 | Initial version. Adds `charges`, `ph_applied`, `ph_method`, `preparation_version`, `dropped_residues`, `warnings`, `fallback_reason` and `tool_versions`; `conversion_method` gains `meeko_polymer`; `status` gains `partial` | — |
 
 ## One real example
 `prepare_proteins` on the real 6LU7 mmCIF at the default pH 7.4
-(`contracts/protein-preparer/examples/prepare_proteins.ok.json`, abridged):
+(`contracts/protein-preparer/examples/prepare_proteins.6lu7.json`, abridged):
 
 ```json
 {

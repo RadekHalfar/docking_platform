@@ -24,8 +24,13 @@ class LigandPreparerServer(MCPServer):
     """MCP Server for ligand preparation."""
     
     def __init__(self, port: int = 8002, host: str = "0.0.0.0", cache_dir: str = "./cache",
-                 *, settings: ServerSettings, shared_secret: str):
+                 *, settings: ServerSettings, shared_secret: str,
+                 preparer: Optional[LigandPreparer] = None):
+        """*preparer* serves the Tools; by default a `LigandPreparer` (which needs RDKit)."""
         super().__init__("ligand_preparer", port, host, settings=settings, shared_secret=shared_secret)
+        if preparer is not None:
+            self.preparer = preparer
+            return
         try:
             self.preparer = LigandPreparer(cache_dir=cache_dir)
         except RuntimeError as e:
@@ -71,26 +76,33 @@ class LigandPreparerServer(MCPServer):
                 ("generate_3d", "boolean", "Generate 3D coordinates if missing (default: true)"),
                 ("optimize", "boolean", "Optimize 3D structure with force field (default: true)"),
             ]),
+            # The batch's fields; `prepared_ligands` shows one prepared ligand's fields.
             returns={
                 "status": "string",
-                "prepared_ligands": "array",
-                "errors": "array",
+                "prepared_ligands": [{
+                    "id": "string",
+                    "input_path": "string",
+                    "pdb_path": "string",
+                    "pdbqt_path": "string",
+                    "checksum": "string",
+                    "charges": "string",
+                    "ph_applied": "boolean",
+                    "ph_method": "string",
+                    "repairs": "array",
+                    "conversion_method": "string",
+                    "rotatable_bonds": "number",
+                    "preparation_version": "number",
+                    "fallback_reason": "string",
+                    "warnings": "array",
+                    "tool_versions": "object",
+                    "preparation_params": "object",
+                }],
+                "errors": [{"ligand": "string", "error": "string", "tool": "string"}],
                 "successful": "number",
                 "failed": "number",
                 "total": "number",
                 "total_ligands": "number",
                 "preparation_version": "number",
-                # Per prepared ligand (each entry of prepared_ligands), listed flat as the
-                # receptor tool lists its own; the fields above are the batch's.
-                "charges": "string",
-                "ph_applied": "boolean",
-                "ph_method": "string",
-                "repairs": "array",
-                "conversion_method": "string",
-                "rotatable_bonds": "number",
-                "fallback_reason": "string",
-                "warnings": "array",
-                "tool_versions": "object",
             },
         )
 
@@ -133,14 +145,15 @@ class LigandPreparerServer(MCPServer):
                 # `partial` joins `ok` and `failed`: some ligand's poses were lost, and
                 # every lost pose file is named in `errors` with its reason.
                 "status": "string",
-                "converted": "array",
-                "errors": "array",
-                # Per converted ligand.
-                "conversion_method": "string",
-                "num_poses": "number",
-                "sdf_path": "string",
-                "pdb_path": "string",
-                "mol2_path": "string",
+                "converted": [{
+                    "ligand_id": "string",
+                    "conversion_method": "string",
+                    "num_poses": "number",
+                    "sdf_path": "string",
+                    "pdb_path": "string",
+                    "mol2_path": "string",
+                }],
+                "errors": [{"ligand_id": "string", "error": "string"}],
             },
         )
 

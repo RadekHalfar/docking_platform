@@ -30,6 +30,7 @@ interpreter and inside any service image (no Flask, RDKit or NiceGUI at import t
 from __future__ import annotations
 
 import importlib
+import json
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence
 
@@ -132,6 +133,27 @@ def tool_server(service: str, root: Path, **settings: Any) -> Any:
     server_class = getattr(importlib.import_module(module), name)
     return server_class(port=0, host="127.0.0.1", cache_dir=str(Path(root) / "server-cache"),
                         settings=_settings(settings), shared_secret=TEST_SECRET)
+
+
+def stubbed_tool_server(service: str, root: Path) -> Any:
+    """One of the four service servers with its Tools registered, built around the stand-ins of
+    `tests.service_stubs` (RCSB's HTTP API, the chemistry, the Moldina binary), so its real
+    handlers run on the host; caches under *root*, default `ServerSettings`, `TEST_SECRET`."""
+    from tests import service_stubs
+
+    module, name = _SERVER_CLASSES[service]
+    server_class = getattr(importlib.import_module(module), name)
+    server = server_class(port=0, host="127.0.0.1", cache_dir=str(Path(root) / "server-cache"),
+                          settings=_settings({}), shared_secret=TEST_SECRET,
+                          **service_stubs.collaborators(service, Path(root)))
+    server.setup_tools()
+    return server
+
+
+def contract_schema(name: str) -> Dict[str, Any]:
+    """The v1 schema of contract *name*: `contracts/<name>/<name>.v1.schema.json`."""
+    path = Path(__file__).resolve().parents[2] / "contracts" / name / f"{name}.v1.schema.json"
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def probe_server(tools: Sequence[Any], **settings: Any) -> Any:

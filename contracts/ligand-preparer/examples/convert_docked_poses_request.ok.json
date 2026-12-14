@@ -1,0 +1,22 @@
+{
+  "pose_results": [
+    {
+      "ligand_id": "MK1",
+      "output_path": "/app/orchestrator_output/job_20261214_120000_s14ex1/docking_results/MK1_out.pdbqt",
+      "modes": [
+        {
+          "mode": 1,
+          "affinity": -10.4,
+          "rmsd_lb": 0.0,
+          "rmsd_ub": 0.0
+        }
+      ]
+    }
+  ],
+  "output_dir": "/app/orchestrator_output/job_20261214_120000_s14ex1/visualization",
+  "formats": [
+    "sdf",
+    "pdb",
+    "mol2"
+  ]
+}

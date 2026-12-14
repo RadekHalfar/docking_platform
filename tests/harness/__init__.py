@@ -207,6 +207,22 @@ def stack_tool_services(stack: Any) -> Any:
     return HttpToolServices({name: stack.url(name.replace("_", "-")) for name in SERVICE_NAMES}, stack.secret)
 
 
+def real_workflow(stack: Any, root: Path) -> Path:
+    """The real-data Workflow (1HSG with MK1, all five Steps) run in *stack*'s `script-runner`
+    against its services; returns a host copy of its whole Job folder under *root*. The
+    container's output is kept in `root/real_workflow.log`; a failed run raises."""
+    import uuid
+    from datetime import datetime
+
+    job_id = f"job_{datetime.now():%Y%m%d_%H%M%S}_{uuid.uuid4().hex[:6]}"
+    root = Path(root)
+    result = stack.run("script-runner", "python", "-I", "tests/real_workflow_job.py", job_id,
+                       volumes=(f"{root}:/out",))
+    (root / "real_workflow.log").write_text(result.stdout + result.stderr, encoding="utf-8")
+    result.check_returncode()
+    return root / job_id
+
+
 def prepare_install_env(install_dir: Path) -> None:
     """The installer's `.env` step on an install folder: it writes a generated shared secret when none is set."""
     from installer.install import ensure_env_secret

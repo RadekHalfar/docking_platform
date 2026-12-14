@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docking-platform.local/contracts/mcp-envelope.v1.schema.json",
+  "title": "mcp-envelope",
+  "description": "The JSON-RPC 2.0 envelope every Tool service answers at POST /mcp: `$defs.request` is what a caller sends (with the header `Authorization: Bearer <MCP_SHARED_SECRET>`), `$defs.response` what it gets back. A Tool's own arguments and result are its service's contract.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/response"
+    }
+  ],
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "description": "The caller's request id, echoed in the reply; null when the server could not read it (-32004, -32700, -32603)."
+        },
+        "method": {
+          "enum": [
+            "tools/list",
+            "tool_call"
+          ]
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "if": {
+        "properties": {
+          "method": {
+            "const": "tool_call"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "params"
+        ],
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/toolCallParams"
+          }
+        }
+      }
+    },
+    "toolCallParams": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "A Tool the service lists in `tools/list`."
+        },
+        "arguments": {
+          "type": "object",
+          "description": "The Tool's arguments: each required one, and no name the Tool does not declare."
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "description": "The caller's request id, echoed in the reply; null when the server could not read it (-32004, -32700, -32603)."
+        },
+        "result": {
+          "type": "object"
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "result"
+          ]
+        },
+        {
+          "required": [
+            "error"
+          ]
+        }
+      ]
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            -32700,
+            -32600,
+            -32601,
+            -32602,
+            -32603,
+            -32000,
+            -32003,
+            -32004
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "toolsList": {
+      "type": "object",
+      "required": [
+        "tools"
+      ],
+      "properties": {
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "description",
+              "parameters",
+              "returns"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "parameters": {
+                "type": "array"
+              },
+              "returns": {
+                "type": "object",
+                "description": "The result's top-level field names, each with its type; an array of entries shows one entry's fields."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

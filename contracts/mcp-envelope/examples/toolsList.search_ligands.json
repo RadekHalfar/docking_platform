@@ -1,0 +1,34 @@
+{
+  "tools": [
+    {
+      "name": "search_ligands",
+      "description": "Search RCSB ligands by common name and return ranked component ID candidates",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "description": "Ligand search text (e.g., 'aspirin')",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "max_results",
+          "type": "number",
+          "description": "Maximum number of candidates to return (default: 10)",
+          "required": false,
+          "default": null
+        }
+      ],
+      "returns": {
+        "query": "string",
+        "candidates": [
+          {
+            "component_id": "string",
+            "name": "string",
+            "score": "number"
+          }
+        ]
+      }
+    }
+  ]
+}

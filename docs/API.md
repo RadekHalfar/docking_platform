@@ -789,18 +789,19 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
 
 ## Error Codes
 
-The codes `common/mcp_base.py` returns:
+The codes `common/mcp_base.py` returns, with the HTTP status of each; the contract is
+[contracts/mcp-envelope.md](contracts/mcp-envelope.md), whose table this one repeats:
 
-| Code | Message | When |
-|------|---------|------|
-| -32700 | Parse error | The body isn't valid JSON (HTTP 400) |
-| -32600 | Invalid Request | The body is a JSON array or value rather than an object, `jsonrpc` isn't `"2.0"`, or `method` is missing or not a string (HTTP 400) |
-| -32601 | Method not found / Tool not found | Unknown method (HTTP 404), or unknown tool name |
-| -32602 | Invalid params | `params` or `arguments` not an object, no tool `name`, a missing required argument, or unknown argument names (all named in the message) |
-| -32603 | Internal error | Unexpected server error (HTTP 500) |
-| -32000 | Tool execution failed | The tool raised (e.g. an invalid PDB ID); the message carries the error |
-| -32003 | Timeout | The tool ran past `MAX_JOB_RUNTIME_SECONDS` (default 3600 s); it keeps running in the background |
-| -32004 | Unauthorized | No `Authorization: Bearer <MCP_SHARED_SECRET>` header, or another secret (HTTP 401, `id` null) |
+| Code | Message | HTTP status | When |
+|---|---|---|---|
+| -32004 | Unauthorized | 401 | No `Authorization: Bearer <MCP_SHARED_SECRET>` header, or another secret; nothing runs |
+| -32700 | Parse error | 400 | The body isn't valid JSON |
+| -32600 | Invalid Request | 400 | The body is a JSON array or value rather than an object, `jsonrpc` isn't `"2.0"`, or `method` is missing or not a string |
+| -32601 | Method not found / Tool not found | 404, 200 | An unknown method (404), or an unknown Tool name (200) |
+| -32602 | Invalid params | 200 | `params` or `arguments` not an object, no Tool `name`, a missing required argument, or unknown argument names (all named in the message) |
+| -32603 | Internal error | 500 | An unexpected server error |
+| -32000 | Tool execution failed | 200 | The Tool raised (for example an invalid PDB ID); the message carries the reason |
+| -32003 | Timeout | 200 | The Tool ran past `MAX_JOB_RUNTIME_SECONDS`; a Tool with a stop hook (`run_docking`) is asked to stop |
 
 `JSONRPCErrorCodes` also defines -32001 (validation) and -32002 (resource
 not found), but no service returns them.

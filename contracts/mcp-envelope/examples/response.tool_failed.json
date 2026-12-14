@@ -1,0 +1,8 @@
+{
+  "jsonrpc": "2.0",
+  "id": "tool-77b2e410",
+  "error": {
+    "code": -32000,
+    "message": "Tool execution failed: Invalid PDB ID: ZZZZZ"
+  }
+}

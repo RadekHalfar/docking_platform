@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "id": "tool-3f9a01c2",
+  "method": "tool_call",
+  "params": {
+    "name": "download_structures",
+    "arguments": {
+      "protein_id": "1HSG",
+      "ligand_ids": [
+        "MK1"
+      ],
+      "save_dir": "/app/orchestrator_output/job_20261214_120000_s14ex1/downloads"
+    }
+  }
+}

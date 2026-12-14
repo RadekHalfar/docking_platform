@@ -98,6 +98,21 @@ Every `/mcp` request carries the shared secret (`MCP_SHARED_SECRET`) as a Bearer
 | `ModelServer` | True external | Ollama | `FakeModelServer` | `tests/contract/11/` |
 | `ToolServices` | Remote but owned | `HttpToolServices` (`common/mcp_client.py`) | `FakeToolServices` (`common/tool_fake.py`) | `tests/contract/13/` |
 
+## Interchange contracts
+The parts talk over seven contracts, each a page with its producer, consumers, version and
+compatibility policy, and a v1 schema with examples under `contracts/<name>/` (checked by
+`tools/check_contracts.py`, and against the producers and consumers by `tests/contract/14/`):
+
+| Contract | Between |
+|---|---|
+| [mcp-envelope](contracts/mcp-envelope.md) | every caller and the four Tool services: `/mcp`, `tools/list`, `tool_call`, the shared secret, the error codes |
+| [rcsb-downloader](contracts/rcsb-downloader.md) | the orchestrator and the CLI's ligand search, and `rcsb-downloader` |
+| [ligand-preparer](contracts/ligand-preparer.md) | the orchestrator and `ligand-preparer` (preparation and pose conversion) |
+| [protein-preparer](contracts/protein-preparer.md) | the orchestrator and `protein-preparer` |
+| [moldina-runner](contracts/moldina-runner.md) | the orchestrator, the GUI's progress view and `moldina-runner` |
+| [job-folder](contracts/job-folder.md) | the orchestrator and `moldina-runner` (writers) and both front ends, Comparison and the Results view (readers), on the shared volume |
+| [saved-bundle](contracts/saved-bundle.md) | the save gate and the Results view, Comparison and the pose viewer |
+
 ## Composition roots
 There is no single composition root; each process wires itself:
 - `services/<name>/server.py`: reads `ServerSettings` and the shared secret once

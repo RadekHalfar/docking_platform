@@ -1,0 +1,14 @@
+{
+  "jsonrpc": "2.0",
+  "id": "tool-3f9a01c2",
+  "result": {
+    "query": "adenosine triphosphate",
+    "candidates": [
+      {
+        "component_id": "ATP",
+        "name": "ATP",
+        "score": 1.0
+      }
+    ]
+  }
+}

@@ -7,9 +7,9 @@ services' Dockerfiles pass are honoured by every service the same way.
 """
 import argparse
 import logging
-from typing import Optional
+from typing import Optional, Tuple
 
-from common.config import get_cache_dir, get_service_port
+from common.config import ServerSettings, get_cache_dir, get_service_port, load_server_settings, load_shared_secret
 
 
 def build_service_arg_parser(
@@ -51,3 +51,10 @@ def configure_service_logging(name: str) -> None:
     prefixed with ``[<name>]``. Called from each service's ``main()``, the
     composition root, never on import or when a server object is built."""
     logging.basicConfig(level=logging.INFO, format=f"[{name}] %(asctime)s - %(levelname)s - %(message)s")
+
+
+def load_server_config() -> Tuple[ServerSettings, str]:
+    """The checked server settings and the shared secret, read once by a service's ``main()``
+    before it builds anything; a bad or missing value raises ``ConfigError`` naming the variable
+    (never the secret's value), so the service stops at startup."""
+    return load_server_settings(), load_shared_secret()

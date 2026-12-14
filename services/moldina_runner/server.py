@@ -10,7 +10,8 @@ import logging
 
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM
 from common.mcp_base import MCPServer
-from common.mcp_bootstrap import build_service_arg_parser, configure_service_logging, resolve_port
+from common.config import ServerSettings
+from common.mcp_bootstrap import build_service_arg_parser, configure_service_logging, load_server_config, resolve_port
 from common.mcp_tooling import build_tool_parameters, register_mcp_tool
 from services.moldina_runner import MoldinaRunner
 logger = logging.getLogger(__name__)
@@ -26,8 +27,11 @@ class MoldinaRunnerServer(MCPServer):
         cache_dir: str = None,
         moldina_path: str | None = None,
         wsl_distro: str | None = None,
+        *,
+        settings: ServerSettings,
+        shared_secret: str,
     ):
-        super().__init__("moldina_runner", port, host)
+        super().__init__("moldina_runner", port, host, settings=settings, shared_secret=shared_secret)
         self.cache_dir = cache_dir or os.path.join(os.path.expanduser("~"), ".docking_cache", "moldina")
         self.moldina_path = moldina_path or os.environ.get("MOLDINA_PATH")
         # Prefer explicit arg, then env var, then default Ubuntu
@@ -164,6 +168,7 @@ def main():
     )
 
     args = parser.parse_args()
+    settings, shared_secret = load_server_config()
 
     server = MoldinaRunnerServer(
         host=args.host,
@@ -171,6 +176,8 @@ def main():
         cache_dir=args.cache_dir,
         moldina_path=args.moldina_path,
         wsl_distro=args.wsl_distro,
+        settings=settings,
+        shared_secret=shared_secret,
     )
     server.run()
 

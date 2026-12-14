@@ -7,17 +7,38 @@ Provides common functionality for all MCP services:
 - HTTP/WebSocket endpoints
 - Error handling
 """
+import hmac
 import json
 import logging
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
-from typing import Any, Dict, List, Optional, Callable
+from typing import Any, Dict, List, Optional, Callable, Tuple
 from flask import Flask, request, jsonify
-from common.config import load_server_settings
+from common.config import ServerSettings
 from common.schemas import MCPToolDefinition, MCPToolParameter
 
 logger = logging.getLogger(__name__)
+
+
+class JSONRPCErrorCodes:
+    """The JSON-RPC error codes the services answer with (docs/API.md); the only place they are
+    written down."""
+
+    PARSE_ERROR = -32700
+    INVALID_REQUEST = -32600
+    METHOD_NOT_FOUND = -32601
+    INVALID_PARAMS = -32602
+    INTERNAL_ERROR = -32603
+    # Custom application errors start at -32000
+    TOOL_EXECUTION_ERROR = -32000
+    VALIDATION_ERROR = -32001
+    RESOURCE_NOT_FOUND = -32002
+    TIMEOUT_ERROR = -32003
+    UNAUTHORIZED = -32004
+
+
+Codes = JSONRPCErrorCodes
 
 # Pool sizes come from ServerSettings (common/config.py), read when a server is
 # built. waitress's own thread pool (see MCPServer.run()) must be sized *larger*
@@ -68,6 +89,10 @@ class MCPTool:
         for param in self.parameters:
             if param.required and param.name not in arguments:
                 return False, f"Missing required parameter: {param.name}"
+        declared = {param.name for param in self.parameters}
+        unknown = [name for name in arguments if name not in declared]
+        if unknown:
+            return False, f"Unknown parameter(s): {', '.join(unknown)}"
         return True, None
 
 
@@ -79,10 +104,12 @@ class MCPServer(ABC):
     Each service should inherit from this and register its tools.
     """
     
-    def __init__(self, name: str, port: int, host: str = "0.0.0.0"):
-        # First, so a bad environment stops the service at startup
-        # (ConfigError names the variable) before anything is built.
-        self.settings = load_server_settings()
+    def __init__(self, name: str, port: int, host: str = "0.0.0.0", *, settings: ServerSettings,
+                 shared_secret: str):
+        # Both come from the service's main() (the composition root), which reads and checks
+        # them before building anything; a server reads no environment variable itself.
+        self.settings = settings
+        self._expected_authorization = f"Bearer {shared_secret}".encode()
         self.name = name
         self.port = port
         self.host = host
@@ -120,38 +147,58 @@ class MCPServer(ABC):
         
         @self.app.route('/mcp', methods=['POST'])
         def mcp_endpoint():
-            """Main MCP JSON-RPC endpoint."""
+            """Main MCP JSON-RPC endpoint: the request rules in docs/API.md, in order."""
             try:
-                data = request.get_json()
-                if not data:
-                    return jsonify(self._error_response(
-                        None, -32700, "Parse error: Invalid JSON"
-                    )), 400
-                
-                # Validate JSON-RPC 2.0 format
-                if data.get('jsonrpc') != '2.0':
-                    return jsonify(self._error_response(
-                        data.get('id'), -32600, "Invalid Request: jsonrpc must be '2.0'"
-                    )), 400
-                
-                method = data.get('method')
-                request_id = data.get('id')
-                
-                if method == 'tools/list':
-                    return jsonify(self._handle_tools_list(request_id))
-                elif method == 'tool_call':
-                    return jsonify(self._handle_tool_call(request_id, data.get('params', {})))
-                else:
-                    return jsonify(self._error_response(
-                        request_id, -32601, f"Method not found: {method}"
-                    )), 404
-                    
+                body, status = self._answer(request)
             except Exception as e:
                 self.logger.error(f"Error handling request: {e}", exc_info=True)
-                return jsonify(self._error_response(
-                    None, -32603, f"Internal error: {str(e)}"
-                )), 500
-    
+                body, status = self._error_response(
+                    None, Codes.INTERNAL_ERROR, f"Internal error: {str(e)}"
+                ), 500
+            return jsonify(body), status
+
+    def _authorized(self, authorization: str) -> bool:
+        """Whether *authorization* is exactly `Bearer <shared secret>` (compared in constant time)."""
+        return hmac.compare_digest(authorization.encode(), self._expected_authorization)
+
+    def _answer(self, incoming) -> Tuple[Dict[str, Any], int]:
+        """The reply to one /mcp request and its HTTP status."""
+        if not self._authorized(incoming.headers.get("Authorization", "")):
+            return self._error_response(
+                None, Codes.UNAUTHORIZED,
+                "Unauthorized: send Authorization: Bearer <MCP_SHARED_SECRET>",
+            ), 401
+        try:
+            data = json.loads(incoming.get_data(as_text=True))
+        except ValueError:
+            return self._error_response(None, Codes.PARSE_ERROR, "Parse error: Invalid JSON"), 400
+        if not isinstance(data, dict):
+            return self._error_response(
+                None, Codes.INVALID_REQUEST, "Invalid Request: the body must be a JSON object, not an array or a value"
+            ), 400
+        request_id = data.get('id')
+        if data.get('jsonrpc') != '2.0':
+            return self._error_response(
+                request_id, Codes.INVALID_REQUEST, "Invalid Request: jsonrpc must be '2.0'"
+            ), 400
+        method = data.get('method')
+        if not isinstance(method, str):
+            return self._error_response(
+                request_id, Codes.INVALID_REQUEST, "Invalid Request: method must be a string"
+            ), 400
+        if method not in ('tools/list', 'tool_call'):
+            return self._error_response(
+                request_id, Codes.METHOD_NOT_FOUND, f"Method not found: {method}"
+            ), 404
+        params = data.get('params', {})
+        if not isinstance(params, dict):
+            return self._error_response(
+                request_id, Codes.INVALID_PARAMS, "Invalid params: params must be an object"
+            ), 200
+        if method == 'tools/list':
+            return self._handle_tools_list(request_id), 200
+        return self._handle_tool_call(request_id, params), 200
+
     def _handle_tools_list(self, request_id: str) -> Dict[str, Any]:
         """Handle tools/list request."""
         tools = [tool.to_definition().model_dump() for tool in self.tools.values()]
@@ -167,13 +214,17 @@ class MCPServer(ABC):
         """Handle tool_call request."""
         tool_name = params.get('name')
         arguments = params.get('arguments', {})
-        
+
         if not tool_name:
-            return self._error_response(request_id, -32602, "Missing 'name' in params")
-        
+            return self._error_response(request_id, Codes.INVALID_PARAMS, "Missing 'name' in params")
+        if not isinstance(arguments, dict):
+            return self._error_response(
+                request_id, Codes.INVALID_PARAMS, "Invalid params: arguments must be an object"
+            )
+
         if tool_name not in self.tools:
             return self._error_response(
-                request_id, -32601, f"Tool not found: {tool_name}"
+                request_id, Codes.METHOD_NOT_FOUND, f"Tool not found: {tool_name}"
             )
         
         tool = self.tools[tool_name]
@@ -181,7 +232,7 @@ class MCPServer(ABC):
         # Validate arguments
         valid, error_msg = tool.validate_arguments(arguments)
         if not valid:
-            return self._error_response(request_id, -32602, error_msg)
+            return self._error_response(request_id, Codes.INVALID_PARAMS, error_msg)
         
         # Execute tool off-thread so a call that hangs past tool_timeout_seconds
         # can be answered instead of leaving the client waiting indefinitely.
@@ -199,9 +250,7 @@ class MCPServer(ABC):
                 message = f"Tool '{tool_name}' timed out after {self.tool_timeout_seconds}s"
                 if self._run_timeout_hook(tool, arguments):
                     message += "; stop requested"
-                return self._error_response(
-                    request_id, JSONRPCErrorCodes.TIMEOUT_ERROR, message,
-                )
+                return self._error_response(request_id, Codes.TIMEOUT_ERROR, message)
             return {
                 "jsonrpc": "2.0",
                 "id": request_id,
@@ -210,7 +259,7 @@ class MCPServer(ABC):
         except Exception as e:
             self.logger.error(f"Tool execution error: {e}", exc_info=True)
             return self._error_response(
-                request_id, -32000, f"Tool execution failed: {str(e)}"
+                request_id, Codes.TOOL_EXECUTION_ERROR, f"Tool execution failed: {str(e)}"
             )
     
     def _run_timeout_hook(self, tool: "MCPTool", arguments: Dict[str, Any]) -> bool:
@@ -266,17 +315,3 @@ class MCPServer(ABC):
         from waitress import serve
 
         serve(self.app, host=self.host, port=self.port, threads=self.settings.waitress_threads)
-
-
-# Standard JSON-RPC error codes
-class JSONRPCErrorCodes:
-    PARSE_ERROR = -32700
-    INVALID_REQUEST = -32600
-    METHOD_NOT_FOUND = -32601
-    INVALID_PARAMS = -32602
-    INTERNAL_ERROR = -32603
-    # Custom application errors start at -32000
-    TOOL_EXECUTION_ERROR = -32000
-    VALIDATION_ERROR = -32001
-    RESOURCE_NOT_FOUND = -32002
-    TIMEOUT_ERROR = -32003

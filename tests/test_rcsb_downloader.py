@@ -396,9 +396,11 @@ def test_resolve_ligand_name_with_no_match_is_none(downloader):
 
 
 def test_search_ligands_tool_answers_an_empty_candidate_list(tmp_path):
+    from common.config import ServerSettings
     from services.rcsb_downloader.server import RCSBDownloaderServer
 
-    server = RCSBDownloaderServer(port=0, cache_dir=str(tmp_path / "cache"))
+    server = RCSBDownloaderServer(port=0, cache_dir=str(tmp_path / "cache"), settings=ServerSettings(),
+                                  shared_secret="unit-test-secret-" + "1" * 20)
     server.setup_tools()
     with patch("services.rcsb_downloader.requests.post", return_value=_search_response(204)):
         result = server.tools["search_ligands"].handler(name="aspirin")

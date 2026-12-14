@@ -7,7 +7,14 @@ import logging
 from typing import List, Optional
 
 from common.mcp_base import MCPServer
-from common.mcp_bootstrap import build_service_arg_parser, configure_service_logging, resolve_cache_dir, resolve_port
+from common.config import ServerSettings
+from common.mcp_bootstrap import (
+    build_service_arg_parser,
+    configure_service_logging,
+    load_server_config,
+    resolve_cache_dir,
+    resolve_port,
+)
 from common.mcp_tooling import build_tool_parameters, register_mcp_tool
 from services.ligand_preparer import LigandPreparer
 logger = logging.getLogger(__name__)
@@ -16,8 +23,9 @@ logger = logging.getLogger(__name__)
 class LigandPreparerServer(MCPServer):
     """MCP Server for ligand preparation."""
     
-    def __init__(self, port: int = 8002, host: str = "0.0.0.0", cache_dir: str = "./cache"):
-        super().__init__("ligand_preparer", port, host)
+    def __init__(self, port: int = 8002, host: str = "0.0.0.0", cache_dir: str = "./cache",
+                 *, settings: ServerSettings, shared_secret: str):
+        super().__init__("ligand_preparer", port, host, settings=settings, shared_secret=shared_secret)
         try:
             self.preparer = LigandPreparer(cache_dir=cache_dir)
         except RuntimeError as e:
@@ -142,10 +150,13 @@ def main():
     configure_service_logging("ligand_preparer")
     parser = build_service_arg_parser("ligand_preparer", "Ligand Preparer MCP Server")
     args = parser.parse_args()
+    settings, shared_secret = load_server_config()
     server = LigandPreparerServer(
         host=args.host,
         port=resolve_port("ligand_preparer", args.port),
         cache_dir=resolve_cache_dir(args.cache_dir),
+        settings=settings,
+        shared_secret=shared_secret,
     )
     server.run()
 

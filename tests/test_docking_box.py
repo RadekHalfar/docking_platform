@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from common.config import ServerSettings
 from common.docking_box import box_size_issue, center_issue, require_docking_box
 from services.llm_orchestrator.workflow_parser import WorkflowParser
 
@@ -61,8 +62,11 @@ def test_the_reasons_name_the_problem():
         require_docking_box([1, 2], [20, 20, 20])
 
 
+SECRET = "unit-test-secret-" + "1" * 20
+
+
 def _tool_call(server, **arguments):
-    return server.app.test_client().post("/mcp", json={
+    return server.app.test_client().post("/mcp", headers={"Authorization": f"Bearer {SECRET}"}, json={
         "jsonrpc": "2.0", "id": "t", "method": "tool_call",
         "params": {"name": "run_docking", "arguments": {
             "receptor_path": "/r.pdbqt", "ligand_paths": ["/l.pdbqt"], "output_dir": "/out", **arguments,
@@ -76,7 +80,8 @@ def test_the_run_docking_tool_hands_the_runner_tuples(tmp_path):
 
     from services.moldina_runner.server import MoldinaRunnerServer
 
-    server = MoldinaRunnerServer(port=0, host="127.0.0.1", cache_dir=str(tmp_path))
+    server = MoldinaRunnerServer(port=0, host="127.0.0.1", cache_dir=str(tmp_path), settings=ServerSettings(),
+                                 shared_secret=SECRET)
     server.runner = MagicMock()
     server.runner.run_moldina_docking.return_value = {"status": "ok"}
     server.setup_tools()
@@ -92,7 +97,8 @@ def test_the_run_docking_tool_lets_the_runner_name_a_non_list_box(tmp_path):
     from services.moldina_runner import MoldinaRunner
     from services.moldina_runner.server import MoldinaRunnerServer
 
-    server = MoldinaRunnerServer(port=0, host="127.0.0.1", cache_dir=str(tmp_path))
+    server = MoldinaRunnerServer(port=0, host="127.0.0.1", cache_dir=str(tmp_path), settings=ServerSettings(),
+                                 shared_secret=SECRET)
     with patch("services.moldina_runner.platform.system", return_value="Linux"):
         server.runner = MoldinaRunner(cache_dir=str(tmp_path / "c"), moldina_path=str(tmp_path / "moldina"))
     server.setup_tools()

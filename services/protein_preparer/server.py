@@ -7,7 +7,14 @@ import logging
 from typing import Optional
 
 from common.mcp_base import MCPServer
-from common.mcp_bootstrap import build_service_arg_parser, configure_service_logging, resolve_cache_dir, resolve_port
+from common.config import ServerSettings
+from common.mcp_bootstrap import (
+    build_service_arg_parser,
+    configure_service_logging,
+    load_server_config,
+    resolve_cache_dir,
+    resolve_port,
+)
 from common.mcp_tooling import build_tool_parameters, register_mcp_tool
 from services.protein_preparer import ProteinPreparer
 logger = logging.getLogger(__name__)
@@ -16,8 +23,9 @@ logger = logging.getLogger(__name__)
 class ProteinPreparerServer(MCPServer):
     """MCP Server for protein preparation."""
     
-    def __init__(self, port: int = 8003, host: str = "0.0.0.0", cache_dir: str = "./cache"):
-        super().__init__("protein_preparer", port, host)
+    def __init__(self, port: int = 8003, host: str = "0.0.0.0", cache_dir: str = "./cache",
+                 *, settings: ServerSettings, shared_secret: str):
+        super().__init__("protein_preparer", port, host, settings=settings, shared_secret=shared_secret)
         try:
             self.preparer = ProteinPreparer(cache_dir=cache_dir)
         except RuntimeError as e:
@@ -88,11 +96,13 @@ def main():
     configure_service_logging("protein_preparer")
     parser = build_service_arg_parser("protein_preparer", "Protein Preparer MCP Server")
     args = parser.parse_args()
-
+    settings, shared_secret = load_server_config()
     server = ProteinPreparerServer(
         host=args.host,
         port=resolve_port("protein_preparer", args.port),
         cache_dir=resolve_cache_dir(args.cache_dir),
+        settings=settings,
+        shared_secret=shared_secret,
     )
     server.run()
 

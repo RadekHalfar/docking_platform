@@ -5,7 +5,14 @@ Exposes download_structures tool via JSON-RPC.
 """
 from typing import Optional
 from common.mcp_base import MCPServer
-from common.mcp_bootstrap import build_service_arg_parser, configure_service_logging, resolve_cache_dir, resolve_port
+from common.config import ServerSettings
+from common.mcp_bootstrap import (
+    build_service_arg_parser,
+    configure_service_logging,
+    load_server_config,
+    resolve_cache_dir,
+    resolve_port,
+)
 from common.mcp_tooling import build_tool_parameters, register_mcp_tool
 from services.rcsb_downloader import RCSBDownloader
 
@@ -13,8 +20,9 @@ from services.rcsb_downloader import RCSBDownloader
 class RCSBDownloaderServer(MCPServer):
     """MCP Server for RCSB PDB downloads."""
     
-    def __init__(self, port: int = 8001, host: str = "0.0.0.0", cache_dir: str = "./cache"):
-        super().__init__("rcsb_downloader", port, host)
+    def __init__(self, port: int = 8001, host: str = "0.0.0.0", cache_dir: str = "./cache",
+                 *, settings: ServerSettings, shared_secret: str):
+        super().__init__("rcsb_downloader", port, host, settings=settings, shared_secret=shared_secret)
         self.downloader = RCSBDownloader(cache_dir=cache_dir)
     
     def setup_tools(self):
@@ -87,10 +95,13 @@ def main():
     configure_service_logging("rcsb_downloader")
     parser = build_service_arg_parser("rcsb_downloader", "RCSB Downloader MCP Server")
     args = parser.parse_args()
+    settings, shared_secret = load_server_config()
     server = RCSBDownloaderServer(
         host=args.host,
         port=resolve_port("rcsb_downloader", args.port),
         cache_dir=resolve_cache_dir(args.cache_dir),
+        settings=settings,
+        shared_secret=shared_secret,
     )
     server.run()
 

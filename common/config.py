@@ -97,9 +97,9 @@ class ConfigError(ValueError):
 class ServerSettings:
     """The checked values one MCP server is built with."""
 
-    tool_runtime_seconds: int
-    tool_threads: int
-    health_reserve_threads: int
+    tool_runtime_seconds: int = MAX_TOOL_RUNTIME_DEFAULT
+    tool_threads: int = MCP_SERVER_THREADS_DEFAULT
+    health_reserve_threads: int = MCP_HEALTH_RESERVE_THREADS_DEFAULT
     co_dock_ligands: int = MAX_CO_DOCK_LIGANDS_DEFAULT
 
     @property

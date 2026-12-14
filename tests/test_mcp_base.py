@@ -4,6 +4,7 @@ Unit tests for MCP base server.
 import pytest
 import json
 import time
+from common.config import ServerSettings
 from common.mcp_base import MCPServer, MCPTool, MCPToolParameter, JSONRPCErrorCodes
 from common.mcp_tooling import build_tool_parameters, register_mcp_tool
 
@@ -34,19 +35,24 @@ class MockMCPServer(MCPServer):
         self.register_tool(echo_tool)
 
 
+SECRET = "unit-test-secret-" + "1" * 20
+
+
 @pytest.fixture
 def test_server():
     """Create a test MCP server instance."""
-    server = MockMCPServer("test_server", port=9999)
+    server = MockMCPServer("test_server", port=9999, settings=ServerSettings(), shared_secret=SECRET)
     server.setup_tools()
     return server
 
 
 @pytest.fixture
 def test_client(test_server):
-    """Create a test client for the server."""
+    """A test client whose every request carries the server's secret."""
     test_server.app.config['TESTING'] = True
-    return test_server.app.test_client()
+    client = test_server.app.test_client()
+    client.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {SECRET}"
+    return client
 
 
 def test_health_endpoint(test_client):
@@ -346,7 +352,9 @@ def _slow_tool_call(test_server, test_client, on_timeout):
         return {"status": "ok"}
 
     test_server.register_tool(MCPTool(
-        name="slow_hooked", description="blocks", parameters=[], handler=slow_handler,
+        name="slow_hooked", description="blocks",
+        parameters=[MCPToolParameter(name="token", type="string", description="t", required=True)],
+        handler=slow_handler,
         on_timeout=on_timeout,
     ))
     test_server.tool_timeout_seconds = 0.2

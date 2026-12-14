@@ -32,7 +32,6 @@ interpreter and inside any service image (no Flask, RDKit or NiceGUI at import t
 
 from __future__ import annotations
 
-import dataclasses
 import importlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -237,24 +236,25 @@ def bridge(tools: Any) -> Any:
 
 # --- Servers ---
 
-def _with_settings(server: Any, settings: Mapping[str, Any]) -> Any:
-    server.settings = dataclasses.replace(server.settings, **settings)  # harness-ok: until Stage 13 passes ServerSettings in, the given settings replace the loaded ones (pool sizes stay)
-    server.tool_timeout_seconds = server.settings.tool_runtime_seconds  # harness-ok: until Stage 13, as above
-    return server
+def _settings(settings: Mapping[str, Any]) -> Any:
+    from common.config import ServerSettings
+
+    return ServerSettings(**settings)
 
 
 def tool_server(service: str, root: Path, **settings: Any) -> Any:
-    """One of the four service servers by service name, its cache under *root*, *settings* over
-    its `ServerSettings`; Tools not yet registered (`setup_tools()`), no socket."""
+    """One of the four service servers by service name, its cache under *root*, `ServerSettings`
+    from *settings* over the defaults, `TEST_SECRET`; Tools not yet registered (`setup_tools()`),
+    no socket."""
     module, name = _SERVER_CLASSES[service]
     server_class = getattr(importlib.import_module(module), name)
-    server = server_class(port=0, host="127.0.0.1", cache_dir=str(Path(root) / "server-cache"))
-    return _with_settings(server, settings)
+    return server_class(port=0, host="127.0.0.1", cache_dir=str(Path(root) / "server-cache"),
+                        settings=_settings(settings), shared_secret=TEST_SECRET)
 
 
 def probe_server(tools: Sequence[Any], **settings: Any) -> Any:
-    """A bare `MCPServer` serving *tools* (registered now), *settings* over its `ServerSettings`;
-    more Tools may be registered later; no socket until `run()`."""
+    """A bare `MCPServer` serving *tools* (registered now), `ServerSettings` from *settings* over
+    the defaults, `TEST_SECRET`; more Tools may be registered later; no socket until `run()`."""
     from common.mcp_base import MCPServer
 
     class ProbeServer(MCPServer):
@@ -262,13 +262,13 @@ def probe_server(tools: Sequence[Any], **settings: Any) -> Any:
             for tool in tools:
                 self.register_tool(tool)
 
-    server = ProbeServer("probe", 0, "127.0.0.1")
+    server = ProbeServer("probe", 0, "127.0.0.1", settings=_settings(settings), shared_secret=TEST_SECRET)
     server.setup_tools()
-    return _with_settings(server, settings)
+    return server
 
 
 def auth_headers(secret: str = TEST_SECRET) -> Dict[str, str]:
-    """The header every `/mcp` request carries (servers ignore it until Stage 13)."""
+    """The header every `/mcp` request carries."""
     return {"Authorization": f"Bearer {secret}"}
 
 

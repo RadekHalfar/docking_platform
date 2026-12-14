@@ -6,6 +6,26 @@ This document describes the JSON-RPC 2.0 API for all MCP servers in the docking 
 
 All communication uses JSON-RPC 2.0 protocol over HTTP POST to `/mcp` endpoint.
 
+### Authentication
+Every `/mcp` request (`tools/list` and `tool_call`) carries the shared secret:
+
+```
+Authorization: Bearer <MCP_SHARED_SECRET>
+```
+
+A request without it, or with another value, is answered HTTP 401 with error -32004 and `id`
+null, and runs nothing; `/health` needs no secret. The secret is `MCP_SHARED_SECRET` in `.env`
+(the installer writes a generated one, at least 32 characters); a service refuses to start
+without a usable one.
+
+### Request rules
+A service checks a `/mcp` request in this order and answers the first rule it breaks:
+the secret (401, -32004); the body is JSON (400, -32700); the body is an object (400, -32600);
+`jsonrpc` is `"2.0"` and `method` a string (400, -32600); the method is `tools/list` or
+`tool_call` (404, -32601); `params`, and a `tool_call`'s `arguments`, are objects (-32602); the
+Tool exists (-32601); every required argument is there and every argument name is one the Tool
+declares (-32602). Errors from the rules after the method answer HTTP 200.
+
 ## Common Endpoints
 
 All services implement these standard endpoints:
@@ -773,13 +793,14 @@ The codes `common/mcp_base.py` returns:
 
 | Code | Message | When |
 |------|---------|------|
-| -32700 | Parse error | The body isn't valid JSON |
-| -32600 | Invalid Request | `jsonrpc` isn't `"2.0"` |
-| -32601 | Method not found / Tool not found | Unknown method, or unknown tool name |
-| -32602 | Invalid params | No tool `name`, or a missing required argument |
-| -32603 | Internal error | Unexpected server error |
+| -32700 | Parse error | The body isn't valid JSON (HTTP 400) |
+| -32600 | Invalid Request | The body is a JSON array or value rather than an object, `jsonrpc` isn't `"2.0"`, or `method` is missing or not a string (HTTP 400) |
+| -32601 | Method not found / Tool not found | Unknown method (HTTP 404), or unknown tool name |
+| -32602 | Invalid params | `params` or `arguments` not an object, no tool `name`, a missing required argument, or unknown argument names (all named in the message) |
+| -32603 | Internal error | Unexpected server error (HTTP 500) |
 | -32000 | Tool execution failed | The tool raised (e.g. an invalid PDB ID); the message carries the error |
 | -32003 | Timeout | The tool ran past `MAX_JOB_RUNTIME_SECONDS` (default 3600 s); it keeps running in the background |
+| -32004 | Unauthorized | No `Authorization: Bearer <MCP_SHARED_SECRET>` header, or another secret (HTTP 401, `id` null) |
 
 `JSONRPCErrorCodes` also defines -32001 (validation) and -32002 (resource
 not found), but no service returns them.
@@ -789,40 +810,23 @@ not found), but no service returns them.
 ## Client Usage Example (Python)
 
 ```python
-import requests
+from common.config import load_tool_service_settings
+from common.mcp_client import HttpToolServices
 
-def call_mcp_tool(service_url, tool_name, arguments, request_id="1"):
-    """Call an MCP tool via JSON-RPC."""
-    payload = {
-        "jsonrpc": "2.0",
-        "id": request_id,
-        "method": "tool_call",
-        "params": {
-            "name": tool_name,
-            "arguments": arguments
-        }
-    }
-    
-    response = requests.post(f"{service_url}/mcp", json=payload)
-    response.raise_for_status()
-    
-    data = response.json()
-    if "error" in data:
-        raise Exception(f"MCP Error: {data['error']['message']}")
-    
-    return data["result"]
-
+settings = load_tool_service_settings()          # MCP_*_URL and MCP_SHARED_SECRET
+tools = HttpToolServices(settings.urls, settings.secret)
 
 # Download protein and ligands
-result = call_mcp_tool(
-    "http://localhost:8001",
-    "download_structures",
-    {
-        "protein_id": "1ABC",
-        "ligand_ids": ["ATP"],
-        "save_dir": "./data/test"
-    }
-)
+result = tools.call("rcsb_downloader", "download_structures", {
+    "protein_id": "1ABC",
+    "ligand_ids": ["ATP"],
+    "save_dir": "./data/test",
+})
 
 print(f"Downloaded protein: {result['protein_path']}")
 ```
+
+A JSON-RPC error raises `common.tool_port.ToolRefusedError` with the service's `code` and
+`message` (`ToolAuthError` for -32004); a reply without a usable result raises `ToolReplyError`;
+no reply raises `ToolUnreachableError`. Scripts that talk to one URL use the lower-level
+`common.mcp_client.call_mcp_tool(url, tool, arguments, secret=...)`.

@@ -17,13 +17,23 @@ cd "$(dirname "$0")/.."
 # run by `bash -c`, so a file name holding `|`, `"` or `$(...)` runs inside the container. Fix:
 # pass the paths as container argv or an env var. Trigger: mutate.sh gains its image argument.
 paths=$(printf '"%s", ' "$@"); paths="[${paths%, }]"
+# The copy has no .git, so the playbook's spec gate cannot see which stages have started and would
+# run every stage's spec tests. Leave out the spec folders of stages without a stage-<id>-start
+# tag, as the host tier skips them (acceptance is ignored in pyproject.toml).
+unstarted=""
+for dir in tests/characterization/*/ tests/contract/*/ evals/*/; do
+    [ -d "$dir" ] || continue
+    id=$(basename "$dir")
+    git rev-parse -q --verify "refs/tags/stage-$id-start" >/dev/null \
+        || unstarted="$unstarted --exclude=./${dir%/}"
+done
 
 read -r -d '' script <<SCRIPT || true
 set -e
 mkdir /work
 # Copy without the large ignored folders: reading them over a Docker Desktop bind mount takes hours.
 tar -C /src --exclude=./.git --exclude=./mutants --exclude=./orchestrator_output --exclude=./cache \
-    --exclude=./demo_output --exclude='*/__pycache__' -cf - . | tar -C /work -xf -
+    --exclude=./demo_output --exclude='*/__pycache__'${unstarted} -cf - . | tar -C /work -xf -
 cd /work
 sed -i 's|^paths_to_mutate = .*|paths_to_mutate = ${paths}|' pyproject.toml
 pip install -q --root-user-action=ignore --require-hashes -r requirements/dev.txt

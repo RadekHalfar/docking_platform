@@ -362,6 +362,7 @@ The only change to Stage 12's spec files is the recorded amendment `6e8e0f5`.
 Accepted 2026-12-08 (owner, `/accept-stage 12 accepted`, no findings).
 Accepted 2026-12-09 after the acceptance amendment (owner, `/accept-stage 12 accepted`, no findings).
 Acceptance amended 2026-12-14: the CLI runs get their Tool services from `harness.cli_tools`, Step 1's refusal check builds on `harness.orchestrator` and `harness.fake_tools`, the CLI child process gets `harness.service_env()`, and the EC7 demo checks (A10) build on `harness.http_tools()` and call through `harness.call_tool` ("Harness needed" in acceptance.md); A10 no longer checks the service URL or the JSON-RPC envelope in the demo blocks, which Stage 13 replaces with service, Tool, arguments and result (owner decision 2026-12-14); no other check changed meaning (owner, /amend-acceptance 12).
+Acceptance re-frozen 2026-12-14 (owner, /approve-stage 12).
 The `stage-12-done` tag stays on its 2026-12-08 commit, because no code changed after it.
 
 ## Delivered

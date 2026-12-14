@@ -1,15 +1,12 @@
 """tools/check_contracts.py: schemas and both sides' examples are checked together."""
 
-import importlib.util
 import json
 from pathlib import Path
 
+from tools import check_contracts
+
 REPO = Path(__file__).resolve().parents[1]
 DRAFT = "https://json-schema.org/draft/2020-12/schema"
-
-_spec = importlib.util.spec_from_file_location("check_contracts_under_test", REPO / "tools" / "check_contracts.py")
-check_contracts = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(check_contracts)
 
 SCHEMA = {"$schema": DRAFT, "type": "object", "required": ["n"], "properties": {"n": {"type": "integer"}}}
 
@@ -126,3 +123,38 @@ def test_an_example_whose_name_is_no_definition_is_checked_against_the_whole_sch
     _put(tmp_path, "contracts/c/examples/other.json", {"b": "x"})
 
     assert check_contracts.check(tmp_path) == []
+
+
+def test_a_definition_that_refers_to_the_schema_by_its_id_still_resolves(tmp_path):
+    schema = {"$schema": DRAFT, "$id": "https://example.org/c.v1.schema.json",
+              "$defs": {"inner": {"type": "integer"},
+                        "outer": {"type": "object", "required": ["n"],
+                                  "properties": {"n": {"$ref": "https://example.org/c.v1.schema.json#/$defs/inner"}}}},
+              "anyOf": [{"$ref": "#/$defs/outer"}]}
+    _put(tmp_path, "contracts/c/c.v1.schema.json", schema)
+    _put(tmp_path, "contracts/c/examples/outer.ok.json", {"n": 1})
+    _put(tmp_path, "contracts/c/examples/outer.wrong.json", {"n": "x"})
+
+    assert check_contracts.check(tmp_path) == ["contracts/c/examples/outer.wrong.json: /n: 'x' is not of type 'integer'"]
+
+
+def test_an_unparseable_example_does_not_stop_the_next_one_being_checked(tmp_path):
+    _put(tmp_path, "contracts/c/c.v1.schema.json", SCHEMA)
+    _put(tmp_path, "contracts/c/examples/a.json", "{not json")
+    _put(tmp_path, "contracts/c/examples/b.json", {"n": "x"})
+
+    failures = check_contracts.check(tmp_path)
+
+    assert len(failures) == 2
+    assert failures[0].startswith("contracts/c/examples/a.json: ")
+    assert failures[1] == "contracts/c/examples/b.json: /n: 'x' is not of type 'integer'"
+
+
+def test_a_documents_failures_are_listed_in_path_order(tmp_path):
+    schema = {"$schema": DRAFT, "type": "object",
+              "properties": {"b": {"type": "integer"}, "a": {"type": "integer"}}}
+    _put(tmp_path, "contracts/c/c.v1.schema.json", schema)
+    _put(tmp_path, "contracts/c/examples/x.json", {"b": "y", "a": "x"})
+
+    assert check_contracts.check(tmp_path) == ["contracts/c/examples/x.json: /a: 'x' is not of type 'integer'",
+                                               "contracts/c/examples/x.json: /b: 'y' is not of type 'integer'"]

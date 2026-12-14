@@ -371,6 +371,7 @@ Status: AWAITING ACCEPTANCE
 ## Acceptance findings
 Accepted 2026-12-07 (owner, `/accept-stage 9 accepted`, no findings).
 Acceptance amended 2026-12-14: the session driver (`tests/characterization/9/session_driver.py`) builds the orchestrator through `harness.orchestrator`, and its `FakeTools` takes the tool-call port's shape (`call`, `healthy`), keeping its old callable form only until Stages 11 and 12 are amended ("Harness needed" in acceptance.md), so Stage 13's changes touch only the harness; no check changed meaning (owner, /amend-acceptance 9).
+Acceptance re-frozen 2026-12-14 (owner, /approve-stage 9; `FakeTools.__call__` kept, unused since Stages 11 and 12 were amended).
 
 ## Delivered
 Every run started through `execute_workflow` was recorded in the Job's `run_record.json`: `running`

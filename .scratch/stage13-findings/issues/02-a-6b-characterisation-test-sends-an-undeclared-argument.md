@@ -1,6 +1,6 @@
 # A Stage 6b characterisation test sends an argument its probe Tool does not declare
 
-Status: open (needs `/amend-acceptance 6b`, a re-freeze of a done stage)
+Status: resolved (amended 2026-12-14, `c3ba400`; re-frozen the same day)
 Severity: medium (the host suite is red until it is amended)
 
 ## Evidence

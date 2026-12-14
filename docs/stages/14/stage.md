@@ -1,6 +1,6 @@
 # Stage 14 — C4: interchange contracts
 
-Status: APPROVED
+Status: IN PROGRESS
 Batch: 13 14 → review R5
 Design approved 2026-12-14 (`/approve-stage 13 14`; Stage 13 re-approved after its amendment the same day)
 

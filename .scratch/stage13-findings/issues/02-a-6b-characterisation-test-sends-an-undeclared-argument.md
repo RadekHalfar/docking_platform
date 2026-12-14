@@ -14,3 +14,9 @@ so the call never reaches the handler and the timeout message the test expects n
 Declare the parameter in the probe Tool: `parameters=[MCPParameter(name="seconds", type="number",
 description="...", required=False)]`. The pinned behaviour (a call that outlives
 `MAX_JOB_RUNTIME_SECONDS` is answered with a timeout error) is unchanged.
+
+## Comments
+- 2026-12-14: it also blocks mutation testing. `tools/mutate.sh` runs the host suite as mutmut's
+  baseline, stops at this failure ("failed to collect stats"), and so fails Stage 1's
+  `test_mutate_runs_mutmut_on_http_retry_without_touching_the_working_tree` in the `-m docker`
+  tier. Stage 13's close mutation run waits on this amendment too.

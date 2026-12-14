@@ -1,5 +1,6 @@
 """tools/stack_harness.py through its runner seam (no Docker): naming, commands, teardown."""
 
+import os
 import subprocess
 
 import pytest
@@ -198,7 +199,9 @@ def test_no_throwaway_service_inherits_an_llm_provider_or_key_from_the_env_file(
     for file in harness.COMPOSE_FILES:
         argv += ["-f", str(harness.REPO / file)]
     argv += ["--profile", "*", "config", "--format", "json"]
-    rendered = subprocess.run(argv, cwd=harness.REPO, capture_output=True, text=True, timeout=60, check=True)
+    env = {**os.environ, "MCP_SHARED_SECRET": "s" * 64}  # compose refuses to render without one
+    rendered = subprocess.run(argv, cwd=harness.REPO, env=env, capture_output=True, text=True, timeout=60,
+                              check=True)
 
     services = json.loads(rendered.stdout)["services"]
     assert {"script-runner", "chem-runner", "ui"} <= set(services)

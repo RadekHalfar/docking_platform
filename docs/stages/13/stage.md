@@ -313,6 +313,45 @@ after slices 4 and 5.
 - Eval set: not needed
 
 ## Close report
+In progress, 2026-12-14: the build is complete; the close is held for two spec-test amendments
+(items 1 and 2). Evidence so far:
+
+1. **Suites** (images rebuilt as `:stage13`):
+   - Host tier: 3 failed, 6101 passed, 275 skipped. The failures are the two spec-test conflicts
+     below, plus Stage 6's intermittent atomic-write check, which passed three times alone
+     afterwards (`.scratch/stage8-findings/issues/01`).
+   - Stage 13 spec set (acceptance, characterisation, contract): 1 failed (the "heme" test),
+     242 passed. The spec files are unchanged since `stage-13-start`; no rewires.
+   - Chemistry tier 231 passed; receptor tier 108 passed; GUI tier 246 passed.
+   - Redocking validation: 15 passed.
+   - `-m docker`: 9 failed, 58 passed.
+     - Fixed in `b8eec65`: my own compose-render test, which had no secret.
+     - Known and deferred (R1-35): Stage 3's 7 image-byte checks, which fail on any image built
+       after `stage-3-done`.
+     - Blocked by issue 02: Stage 1's `mutate.sh` check (mutmut needs a green baseline suite).
+   - Lint and import-linter (8 kept, 0 broken) pass.
+   - mypy: 18 errors, below the baseline of 20; the baseline is lowered to 18 (`c90bd76`).
+   - Harness: `tests/harness/__init__.py` (+67/-171). `# harness-ok` lines: `cli_tools`
+     (lines 101, 108, 109: the monkeypatch of the CLI's composition root).
+   - EC1 patch count: 46 at `stage-13-start` (44 counted at planning, plus the harness's 2), 0 now.
+   - Mutation testing: not run; blocked by issue 02.
+2. **Unfixed:**
+   - `.scratch/stage13-findings/issues/02`: a 6b characterisation test sends an undeclared
+     argument. Needs `/amend-acceptance 6b`.
+   - `.scratch/stage13-findings/issues/03`: the CLI search spec test uses "heme", which the CLI
+     reads as an ID. Needs `/amend-acceptance 13`.
+   - `.scratch/stage13-findings/issues/04`: a clarification answer of "y" became the prompt's
+     example box. Predates Stage 13.
+   - Stage 6's atomic-write check: intermittent (`.scratch/stage8-findings/issues/01`).
+   - Drift absorbed: see the detailed design.
+5. **Real data** (throwaway stack `:stage13`, CLI on MetaCentrum, key never printed):
+   - Truncated JSON with the secret: 400, -32700.
+   - `tools/list` without the secret: 401, -32004.
+   - `/health` without the secret: 200.
+   - `nlp_orchestrator.py 'Download 1HSG and MK1, prepare and dock with box center 13, 22.5, 5.5
+     and box size 22, 22, 22'`: exit 0, "WORKFLOW COMPLETED SUCCESSFULLY", docking 1 successful.
+6. **Secrets:** gitleaks over `stage-13-start..HEAD`: 12 commits, no leaks. The diff grep for key
+   patterns is clean, and `.env` is ignored.
 
 ## Acceptance findings
 

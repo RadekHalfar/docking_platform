@@ -3,6 +3,13 @@
 Written by the acceptance-author subagent before implementation; frozen when the owner
 approves the stage. Changes only through `/amend-acceptance 10`.
 
+Amended 2026-12-14 (`/amend-acceptance 10`, owner): construction moves into `tests/harness/` so
+the checks survive Stage 13 with only the harness changed (see "Harness needed"). Stage 10's files
+construct no orchestrator, bridge or server themselves and never touch the orchestrator's Tool
+calls: every orchestrator comes from Stage 9's `session_driver` (amended the same day), which builds
+it with `harness.orchestrator` on its Tool fake `FakeTools`. So this amendment changes only this
+file; no test file, check, ID or expected value changed.
+
 Spec-test folders: `tests/acceptance/10/` (146 host checks in four files plus `stage10_support.py`) and
 `tests/characterization/10/` (46 checks on Stage 9's drivers, all passing on today's code). No port
 contract suite and no eval set. Everything runs in the host tier, in about 4 minutes with Stage 9's suite:
@@ -32,6 +39,41 @@ File names below are in `tests/acceptance/10/` unless they say otherwise.
 | A14 | EC11, at close | Manual: `lint-imports` in its container; the host, GUI, chemistry and receptor tiers (project CLAUDE.md); `git diff --stat stage-10-start -- tests/acceptance tests/characterization`; `tools/mutate.sh --tag <tag> services/llm_orchestrator/interactive_session.py services/llm_orchestrator/step_outcome.py services/llm_orchestrator/job_comparator.py` | All green; the diff is empty (no spec test amended); the mutation score of the moved rules, `save_results_bundle` and `_write_bundle_contents` is in the close report |
 | A15 | EC11, rules tested on the Session module | Manual at close: read the changed unit tests | The rules' tests patch neither `input()` nor `print`; the CLI's tests check wording and questions |
 | A16 | Q2 State integrity: no Pose labelled with Parameters that did not produce it | A5's refused save; `test_only_a_completed_run_clears_pending_...` | Only a completed run clears pending; a stopped Rerun cannot be saved |
+
+## Harness needed
+
+Added by `/amend-acceptance 10` (2026-12-14). The checks use the functions of
+`docs/stages/13/stage.md` ("Harness functions" and "Harness for the migration") as written, all
+through `tests/characterization/9/session_driver.py`, and import nothing Stage 13 adds or removes
+(no `call_mcp_tool`, `call_tool`, `orchestrator.services`, port class, fake or adapter). Used, and
+the behaviour the checks rely on:
+
+- `harness.orchestrator(root: Path, tools: ToolServices, **kwargs) -> WorkflowOrchestrator`,
+  called by `session_driver.make_orchestrator` as `harness.orchestrator(output_base, FakeTools(),
+  verbosity=VERBOSITY_LOW, on_message=<drops the message>)`: every run of both drivers and the CLI
+  driver's own orchestrator. The checks rely on:
+  - the result is the real `WorkflowOrchestrator` on *root*, keyword arguments passed through;
+    `execute_workflow` is an instance attribute a test may replace (`test_stage10_front_ends.py`'s
+    EC5 and Goal check 5 checks, and the characterisation's
+    `test_a_cli_new_whose_run_raises_is_activated_as_failed`, set `cli.orchestrator.execute_workflow`
+    on the instance the CLI driver holds, as before);
+  - every Tool call of a run, and the CLI's ligand search (`search ligand heme`: EC4 and the
+    characterisation's search check), reaches `tools.call(service, tool, arguments, timeout=...)`
+    with the Tool's name and the arguments the orchestrator built, and the dict returned is the
+    Tool's result unchanged (`char10_support.dock_reports` adds fields to the fake dock's result);
+  - an exception raised inside `tools.call` reaches the orchestrator unchanged: a plain
+    `RuntimeError("the tool service is down")` fails the run with exactly that text (the
+    characterisation's "what is said" rows print it word for word; `failed:prepare_proteins` in
+    `test_stage10_front_ends.py`);
+  - building it writes nothing under *root* and calls no Tool and no health check.
+- `harness.SERVICE_NAMES: tuple[str, ...]`: the four service names, used by `FakeTools.healthy()`.
+  No Stage 10 check calls `healthy()`.
+
+Not used: `harness.bridge` (the GUI driver passes its own bridge factory, `_InlineBridge`, to
+`run_control`, and `test_10_session_rules_unchanged.py` passes `_NoStart`; both are called with no
+arguments today), `harness.cli_tools` (no check runs the CLI's `main()`; `compare` is called as
+`_run_compare_command`), `harness.tool_server`, `harness.probe_server` and the HTTP functions. No
+function the design lacks.
 
 ## Real-data run (performed by the owner)
 The stage file's "Real-data example", on a throwaway stack built from this stage.

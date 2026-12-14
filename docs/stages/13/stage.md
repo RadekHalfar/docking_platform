@@ -315,15 +315,16 @@ after slices 4 and 5.
 - Eval set: not needed
 
 ## Close report
-In progress, 2026-12-14: the build is complete; the close is held for two spec-test amendments
-(items 1 and 2). Evidence so far:
+In progress, 2026-12-14: the build is complete; the close is held for one spec-test amendment
+(6b, issue 02). Evidence so far:
 
 1. **Suites** (images rebuilt as `:stage13`):
    - Host tier: 3 failed, 6101 passed, 275 skipped. The failures are the two spec-test conflicts
      below, plus Stage 6's intermittent atomic-write check, which passed three times alone
      afterwards (`.scratch/stage8-findings/issues/01`).
-   - Stage 13 spec set (acceptance, characterisation, contract): 1 failed (the "heme" test),
-     242 passed. The spec files are unchanged since `stage-13-start`; no rewires.
+   - Stage 13 spec set (acceptance, characterisation, contract): 243 passed after the A4
+     amendment (`4b03622`; before it, 1 failed, the "heme" check). The spec files changed since
+     `stage-13-start` only by that recorded amendment; no rewires.
    - Chemistry tier 231 passed; receptor tier 108 passed; GUI tier 246 passed.
    - Redocking validation: 15 passed.
    - `-m docker`: 9 failed, 58 passed.
@@ -340,8 +341,8 @@ In progress, 2026-12-14: the build is complete; the close is held for two spec-t
 2. **Unfixed:**
    - `.scratch/stage13-findings/issues/02`: a 6b characterisation test sends an undeclared
      argument. Needs `/amend-acceptance 6b`.
-   - `.scratch/stage13-findings/issues/03`: the CLI search spec test uses "heme", which the CLI
-     reads as an ID. Needs `/amend-acceptance 13`.
+   - `.scratch/stage13-findings/issues/03` (resolved): the CLI search spec test used "heme",
+     which the CLI reads as an ID; amended to "aspirin".
    - `.scratch/stage13-findings/issues/04`: a clarification answer of "y" became the prompt's
      example box. Predates Stage 13.
    - Stage 6's atomic-write check: intermittent (`.scratch/stage8-findings/issues/01`).
@@ -358,3 +359,21 @@ In progress, 2026-12-14: the build is complete; the close is held for two spec-t
 ## Acceptance findings
 
 ## Delivered
+- The **Tool-call port** `ToolServices` (`common/tool_port.py`) with its typed errors
+  (`ToolCallError` > `ToolUnreachableError`, `ToolReplyError`, `ToolRefusedError` > `ToolAuthError`),
+  the in-memory fake `FakeToolServices` (`common/tool_fake.py`) and the HTTP adapter
+  `HttpToolServices` (`common/mcp_client.py`). `call_mcp_tool` reads every reply before its HTTP
+  status and sends the **Shared secret**.
+- `WorkflowOrchestrator` took the port as a required `tools` keyword. Its Steps, the CLI's ligand
+  search and the GUI bridge call Tools only through it, and `call_mcp_tool` and `services` are gone
+  from the orchestrator. Tests patch no tool call (46 → 0).
+- `MCPServer` took its `ServerSettings` and the secret as arguments, and checks the secret in
+  constant time (401, -32004). It answers malformed requests with their JSON-RPC codes
+  (-32700, -32600, -32601, -32602), refuses unknown argument names, and keeps its codes in
+  `JSONRPCErrorCodes`.
+- Configuration was read once in the composition roots (`load_tool_service_settings`,
+  `load_shared_secret`, `load_server_config`); `get_max_tool_runtime_seconds` was removed.
+- Compose requires `MCP_SHARED_SECRET`, the installer writes a generated one into `.env`, and
+  each throwaway stack generates its own. `.env.example`, `docs/API.md`, `docs/architecture.md`,
+  `docs/INSTALLATION.md`, `docs/DOCKER_DEPLOYMENT.md` and `GLOSSARY.md` describe the port and the
+  secret.

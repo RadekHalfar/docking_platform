@@ -240,6 +240,16 @@ One named operation a **Tool service** offers over MCP, such as `run_docking` or
 The part that turns a **Request** into a **Workflow** and runs its **Steps** by calling
 **Tools**.
 
+**Tool-call port**:
+The one way the **Orchestrator** calls **Tools**: `ToolServices` (`common/tool_port.py`), given
+to it by each **Front end**'s composition root. `HttpToolServices` calls the **Tool services**
+over HTTP; `FakeToolServices` answers in memory for tests.
+_Avoid_: MCP client (for the port as a whole)
+
+**Shared secret**:
+`MCP_SHARED_SECRET`, at least 32 characters, which every `/mcp` request to a **Tool service**
+carries as `Authorization: Bearer <secret>`; a request without it is refused with -32004.
+
 **Front end**:
 A way a user drives the **Orchestrator**: the web GUI or the command-line interface.
 

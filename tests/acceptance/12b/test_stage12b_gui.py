@@ -35,10 +35,13 @@ pytestmark = pytest.mark.acceptance
 
 @pytest.fixture
 def bridges(monkeypatch):
-    """Every bridge a run makes; each ends "cancelled", so the page stays on Setup."""
+    """Every bridge a run makes; each ends "cancelled", so the page stays on Setup.
+
+    The stand-in takes whatever the GUI's composition root passes the bridge class (nothing
+    today, the tool-call port once Stage 13 lands) and ignores it."""
     made = []
 
-    def make():
+    def make(*_args, **_kwargs):
         bridge = FakeBridge(result={"status": "cancelled", "results": {}})
         made.append(bridge)
         return bridge

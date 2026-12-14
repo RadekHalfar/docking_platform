@@ -3,8 +3,9 @@ once) and EC9 (a co-dock call is not cut off).
 
     python3 -m pytest tests/acceptance/12b/test_stage12b_orchestrator.py -p no:cacheprovider
 
-The Tool services are faked (`stage12b_support.RecordingTools`), so these checks read the
-requests the orchestrator sends and the Parameters it saves.
+The Tool services are faked (`stage12b_support.RecordingTools`, in the tool-call port's shape,
+the orchestrator built on it by `harness.orchestrator`), so these checks read the requests the
+orchestrator sends, their timeouts and the Parameters it saves.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import pytest
 from stage12b_support import BOX, STEPS, run_workflow
 
 from services.llm_orchestrator.orchestrator import docking_timeout_seconds
+from tests import harness
 
 pytestmark = pytest.mark.acceptance
 
@@ -202,21 +204,12 @@ def test_todays_per_ligand_rule_would_have_cut_the_two_copy_vina_run_off():
 
 
 def test_the_dock_step_asks_for_the_co_dock_timeout(tmp_path):
-    """EC9 through the step: what the step passes to `call_mcp_tool` is the co-dock budget,
-    not the parallel one."""
+    """EC9 through the step: the timeout the step gives its `run_docking` Tool call is the
+    co-dock budget, not the parallel one. The Tool fake records each call's timeout."""
     from stage12b_support import RecordingTools
 
-    from services.llm_orchestrator import WorkflowOrchestrator
-
-    timeouts = []
     tools = RecordingTools()
-
-    def record(_url, tool, arguments, **kwargs):
-        timeouts.append((tool, kwargs.get("timeout")))
-        return tools(_url, tool, arguments, **kwargs)
-
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), on_message=lambda _m: None)
-    orchestrator.call_mcp_tool = record
+    orchestrator = harness.orchestrator(tmp_path, tools, on_message=lambda _m: None)
     orchestrator.execute_workflow(
         {"services": list(STEPS),
          "parameters": {**BOX, **PROTEIN, "ligand_ids": ["ATP", "ATP", "ATP", "ATP"],
@@ -224,7 +217,7 @@ def test_the_dock_step_asks_for_the_co_dock_timeout(tmp_path):
         job_id="job_x",
     )
 
-    dock_timeout = next(timeout for tool, timeout in timeouts if tool == "run_docking")
+    dock_timeout = next(timeout for tool, timeout in tools.timeouts if tool == "run_docking")
     assert dock_timeout == docking_timeout_seconds(4, 1, "moldina", 8, co_dock=True) == 1920
 
 

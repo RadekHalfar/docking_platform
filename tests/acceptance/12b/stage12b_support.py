@@ -5,8 +5,10 @@ invocation is recorded with its whole argv, and each one writes the pose file it
 ``--out`` names plus a mode table on stdout, so the runner counts it as a real dock
 (the same shape as ``tests/test_moldina_runner.py``'s ``mock_subprocess``).
 
-The Tool services are faked by :class:`RecordingTools`, which records every call's
-arguments; the CLI driver and the GUI state helpers come from Stage 12's support module.
+The Tool services are faked by :class:`RecordingTools`, in the tool-call port's shape, which
+records every call's arguments and timeout; the orchestrator is built on it by
+``harness.orchestrator``, so nothing here patches the orchestrator's Tool calls. The CLI driver
+and the GUI state helpers come from Stage 12's support module.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ sys.path.insert(0, str(REPO / "tests" / "acceptance" / "12"))
 sys.path.insert(0, str(REPO / "tests" / "characterization" / "9"))
 
 from stage12_support import BOX, STEPS, cli, gui_state, job_folders, saved_parameters  # noqa: E402,F401
+
+from tests import harness  # noqa: E402
 
 MODE_TABLE = (
     "mode |   affinity | dist from best mode\n"
@@ -173,7 +177,8 @@ def progress_of(folder: Path) -> Dict[str, Any]:
 
 
 class RecordingTools:
-    """`call_mcp_tool` stand-in that records each call's whole arguments.
+    """Tool services in the tool-call port's shape (``call(service, tool, arguments, *,
+    timeout=300)`` and ``healthy()``) that record each call's whole arguments and its timeout.
 
     Plays the four tool services well enough for a whole Workflow: it writes the files
     the orchestrator expects to find, one prepared PDBQT per distinct input, and one dock
@@ -183,11 +188,18 @@ class RecordingTools:
 
     def __init__(self) -> None:
         self.calls: List[tuple] = []
+        self.timeouts: List[tuple] = []
+
+    # -- the port -------------------------------------------------------
+    def call(self, service, tool, arguments, *, timeout=300):  # noqa: ARG002 - the port's signature
+        self.calls.append((tool, arguments))
+        self.timeouts.append((tool, timeout))
+        return getattr(self, "_" + tool)(arguments)
+
+    def healthy(self) -> Dict[str, bool]:
+        return {name: True for name in harness.SERVICE_NAMES}
 
     # -- what was asked -------------------------------------------------
-    def __call__(self, _url, tool, arguments, **_kwargs):
-        self.calls.append((tool, arguments))
-        return getattr(self, "_" + tool)(arguments)
 
     def named(self, tool: str) -> List[Dict[str, Any]]:
         return [arguments for name, arguments in self.calls if name == tool]
@@ -303,18 +315,17 @@ def assembly_id(paths) -> str:
 
 def run_workflow(tmp_path: Path, parameters: Dict[str, Any], *, services=None, tools=None,
                  as_front_end: bool = False):
-    """One whole Workflow through ``WorkflowOrchestrator`` with faked Tool services:
-    ``(results, tools)``.
+    """One whole Workflow through the orchestrator (built by ``harness.orchestrator`` on
+    faked Tool services, a :class:`RecordingTools` unless *tools* is given): ``(results, tools)``.
 
     With *as_front_end*, the Workflow is driven the way the CLI and the GUI drive it: a
     ``WorkflowStateManager`` for the Job folder saves the Parameters as the Job's first
     Revision and is handed to ``execute_workflow`` as its ``state_manager``. Without it no
     Parameters are saved."""
-    from services.llm_orchestrator import WorkflowOrchestrator, WorkflowStateManager
+    from services.llm_orchestrator import WorkflowStateManager
 
     tools = RecordingTools() if tools is None else tools
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), on_message=lambda _m: None)
-    orchestrator.call_mcp_tool = lambda *a, **k: tools(*a, **k)
+    orchestrator = harness.orchestrator(tmp_path, tools, on_message=lambda _m: None)
     workflow = {"services": list(services or STEPS), "parameters": {**BOX, **parameters}}
     extra: Dict[str, Any] = {}
     if as_front_end:

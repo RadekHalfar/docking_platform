@@ -5,7 +5,9 @@
 
 The four callers Stage 12 named -- `resolve_sources`, `WorkflowParser`, the Session and
 Step 1 -- are each checked here with and without `co_dock`, so the refusal moves with the
-Parameter rather than being lifted in one place and left in another.
+Parameter rather than being lifted in one place and left in another. Step 1's orchestrator is
+built by `harness.orchestrator` on a Tool fake that answers no Tool (`harness.fake_tools()`);
+"no tool is called" is its recorded calls staying empty.
 """
 
 from __future__ import annotations
@@ -18,10 +20,10 @@ from stage12b_support import BOX, STEPS, job_folders
 
 from services.llm_orchestrator import (
     InteractiveSession,
-    WorkflowOrchestrator,
     WorkflowParser,
     WorkflowStateManager,
 )
+from tests import harness
 
 pytestmark = pytest.mark.acceptance
 
@@ -265,8 +267,8 @@ def test_the_session_refuses_co_dock_beside_a_folder_and_writes_no_revision(tmp_
 def test_step_1_refuses_a_repeat_without_co_dock_and_calls_no_tool(off, held_by, tmp_path):
     """EC2: Step 1 is the fourth place; "no tool is called", nothing is downloaded."""
     parameters = {**TWICE, **BOX, **off}
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), on_message=lambda _m: None)
-    orchestrator.call_mcp_tool = Mock(side_effect=AssertionError("no tool may be called"))
+    tools = harness.fake_tools()
+    orchestrator = harness.orchestrator(tmp_path, tools, on_message=lambda _m: None)
     sm, given = None, parameters
     if held_by == "job":
         sm = WorkflowStateManager(tmp_path / "job_x")
@@ -279,15 +281,15 @@ def test_step_1_refuses_a_repeat_without_co_dock_and_calls_no_tool(off, held_by,
 
     assert results["status"] == "failed" and results["services_executed"] == []
     assert len(results["errors"]) == 1 and "co-dock" in results["errors"][0]
-    assert orchestrator.call_mcp_tool.call_count == 0
+    assert tools.calls == []
     [job] = job_folders(tmp_path)
     assert [p for p in (job / "local").rglob("*") if p.is_file()] == []
 
 
 def test_step_1_refuses_co_dock_beside_a_folder_and_calls_no_tool(tmp_path):
     """EC3: the folder refusal reaches Step 1 too."""
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), on_message=lambda _m: None)
-    orchestrator.call_mcp_tool = Mock(side_effect=AssertionError("no tool may be called"))
+    tools = harness.fake_tools()
+    orchestrator = harness.orchestrator(tmp_path, tools, on_message=lambda _m: None)
 
     results = orchestrator.execute_workflow(
         {"services": list(STEPS),
@@ -297,4 +299,4 @@ def test_step_1_refuses_co_dock_beside_a_folder_and_calls_no_tool(tmp_path):
 
     assert results["status"] == "failed" and results["services_executed"] == []
     assert len(results["errors"]) == 1 and "folder" in results["errors"][0]
-    assert orchestrator.call_mcp_tool.call_count == 0
+    assert tools.calls == []

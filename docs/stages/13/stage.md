@@ -2,6 +2,7 @@
 
 Status: AWAITING APPROVAL
 Batch: 13 14 → review R5
+Acceptance amended 2026-12-14: `test_a_server_loads_nothing_from_the_environment` had no assertion (`.scratch/stage13-findings/issues/01`); it now checks each server's `settings` and which secret it accepts (A30)
 
 Kind: **structural** · Module: M1 (envelope) and M2 (port) · Closes: R0-13, R0-14, R0-44, R0-85
 (`.scratch/r0-baseline/issues/05-stage-c-ports-and-contracts.md`) and SEC-02's authentication half

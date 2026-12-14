@@ -243,18 +243,43 @@ def test_the_server_classes_take_settings_and_secret_by_keyword():
             assert parameters[name].default is inspect.Parameter.empty, (cls.__name__, name)
 
 
+def _tools_list_status(server, headers):
+    reply = server.app.test_client().post(
+        "/mcp", json={"jsonrpc": "2.0", "id": "1", "method": "tools/list"}, headers=headers)
+    return reply.status_code
+
+
 def test_a_server_loads_nothing_from_the_environment(tmp_path, monkeypatch):
     """Bad server variables and no secret in the environment: building a server still works,
-    because its settings and secret are arguments (R3-24)."""
+    and it holds the settings and secret it was given, not the environment's (R3-24)."""
     monkeypatch.setenv("MAX_JOB_RUNTIME_SECONDS", "not-a-number")
     monkeypatch.setenv("MCP_SERVER_THREADS", "0")
     monkeypatch.setenv("MCP_HEALTH_RESERVE_THREADS", "-4")
     monkeypatch.setenv("MAX_CO_DOCK_LIGANDS", "1")
     monkeypatch.delenv("MCP_SHARED_SECRET", raising=False)
 
-    harness.probe_server([], tool_runtime_seconds=5)
-    harness.tool_server("rcsb_downloader", tmp_path)
-    harness.tool_server("moldina_runner", tmp_path)
+    servers = {
+        "probe": harness.probe_server([], tool_runtime_seconds=5),
+        "rcsb_downloader": harness.tool_server("rcsb_downloader", tmp_path, tool_runtime_seconds=5),
+        "moldina_runner": harness.tool_server("moldina_runner", tmp_path, tool_runtime_seconds=5),
+    }
+
+    for name, server in servers.items():
+        settings = server.settings
+        assert settings.tool_runtime_seconds == 5, name
+        assert settings.tool_threads >= 1, (name, settings)
+        assert settings.health_reserve_threads >= 0, (name, settings)
+        assert settings.co_dock_ligands != 1, (name, settings)
+        assert _tools_list_status(server, harness.auth_headers()) == 200, name
+        assert _tools_list_status(server, {}) == 401, name
+
+    # A secret in the environment is not the server's secret either.
+    environment_secret = "environment-secret-" + "9" * 24
+    monkeypatch.setenv("MCP_SHARED_SECRET", environment_secret)
+    server = harness.probe_server([])
+
+    assert _tools_list_status(server, harness.auth_headers(environment_secret)) == 401
+    assert _tools_list_status(server, harness.auth_headers()) == 200
 
 
 def test_the_cli_and_the_gui_read_the_settings_in_their_composition_roots():

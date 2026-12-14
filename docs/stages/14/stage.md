@@ -1,6 +1,6 @@
 # Stage 14 — C4: interchange contracts
 
-Status: IN PROGRESS
+Status: IN PROGRESS (built; the close waits on `/amend-acceptance 14`: one live spec check uses a ligand id RCSB has, see the close report)
 Batch: 13 14 → review R5
 Design approved 2026-12-14 (`/approve-stage 13 14`; Stage 13 re-approved after its amendment the same day)
 
@@ -184,8 +184,153 @@ shaped, so they are copied from the stubbed chain and checked against a real run
   consumers
 - Eval set: not needed
 
-## Close report
+## Close report (2026-12-14)
+
+**Delivered:** the platform's seven interchange contracts became complete and checked. Each page in
+`docs/contracts/` has a v1 schema and examples under `contracts/<name>/`:
+- the four Tool services (all six Tools, requests and results);
+- the JSON-RPC envelope (`tools/list`, `tool_call`, the shared secret, every error code with its
+  HTTP status);
+- the whole Job folder (14 JSON definitions, plus format statements for the text files);
+- the saved bundle.
+
+`tools/check_contracts.py` validates each example against the `$defs` entry its file name
+names. Every Tool's `tools/list` `returns` map now equals its schema. One reader,
+`read_results(job_dir, *, strict)` in `services/llm_orchestrator/workflow_results.py`, replaced
+the seven readers of `workflow_results.json`. The servers take their collaborator
+(downloader, preparer or runner) as an optional constructor argument, so the host tier runs each
+real handler with its network, chemistry or binary stubbed (`tests/service_stubs.py`,
+`harness.stubbed_tool_server`). `harness.real_workflow` runs 1HSG with MK1 in a throwaway stack and
+copies its Job folder out. `download_structures` now reports `partial` or `failed` when ligands
+fail; it used to report `ok`.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `1 failed, 6315 passed, 128 skipped, 153 deselected in 1088.51s`. The one failure is the known Windows save-bundle rename flake (`[WinError 5]` in `job.log`), and the file passes on rerun (57 passed). The two earlier full runs today each failed once the same way, in other save tests: see 2.
+- Spec tests, host tier: `tests/acceptance/14 tests/contract/14 tests/characterization/14` → 147
+  passed, 14 deselected. Docker and integration tier (`DOCKING_IMAGE_TAG=stage14 … -m "docker or
+  integration"`) → 13 passed, 1 failed: `test_14_producers_live.py::test_a_real_partial_download_validates`.
+  The check is wrong, not the code: its "unknown" ligand `ZZZ` is a real chemical component
+  (6-formyltetrahydropterin; `data.rcsb.org/rest/v1/core/chemcomp/ZZZ` → 200), so the real
+  download is rightly `ok`. Proposed fix (needs `/amend-acceptance 14`): use `00Z`, which RCSB
+  does not have (both chemcomp and `_ideal.sdf` → 404), in that check and, for consistency, in
+  `test_14_producers.py`'s stubbed partial download and in A8's row in `acceptance.md`.
+- Image tiers on `stage14` images: GUI 246 passed · chemistry 231 passed · receptor 108 passed ·
+  real dock 2 passed.
+- Lint: pre-commit (ruff, gitleaks, import-linter) passed on every commit. Architecture:
+  `lint-imports` 8 kept, 0 broken. Types: mypy 18 errors, equal to the baseline (18).
+- `python3 tools/check_contracts.py` → `contracts: all valid`.
+
+**Spec files unchanged since approval:** `git diff --stat stage-14-start..HEAD -- tests/acceptance/14 tests/contract/14 tests/characterization/14 docs/stages/14/acceptance.md` → empty.
+
+**Rewires:** none.
+
+**Harness:** `tests/harness/__init__.py` (+38): `stubbed_tool_server`, `contract_schema`,
+`real_workflow`. No `harness-ok` line was added; the file keeps Stage 13's three
+(`cli_tools`, lines 102, 109, 110).
+
+**Mutation testing:** `tools/mutate.sh --tag stage14` on the design's named seams
+(`services/llm_orchestrator/workflow_results.py`: `read_results`, `WorkflowResults.of`,
+`step_result`; `tools/check_contracts.py`: `_validator_for`, `_validate`).
+- First run: 24 killed, 18 survived in `workflow_results.py`. 233 checker mutants had no tests,
+  because the checker's tests loaded it by file path under another module name.
+- Killed by new tests: all 18 in `tests/test_workflow_results.py`. Six in
+  `tests/test_check_contracts.py`, now imported as `tools.check_contracts`: `$id` kept (2),
+  `continue` vs `break` (1), errors sorted by path (3).
+- Final: `workflow_results.py` 0 survivors. The named checker functions have 2 survivors, both
+  equivalent: dropping `"$schema"` from the kept keys (mutants 14 and 15) changes nothing,
+  because the validator class is fixed to Draft 2020-12.
+- The checker's older functions (`check`, `main`, `_load`, `_pointer`, `_schemas`; not changed
+  by this stage) keep 45 survivors, 186/233 killed over the file. They are left for R5's mutation
+  pass.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| The live partial-download spec check uses a ligand id RCSB has | `tests/contract/14/test_14_producers_live.py:58` | docker tier run above | amend to `00Z` (owner: `/amend-acceptance 14`) | this report; Next step |
+| The save-bundle rename fails with `WinError 5` now and then on Windows, on overwrite and on a first save | `services/llm_orchestrator/interactive_session.py:202` | 2 failures in the full host runs (`test_save_bundle_overwrite_allowed`, `test_chat_save_needs_a_name_and_defaults_to_all`), both pass on rerun; `job.log` shows the exception | retry the rename on `PermissionError` with a short back-off, as an `/approve-fix` | `.scratch/stage12b-findings/issues/02` (updated) |
+| `download_structures` now reports `partial` or `failed`, so the orchestrator's step line reads "(partial)" where it read "(with warnings)" | `services/rcsb_downloader/__init__.py` | spec A-rows; unit tests updated | keep (the contract requires it); mention in the release notes | this report |
+| The stub world's search finds MK1 for "indinavir"; real RCSB finds nothing for it (and nothing for "aspirin" today) | `tests/service_stubs.py` `RcsbHttp` | real capture, 2026-12-14 | leave: the stub serves the shape, the real search's recall is RCSB's | this report |
+| The preparers' "backend seam" is overridable chemistry methods, with a test subclass in `tests/service_stubs.py`, not a separate backend object | `services/ligand_preparer`, `services/protein_preparer` | design vs build | leave; R5 judges whether a port is worth it (A4: in-process, so no port) | this report |
+| `ok` examples are built from the real code with its I/O stubbed, not from a captured live run | `contracts/*/examples/*.ok.json` | slices 2–5 | the live checks (A9, A24) now validate real replies and a real Job folder, so the shapes are proven; leave | this report |
+| The checker's older functions keep 45 mutation survivors | `tools/check_contracts.py` | mutation run above | R5 mutation pass | R5 |
+| files.rcsb.org served an incomplete TLS chain earlier on 2026-12-14; fixed upstream the same evening | — | `openssl s_client`, `requests` | none (closed) | `.scratch/stage14-findings/issues/01` (closed) |
+
+Slices 2 and 3 were committed together (`7d3bbfe`), because each server file holds both slices'
+changes.
+
+**3. Docs updated:** the seven `docs/contracts/*.md` pages (two new, five rewritten or extended),
+`docs/API.md` (error table → the envelope's), `docs/architecture.md` (Interchange contracts
+section), `docs/plan.md` (Part 2: method `tool_call`; the saved bundle's consumers are people, no
+code). Pre-existing drift fixed: plan Part 2's bundle consumers. GLOSSARY: **Interchange
+contract**, **Job folder**.
+
+**4. Acceptance run sheet:** every row of `acceptance.md` is executable except the owner's GUI
+step in "Real-data run". Agent observations:
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A1–A23 (host tier) | as written per row | 147 passed (acceptance, contract and characterisation, host tier) |
+| A9 live producers | each Tool's real reply validates; a partial download names its unknown ligand | 7 of 8 passed; the partial check fails because `ZZZ` exists in RCSB (see 1) |
+| A24 real data | a real Workflow (1HSG + MK1) in a throwaway stack completes; every JSON file of its Job folder is described by a `job-folder` definition and validates against it; a bundle saved from it validates (`metadata`, `docking_box`) and holds a docked and a converted pose | 3 passed |
+| tools/list against the stack | the stack's services declare the same `returns` | 4 passed |
+| Owner GUI step | save `s14` from a 1HSG + MK1 run on the live stack; every key in `metadata.json` and `workflow_results.json` is described on its page | not run by the agent (the live stack is the owner's); the same files from the throwaway run validated in A24 |
+
+**5. Real-data example:** `DOCKING_IMAGE_TAG=stage14 python3 -m pytest tests/acceptance/14/test_stage14_real_data.py -m "docker or integration"` (stack `dockingtest-0ae00b8d`, removed afterwards)
+```
+workflow completed []
+status completed  steps ['get_input_files', 'prepare_ligands', 'prepare_protein', 'dock', 'visualize']
+MK1 affinities (kcal/mol), best five modes: -8.8, -8.5, -8.5, -8.4, -8.2
+Job folder: workflow_manifest.json, workflow_parameters.json, workflow_state.json,
+  workflow_results.json, run_record.json, job.log, checkpoints/rev_000001..6,
+  downloads/{1HSG.pdb, MK1.sdf, 1HSG_download_meta.json}, prepared/{MK1.pdbqt, MK1_prepared.pdb,
+  preparation_meta.json, receptor/1HSG.pdbqt, receptor/1HSG_prepared.pdb},
+  docking_results/{current_docking_run.json, docking_progress_4186bcd430d7.json,
+  center_/parameters_4186bcd430d7.txt, MK1_out.pdbqt, MK1_moldina_output.log},
+  visualization/MK1_poses.{sdf,pdb,mol2}, saved_results/s14_real/{metadata.json, docking_box.json, …}
+3 passed
+```
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-14-start..HEAD"` → no leaks found. The
+keyword grep over the diff hits only contract text about the shared secret's header and the
+test secret's name; no values. `.gitignore` covers `.env`.
+
+**7. Commits in this stage:**
+```
+4ec7dd9 docs(issues): the flake's rate, stated as observed
+cdfcbf0 docs(issues): the save-bundle rename flake, a third time; severity medium
+24196e7 test: read_results' fields and the checker's per-definition validation, by mutation
+d01dc88 docs(issues): files.rcsb.org's certificate chain is whole again
+695d2b6 docs(glossary): Interchange contract and Job folder
+fb338bb fix(contracts): the download examples' unknown ligand is one RCSB lacks
+6d1e8eb test(harness): real_workflow runs 1HSG with MK1 in a throwaway stack
+290d2f3 docs(issues): the save-bundle rename flake also hits a first save
+fe87741 docs(issues): the save-bundle overwrite flake's exception, captured
+4cc2b38 docs(contracts): the Job folder and the saved bundle, whole
+8f37ef0 docs(contracts): the JSON-RPC envelope contract
+2aa5252 docs(issues): files.rcsb.org serves an incomplete certificate chain
+7d3bbfe feat(contracts): the four Tool contracts, their returns maps and stubbed servers
+d97c003 feat(results): one reader of workflow_results.json
+6b96bbb docs(14): detailed design
+(plus the close-report commit)
+```
 
 ## Acceptance findings
 
 ## Delivered
+the platform's seven interchange contracts became complete and checked. Each page in
+`docs/contracts/` has a v1 schema and examples under `contracts/<name>/`:
+- the four Tool services (all six Tools, requests and results);
+- the JSON-RPC envelope (`tools/list`, `tool_call`, the shared secret, every error code with its
+  HTTP status);
+- the whole Job folder (14 JSON definitions, plus format statements for the text files);
+- the saved bundle.
+
+`tools/check_contracts.py` validates each example against the `$defs` entry its file name
+names. Every Tool's `tools/list` `returns` map now equals its schema. One reader,
+`read_results(job_dir, *, strict)` in `services/llm_orchestrator/workflow_results.py`, replaced
+the seven readers of `workflow_results.json`. The servers take their collaborator
+(downloader, preparer or runner) as an optional constructor argument, so the host tier runs each
+real handler with its network, chemistry or binary stubbed (`tests/service_stubs.py`,
+`harness.stubbed_tool_server`). `harness.real_workflow` runs 1HSG with MK1 in a throwaway stack and
+copies its Job folder out. `download_structures` now reports `partial` or `failed` when ligands
+fail; it used to report `ok`.

@@ -298,6 +298,7 @@ Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
 Accepted 2026-12-07 (owner, `/accept-stage 11 accepted`, no findings).
+Acceptance amended 2026-12-14: every in-process `main()` run gets its Tool services from `harness.cli_tools` (the swap check passes `FakeTools` there instead of patching `call_mcp_tool`), the CLI child process gets `harness.service_env()`, and the health-check pin builds the orchestrator on `harness.http_tools(harness.service_urls())` instead of reading `orchestrator.services` ("Harness needed" in acceptance.md); no check changed meaning (owner, /amend-acceptance 11).
 
 ## Delivered
 `BaseLLMClient` became a port without HTTP: every adapter returned non-blank text or raised one of five

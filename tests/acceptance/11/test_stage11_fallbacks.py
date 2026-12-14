@@ -38,6 +38,7 @@ from services.llm_orchestrator import (
     parse_followup_with_llm,
     parse_workflow_with_llm,
 )
+from tests import harness
 
 pytestmark = pytest.mark.acceptance
 
@@ -252,6 +253,7 @@ runpy.run_path({cli!r}, run_name="__main__")
 def test_the_terminal_shows_no_traceback(flags, interactive, tmp_path):
     """EC3: "neither the CLI nor the GUI crashes or shows a traceback", log lines included."""
     environment = {k: v for k, v in os.environ.items() if k not in LLM_ENV}
+    environment.update(harness.service_env())  # what the CLI needs to build its Tool services
     environment.update(PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
     program = PROGRAM.format(repo=str(REPO), cli=str(REPO / "nlp_orchestrator.py"))
     how, typed, code = (["--interactive"], f"new {REQUEST}\nend\n", 0) if interactive else ([REQUEST], "", 1)

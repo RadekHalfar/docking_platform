@@ -36,7 +36,7 @@ from llm_wire import (  # noqa: E402
 
 from services.llm_orchestrator import create_llm_client, is_llm_configured  # noqa: E402
 from services.llm_orchestrator.llm_factory import KNOWN_PROVIDERS  # noqa: E402
-from services.llm_orchestrator.orchestrator import WorkflowOrchestrator  # noqa: E402
+from tests import harness  # noqa: E402
 from ui import ollama_models  # noqa: E402
 from ui.core import llm_settings  # noqa: E402
 
@@ -409,13 +409,16 @@ def test_the_guis_provider_lists():
 # ---------------------------------------------------------------------------
 
 def test_the_tool_services_health_check(wire, tmp_path):
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-    names = list(orchestrator.services)
-    answers = {orchestrator.services[names[0]]: status(500, {}),
-               orchestrator.services[names[1]]: requests.ConnectionError("refused"),
-               orchestrator.services[names[2]]: requests.ReadTimeout("slow")}
+    """`check_services_health()` on the orchestrator built over the HTTP Tool services
+    (`harness.http_tools`) at the default service URLs (`harness.service_urls()`)."""
+    urls = harness.service_urls()
+    orchestrator = harness.orchestrator(tmp_path, harness.http_tools(urls))
+    names = list(urls)
+    answers = {urls[names[0]]: status(500, {}),
+               urls[names[1]]: requests.ConnectionError("refused"),
+               urls[names[2]]: requests.ReadTimeout("slow")}
     wire.on("/health", lambda s: answers.get(s.url.removesuffix("/health"), ok({})))
 
     assert orchestrator.check_services_health() == {name: i > 2 for i, name in enumerate(names)}
     assert [(s.method, s.url, s.timeout) for s in wire.sent] == [
-        ("GET", f"{url}/health", 5) for url in orchestrator.services.values()]
+        ("GET", f"{url}/health", 5) for url in urls.values()]

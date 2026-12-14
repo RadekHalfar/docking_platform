@@ -26,14 +26,11 @@ def test_a_registry_entry_drives_the_cli_to_a_finished_workflow(monkeypatch, tmp
     """EC5: "drives the CLI's `main()` from request to finished Workflow (Tool services stubbed)"."""
     from session_driver import FakeTools
 
-    from services.llm_orchestrator import WorkflowOrchestrator
-
     tools, client = FakeTools(), fake_client(PARSED)
-    monkeypatch.setattr(WorkflowOrchestrator, "call_mcp_tool", lambda _self, *args, **kwargs: tools(*args, **kwargs))
     built = add_provider(monkeypatch, client)
 
     code = run_cli(monkeypatch, tmp_path, "--llm-provider", "fake", "--llm-model", "m", "--llm-endpoint", "http://e",
-                   "--llm-api-key", "k", "--llm-base-url", "http://b", REQUEST, answers=["y"])
+                   "--llm-api-key", "k", "--llm-base-url", "http://b", REQUEST, answers=["y"], tools=tools)
 
     assert code == 0, capsys.readouterr().out
     [results] = tmp_path.glob("job_*/workflow_results.json")

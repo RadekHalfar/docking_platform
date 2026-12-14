@@ -3,6 +3,16 @@
 Written by the acceptance-author subagent before implementation; frozen when the owner
 approves the stage. Changes only through `/amend-acceptance 11`.
 
+Amended 2026-12-14 (`/amend-acceptance 11`, owner): construction moves into `tests/harness/` so
+the checks survive Stage 13 with only the harness changed (see "Harness needed"). Every in-process
+run of the CLI's `main()` (`stage11_support.run_cli`) builds its orchestrator on a Tool fake through
+`harness.cli_tools`: Stage 9's `session_driver.FakeTools` for EC5's finished Workflow, otherwise
+`harness.fake_tools()`; the EC5 check no longer replaces the orchestrator's tool-call method. The
+CLI run as a program (A8) gets `harness.service_env()` in its environment. The characterisation of
+the Tool services' health check builds the orchestrator with `harness.orchestrator` over
+`harness.http_tools` at `harness.service_urls()`, instead of reading the orchestrator's service
+map. No check's meaning, ID or expected value changed.
+
 Spec-test folders: `tests/acceptance/11/`, `tests/contract/11/` (the port contract suite) and
 `tests/characterization/11/` (102 checks, all passing on today's code). Host tier, about 15 seconds:
 
@@ -31,6 +41,51 @@ the suite in `tests/contract/implementations.py` (not frozen), without an amendm
 | A14 | EC7 No `requests` in application code | `test_stage11_swap_and_source.py`, "EC7, EC8" | As the criterion says |
 | A15 | EC8 Ratchet (Q6) | same; at close `grep -c -- "->" .importlinter`, not counting comments | No exception but the three; three at close |
 | A16 | EC9 at close; behaviour unchanged | Manual: `lint-imports` in its container; `git ls-files docs/adr/0002-llm-port.md`; `python3 -m pytest tests/characterization -p no:cacheprovider` | Passes; the file is listed; green |
+
+## Harness needed
+
+Added by `/amend-acceptance 11` (2026-12-14). The checks use the functions of
+`docs/stages/13/stage.md` ("Harness functions" and "Harness for the migration") as written, and
+import nothing Stage 13 adds or removes (no `call_mcp_tool`, no `orchestrator.services`, no
+`call_tool`, no port class, fake, adapter or port error). Used, and the behaviour the checks rely on:
+
+- `harness.cli_tools(monkeypatch, tools: ToolServices) -> None`, called by
+  `stage11_support.run_cli` before every in-process `nlp_orchestrator.main()` (A8, A11 and every
+  other check that runs `main()`). The checks rely on: the orchestrator `main()` builds sends every
+  Tool call of a run to `tools.call(service, tool, arguments, timeout=...)` and takes the returned
+  dict as the Tool's result, unchanged (A11: the Workflow ends `completed` with the five Steps, and
+  `run_docking` is among `FakeTools.calls`); with it in place, `main()` needs no
+  `MCP_SHARED_SECRET` and opens no socket; `main()` still builds its LLM client through
+  `LLM_PROVIDERS` as the test patched it, and the LLM's failures reach the CLI's handling unchanged.
+- `harness.fake_tools(handlers=None, *, healthy=True)`, with no handlers: the Tool fake for the
+  `main()` runs that never reach a Tool (the LLM fails, or the Workflow is declined). Relied on only
+  to have the port's shape; were a Tool called, it raises, as the real services were never meant to
+  be reached here.
+- `harness.service_env() -> dict[str, str]`: added to the environment of the CLI run as a program
+  (`test_stage11_fallbacks.py::test_the_terminal_shows_no_traceback`, A8), which a `monkeypatch`
+  in the test process cannot reach. Relied on to hold what the CLI's `main()` needs to build its
+  real Tool services adapter (`MCP_SHARED_SECRET`); the run fails at the LLM before any Tool call,
+  so the adapter opens no socket. The design names this function for a service's `main()`; this
+  check also relies on it being enough for the CLI's `main()` (both read the same
+  `MCP_SHARED_SECRET`).
+- `harness.service_urls() -> dict[str, str]`: the default service URLs, keyed by the four service
+  names in `harness.SERVICE_NAMES` order.
+- `harness.http_tools(urls: Mapping[str, str] | None = None)`, called with `service_urls()`, and
+  `harness.orchestrator(root, tools)`: the characterisation `test_the_tool_services_health_check`.
+  It relies on: `orchestrator.check_services_health()` returns one entry per service name, `True`
+  only for an HTTP 200 to the health check; that health check is one `GET <url>/health` per
+  service with `timeout=5`, sent through `requests` (so `llm_wire.Wire`, which replaces
+  `requests.adapters.HTTPAdapter.send`, sees it), in the order of `service_urls()`, with a
+  connection error or a read timeout counted as unhealthy and not retried past `send`. Before
+  Stage 13 that is today's `service_is_healthy` per URL; after it, the adapter's `healthy()` must
+  keep the same requests (the design states `healthy()` only as `dict[str, bool]`, so the timeout
+  of 5 and the order are this pin's, not the design's).
+
+Not used: `harness.bridge` (no check builds an `OrchestratorBridge`; the GUI checks stop at
+`ui/core.chat`). No function the design lacks.
+
+`session_driver.FakeTools` (Stage 9) is used through its port shape (`call`, `healthy`); its old
+`__call__` is no longer needed by Stage 11.
 
 ## Real-data run (performed by the owner)
 With `gemma3:4b` in the local Ollama, in Git Bash at the repository root. `<name>` is the

@@ -1,5 +1,7 @@
 """Shared helpers of the Stage 11 acceptance checks (not a test module). The scripted HTTP is the port
-contract suite's (`tests/contract/11/llm_wire.py`); the fake Tool services are Stage 9's."""
+contract suite's (`tests/contract/11/llm_wire.py`); the fake Tool services are Stage 9's
+(`session_driver.FakeTools`) or `harness.fake_tools()`, and the CLI's `main()` builds its
+orchestrator on them through `harness.cli_tools`."""
 
 from __future__ import annotations
 
@@ -30,6 +32,8 @@ from llm_wire import (  # noqa: E402,F401
     tags,
 )
 
+from tests import harness  # noqa: E402
+
 ERRORS = ["LLMTransportError", "LLMAuthError", "LLMRequestError", "LLMResponseError", "LLMEmptyResponseError"]
 STEPS = ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"]
 PARAMETERS = {"protein_id": "6LU7", "ligand_ids": ["ATP"], "center": [1.0, 2.0, 3.0], "box_size": [20.0, 20.0, 20.0]}
@@ -58,10 +62,13 @@ def add_provider(monkeypatch, client, name="fake") -> list:
     return built
 
 
-def run_cli(monkeypatch, output_dir, *args, answers=(), asked=None) -> int:
+def run_cli(monkeypatch, output_dir, *args, answers=(), asked=None, tools=None) -> int:
     """`nlp_orchestrator.main()` with *args*; a question beyond *answers* ends its input. The
-    questions are added to *asked*."""
+    questions are added to *asked*. Its orchestrator's Tool calls go to *tools*
+    (`harness.cli_tools`; by default `harness.fake_tools()`, which answers no Tool)."""
     import nlp_orchestrator
+
+    harness.cli_tools(monkeypatch, tools if tools is not None else harness.fake_tools())
 
     left = list(answers)
 

@@ -15,12 +15,12 @@ import pytest
 
 from services.llm_orchestrator import WorkflowOrchestrator
 from services.llm_orchestrator.workflow_parser import WorkflowParser
+from tests.tool_doubles import mock_tools
 
 
 # ---------------------------------------------------------------------------
 # WorkflowParser tests
 # ---------------------------------------------------------------------------
-
 def test_protein_file_validates_when_set(tmp_path):
     protein_path = tmp_path / "6lu7.pdb"
     protein_path.write_text("HEADER\n")
@@ -140,16 +140,17 @@ def test_local_protein_file_skips_rcsb_protein_id(tmp_path):
     protein_src.parent.mkdir()
     protein_src.write_text("HEADER\n")
 
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"))
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
     calls = []
 
-    def fake_call(service_url, tool_name, arguments):
+    def fake_call(service, tool_name, arguments, timeout=300):
         calls.append((tool_name, arguments))
         if tool_name == "download_structures":
             return {"protein_path": None, "ligand_paths": ["/app/ATP.sdf"]}
         raise KeyError(tool_name)
 
-    orchestrator.call_mcp_tool = Mock(side_effect=fake_call)
+    tools.call = Mock(side_effect=fake_call)
 
     workflow = {
         "services": ["get_input_files"],
@@ -173,16 +174,17 @@ def test_local_ligand_files_skip_rcsb_ligand_ids(tmp_path):
     ligand_src.parent.mkdir()
     ligand_src.write_text("$$$$\n")
 
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"))
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
     calls = []
 
-    def fake_call(service_url, tool_name, arguments):
+    def fake_call(service, tool_name, arguments, timeout=300):
         calls.append((tool_name, arguments))
         if tool_name == "download_structures":
             return {"protein_path": "/app/6lu7.pdb", "ligand_paths": []}
         raise KeyError(tool_name)
 
-    orchestrator.call_mcp_tool = Mock(side_effect=fake_call)
+    tools.call = Mock(side_effect=fake_call)
 
     workflow = {
         "services": ["get_input_files"],
@@ -209,16 +211,17 @@ def test_mixed_local_and_remote_ligands_are_combined(tmp_path):
     ligand_src.write_text("$$$$\n")
 
     output_base = tmp_path / "out"
-    orchestrator = WorkflowOrchestrator(output_base=str(output_base))
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools)
     calls = []
 
-    def fake_call(service_url, tool_name, arguments):
+    def fake_call(service, tool_name, arguments, timeout=300):
         calls.append((tool_name, arguments))
         if tool_name == "download_structures":
             return {"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": ["/app/downloads/NAD.sdf"]}
         raise KeyError(tool_name)
 
-    orchestrator.call_mcp_tool = Mock(side_effect=fake_call)
+    tools.call = Mock(side_effect=fake_call)
 
     workflow = {
         "services": ["get_input_files"],
@@ -250,8 +253,9 @@ def test_local_protein_and_ligand_skip_mcp_download_entirely(tmp_path):
     protein_src.write_text("HEADER\n")
     ligand_src.write_text("$$$$\n")
 
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"))
-    orchestrator.call_mcp_tool = Mock(side_effect=AssertionError("MCP should not be called"))
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
+    tools.call = Mock(side_effect=AssertionError("MCP should not be called"))
 
     workflow = {
         "services": ["get_input_files"],
@@ -263,7 +267,7 @@ def test_local_protein_and_ligand_skip_mcp_download_entirely(tmp_path):
     }
     results = orchestrator.execute_workflow(workflow, job_id="fully_local_test")
 
-    orchestrator.call_mcp_tool.assert_not_called()
+    tools.call.assert_not_called()
     assert results["status"] == "completed"
 
 
@@ -273,8 +277,9 @@ def test_local_protein_copied_to_job_dir(tmp_path):
     protein_src.write_text("HEADER\n")
 
     output_base = tmp_path / "out"
-    orchestrator = WorkflowOrchestrator(output_base=str(output_base))
-    orchestrator.call_mcp_tool = Mock(return_value={"protein_path": None, "ligand_paths": []})
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools)
+    tools.call = Mock(return_value={"protein_path": None, "ligand_paths": []})
 
     workflow = {
         "services": ["get_input_files"],
@@ -292,8 +297,9 @@ def test_local_protein_copied_to_job_dir(tmp_path):
 
 
 def test_missing_local_protein_file_raises_runtime_error(tmp_path):
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"))
-    orchestrator.call_mcp_tool = Mock(return_value={"protein_path": None, "ligand_paths": []})
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
+    tools.call = Mock(return_value={"protein_path": None, "ligand_paths": []})
 
     workflow = {
         "services": ["get_input_files"],
@@ -322,8 +328,9 @@ def test_ligand_basename_collision_keeps_both_files(tmp_path):
     ligand_b.write_text("FROM_B\n")
 
     output_base = tmp_path / "out"
-    orchestrator = WorkflowOrchestrator(output_base=str(output_base))
-    orchestrator.call_mcp_tool = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools)
+    tools.call = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
 
     workflow = {
         "services": ["get_input_files"],
@@ -351,8 +358,9 @@ def test_same_ligand_path_listed_twice_is_not_a_collision(tmp_path):
     ligand_src.write_text("$$$$\n")
 
     output_base = tmp_path / "out"
-    orchestrator = WorkflowOrchestrator(output_base=str(output_base))
-    orchestrator.call_mcp_tool = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools)
+    tools.call = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
 
     workflow = {
         "services": ["get_input_files"],
@@ -378,8 +386,9 @@ def test_distinct_ligand_basenames_are_unaffected(tmp_path):
     ligand_b.write_text("HEM\n")
 
     output_base = tmp_path / "out"
-    orchestrator = WorkflowOrchestrator(output_base=str(output_base))
-    orchestrator.call_mcp_tool = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools)
+    tools.call = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
 
     workflow = {
         "services": ["get_input_files"],

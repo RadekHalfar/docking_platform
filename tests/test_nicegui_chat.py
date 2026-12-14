@@ -383,7 +383,7 @@ async def test_save_copies_off_the_event_loop_and_holds_the_session_meanwhile(us
 async def test_chat_run_starts_a_job(user: User, page, monkeypatch):
     started = []
 
-    def make_bridge():
+    def make_bridge(_tools):
         bridge = RunningBridge()
         started.append(bridge)
         return bridge
@@ -446,7 +446,7 @@ async def test_chat_dock_with_vina_switches_then_redocks(user: User, page, outpu
 async def test_chat_run_while_a_run_goes_is_refused(user: User, page, output_base, monkeypatch):
     monkeypatch.setattr(
         "ui.orchestrator_bridge.OrchestratorBridge",
-        lambda: pytest.fail("a second run must not start"),
+        lambda _tools: pytest.fail("a second run must not start"),
     )
     _running(page, output_base)
     await user.open("/")

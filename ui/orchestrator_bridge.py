@@ -20,7 +20,10 @@ class OrchestratorBridge:
     ``redirect_stdout`` would swap it process-wide.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, tools: Any) -> None:
+        """*tools*: the tool-call port (``common.tool_port.ToolServices``) every run's
+        orchestrator calls Tools through, built once by the GUI's composition root."""
+        self._tools = tools
         self._thread: Optional[threading.Thread] = None
         self._log_queue: queue.Queue = queue.Queue()
         self._result: Optional[Dict[str, Any]] = None
@@ -80,7 +83,8 @@ class OrchestratorBridge:
 
         try:
             orchestrator = WorkflowOrchestrator(
-                output_base=output_base, verbosity=VERBOSITY_LOW, on_message=self._log_message
+                output_base=output_base, tools=self._tools, verbosity=VERBOSITY_LOW,
+                on_message=self._log_message,
             )
             result = orchestrator.execute_workflow(
                 workflow,

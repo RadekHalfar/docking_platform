@@ -11,6 +11,7 @@ from common.file_io import UnreadableJsonError
 from services.llm_orchestrator import WorkflowStateManager
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, WorkflowOrchestrator
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
+from tests.tool_doubles import mock_tools
 
 PARAMS = {"protein_id": "6lu7", "ligand_ids": ["ATP"], "center": [1.0, 2.0, 3.0], "box_size": [20.0, 20.0, 20.0]}
 PREPARATION = {"receptor": 2, "ligand": 3}
@@ -84,8 +85,8 @@ def _dock(sm, call):
     sm.save_execution_state_checkpoint(
         {"prepared_protein": "/app/x/receptor.pdbqt", "prepared_ligands": ["/app/x/A.pdbqt"]}, step="prepare_protein")
     orchestrator = WorkflowOrchestrator(
-        output_base=str(sm.job_dir.parent), verbosity=VERBOSITY_LOW, on_message=lambda _m: None)
-    orchestrator.call_mcp_tool = call
+        output_base=str(sm.job_dir.parent), tools=mock_tools(side_effect=call), verbosity=VERBOSITY_LOW,
+        on_message=lambda _m: None)
     return orchestrator.execute_workflow(
         {"services": ["dock"], "parameters": PARAMS}, job_id=sm.job_dir.name, state_manager=sm)
 

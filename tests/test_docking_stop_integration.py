@@ -27,7 +27,9 @@ import uuid
 import pytest
 import requests
 
+from common.config import load_tool_service_settings
 from common.docking_stop import current_run_file
+from common.mcp_client import HttpToolServices
 from services.llm_orchestrator.orchestrator import WorkflowOrchestrator
 from ui.orchestrator_bridge import OrchestratorBridge
 
@@ -63,7 +65,9 @@ def _read_progress(path):
 @pytest.mark.integration
 @pytest.mark.skipif(not INSIDE_HARNESS, reason="runs inside a throwaway stack: use -m docker")
 def test_stop_during_docking_halts_within_seconds(live_stack):
-    output_base = WorkflowOrchestrator().output_base
+    settings = load_tool_service_settings()
+    tools = HttpToolServices(settings.urls, settings.secret)
+    output_base = WorkflowOrchestrator(tools=tools).output_base
     job_id = f"job_stoptest_{uuid.uuid4().hex[:8]}"
     job_dir = output_base / job_id
     docking_dir = job_dir / "docking_results"
@@ -78,7 +82,7 @@ def test_stop_during_docking_halts_within_seconds(live_stack):
             "formats": {"protein": "pdb", "ligand": "sdf"},
         },
     }
-    bridge = OrchestratorBridge()
+    bridge = OrchestratorBridge(tools)
     try:
         bridge.start_workflow(workflow, job_id, str(output_base))
 

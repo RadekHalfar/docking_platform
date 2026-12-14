@@ -47,6 +47,7 @@ from services.llm_orchestrator.workflow_parser import WorkflowParser
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
 from ui.core.form import BOX_FORM_KEYS
 from ui.worker_cap import WorkerCap, default_worker_count
+from common.tool_fake import FakeToolServices
 from tests.ui_fakes import FIXTURE_PDB, FakeBridge
 
 
@@ -78,7 +79,7 @@ def nice_env(tmp_path, output_base, monkeypatch):
     # No Ollama answers, and nothing is downloaded, unless a test says so.
     monkeypatch.setattr("ui.ollama_models.list_ollama_models", lambda *a, **k: None)
     monkeypatch.setattr("ui.ollama_models.create_model_server", model_server(_no_download))
-    monkeypatch.setattr("ui.orchestrator_bridge.OrchestratorBridge", FakeBridge)
+    monkeypatch.setattr("ui.orchestrator_bridge.OrchestratorBridge", lambda _tools: FakeBridge())
     monkeypatch.setattr("ui_nice.controller.POLL_INTERVAL_S", 0.05)
     return output_base
 
@@ -134,11 +135,12 @@ def page(monkeypatch) -> Page:
     recorder = Page()
     real_build_page = layout.build_page
 
-    def build_page(state, output_base):
+    def build_page(state, output_base, _tools):
+        # The page's runs get an offline tool-call port, so no test needs the shared secret.
         for seed in recorder.seeds:
             seed(state)
         recorder.states.append(state)
-        parts = real_build_page(state, output_base)
+        parts = real_build_page(state, output_base, FakeToolServices)
         recorder.parts.append(parts)
         return parts
 

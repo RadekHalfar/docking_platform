@@ -24,9 +24,9 @@ from services.llm_orchestrator.orchestrator import VERBOSITY_MCP_DEMO, docking_t
 from services.llm_orchestrator.workflow_definition import (
     DEFAULT_PARAMETERS,
     REQUIRED_PARAMETERS_BY_STEP,
-    get_service_urls_from_env,
     with_default_parameters,
 )
+from tests.tool_doubles import mock_tools
 
 
 class TestLLMArchitecture:
@@ -556,8 +556,9 @@ class TestDockingAlgorithmParameter:
     @pytest.mark.parametrize("params_extra,expected", [({}, "moldina"), ({"docking_algorithm": "vina"}, "vina")])
     def test_orchestrator_passes_algorithm_to_run_docking(self, tmp_path, params_extra, expected):
         state_manager, params = _dock_ready_session(tmp_path, "algo_job", ligands=["A"], **params_extra)
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock(
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock(
             return_value={"status": "ok", "stopped": False, "successful": 1, "failed": 0,
                           "errors": [], "results": [], "docking_algorithm": expected}
         )
@@ -568,7 +569,7 @@ class TestDockingAlgorithmParameter:
             state_manager=state_manager,
         )
 
-        tool, arguments = orchestrator.call_mcp_tool.call_args[0][1:3]
+        tool, arguments = tools.call.call_args[0][1:3]
         assert tool == "run_docking"
         assert arguments["docking_algorithm"] == expected
 
@@ -606,13 +607,14 @@ class TestDockingTimeout:
         state_manager, params = _dock_ready_session(
             tmp_path, "timeout_job", ligands=[f"L{i}" for i in range(n_ligands)], **params_extra,
         )
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock(return_value={
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock(return_value={
             "status": "ok", "stopped": False, "successful": n_ligands, "failed": 0, "errors": [], "results": [],
         })
         orchestrator.execute_workflow({"services": ["dock"], "parameters": params},
                                       job_id="timeout_job", state_manager=state_manager)
-        return orchestrator.call_mcp_tool.call_args.kwargs["timeout"]
+        return tools.call.call_args.kwargs["timeout"]
 
     def test_vina_batch_gets_more_than_its_measured_run_time(self, tmp_path):
         # Measured (docs/BATCH_DOCKING.md): a 10-worker Vina wave at
@@ -636,37 +638,23 @@ class TestWorkflowOrchestrator:
     
     def test_init(self, tmp_path):
         """Test orchestrator initialization."""
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
         
         assert orchestrator.output_base == tmp_path.resolve()
-        assert "rcsb_downloader" in orchestrator.services
-        assert "moldina_runner" in orchestrator.services
-
-    def test_orchestrator_default_service_urls_match_workflow_definition(self, tmp_path):
-        """Orchestrator should source service URLs from centralized metadata."""
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        assert orchestrator.services == get_service_urls_from_env()
-
-    def test_orchestrator_service_urls_allow_env_override(self, monkeypatch, tmp_path):
-        """Service URL env variables should override centralized defaults."""
-        monkeypatch.setenv("MCP_RCSB_DOWNLOADER_URL", "http://example.local:9001")
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        assert orchestrator.services["rcsb_downloader"] == "http://example.local:9001"
+        assert orchestrator.tools is tools
     
-    @patch('requests.Session.get')
-    def test_check_services_health(self, mock_get, tmp_path):
-        """Test service health checking."""
-        mock_get.return_value.status_code = 200
-        
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        health = orchestrator.check_services_health()
-        
-        assert isinstance(health, dict)
-        assert "rcsb_downloader" in health
-    
+    def test_check_services_health_is_the_ports_answer(self, tmp_path):
+        tools = mock_tools(healthy=False)
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+
+        assert orchestrator.check_services_health() == tools.healthy.return_value
+        assert not any(orchestrator.check_services_health().values())
+
     def test_normalize_path(self, tmp_path):
         """Test path normalization."""
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
         
         # Windows path
         result = orchestrator.normalize_path("C:\\Users\\test\\file.txt")
@@ -681,57 +669,46 @@ class TestWorkflowOrchestrator:
         else:
             assert result == "/home/test/file.txt"
     
-    @patch('requests.Session.post')
-    def test_call_mcp_tool(self, mock_post, make_mcp_response, tmp_path):
-        """Test MCP tool calling."""
-        mock_post.return_value = make_mcp_response(result={"success": True})
-
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+    def test_call_tool_passes_the_call_to_the_port(self, tmp_path):
+        tools = mock_tools(return_value={"success": True})
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
         orchestrator.current_job_id = "test_job"
-        
-        result = orchestrator.call_mcp_tool(
-            "http://localhost:8001",
-            "test_tool",
-            {"param": "value"}
-        )
-        
-        assert result["success"] is True
-    
-    @patch('requests.Session.post')
-    def test_call_mcp_tool_error(self, mock_post, make_mcp_response, tmp_path):
-        """Test MCP tool error handling."""
-        mock_post.return_value = make_mcp_response(
-            error={"code": -32000, "message": "Tool failed"}
-        )
 
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+        result = orchestrator.call_tool("rcsb_downloader", "test_tool", {"param": "value"}, timeout=12)
+
+        assert result == {"success": True}
+        tools.call.assert_called_once_with("rcsb_downloader", "test_tool", {"param": "value"}, timeout=12)
+
+    def test_call_tool_raises_the_ports_error(self, tmp_path):
+        from common.tool_port import ToolRefusedError
+
+        refused = ToolRefusedError(service="rcsb_downloader", tool="test_tool", code=-32000,
+                                   message="Tool failed", http_status=200)
+        tools = mock_tools(side_effect=refused)
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
         orchestrator.current_job_id = "test_job"
-        
-        with pytest.raises(RuntimeError, match="Tool failed"):
-            orchestrator.call_mcp_tool(
-                "http://localhost:8001",
-                "test_tool",
-                {"param": "value"}
-            )
 
-    @patch('common.mcp_client._session.post')
-    def test_mcp_demo_sends_each_block_as_one_message(self, mock_post, make_mcp_response, tmp_path, capsys):
-        mock_post.return_value = make_mcp_response(result={"answer": 42})
+        with pytest.raises(ToolRefusedError, match="Tool failed"):
+            orchestrator.call_tool("rcsb_downloader", "test_tool", {"param": "value"})
+
+    def test_mcp_demo_sends_each_block_as_one_message(self, tmp_path, capsys):
         messages = []
         orchestrator = WorkflowOrchestrator(
-            output_base=str(tmp_path), verbosity=VERBOSITY_MCP_DEMO, on_message=messages.append
+            output_base=str(tmp_path), tools=mock_tools(return_value={"answer": 42}),
+            verbosity=VERBOSITY_MCP_DEMO, on_message=messages.append,
         )
 
-        orchestrator.call_mcp_tool("http://test:8001", "a_tool", {"given": 7})
+        orchestrator.call_tool("moldina_runner", "a_tool", {"given": 7})
 
         assert capsys.readouterr().out == ""
         request, response = messages
-        assert "Client → Server (http://test:8001)" in request and '"given": 7' in request
-        assert "Server (http://test:8001) → Client" in response and '"answer": 42' in response
+        assert "Client → Server (moldina_runner)" in request and '"given": 7' in request
+        assert "Server (moldina_runner) → Client" in response and '"answer": 42' in response
 
     def test_execute_workflow_prefers_latest_disk_parameters(self, tmp_path):
         """Before each step, orchestrator should reload latest parameters from disk."""
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
         state_manager = WorkflowStateManager(tmp_path / "job_latest_params")
 
         state_manager.save_parameters_checkpoint(
@@ -745,14 +722,14 @@ class TestWorkflowOrchestrator:
 
         captured_arguments = {}
 
-        def _fake_call(service_url, tool_name, arguments):
+        def _fake_call(service, tool_name, arguments, timeout=300):
             captured_arguments.update(arguments)
             return {
                 "protein_path": "/app/1abc.pdb",
                 "ligand_paths": ["/app/HEM.sdf"],
             }
 
-        orchestrator.call_mcp_tool = Mock(side_effect=_fake_call)
+        tools.call = Mock(side_effect=_fake_call)
 
         workflow = {
             "services": ["get_input_files"],
@@ -783,8 +760,9 @@ class TestJobLog:
         return log_path.read_text(encoding="utf-8")
 
     def test_execute_workflow_logs_start_step_and_closing_lines(self, tmp_path, make_mcp_response):
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock(
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock(
             return_value={"protein_path": "/app/6lu7.pdb", "ligand_paths": ["/app/ATP.sdf"]}
         )
 
@@ -801,8 +779,9 @@ class TestJobLog:
         assert "Workflow finished: job_id=log_test status=completed" in text
 
     def test_execute_workflow_logs_full_traceback_on_failure(self, tmp_path):
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock(side_effect=RuntimeError("service down"))
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock(side_effect=RuntimeError("service down"))
 
         workflow = {
             "services": ["get_input_files"],
@@ -816,14 +795,11 @@ class TestJobLog:
         assert "RuntimeError: service down" in text
         assert "Workflow finished: job_id=traceback_test status=failed" in text
 
-    def test_call_mcp_tool_logs_one_line_per_call(self, tmp_path, make_mcp_response):
-        with patch("requests.Session.post") as mock_post:
-            mock_post.return_value = make_mcp_response(result={"ok": True})
+    def test_call_tool_logs_one_line_per_call(self, tmp_path):
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=mock_tools(return_value={"ok": True}))
+        orchestrator.current_job_id = "mcp_call_log_test"
 
-            orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-            orchestrator.current_job_id = "mcp_call_log_test"
-
-            orchestrator.call_mcp_tool("http://localhost:8001", "test_tool", {"param": "value"})
+        orchestrator.call_tool("rcsb_downloader", "test_tool", {"param": "value"})
 
         text = self._job_log_text(tmp_path, "mcp_call_log_test")
         lines = [line for line in text.splitlines() if "test_tool" in line]
@@ -835,10 +811,11 @@ class TestWorkflowResultsMerge:
     """workflow_results.json accumulates across execute_workflow() calls."""
 
     def test_second_call_with_different_services_preserves_first_calls_results(self, tmp_path):
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
         state_manager = WorkflowStateManager(tmp_path / "merge_test")
 
-        orchestrator.call_mcp_tool = Mock(
+        tools.call = Mock(
             return_value={"protein_path": "/app/6lu7.pdb", "ligand_paths": ["/app/ATP.sdf"]}
         )
         first_workflow = {
@@ -850,7 +827,7 @@ class TestWorkflowResultsMerge:
         )
         assert first_results["services_executed"] == ["get_input_files"]
 
-        orchestrator.call_mcp_tool = Mock(
+        tools.call = Mock(
             return_value={"prepared_ligands": [{"pdbqt_path": "/app/prepared/ATP.pdbqt"}]}
         )
         second_workflow = {
@@ -875,9 +852,10 @@ class TestWorkflowResultsMerge:
         assert second_results["services_executed"] == ["get_input_files", "prepare_ligands"]
 
     def test_repeated_step_lets_the_new_call_win(self, tmp_path):
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
 
-        orchestrator.call_mcp_tool = Mock(
+        tools.call = Mock(
             return_value={"protein_path": "/app/6lu7.pdb", "ligand_paths": ["/app/ATP.sdf"]}
         )
         workflow = {
@@ -886,7 +864,7 @@ class TestWorkflowResultsMerge:
         }
         orchestrator.execute_workflow(workflow, job_id="rewin_test")
 
-        orchestrator.call_mcp_tool = Mock(
+        tools.call = Mock(
             return_value={"protein_path": "/app/1abc.pdb", "ligand_paths": ["/app/HEM.sdf"]}
         )
         workflow2 = {
@@ -903,8 +881,9 @@ class TestWorkflowResultsMerge:
     def test_fresh_job_dir_is_unaffected_by_merge_logic(self, tmp_path):
         """A single execute_workflow() call against a brand-new job_dir must
         behave exactly as before (no pre-existing file to merge with)."""
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock(
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock(
             return_value={"protein_path": "/app/6lu7.pdb", "ligand_paths": ["/app/ATP.sdf"]}
         )
         workflow = {
@@ -924,8 +903,9 @@ class TestWorkflowCancellation:
     """Cooperative cancellation via execute_workflow(cancel_event=...)."""
 
     def test_no_cancel_event_behaves_exactly_as_before(self, tmp_path):
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock(
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock(
             return_value={"protein_path": "/app/6lu7.pdb", "ligand_paths": ["/app/ATP.sdf"]}
         )
         workflow = {
@@ -939,8 +919,9 @@ class TestWorkflowCancellation:
         assert results["services_executed"] == ["get_input_files"]
 
     def test_cancel_event_already_set_skips_every_step(self, tmp_path):
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock(
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock(
             return_value={"protein_path": "/app/6lu7.pdb", "ligand_paths": ["/app/ATP.sdf"]}
         )
         cancel_event = threading.Event()
@@ -957,10 +938,11 @@ class TestWorkflowCancellation:
         assert results["status"] == "cancelled"
         assert results["services_executed"] == []
         assert "Workflow cancelled by user request" in results["errors"]
-        orchestrator.call_mcp_tool.assert_not_called()
+        tools.call.assert_not_called()
 
     def test_cancel_event_set_mid_run_stops_before_next_step(self, tmp_path):
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
         cancel_event = threading.Event()
 
         def _fake_call(*args, **kwargs):
@@ -971,7 +953,7 @@ class TestWorkflowCancellation:
             cancel_event.set()
             return {"protein_path": "/app/6lu7.pdb", "ligand_paths": ["/app/ATP.sdf"]}
 
-        orchestrator.call_mcp_tool = Mock(side_effect=_fake_call)
+        tools.call = Mock(side_effect=_fake_call)
         workflow = {
             "services": ["get_input_files", "prepare_ligands"],
             "parameters": {"protein_id": "6lu7", "ligand_ids": ["ATP"], "formats": {"protein": "pdb", "ligand": "sdf"}},
@@ -985,10 +967,11 @@ class TestWorkflowCancellation:
         assert results["services_executed"] == ["get_input_files"]
         assert "prepare_ligands" not in results["results"]
         assert "Workflow cancelled by user request" in results["errors"]
-        assert orchestrator.call_mcp_tool.call_count == 1
+        assert tools.call.call_count == 1
 
     def test_cancelled_run_is_logged_and_merged_to_disk(self, tmp_path):
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
         cancel_event = threading.Event()
         cancel_event.set()
         workflow = {
@@ -1012,8 +995,9 @@ class TestDockingStopFlag:
 
     def test_stopped_dock_result_cancels_and_skips_visualize(self, tmp_path):
         state_manager, params = _dock_ready_session(tmp_path, "stop_dock_test")
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock(
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock(
             return_value={
                 "status": "stopped", "stopped": True, "skipped": 2,
                 "successful": 1, "failed": 0, "errors": [], "results": [{"ligand_id": "A"}],
@@ -1028,7 +1012,7 @@ class TestDockingStopFlag:
         )
 
         assert results["status"] == "cancelled"
-        assert orchestrator.call_mcp_tool.call_count == 1  # visualize never called
+        assert tools.call.call_count == 1  # visualize never called
         assert "dock" not in results["services_executed"]
         assert results["results"]["dock"]["stopped"] is True
         # No dock checkpoint: a later redock must dock everything again.
@@ -1048,8 +1032,9 @@ class TestDockingStopFlag:
             "results": {s: {"old": True} for s in
                         ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"]},
         }))
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock(
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock(
             return_value={
                 "status": "stopped", "stopped": True, "skipped": 2,
                 "successful": 1, "failed": 0, "errors": [], "results": [{"ligand_id": "A"}],
@@ -1078,13 +1063,14 @@ class TestDockingStopFlag:
         (docking_dir / "STOP_REQUESTED_earlier").touch()  # left by an earlier stopped run
         seen = []
 
-        def fake_call(service_url, tool_name, arguments, timeout=300):
+        def fake_call(service, tool_name, arguments, timeout=300):
             run_id = arguments["run_id"]
             seen.append((run_id, (docking_dir / f"STOP_REQUESTED_{run_id}").exists()))
             return {"status": "ok", "stopped": False, "successful": 3, "errors": [], "results": []}
 
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock(side_effect=fake_call)
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock(side_effect=fake_call)
 
         results = orchestrator.execute_workflow(
             {"services": ["dock"], "parameters": params},
@@ -1102,12 +1088,13 @@ class TestDockingStopFlag:
         state_manager, params = _dock_ready_session(tmp_path, "two_docks")
         run_ids = []
 
-        def fake_call(service_url, tool_name, arguments, timeout=300):
+        def fake_call(service, tool_name, arguments, timeout=300):
             run_ids.append(arguments["run_id"])
             return {"status": "ok", "stopped": False, "successful": 3, "errors": [], "results": []}
 
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock(side_effect=fake_call)
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock(side_effect=fake_call)
         for _ in range(2):
             orchestrator.execute_workflow(
                 {"services": ["dock"], "parameters": params},
@@ -1120,8 +1107,9 @@ class TestDockingStopFlag:
         state_manager, params = _dock_ready_session(tmp_path, "cancel_pre_dock_test")
         cancel_event = threading.Event()
         cancel_event.set()
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock()
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock()
 
         results = orchestrator.execute_workflow(
             {"services": ["dock"], "parameters": params},
@@ -1131,38 +1119,37 @@ class TestDockingStopFlag:
         )
 
         assert results["status"] == "cancelled"
-        orchestrator.call_mcp_tool.assert_not_called()
+        tools.call.assert_not_called()
 
 
 class TestWorkflowOrchestratorErrors:
     """Tests for WorkflowOrchestrator error handling (A2)."""
 
-    @patch('requests.Session.post')
-    def test_call_mcp_tool_raises_on_http_error(self, mock_post, tmp_path):
-        """HTTP-level errors from a service should be re-raised as RuntimeError."""
-        mock_post.side_effect = requests.HTTPError("503 Service Unavailable")
+    def test_call_tool_refuses_a_reply_that_is_not_an_object(self, tmp_path):
+        """A port double that answers with no object is a ToolReplyError, never `{}`."""
+        from common.tool_port import ToolReplyError
 
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=mock_tools(return_value=None))
         orchestrator.current_job_id = "err_test"
 
-        with pytest.raises(RuntimeError, match="download_structures"):
-            orchestrator.call_mcp_tool("http://localhost:8001", "download_structures", {})
+        with pytest.raises(ToolReplyError, match="download_structures"):
+            orchestrator.call_tool("rcsb_downloader", "download_structures", {})
 
-    @patch('requests.Session.post')
-    def test_call_mcp_tool_raises_on_connection_error(self, mock_post, tmp_path):
-        """Connection-level failures should surface as RuntimeError."""
-        mock_post.side_effect = requests.ConnectionError("Connection refused")
+    def test_call_tool_lets_an_unreachable_service_surface(self, tmp_path):
+        from common.tool_port import ToolUnreachableError
 
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+        down = ToolUnreachableError(service="rcsb_downloader", tool="download_structures", message="refused")
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=mock_tools(side_effect=down))
         orchestrator.current_job_id = "conn_test"
 
         with pytest.raises(RuntimeError):
-            orchestrator.call_mcp_tool("http://localhost:8001", "download_structures", {})
+            orchestrator.call_tool("rcsb_downloader", "download_structures", {})
 
     def test_execute_workflow_status_failed_on_step_error(self, tmp_path):
         """A failing step should mark the workflow as 'failed' and record the error."""
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock(side_effect=RuntimeError("service down"))
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock(side_effect=RuntimeError("service down"))
 
         workflow = {
             "services": ["get_input_files"],
@@ -1177,8 +1164,9 @@ class TestWorkflowOrchestratorErrors:
 
     def test_execute_workflow_returns_results_despite_ioerror_on_save(self, tmp_path):
         """IOError when writing workflow_results.json must not propagate (M6 try/except)."""
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-        orchestrator.call_mcp_tool = Mock(
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+        tools.call = Mock(
             return_value={"protein_path": "/app/6lu7.pdb", "ligand_paths": []}
         )
 
@@ -1203,14 +1191,15 @@ class TestWorkflowOrchestratorErrors:
 
     def test_execute_workflow_skips_step_when_not_in_services(self, tmp_path):
         """Services not listed in the workflow should never be called."""
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+        tools = mock_tools()
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
         called_tools = []
 
-        def recording_call(service_url, tool_name, arguments):
+        def recording_call(service, tool_name, arguments, timeout=300):
             called_tools.append(tool_name)
             return {"protein_path": "/app/6lu7.pdb", "ligand_paths": []}
 
-        orchestrator.call_mcp_tool = Mock(side_effect=recording_call)
+        tools.call = Mock(side_effect=recording_call)
 
         workflow = {
             "services": ["get_input_files"],
@@ -1261,8 +1250,7 @@ class TestWorkflowStateManager:
 class TestIntegration:
     """Integration tests for full workflow."""
     
-    @patch('requests.Session.post')
-    def test_full_workflow_mock(self, mock_mcp_post, make_mcp_response, tmp_path):
+    def test_full_workflow_mock(self, tmp_path):
         """Test full workflow with mocked services."""
         workflow_json = {
             "services": ["get_input_files"],
@@ -1273,13 +1261,6 @@ class TestIntegration:
             "missing_required": []
         }
         
-        mock_mcp_post.return_value = make_mcp_response(
-            result={
-                "protein_path": "/app/6lu7.pdb",
-                "ligand_paths": ["/app/ATP.sdf"],
-                "status": "success",
-            }
-        )
         
         llm_client = create_llm_client(provider="ollama", endpoint="http://test:11434", model="llama2")
         with patch.object(llm_client, "generate", return_value=json.dumps(workflow_json)):
@@ -1294,7 +1275,12 @@ class TestIntegration:
         assert not parser.has_missing_parameters()
         
         # Execute (mocked)
-        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+        tools = mock_tools(return_value={
+            "protein_path": "/app/6lu7.pdb",
+            "ligand_paths": ["/app/ATP.sdf"],
+            "status": "success",
+        })
+        orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
         results = orchestrator.execute_workflow(workflow, job_id="test_integration")
         
         assert results["job_id"] == "test_integration"

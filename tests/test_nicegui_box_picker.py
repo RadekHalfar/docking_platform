@@ -270,7 +270,7 @@ async def test_load_without_protein_says_what_is_missing(user: User, page):
 async def test_load_prepares_the_receptor_and_shows_the_viewer(user: User, page, monkeypatch):
     bridges = []
 
-    def bridge():
+    def bridge(_tools):
         bridges.append(prep_done_bridge())
         return bridges[-1]
 

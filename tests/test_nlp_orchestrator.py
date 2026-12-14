@@ -12,6 +12,7 @@ from services.llm_orchestrator.workflow_llm_parser import (
 )
 import nlp_orchestrator as cli
 from services.llm_orchestrator.workflow_definition import DEFAULT_BOX_SIZE, WORKFLOW_STEPS
+from tests.tool_doubles import mock_tools
 
 
 def test_collect_missing_parameters_manual_defaults(monkeypatch, tmp_path):
@@ -307,8 +308,7 @@ def test_process_workflow_auto_resolves_named_ligands(monkeypatch, tmp_path, llm
 
     orchestrator = Mock()
     orchestrator.output_base = Path(tmp_path)
-    orchestrator.services = {"rcsb_downloader": "http://rcsb-downloader:8001"}
-    orchestrator.call_mcp_tool.return_value = {
+    orchestrator.call_tool.return_value = {
         "query": "aspirin",
         "candidates": [
             {"component_id": "AIN", "name": "AIN", "score": 0.95},
@@ -334,7 +334,7 @@ def test_process_workflow_auto_resolves_named_ligands(monkeypatch, tmp_path, llm
     )
 
     assert result == 0
-    orchestrator.call_mcp_tool.assert_called_once()
+    orchestrator.call_tool.assert_called_once()
     workflow_arg = orchestrator.execute_workflow.call_args.args[0]
     assert workflow_arg["parameters"]["ligand_ids"] == ["AIN"]
 
@@ -356,8 +356,7 @@ def test_process_workflow_cancels_when_named_ligand_not_selected(monkeypatch, tm
 
     orchestrator = Mock()
     orchestrator.output_base = Path(tmp_path)
-    orchestrator.services = {"rcsb_downloader": "http://rcsb-downloader:8001"}
-    orchestrator.call_mcp_tool.return_value = {
+    orchestrator.call_tool.return_value = {
         "query": "aspirin",
         "candidates": [{"component_id": "AIN", "name": "AIN", "score": 0.95}],
     }
@@ -790,8 +789,7 @@ def test_handle_search_ligand_updates_session_parameters(monkeypatch, tmp_path):
     session.activate("job_search", state_manager, last_results={"status": "completed", "services_executed": ["get_input_files", "prepare_ligands", "prepare_protein", "dock"]})
 
     orchestrator = Mock()
-    orchestrator.services = {"rcsb_downloader": "http://rcsb-downloader:8001"}
-    orchestrator.call_mcp_tool.return_value = {
+    orchestrator.call_tool.return_value = {
         "query": "aspirin",
         "candidates": [
             {"component_id": "AIN", "name": "AIN", "score": 0.95},
@@ -829,8 +827,7 @@ def test_searching_the_ligand_already_in_use_writes_no_revision_and_marks_nothin
     session, sm = _algo_session(tmp_path, "job_noop_search")
     revision = sm.get_current_revision()
     orchestrator = Mock()
-    orchestrator.services = {"rcsb_downloader": "http://rcsb-downloader:8001"}
-    orchestrator.call_mcp_tool.return_value = {
+    orchestrator.call_tool.return_value = {
         "query": "adenosine triphosphate",
         "candidates": [{"component_id": "ATP", "name": "ATP", "score": 0.99}],
     }
@@ -1722,6 +1719,7 @@ def no_llm(monkeypatch):
 
 
 def _main(monkeypatch, tmp_path, *argv):
+    monkeypatch.setenv("MCP_SHARED_SECRET", "cli-test-secret-" + "0" * 20)
     monkeypatch.setattr("sys.argv", ["nlp_orchestrator.py", "--output-dir", str(tmp_path), *argv])
     return cli.main()
 
@@ -1735,14 +1733,14 @@ def test_no_llm_natural_language_prints_the_setup_message(monkeypatch, tmp_path,
 
 
 def test_no_llm_check_health_is_healthy_when_services_are(monkeypatch, tmp_path, capsys, no_llm):
-    monkeypatch.setattr(cli.WorkflowOrchestrator, "check_services_health", lambda self: {"rcsb_downloader": True})
+    monkeypatch.setattr(cli, "HttpToolServices", lambda *_a: mock_tools(healthy=True))
 
     assert _main(monkeypatch, tmp_path, "--check-health") == 0
     assert "not configured" in capsys.readouterr().out
 
 
 def test_no_llm_check_health_still_fails_on_a_down_service(monkeypatch, tmp_path, no_llm):
-    monkeypatch.setattr(cli.WorkflowOrchestrator, "check_services_health", lambda self: {"rcsb_downloader": False})
+    monkeypatch.setattr(cli, "HttpToolServices", lambda *_a: mock_tools(healthy=False))
 
     assert _main(monkeypatch, tmp_path, "--check-health") == 1
 
@@ -1751,7 +1749,7 @@ def test_a_configured_llm_is_still_health_checked(monkeypatch, tmp_path, capsys)
     client = Mock(check_health=Mock(return_value=False), endpoint="https://api.openai.com/v1")
     monkeypatch.setenv("LLM_PROVIDER", "openai")
     monkeypatch.setattr(cli, "create_llm_client", Mock(return_value=client))
-    monkeypatch.setattr(cli.WorkflowOrchestrator, "check_services_health", lambda self: {"rcsb_downloader": True})
+    monkeypatch.setattr(cli, "HttpToolServices", lambda *_a: mock_tools(healthy=True))
 
     assert _main(monkeypatch, tmp_path, "--check-health") == 1
     assert "❌ openai" in capsys.readouterr().out
@@ -1760,7 +1758,7 @@ def test_a_configured_llm_is_still_health_checked(monkeypatch, tmp_path, capsys)
 def test_check_health_prints_the_url_the_client_uses(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("LLM_PROVIDER", "openai")
     monkeypatch.setattr("services.llm_orchestrator.llm_adapters.OpenAIAdapter.check_health", lambda self: True)
-    monkeypatch.setattr(cli.WorkflowOrchestrator, "check_services_health", lambda self: {"rcsb_downloader": True})
+    monkeypatch.setattr(cli, "HttpToolServices", lambda *_a: mock_tools(healthy=True))
 
     assert _main(monkeypatch, tmp_path, "--check-health") == 0
     out = capsys.readouterr().out
@@ -2677,8 +2675,8 @@ def test_compare_help_lists_the_job_dir_argument(capsys):
 
 
 def test_the_ligand_chooser_lists_each_candidate_and_asks_one_question(monkeypatch, capsys):
-    orchestrator = Mock(services={"rcsb_downloader": "http://rcsb"})
-    orchestrator.call_mcp_tool.return_value = {"candidates": [
+    orchestrator = Mock()
+    orchestrator.call_tool.return_value = {"candidates": [
         {"component_id": "ADN", "name": "ADENOSINE", "score": 0.95871},
         {"component_id": " ", "name": "", "score": "n/a"},
         {"name": "NO ID"},
@@ -2694,8 +2692,8 @@ def test_the_ligand_chooser_lists_each_candidate_and_asks_one_question(monkeypat
 
     assert cli._search_and_select_ligand_id(orchestrator, "  adenosine ") == "ADN"
 
-    orchestrator.call_mcp_tool.assert_called_once_with(
-        "http://rcsb", "search_ligands", {"name": "adenosine", "max_results": 10})
+    orchestrator.call_tool.assert_called_once_with(
+        "rcsb_downloader", "search_ligands", {"name": "adenosine", "max_results": 10})
     out = capsys.readouterr().out
     assert "Found 3 ligand candidate(s) for 'adenosine':\n" in out
     assert "  1. ADN - ADENOSINE score=0.959\n  2. ? - (no name)\n  3. ? - NO ID\n" in out
@@ -2708,7 +2706,7 @@ def test_the_ligand_chooser_asks_nothing_for_a_blank_query(monkeypatch):
     orchestrator = Mock()
     monkeypatch.setattr("builtins.input", lambda _p: pytest.fail("asked"))
     assert cli._search_and_select_ligand_id(orchestrator, "   ") is None
-    orchestrator.call_mcp_tool.assert_not_called()
+    orchestrator.call_tool.assert_not_called()
 
 
 def test_the_help_lists_every_registered_provider(monkeypatch, capsys):

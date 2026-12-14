@@ -1,6 +1,6 @@
 """Integration tests for WorkflowOrchestrator.execute_workflow (C1).
 
-Each test stubs call_mcp_tool directly to control service responses without
+Each test gives the orchestrator a mock tool-call port to control service responses without
 going through HTTP. This exercises the orchestration logic — step order,
 state threading, error collection, result persistence — without network deps.
 """
@@ -13,12 +13,12 @@ from unittest.mock import Mock
 import pytest
 
 from services.llm_orchestrator import WorkflowOrchestrator
+from tests.tool_doubles import mock_tools
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
 def _download_result():
     return {"protein_path": "/app/6lu7.pdb", "ligand_paths": ["/app/ATP.sdf"]}
 
@@ -60,7 +60,7 @@ def _visualize_result():
     }
 
 
-# Tool name map based on actual call_mcp_tool calls in orchestrator.py:
+# Tool name map based on the Steps' Tool calls in orchestrator.py:
 #   get_input_files  → "download_structures"
 #   prepare_ligands  → "prepare_ligands"
 #   prepare_protein  → "prepare_proteins"
@@ -75,11 +75,10 @@ _TOOL_RESULTS = {
 }
 
 
-def _full_chain_fake_call(service_url, tool_name, arguments, **kwargs):
+def _full_chain_fake_call(service, tool_name, arguments, **kwargs):
     """Return synthetic MCP results keyed on tool_name.
 
-    Accepts **kwargs (e.g. `timeout`) since call_mcp_tool's real signature
-    takes an optional timeout override that some steps (like dock) pass.
+    Accepts **kwargs (e.g. `timeout`), which some steps (like dock) pass.
     """
     factory = _TOOL_RESULTS.get(tool_name)
     if factory is None:
@@ -105,14 +104,15 @@ _FULL_CHAIN_WORKFLOW = {
 
 def test_execute_workflow_full_chain_calls_services_in_order(tmp_path):
     """All five steps should be called in the correct dependency order."""
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
     call_log: list[str] = []
 
-    def recording_call(service_url, tool_name, arguments, **kwargs):
+    def recording_call(service, tool_name, arguments, **kwargs):
         call_log.append(tool_name)
-        return _full_chain_fake_call(service_url, tool_name, arguments, **kwargs)
+        return _full_chain_fake_call(service, tool_name, arguments, **kwargs)
 
-    orchestrator.call_mcp_tool = Mock(side_effect=recording_call)
+    tools.call = Mock(side_effect=recording_call)
 
     results = orchestrator.execute_workflow(_FULL_CHAIN_WORKFLOW, job_id="chain_test")
 
@@ -128,14 +128,15 @@ def test_execute_workflow_full_chain_calls_services_in_order(tmp_path):
 
 def test_execute_workflow_skips_step_not_in_services(tmp_path):
     """Services absent from the workflow list must not be called."""
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
     call_log: list[str] = []
 
-    def recording_call(service_url, tool_name, arguments):
+    def recording_call(service, tool_name, arguments, timeout=300):
         call_log.append(tool_name)
         return {"protein_path": "/app/6lu7.pdb", "ligand_paths": []}
 
-    orchestrator.call_mcp_tool = Mock(side_effect=recording_call)
+    tools.call = Mock(side_effect=recording_call)
 
     workflow = {
         "services": ["get_input_files"],
@@ -155,8 +156,9 @@ def test_execute_workflow_skips_step_not_in_services(tmp_path):
 
 def test_execute_workflow_persists_results_file(tmp_path):
     """A workflow_results.json file must be written in the job directory."""
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-    orchestrator.call_mcp_tool = Mock(side_effect=_full_chain_fake_call)
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+    tools.call = Mock(side_effect=_full_chain_fake_call)
 
     results = orchestrator.execute_workflow(
         _FULL_CHAIN_WORKFLOW, job_id="persist_test", job_name="Overnight batch"
@@ -173,8 +175,9 @@ def test_execute_workflow_persists_results_file(tmp_path):
 
 def test_execute_workflow_job_name_defaults_to_empty_string(tmp_path):
     """Omitting job_name must persist an empty string, not crash or omit the key."""
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-    orchestrator.call_mcp_tool = Mock(side_effect=_full_chain_fake_call)
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+    tools.call = Mock(side_effect=_full_chain_fake_call)
 
     orchestrator.execute_workflow(_FULL_CHAIN_WORKFLOW, job_id="no_name_test")
 
@@ -185,8 +188,9 @@ def test_execute_workflow_job_name_defaults_to_empty_string(tmp_path):
 
 def test_execute_workflow_records_error_without_crashing(tmp_path):
     """A failing step should be recorded in errors without an unhandled exception."""
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-    orchestrator.call_mcp_tool = Mock(side_effect=RuntimeError("service offline"))
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+    tools.call = Mock(side_effect=RuntimeError("service offline"))
 
     workflow = {
         "services": ["get_input_files"],
@@ -224,15 +228,16 @@ def _chain_with(overrides):
 
 
 def _run(tmp_path, services, parameters=None, overrides=None, job_id="pre"):
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-    orchestrator.call_mcp_tool = Mock(side_effect=_chain_with(overrides or {}))
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+    tools.call = Mock(side_effect=_chain_with(overrides or {}))
     params = dict(_FULL_CHAIN_WORKFLOW["parameters"])
     if parameters is not None:
         params = parameters
     results = orchestrator.execute_workflow(
         {"services": services, "parameters": params}, job_id=job_id
     )
-    called = [c.args[1] for c in orchestrator.call_mcp_tool.call_args_list]
+    called = [c.args[1] for c in tools.call.call_args_list]
     return results, called
 
 

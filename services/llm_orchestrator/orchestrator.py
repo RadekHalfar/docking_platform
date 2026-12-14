@@ -11,7 +11,6 @@ import shutil
 import threading
 import time
 import traceback
-import uuid
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
@@ -29,13 +28,13 @@ from common.docking_stop import (
 from common.file_io import FileLock, atomic_write_json, load_json_dict_or_none
 from common.file_utils import scan_ligand_folder
 from common.job_log import append_job_log
-from common.mcp_client import call_mcp_tool as _shared_call_mcp_tool, service_is_healthy
 from common.path_utils import to_container_path
+from common.tool_port import ToolRefusedError, ToolReplyError, ToolServices
 from common.utils import ensure_shared_directory, sanitize_filename
 from services.llm_orchestrator.job_comparator import preparation_of_job
 from services.llm_orchestrator.run_sources import resolve_sources
 from services.llm_orchestrator.step_outcome import RunVerdict, dock_entry_label, interpret_step, run_outcome
-from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS, get_service_urls_from_env
+from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
 
 logger = logging.getLogger(__name__)
@@ -212,6 +211,8 @@ class WorkflowOrchestrator:
     def __init__(
         self,
         output_base: str = "./orchestrator_output",
+        *,
+        tools: ToolServices,
         verbosity: int = VERBOSITY_NORMAL,
         on_message: Callable[[str], None] = print,
     ):
@@ -220,6 +221,8 @@ class WorkflowOrchestrator:
 
         Args:
             output_base: Base directory for workflow outputs
+            tools: The four Tool services (the tool-call port), built by the composition root:
+                ``HttpToolServices`` in production, ``FakeToolServices`` offline
             verbosity: Verbosity level (VERBOSITY_LOW, VERBOSITY_NORMAL, VERBOSITY_MCP_DEMO)
             on_message: Where step-level messages (see ``_step_print``) and the
                 MCP-demo blocks go. The CLI keeps ``print``; the GUI's ``OrchestratorBridge``
@@ -236,8 +239,7 @@ class WorkflowOrchestrator:
         self.verbosity = verbosity
         self._on_message = on_message
 
-        # MCP service URLs (env-overridable for Docker/container usage)
-        self.services = get_service_urls_from_env()
+        self.tools = tools
 
         # Workflow state
         self.workflow_state = {}
@@ -265,42 +267,28 @@ class WorkflowOrchestrator:
             self._on_message(message)
     
     def check_services_health(self) -> Dict[str, bool]:
-        """Check health of all MCP services."""
-        return {name: service_is_healthy(url) for name, url in self.services.items()}
-    
-    def call_mcp_tool(self, service_url: str, tool_name: str, arguments: Dict[str, Any], timeout: int = 300) -> Dict[str, Any]:
+        """Whether each of the four Tool services answers its health check."""
+        return self.tools.healthy()
+
+    def call_tool(self, service: str, tool: str, arguments: Dict[str, Any], timeout: int = 300) -> Dict[str, Any]:
+        """Call *tool* on *service* through the tool-call port and return its reply object.
+
+        Around the call: a log line, a ``job.log`` line when a Job is running (completed, or failed
+        with the reason), and in MCP-demo mode one block for the request (service, Tool,
+        arguments) and one for the reply (its result, or the service's error; none when there is no
+        usable reply). The port's errors reach the caller unchanged.
         """
-        Call an MCP tool via JSON-RPC 2.0.
-
-        Args:
-            service_url: URL of the MCP service
-            tool_name: Name of the tool to call
-            arguments: Tool arguments
-            timeout: HTTP request timeout in seconds (default: 300)
-
-        Returns:
-            Tool result
-
-        Thin wrapper around common.mcp_client.call_mcp_tool, so the
-        JSON-RPC envelope-building and error-handling logic exists once.
-        This keeps the orchestrator-specific behavior
-        (per-job request IDs, MCP-demo messages) as hooks passed
-        into the one real implementation.
-        """
-        # Generate unique ID for each request (required by JSON-RPC 2.0)
-        request_id = f"orchestrator_{self.current_job_id}_{str(uuid.uuid4())[:8]}"
-
-        logger.info(f"Calling {tool_name} on {service_url}")
-        # Only log arguments in normal verbosity (not in MCP demo mode where we already show full payload)
+        logger.info(f"Calling {tool} on {service}")
+        # Only log arguments in normal verbosity (not in MCP demo mode where we already show them)
         if self.verbosity != VERBOSITY_MCP_DEMO:
             logger.debug(f"Arguments: {json.dumps(arguments, indent=2)}")
 
         # One message per block: the blocks of concurrent runs cannot mix.
-        def _demo_block(title: str, message: Dict[str, Any], before: str = "", after: str = "") -> None:
+        def _demo_block(title: str, label: str, message: Any, before: str = "", after: str = "") -> None:
             if self.verbosity == VERBOSITY_MCP_DEMO:
                 dots = "." * 80
                 body = json.dumps(message, indent=2)
-                self._on_message(f"{before}{dots}\n{title}\n{dots}\n\nJSON-RPC:\n{body}\n{'─' * 80}{after}")
+                self._on_message(f"{before}{dots}\n{title}\n{dots}\n\n{label}:\n{body}\n{'─' * 80}{after}")
 
         # No current_job_id (e.g. a call made outside execute_workflow()) has
         # nowhere well-defined to log to -- skip rather than fall back to a
@@ -308,36 +296,35 @@ class WorkflowOrchestrator:
         # unrelated calls.
         job_dir = self.output_base / self.current_job_id if self.current_job_id else None
         call_start = time.time()
+        _demo_block(f"📡 MCP Client → Server ({service})", "Tool call",
+                    {"service": service, "tool": tool, "arguments": arguments}, before="\n")
         try:
-            result = _shared_call_mcp_tool(
-                service_url, tool_name, arguments,
-                request_id=request_id,
-                timeout=timeout,
-                wrap_connection_errors=True,
-                on_request=lambda payload: _demo_block(
-                    f"📡 MCP Client → Server ({service_url})", payload, before="\n"
-                ),
-                on_response=lambda data: _demo_block(
-                    f"📡 MCP Server ({service_url}) → Client", data, after="\n"
-                ),
-            )
-        except RuntimeError as e:
+            result = self.tools.call(service, tool, arguments, timeout=timeout)
+            if not isinstance(result, dict):
+                raise ToolReplyError(service=service, tool=tool,
+                                     message=f"{tool} on {service} answered with no object")
+        except Exception as e:
+            if isinstance(e, ToolRefusedError):
+                # The service answered: its error is the reply.
+                _demo_block(f"📡 MCP Server ({service}) → Client", "Error",
+                            {"code": e.code, "message": e.message}, after="\n")
             logger.error(str(e))
             if job_dir is not None:
                 append_job_log(
                     job_dir, "ERROR",
-                    f"MCP call failed: {tool_name} @ {service_url} "
+                    f"MCP call failed: {tool} @ {service} "
                     f"(after {time.time() - call_start:.1f}s): {e}",
                 )
             raise
+        _demo_block(f"📡 MCP Server ({service}) → Client", "Result", result, after="\n")
 
         if job_dir is not None:
             append_job_log(
                 job_dir, "INFO",
-                f"MCP call: {tool_name} @ {service_url} completed in {time.time() - call_start:.1f}s",
+                f"MCP call: {tool} @ {service} completed in {time.time() - call_start:.1f}s",
             )
-        return result if result is not None else {}
-    
+        return result
+
     def _copy_local_input(self, source_path: str, dest_dir: Path) -> str:
         """Copy a user-supplied local file into the job's downloads dir and return its container path."""
         src = Path(source_path)
@@ -553,8 +540,8 @@ class WorkflowOrchestrator:
                 # Local ligand files and RCSB ligand IDs can be combined: each side is
                 # fetched independently and the resulting paths are merged below.
                 if needs_remote_protein or needs_remote_ligands:
-                    download_result = self.call_mcp_tool(
-                        self.services["rcsb_downloader"],
+                    download_result = self.call_tool(
+                        "rcsb_downloader",
                         "download_structures",
                         {
                             "protein_id": sources.protein_id,
@@ -655,8 +642,8 @@ class WorkflowOrchestrator:
                     raise RuntimeError("No ligand files available for preparation")
                 
                 # ligand_files holds one entry per copy; each distinct input is prepared once.
-                prepare_ligands_result = self.call_mcp_tool(
-                    self.services["ligand_preparer"],
+                prepare_ligands_result = self.call_tool(
+                    "ligand_preparer",
                     "prepare_ligands",
                     {
                         "ligand_paths": list(dict.fromkeys(self.workflow_state["ligand_files"])),  # Already in container format
@@ -704,8 +691,8 @@ class WorkflowOrchestrator:
                 # Its own folder: a receptor sharing a stem with a ligand would otherwise
                 # replace that ligand's prepared/<stem>.pdbqt.
                 receptor_dir = ensure_shared_directory(prepared_dir / "receptor")
-                prepare_protein_result = self.call_mcp_tool(
-                    self.services["protein_preparer"],
+                prepare_protein_result = self.call_tool(
+                    "protein_preparer",
                     "prepare_proteins",
                     {
                         "protein_paths": [self.workflow_state["protein_file"]],  # Already in container format
@@ -790,8 +777,8 @@ class WorkflowOrchestrator:
                 )
 
                 try:
-                    docking_result = self.call_mcp_tool(
-                        self.services["moldina_runner"],
+                    docking_result = self.call_tool(
+                        "moldina_runner",
                         "run_docking",
                         {
                             "receptor_path": self.workflow_state["prepared_protein"],  # Already in container format
@@ -882,8 +869,8 @@ class WorkflowOrchestrator:
                     # the flat 300s default silently fails on large batches.
                     viz_timeout = max(300, math.ceil(5 * len(pose_results)))
 
-                    viz_result = self.call_mcp_tool(
-                        self.services["ligand_preparer"],
+                    viz_result = self.call_tool(
+                        "ligand_preparer",
                         "convert_docked_poses",
                         {
                             "pose_results": pose_results,  # Already in container format

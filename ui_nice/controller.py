@@ -24,7 +24,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
-from typing import Callable, Optional, Protocol
+from typing import Any, Callable, Optional, Protocol
 
 from nicegui import background_tasks, run
 
@@ -58,8 +58,11 @@ class View(Protocol):
 
 
 class PageController:
-    def __init__(self, state: GuiSession, output_base: Path) -> None:
+    def __init__(self, state: GuiSession, output_base: Path, tools: Callable[[], Any]) -> None:
         self.state = state
+        # The tool-call port, from the GUI's composition root (ui_nice/app.py); called when a
+        # bridge is made, so a page that never runs a dock never needs the shared secret.
+        self._tools = tools
         self.output_base = Path(output_base)
         self.upload_dir = self.output_base / "uploads"
         # An action's Outcome.error, shown next to the action buttons until
@@ -96,7 +99,7 @@ class PageController:
     def bridge_factory(self):
         """A new docking bridge. Looked up at call time, so a test that swaps
         ``ui.orchestrator_bridge.OrchestratorBridge`` reaches it."""
-        return orchestrator_bridge.OrchestratorBridge()
+        return orchestrator_bridge.OrchestratorBridge(self._tools())
 
     def add_view(self, view: View) -> None:
         self._views.append(view)

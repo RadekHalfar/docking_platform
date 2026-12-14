@@ -17,12 +17,12 @@ import pytest
 from common.file_utils import scan_ligand_folder
 from services.llm_orchestrator import WorkflowOrchestrator
 from services.llm_orchestrator.workflow_parser import WorkflowParser
+from tests.tool_doubles import mock_tools
 
 
 # ---------------------------------------------------------------------------
 # scan_ligand_folder() tests
 # ---------------------------------------------------------------------------
-
 def test_scan_ligand_folder_finds_sdf_files(tmp_path):
     (tmp_path / "ATP.sdf").write_text("$$$$\n")
     (tmp_path / "HEM.sdf").write_text("$$$$\n")
@@ -125,16 +125,17 @@ def test_execute_workflow_with_ligand_folder_uses_scan(tmp_path):
     (ligand_dir / "ATP.sdf").write_text("$$$$\n")
     (ligand_dir / "HEM.sdf").write_text("$$$$\n")
 
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"))
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
     calls = []
 
-    def fake_call(service_url, tool_name, arguments):
+    def fake_call(service, tool_name, arguments, timeout=300):
         calls.append((tool_name, arguments))
         if tool_name == "download_structures":
             return {"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []}
         raise KeyError(tool_name)
 
-    orchestrator.call_mcp_tool = Mock(side_effect=fake_call)
+    tools.call = Mock(side_effect=fake_call)
 
     workflow = {
         "services": ["get_input_files"],
@@ -166,9 +167,10 @@ def test_ligand_folder_beside_ligand_files_and_ids_is_refused(tmp_path):
     other_ligand.parent.mkdir()
     other_ligand.write_text("$$$$\n")
 
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"))
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
 
-    orchestrator.call_mcp_tool = Mock()
+    tools.call = Mock()
 
     workflow = {
         "services": ["get_input_files"],
@@ -184,15 +186,16 @@ def test_ligand_folder_beside_ligand_files_and_ids_is_refused(tmp_path):
 
     assert results["status"] == "failed"
     assert len(results["errors"]) == 1 and results["errors"][0].startswith("Ligands: both a ligand folder")
-    orchestrator.call_mcp_tool.assert_not_called()
+    tools.call.assert_not_called()
 
 
 def test_empty_ligand_folder_raises_runtime_error(tmp_path):
     ligand_dir = tmp_path / "ligands"
     ligand_dir.mkdir()
 
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"))
-    orchestrator.call_mcp_tool = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
+    tools.call = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
 
     workflow = {
         "services": ["get_input_files"],
@@ -221,8 +224,9 @@ def test_ligand_folder_same_basename_in_different_subdirs_keeps_both(tmp_path):
     (sub_b / "ATP.sdf").write_text("FROM_B\n")
 
     output_base = tmp_path / "out"
-    orchestrator = WorkflowOrchestrator(output_base=str(output_base))
-    orchestrator.call_mcp_tool = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools)
+    tools.call = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
 
     workflow = {
         "services": ["get_input_files"],

@@ -20,6 +20,7 @@ import requests
 import time
 from pathlib import Path
 
+from common.config import load_shared_secret
 from common.mcp_client import call_mcp_tool
 
 # The live tests run only inside a throwaway stack's script-runner (see the launcher at the end).
@@ -57,6 +58,11 @@ SERVICES = {
     "protein_preparer": os.getenv("MCP_PROTEIN_PREPARER_URL", "http://protein-preparer:8003"),
     "moldina_runner": os.getenv("MCP_MOLDINA_RUNNER_URL", "http://moldina-runner:8004"),
 }
+
+
+def _call(service_url, tool, arguments, **kwargs):
+    """One Tool call with the stack's shared secret (`MCP_SHARED_SECRET` in the container)."""
+    return call_mcp_tool(service_url, tool, arguments, secret=load_shared_secret(), **kwargs)
 
 
 def _host_path(container_path):
@@ -128,7 +134,7 @@ class TestDockerServiceFunctionality:
 
     def test_rcsb_download_in_docker(self, wait_for_services, docker_cache_subdir):
         """Test downloading structure through dockerized service"""
-        result = call_mcp_tool(SERVICES["rcsb_downloader"], "download_structures", {
+        result = _call(SERVICES["rcsb_downloader"], "download_structures", {
             "protein_id": "6lu7",
             "ligand_ids": [],
             "formats": {"protein": "pdb"},
@@ -146,14 +152,14 @@ class TestDockerServiceFunctionality:
         host ./cache directory. A host pytest tmp_path would not be: it's
         never a real path inside either container's filesystem.
         """
-        download = call_mcp_tool(SERVICES["rcsb_downloader"], "download_structures", {
+        download = _call(SERVICES["rcsb_downloader"], "download_structures", {
             "protein_id": "6lu7",
             "ligand_ids": ["ATP"],
             "formats": {"ligand": "sdf"},
             "save_dir": docker_cache_subdir,
         })
 
-        prepared = call_mcp_tool(SERVICES["ligand_preparer"], "prepare_ligands", {
+        prepared = _call(SERVICES["ligand_preparer"], "prepare_ligands", {
             "ligand_paths": download["ligand_paths"],
             "output_dir": f"{docker_cache_subdir}/prepared",
             "ph": 7.4,
@@ -174,23 +180,23 @@ class TestDockerEndToEndWorkflow:
         """Full workflow, each step reading the last one's real output:
         download -> prepare -> dock -> convert poses. Kept small (a low PSO
         population, one ligand) to take seconds, not minutes."""
-        download = call_mcp_tool(SERVICES["rcsb_downloader"], "download_structures", {
+        download = _call(SERVICES["rcsb_downloader"], "download_structures", {
             "protein_id": "6lu7",
             "ligand_ids": ["ATP"],
             "formats": {"protein": "pdb", "ligand": "sdf"},
             "save_dir": f"{docker_cache_subdir}/downloaded",
         })
 
-        ligands = call_mcp_tool(SERVICES["ligand_preparer"], "prepare_ligands", {
+        ligands = _call(SERVICES["ligand_preparer"], "prepare_ligands", {
             "ligand_paths": download["ligand_paths"],
             "output_dir": f"{docker_cache_subdir}/prepared",
         }, timeout=60)
-        protein = call_mcp_tool(SERVICES["protein_preparer"], "prepare_proteins", {
+        protein = _call(SERVICES["protein_preparer"], "prepare_proteins", {
             "protein_paths": [download["protein_path"]],
             "output_dir": f"{docker_cache_subdir}/prepared",
         }, timeout=60)
 
-        dock = call_mcp_tool(SERVICES["moldina_runner"], "run_docking", {
+        dock = _call(SERVICES["moldina_runner"], "run_docking", {
             "receptor_path": protein["prepared_proteins"][0]["pdbqt_path"],
             "ligand_paths": [ligands["prepared_ligands"][0]["pdbqt_path"]],
             "output_dir": f"{docker_cache_subdir}/docking",
@@ -213,7 +219,7 @@ class TestDockerEndToEndWorkflow:
         assert result["best_affinity"] == affinities[0]
         _assert_written(result["output_path"])
 
-        poses = call_mcp_tool(SERVICES["ligand_preparer"], "convert_docked_poses", {
+        poses = _call(SERVICES["ligand_preparer"], "convert_docked_poses", {
             "pose_results": dock["results"],
             "output_dir": f"{docker_cache_subdir}/poses",
         }, timeout=60)

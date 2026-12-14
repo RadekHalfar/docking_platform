@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Callable
 
 from nicegui import ui
 
@@ -55,9 +56,10 @@ class PageParts:
     sessions: SessionsView
 
 
-def build_page(state: GuiSession, output_base: Path) -> PageParts:
-    """Draw the whole page for one client. ``state`` is that client's own."""
-    controller = PageController(state, output_base)
+def build_page(state: GuiSession, output_base: Path, tools: Callable[[], Any]) -> PageParts:
+    """Draw the whole page for one client. ``state`` is that client's own; *tools* gives the
+    tool-call port its docking runs use (called when a run starts)."""
+    controller = PageController(state, output_base, tools)
     # A job that finished before this page was built is handled before the
     # first draw.
     controller.process()

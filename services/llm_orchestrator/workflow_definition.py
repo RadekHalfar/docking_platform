@@ -150,16 +150,6 @@ def with_default_parameters(parameters: Optional[Dict[str, Any]]) -> Dict[str, A
     return {**get_default_parameters(), **(parameters or {})}
 
 
-def get_service_urls_from_env() -> Dict[str, str]:
-    """Build service endpoint map using env overrides over defaults."""
-    import os
-
-    from common.config import MCP_SERVICE_DEFAULT_URLS, MCP_SERVICE_URL_ENV_VARS
-
-    return {name: os.getenv(MCP_SERVICE_URL_ENV_VARS[name], default)
-            for name, default in MCP_SERVICE_DEFAULT_URLS.items()}
-
-
 def get_protein_display_name(parameters: Dict[str, Any]) -> Optional[str]:
     """Return a human-readable protein label: the local file's stem, or the PDB ID.
 

@@ -7,6 +7,7 @@ import json
 import services.llm_orchestrator.orchestrator as orchestrator_module
 from services.llm_orchestrator import WorkflowStateManager
 from services.llm_orchestrator.orchestrator import WorkflowOrchestrator
+from tests.tool_doubles import mock_tools
 
 PARAMS = {
     "protein_id": "6lu7",
@@ -31,8 +32,9 @@ def _dock_ready(tmp_path, job_id):
 
 def _run_dock(tmp_path, job_id, call):
     state_manager = _dock_ready(tmp_path, job_id)
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path))
-    orchestrator.call_mcp_tool = call
+    tools = mock_tools()
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path), tools=tools)
+    tools.call = call
     return orchestrator.execute_workflow(
         {"services": ["dock"], "parameters": PARAMS}, job_id=job_id, state_manager=state_manager,
     )

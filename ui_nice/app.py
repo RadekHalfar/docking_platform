@@ -10,6 +10,7 @@ nothing per-user lives at module level.
 """
 from __future__ import annotations
 
+import functools
 import os
 from pathlib import Path
 
@@ -17,6 +18,8 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse
 from nicegui import app, ui
 
+from common.config import load_tool_service_settings
+from common.mcp_client import HttpToolServices
 from ui.core.results_view import DOWNLOAD_ROUTE, resolve_job_file
 from ui.core.state import GuiSession
 from ui.settings import build_llm_client, load_settings
@@ -32,6 +35,15 @@ WORKER_CAP = detect_moldina_worker_cap()
 OUTPUT_BASE = Path(os.getenv("OUTPUT_BASE", "/workspace/orchestrator_output"))
 
 serve_vendor_files()
+
+
+@functools.lru_cache(maxsize=1)
+def tool_services() -> HttpToolServices:
+    """The tool-call adapter every docking run of this process uses, built on the first run from
+    ``MCP_*_URL`` and ``MCP_SHARED_SECRET`` (compose requires the secret, so a missing one stops
+    the GUI's container before it starts)."""
+    settings = load_tool_service_settings()
+    return HttpToolServices(settings.urls, settings.secret)
 
 
 @app.get("/health")
@@ -52,7 +64,7 @@ def index() -> None:
     # Settings are re-read per client: another tab may have saved new ones.
     settings = load_settings()
     state = GuiSession(worker_cap=WORKER_CAP, settings=settings, llm_client=build_llm_client(settings))
-    build_page(state, OUTPUT_BASE)
+    build_page(state, OUTPUT_BASE, tool_services)
 
 
 if __name__ in {"__main__", "__mp_main__"}:

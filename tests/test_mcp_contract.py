@@ -1,8 +1,9 @@
 """Orchestrator -> MCP tool -> service method, with only the services' work faked.
 
 MCP calls cross a JSON-RPC boundary, so a renamed parameter is a runtime break,
-not a type error, and the orchestrator's other tests stub call_mcp_tool. Here the
-real orchestrator posts through the real client to each real MCPServer's route,
+not a type error, and the orchestrator's other tests use a fake tool-call port. Here the
+real orchestrator posts through the real adapter (HttpToolServices) to each real
+MCPServer's route (the scripted wire of tests/contract/13, no socket),
 and each service class is autospecced: anything its real method doesn't take
 fails the call. Replies are canned, so this checks what is sent, not what a
 service answers (tests/test_real_docking.py and test_docker_integration.py do).
@@ -12,11 +13,12 @@ import types
 from unittest.mock import create_autospec
 
 import pytest
-import requests
 
 pytest.importorskip("rdkit")
 
 import nlp_orchestrator as cli
+from common.config import ServerSettings
+from common.mcp_client import HttpToolServices
 from services.ligand_preparer import LigandPreparer
 from services.ligand_preparer.server import LigandPreparerServer
 from services.llm_orchestrator import WorkflowOrchestrator
@@ -26,6 +28,7 @@ from services.protein_preparer import ProteinPreparer
 from services.protein_preparer.server import ProteinPreparerServer
 from services.rcsb_downloader import RCSBDownloader
 from services.rcsb_downloader.server import RCSBDownloaderServer
+from tests.scripted_wire import Wire
 
 # (server key, tool, attribute holding the service object, its method)
 TOOLS = [
@@ -61,28 +64,19 @@ WORKFLOW = {
 }
 
 
-class _Reply:
-    """What the client reads of a requests.Response, from a Flask one."""
-
-    def __init__(self, response):
-        self.status_code = response.status_code
-        self._response = response
-
-    def json(self):
-        return self._response.get_json()
-
-    def raise_for_status(self):
-        if self.status_code >= 400:
-            raise requests.HTTPError(str(self.status_code))
+SECRET = "contract-test-secret-" + "0" * 16
+URLS = {name: f"http://{name.replace('_', '-')}.test" for name in
+        ("rcsb_downloader", "ligand_preparer", "protein_preparer", "moldina_runner")}
 
 
 @pytest.fixture
 def stack(tmp_path, monkeypatch):
+    built = {"settings": ServerSettings(), "shared_secret": SECRET}
     servers = {
-        "rcsb_downloader": RCSBDownloaderServer(port=0, cache_dir=str(tmp_path / "cache")),
-        "ligand_preparer": LigandPreparerServer(port=0, cache_dir=str(tmp_path / "cache")),
-        "protein_preparer": ProteinPreparerServer(port=0, cache_dir=str(tmp_path / "cache")),
-        "moldina_runner": MoldinaRunnerServer(port=0, cache_dir=str(tmp_path / "cache")),
+        "rcsb_downloader": RCSBDownloaderServer(port=0, cache_dir=str(tmp_path / "cache"), **built),
+        "ligand_preparer": LigandPreparerServer(port=0, cache_dir=str(tmp_path / "cache"), **built),
+        "protein_preparer": ProteinPreparerServer(port=0, cache_dir=str(tmp_path / "cache"), **built),
+        "moldina_runner": MoldinaRunnerServer(port=0, cache_dir=str(tmp_path / "cache"), **built),
     }
     for server in servers.values():
         server.setup_tools()
@@ -108,15 +102,10 @@ def stack(tmp_path, monkeypatch):
     servers["protein_preparer"].preparer = protein_preparer
     servers["moldina_runner"].runner = runner
 
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "output"))
-    routes = {f"{orchestrator.services[name]}/mcp": server for name, server in servers.items()}
-
-    def post(_self, url, json, timeout):
-        return _Reply(routes[url].app.test_client().post("/mcp", json=json))
-
-    # On the class: an instance attribute left by the undo would hide every later test's
-    # patch of requests.Session.post.
-    monkeypatch.setattr(requests.Session, "post", post)
+    wire = Wire(monkeypatch)
+    for name, server in servers.items():
+        wire.app(URLS[name], server.app)
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "output"), tools=HttpToolServices(URLS, SECRET))
     return types.SimpleNamespace(
         servers=servers,
         orchestrator=orchestrator,
@@ -128,7 +117,7 @@ def stack(tmp_path, monkeypatch):
 
 
 def _post_tool_call(server, tool, arguments):
-    return server.app.test_client().post("/mcp", json={
+    return server.app.test_client().post("/mcp", headers={"Authorization": f"Bearer {SECRET}"}, json={
         "jsonrpc": "2.0", "id": "1", "method": "tool_call", "params": {"name": tool, "arguments": arguments},
     }).get_json()
 

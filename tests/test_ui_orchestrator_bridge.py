@@ -6,6 +6,7 @@ import time
 import pytest
 from unittest.mock import MagicMock, patch
 
+from tests.tool_doubles import mock_tools
 from ui.orchestrator_bridge import OrchestratorBridge
 
 
@@ -25,29 +26,29 @@ def _orchestrator_whose_run(MockOrchestrator, fake_execute):
 
 class TestLogMessage:
     def test_each_line_is_queued_separately(self):
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge._log_message("hello\nworld")
         assert bridge.get_log_lines() == ["hello", "world"]
 
     def test_blank_lines_are_kept_as_print_gave_them(self):
         # _step_print("\nSTEP 1: ...") printed a blank line before the step.
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge._log_message("\nSTEP 1\n")
         assert bridge.get_log_lines() == ["", "STEP 1", ""]
 
 
 class TestOrchestratorBridge:
     def test_not_running_before_start(self):
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         assert bridge.is_running() is False
 
     def test_result_and_error_none_before_start(self):
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         assert bridge.get_result() is None
         assert bridge.get_error() is None
 
     def test_get_log_lines_empty_before_start(self):
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         assert bridge.get_log_lines() == []
 
     @patch("services.llm_orchestrator.orchestrator.WorkflowOrchestrator")
@@ -64,7 +65,7 @@ class TestOrchestratorBridge:
         mock_instance.execute_workflow.side_effect = fake_execute
         MockOrchestrator.return_value = mock_instance
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({}, "job_test", "/tmp")
         started.wait(timeout=3)
 
@@ -80,7 +81,7 @@ class TestOrchestratorBridge:
 
         _orchestrator_whose_run(MockOrchestrator, fake_execute)
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({}, "job_test", "/tmp")
         bridge._thread.join(timeout=5)
 
@@ -94,7 +95,7 @@ class TestOrchestratorBridge:
         mock_instance.execute_workflow.return_value = {"status": "completed", "job_id": "j1"}
         MockOrchestrator.return_value = mock_instance
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({}, "j1", "/tmp")
         bridge._thread.join(timeout=5)
 
@@ -108,7 +109,7 @@ class TestOrchestratorBridge:
         mock_instance.execute_workflow.side_effect = RuntimeError("docking failed")
         MockOrchestrator.return_value = mock_instance
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({}, "j1", "/tmp")
         bridge._thread.join(timeout=5)
 
@@ -129,7 +130,7 @@ class TestOrchestratorBridge:
         mock_instance.execute_workflow.side_effect = fake_execute
         MockOrchestrator.return_value = mock_instance
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         workflow = {"services": ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"], "parameters": {}}
         bridge.start_workflow(workflow, "job_test", "/tmp", services=["get_input_files", "prepare_protein"])
         bridge._thread.join(timeout=5)
@@ -150,7 +151,7 @@ class TestOrchestratorBridge:
         mock_instance.execute_workflow.side_effect = fake_execute
         MockOrchestrator.return_value = mock_instance
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         workflow = {"services": ["get_input_files"], "parameters": {}}
         bridge.start_workflow(workflow, "job_test", "/tmp")
         bridge._thread.join(timeout=5)
@@ -169,7 +170,7 @@ class TestOrchestratorBridge:
         mock_instance.execute_workflow.side_effect = fake_execute
         MockOrchestrator.return_value = mock_instance
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({}, "job_test", "/tmp", job_name="Overnight batch")
         bridge._thread.join(timeout=5)
 
@@ -187,7 +188,7 @@ class TestOrchestratorBridge:
         mock_instance.execute_workflow.side_effect = fake_execute
         MockOrchestrator.return_value = mock_instance
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({}, "job_test", "/tmp")
         bridge._thread.join(timeout=5)
 
@@ -206,7 +207,7 @@ class TestOrchestratorBridge:
         mock_instance.execute_workflow.side_effect = fake_execute
         MockOrchestrator.return_value = mock_instance
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow(
             {}, "job_test", "/tmp", state_manager=sentinel_state_manager
         )
@@ -226,14 +227,14 @@ class TestOrchestratorBridge:
         mock_instance.execute_workflow.side_effect = fake_execute
         MockOrchestrator.return_value = mock_instance
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({}, "job_test", "/tmp")
         bridge._thread.join(timeout=5)
 
         assert captured["state_manager"] is None
 
     def test_stop_requested_false_before_any_run(self):
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         assert bridge.stop_requested() is False
 
     @patch("services.llm_orchestrator.orchestrator.WorkflowOrchestrator")
@@ -250,7 +251,7 @@ class TestOrchestratorBridge:
         mock_instance.execute_workflow.side_effect = fake_execute
         MockOrchestrator.return_value = mock_instance
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({}, "job_test", "/tmp")
         started.wait(timeout=3)
 
@@ -273,7 +274,7 @@ class TestOrchestratorBridge:
         mock_instance.execute_workflow.side_effect = fake_execute
         MockOrchestrator.return_value = mock_instance
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({}, "job_test", "/tmp")
         bridge._thread.join(timeout=5)
 
@@ -286,7 +287,7 @@ class TestOrchestratorBridge:
         mock_instance.execute_workflow.return_value = {"status": "completed"}
         MockOrchestrator.return_value = mock_instance
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({}, "j1", "/tmp")
         bridge._thread.join(timeout=5)
         bridge.request_stop()
@@ -305,7 +306,7 @@ class TestOrchestratorBridge:
         docking_dir = tmp_path / "job_x" / "docking_results"
         docking_dir.mkdir(parents=True)
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({}, "job_x", str(tmp_path))
         bridge._thread.join(timeout=5)
         bridge.request_stop()
@@ -319,7 +320,7 @@ class TestOrchestratorBridge:
         # covers a stop before the dock step.
         MockOrchestrator.return_value.execute_workflow.return_value = {"status": "completed"}
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({}, "job_y", str(tmp_path))
         bridge._thread.join(timeout=5)
         bridge.request_stop()
@@ -328,7 +329,7 @@ class TestOrchestratorBridge:
         assert not (tmp_path / "job_y" / "docking_results").exists()
 
     def test_request_stop_with_no_run_started_is_safe(self):
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.request_stop()
         assert bridge.stop_requested() is True
 
@@ -351,7 +352,7 @@ class TestOrchestratorBridge:
         mock_instance.execute_workflow.side_effect = fake_execute
         MockOrchestrator.return_value = mock_instance
 
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({}, "j1", "/tmp")
         bridge._thread.join(timeout=5)
         assert bridge.get_result() is not None
@@ -386,7 +387,7 @@ class TestConcurrentRuns:
 
         _orchestrator_whose_run(MockOrchestrator, fake_execute)
 
-        a, b = OrchestratorBridge(), OrchestratorBridge()
+        a, b = OrchestratorBridge(mock_tools()), OrchestratorBridge(mock_tools())
         a.start_workflow({}, "job_a", "/tmp")
         b.start_workflow({}, "job_b", "/tmp")
         turns["job_a"].set()
@@ -415,7 +416,7 @@ class TestConcurrentRuns:
 
         messages = []
         orchestrator = WorkflowOrchestrator(
-            output_base=str(tmp_path), verbosity=VERBOSITY_LOW, on_message=messages.append
+            output_base=str(tmp_path), tools=mock_tools(), verbosity=VERBOSITY_LOW, on_message=messages.append
         )
         orchestrator._step_print("STEP 1")
 
@@ -425,7 +426,7 @@ class TestConcurrentRuns:
         # The CLI relies on the default.
         from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, WorkflowOrchestrator
 
-        WorkflowOrchestrator(output_base=str(tmp_path), verbosity=VERBOSITY_LOW)._step_print("STEP 1")
+        WorkflowOrchestrator(output_base=str(tmp_path), tools=mock_tools(), verbosity=VERBOSITY_LOW)._step_print("STEP 1")
 
         assert capsys.readouterr().out == "STEP 1\n"
 
@@ -447,7 +448,7 @@ class TestFailure:
         monkeypatch.setattr("services.llm_orchestrator.orchestrator.WorkflowOrchestrator", Raising)
         escaped = []
         monkeypatch.setattr(threading, "excepthook", lambda args: escaped.append(args.exc_value))
-        bridge = OrchestratorBridge()
+        bridge = OrchestratorBridge(mock_tools())
         bridge.start_workflow({"services": [], "parameters": {}}, "job_x", str(tmp_path))
         bridge._thread.join(5)
         return bridge, built, escaped

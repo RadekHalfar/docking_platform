@@ -55,10 +55,12 @@ from services.llm_orchestrator.interactive_session import (
 from services.llm_orchestrator.job_comparator import preparation_warning, scope_warning
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, VERBOSITY_NORMAL, VERBOSITY_MCP_DEMO
 from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
+from common.config import ConfigError, load_tool_service_settings
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, docking_algorithm_label, normalize_docking_algorithm
 from common.pdb_geometry import read_protein_geometry
 from common.path_utils import from_container_path
 from common.file_io import JsonFileError, load_json_dict_or_none
+from common.mcp_client import HttpToolServices
 
 # Global verbosity setting
 current_verbosity = VERBOSITY_NORMAL
@@ -362,11 +364,7 @@ def _search_and_select_ligand_id(
         return None
 
     try:
-        result = orchestrator.call_mcp_tool(
-            orchestrator.services["rcsb_downloader"],
-            "search_ligands",
-            {"name": query, "max_results": 10},
-        )
+        result = orchestrator.call_tool("rcsb_downloader", "search_ligands", {"name": query, "max_results": 10})
     except Exception as exc:
         print(f"❌ Ligand search failed for '{query}': {exc}")
         return None
@@ -1275,7 +1273,13 @@ Examples:
             api_key=args.llm_api_key,
             base_url=args.llm_base_url,
         )
-    orchestrator = WorkflowOrchestrator(output_base=args.output_dir, verbosity=current_verbosity)
+    try:  # the CLI's composition root: the tool-call adapter, from MCP_*_URL and MCP_SHARED_SECRET
+        settings = load_tool_service_settings()
+    except ConfigError as exc:
+        print(f"❌ {exc}")
+        return 1
+    tools = HttpToolServices(settings.urls, settings.secret)
+    orchestrator = WorkflowOrchestrator(output_base=args.output_dir, tools=tools, verbosity=current_verbosity)
     parser_obj = WorkflowParser()
 
     # Handle special commands

@@ -141,7 +141,7 @@ async def test_run_docking_with_missing_params_replies_without_rerun(user: User,
 async def test_run_docking_starts_a_job_and_shows_its_progress(user: User, page, monkeypatch):
     started = []
 
-    def make_bridge():
+    def make_bridge(_tools):
         bridge = RunningBridge(lines=["STEP 1: get_input_files"])
         started.append(bridge)
         return bridge
@@ -567,7 +567,7 @@ async def test_a_run_that_ends_before_the_first_tick_is_drawn(user: User, page, 
     # shown (the reply missing, the page as before).
     monkeypatch.setattr(
         "ui.orchestrator_bridge.OrchestratorBridge",
-        lambda: FakeBridge(result={"status": "completed", "results": {}}),
+        lambda _tools: FakeBridge(result={"status": "completed", "results": {}}),
     )
 
     def seed(state):

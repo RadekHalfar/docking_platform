@@ -251,6 +251,58 @@ orchestrator through lines marked `# harness-ok:`; Stage 13 deletes them.
   `harness.stack_headers(stack) -> dict[str, str]` for a raw request (the stack's secret after
   Stage 13).
 
+### Detailed design (2026-12-14, against the code at `stage-13-start`)
+**Drift absorbed.** `get_max_tool_runtime_seconds` gained a production caller in Stage 12b
+(`services/moldina_runner/__init__.py::_check_co_dock`), and Stage 12b's frozen engine checks set
+`MAX_JOB_RUNTIME_SECONDS` / `MAX_CO_DOCK_LIGANDS` after the runner is built. So the runner keeps
+reading the service's limits when a co-dock call is checked, through `load_server_settings()` (one
+reader for both limits), and both single-variable getters go. Nothing else has drifted: the
+harness built by `fix-v3-harness` matches "Harness for the migration".
+
+**Slices** (one commit each, test-first; builder tests in `tests/` beside the spec tests):
+1. *Port and fake*: `common/tool_port.py` (names, `ToolServices`, `ToolCall`, the five errors,
+   `check_service(name)` raising `ValueError`), `common/tool_fake.py`.
+2. *Configuration*: `common/config.py` gains `ToolServiceSettings` (secret hidden from `repr`),
+   `load_shared_secret`, `load_tool_service_settings` and the URL defaults and variable names
+   (moved from `workflow_definition`, which keeps re-exported constants and reads no environment);
+   `get_max_tool_runtime_seconds` and `get_max_co_dock_ligands` go (drift above).
+3. *Client*: `call_mcp_tool(..., *, secret, ...)` parses the body before the status, maps replies to
+   the port's errors (`raise_on_error=False` returns the `error` object), keeps the unwrapped
+   `requests` errors by default; `HttpToolServices(urls, secret, *, session=None)` over it, mapping
+   `requests` failures to `ToolUnreachableError`. The four scripts read the secret and pass it.
+4. *Envelope*: `MCPServer(name, port, host, *, settings, shared_secret)`; request rules in the
+   design's order (Bearer check with `hmac.compare_digest`, parse, shape, method, params,
+   arguments, unknown Tool, missing and unknown names); codes only from `JSONRPCErrorCodes`
+   (+ `UNAUTHORIZED`). The four server classes take the two keywords; each `main()` reads the
+   secret and server settings first, printing the `ConfigError` and exiting non-zero; the two
+   preparer servers import their chemistry module inside `__init__`/`setup_tools`, so `main()`
+   refuses a bad secret on a host without RDKit. `docs/API.md`'s error table.
+5. *Orchestrator and its roots*: `WorkflowOrchestrator(..., *, tools)`, `call_tool(service, ...)`
+   (request log, `job.log` lines, demo blocks showing service, Tool, arguments and result; a
+   non-dict result is the port's `ToolReplyError`), `check_services_health() = tools.healthy()`;
+   `services.llm_orchestrator.__init__` resolves its names lazily (PEP 562 `__getattr__`), so
+   importing the package loads no adapter. CLI: `nlp_orchestrator._tool_services()` builds the
+   adapter from `load_tool_service_settings()` after `compare` returns; a missing secret prints a
+   message naming it and exits 1. GUI: `ui_nice/app.py` builds the adapter once, lazily (first
+   bridge), and hands it to `build_page` → `PageController` → `OrchestratorBridge(tools)`; GUI tests
+   that swap the bridge never need the secret. Builder tests move from patching `call_mcp_tool`
+   to `FakeToolServices` (EC1's count 46 today, incl. the harness's 2, → 0); the harness drops
+   its `# harness-ok: until Stage 13` lines and re-exports the port.
+6. *Deployment*: compose `MCP_SHARED_SECRET: ${MCP_SHARED_SECRET:?...}` on the seven consumers;
+   `.env.example`; `installer/install.py::ensure_env_secret(install_dir)` (64 hex, `secrets`),
+   called by `main()` before compose; `tools/stack_harness.py` gives each `ThrowawayStack` its own
+   secret (hidden from `repr`), passed to `up` and `run`; `harness.prepare_install_env`,
+   `harness.stack_tool_services`, `harness.stack_headers` with the stack's secret.
+
+**Seams**: the port (orchestrator ↔ services), `requests`' transport (client tests, no socket),
+Flask's test client (envelope), `ThrowawayStack(runner=...)` (stack secret).
+
+**Risks**: the GUI and chemistry tiers run only in images (rebuilt with a stage tag before close);
+the docker tier needs a stack built from this stage's images; a secret leaking into a log line
+(the client never logs headers; the server logs no request headers); done stages' spec tests
+rely on harness details listed under "Harness for the migration", so the full host suite runs
+after slices 4 and 5.
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/13/`
 - Characterisation: needed — `tests/characterization/13/` over `mcp_client` and `mcp_base` request

@@ -227,6 +227,7 @@ orchestrator through lines marked `# harness-ok:`; Stage 13 deletes them.
   routes `call_mcp_tool` (service URL → service name) to `tools.call` and `check_services_health`
   to `tools.healthy`.
   The Stage 9 and 10 checks rely on `call_tool` turning any exception a fake raises (a plain `RuntimeError` included, not only a `ToolCallError`) into a failed run with `str(exc)`, and on a `KeyboardInterrupt` propagating out of `execute_workflow`.
+  The reroute forwards each Step's `timeout` to `tools.call` (Stage 12b's co-dock timeout check). Stage 12b's `test_the_tool_schema_offers_co_dock` builds `MoldinaRunnerServer` through `__new__` and calls `setup_tools`; it breaks if `setup_tools` starts reading constructor state.
   For an `http_tools` adapter the harness does not reroute `call_mcp_tool` before Stage 13, so the orchestrator's own MCP-demo blocks still wrap the real call (Stage 12's EC7 checks rely on it).
 - `harness.call_tool(orchestrator, service, tool, arguments) -> dict` (added for Stage 12's EC7): one Tool call through the orchestrator's own method, `call_mcp_tool(<url of service>, …)` before Stage 13 and `call_tool(service, …)` after; it returns the result and prints nothing of its own.
 - `harness.bridge(tools)`: before Stage 13, `OrchestratorBridge()` (a test that patches

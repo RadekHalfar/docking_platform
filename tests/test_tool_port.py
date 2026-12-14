@@ -48,3 +48,8 @@ def test_the_fake_names_the_type_of_a_reply_that_is_no_object():
         tools.call("rcsb_downloader", "search_ligands", {})
 
     assert str(caught.value) == "search_ligands on rcsb_downloader answered with no object (a list)"
+
+
+def test_the_fake_reports_every_service_healthy_by_default():
+    assert FakeToolServices().healthy() == {"rcsb_downloader": True, "ligand_preparer": True,
+                                            "protein_preparer": True, "moldina_runner": True}

@@ -472,3 +472,11 @@ def test_a_timed_out_call_answers_with_the_callers_id(test_server, test_client):
     assert reply["id"] == "t"
     assert reply["error"]["message"] == "Tool 'slow_hooked' timed out after 0.2s"
 
+
+
+def test_a_server_listens_on_every_interface_unless_given_a_host():
+    """In a container the published port reaches the server only on 0.0.0.0."""
+    default = MockMCPServer("s", port=9999, settings=ServerSettings(), shared_secret=SECRET)
+    local = MockMCPServer("s", 9999, "127.0.0.1", settings=ServerSettings(), shared_secret=SECRET)
+
+    assert (default.host, local.host) == ("0.0.0.0", "127.0.0.1")

@@ -55,7 +55,7 @@ def live_replies(throwaway_stack):
     replies["convert_docked_poses"] = call("convert_docked_poses", {
         "pose_results": replies["run_docking"]["results"], "output_dir": f"{base}/visualization",
     })
-    replies["partial_download"] = call("download_structures", {"protein_id": "1HSG", "ligand_ids": ["MK1", "ZZZ"],
+    replies["partial_download"] = call("download_structures", {"protein_id": "1HSG", "ligand_ids": ["MK1", "00Z"],
                                                                "save_dir": f"{base}/downloads_partial"})
     return replies
 

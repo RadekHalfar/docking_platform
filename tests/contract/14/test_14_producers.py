@@ -115,10 +115,10 @@ def test_failure_shaped_replies_validate_too(tmp_path):
     `errors` entry whose `tool` is `request`)."""
     services = Services(tmp_path)
 
-    partial = services.call("download_structures", {"protein_id": "1HSG", "ligand_ids": ["MK1", "ZZZ"],
+    partial = services.call("download_structures", {"protein_id": "1HSG", "ligand_ids": ["MK1", "00Z"],
                                                     "save_dir": str(tmp_path / "downloads")})
     assert_conforms("download_structures", partial)
-    assert partial["status"] == "partial" and "ZZZ" in str(partial["failed_ligands"])
+    assert partial["status"] == "partial" and "00Z" in str(partial["failed_ligands"])
 
     failed = services.call("prepare_ligands", {"ligand_paths": [], "output_dir": str(tmp_path / "prepared")})
     assert_conforms("prepare_ligands", failed)

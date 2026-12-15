@@ -1,8 +1,9 @@
 # Stage 14 — C4: interchange contracts
 
-Status: IN PROGRESS (built; the close waits on `/amend-acceptance 14`: one live spec check uses a ligand id RCSB has, see the close report)
+Status: AWAITING APPROVAL (acceptance amended; re-approve with `/approve-stage 14`)
 Batch: 13 14 → review R5
 Design approved 2026-12-14 (`/approve-stage 13 14`; Stage 13 re-approved after its amendment the same day)
+Acceptance amended 2026-12-15: the unknown ligand in the partial-download checks (A8, A9) is `00Z`, which RCSB lacks; `ZZZ` is a real component (6-formyltetrahydropterin)
 
 Kind: **structural** · Module: M1 · Closes: R0-46, CF-6, CF-7, R2-48 · Built as a batch stage with
 `/define-contract`'s method (P-5)

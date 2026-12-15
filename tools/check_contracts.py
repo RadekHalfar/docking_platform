@@ -22,6 +22,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Optional
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
@@ -51,22 +52,34 @@ def _schemas(folder: Path) -> dict[int, Path]:
     return found
 
 
-def _validator_for(doc_path: Path, schema: dict) -> Draft202012Validator:
-    """The whole *schema*, or the `$defs` entry the file's name (`<def>.<case>.json`) names."""
-    definition = doc_path.name.split(".")[0]
-    if definition not in schema.get("$defs", {}):
-        return Draft202012Validator(schema)
-    kept = {key: schema[key] for key in ("$schema", "$id", "$defs") if key in schema}
-    return Draft202012Validator({**kept, "$ref": f"#/$defs/{definition}"})
+def _validator_for(doc_path: Path, schema: dict) -> Optional[Draft202012Validator]:
+    """The `$defs` entry the file's name (`<def>.<case>.json`) names, or the whole *schema* for a
+    name of one part (`<case>.json`). None when a two-part name names no definition: the root of a
+    contract with `$defs` is an `anyOf` of them all and accepts nearly any object, so falling back
+    to it would check such a file against almost nothing."""
+    parts = doc_path.name.split(".")
+    definition = parts[0]
+    definitions = schema.get("$defs", {})
+    if definition in definitions:
+        kept = {key: schema[key] for key in ("$schema", "$id", "$defs") if key in schema}
+        return Draft202012Validator({**kept, "$ref": f"#/$defs/{definition}"})
+    if definitions and len(parts) > 2:
+        return None
+    return Draft202012Validator(schema)
 
 
-def _validate(documents: list[Path], schema: dict, root: Path, failures: list[str]) -> None:
+def _validate(documents: list[Path], schema: dict, root: Path, failures: list[str],
+              schema_name: str) -> None:
     for doc_path in sorted(documents):
         document = _load(doc_path, root, failures)
         if document is None:
             continue
-        validator = _validator_for(doc_path, schema)
         rel = doc_path.relative_to(root).as_posix()
+        validator = _validator_for(doc_path, schema)
+        if validator is None:
+            failures.append(f"{rel}: /: no definition '{doc_path.name.split('.')[0]}' in "
+                            f"{schema_name}'s $defs")
+            continue
         for error in sorted(validator.iter_errors(document), key=lambda e: list(e.absolute_path)):
             failures.append(f"{rel}: {_pointer(error.absolute_path)}: {error.message}")
 
@@ -104,7 +117,8 @@ def check(root: Path = REPO) -> list[str]:
             failures.append(f"contracts/{name}/examples: no producer example; each schema "
                             "ships at least one real one")
         elif schemas:
-            _validate(examples, schemas[max(schemas)], root, failures)
+            _validate(examples, schemas[max(schemas)], root, failures,
+                      f"{name}.v{max(schemas)}.schema.json")
 
         copies = list((consumers / name).glob("*.json")) if (consumers / name).is_dir() else []
         if copies:
@@ -118,7 +132,8 @@ def check(root: Path = REPO) -> list[str]:
                 failures.append(f"{pin_rel}: pins v{text}, but contracts/{name} has "
                                 f"{', '.join(f'v{v}' for v in sorted(schemas)) or 'no valid schema'}")
                 continue
-            _validate(copies, schemas[int(text)], root, failures)
+            _validate(copies, schemas[int(text)], root, failures,
+                      f"{name}.v{int(text)}.schema.json")
     return failures
 
 

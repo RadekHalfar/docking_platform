@@ -158,3 +158,14 @@ def test_a_documents_failures_are_listed_in_path_order(tmp_path):
 
     assert check_contracts.check(tmp_path) == ["contracts/c/examples/x.json: /a: 'x' is not of type 'integer'",
                                                "contracts/c/examples/x.json: /b: 'y' is not of type 'integer'"]
+
+
+def test_a_case_named_after_no_definition_is_reported_not_checked_against_the_whole_schema(tmp_path):
+    """A misspelt definition in a `<def>.<case>.json` name used to fall back to the whole schema,
+    whose root `anyOf` accepts almost any object, so the example was never really checked."""
+    _put(tmp_path, "contracts/c/c.v1.schema.json", DEFS)
+    _put(tmp_path, "contracts/c/examples/alpha.ok.json", {"a": 1})
+    _put(tmp_path, "contracts/c/examples/alpa.typo.json", {"a": 1})
+
+    assert check_contracts.check(tmp_path) == [
+        "contracts/c/examples/alpa.typo.json: /: no definition 'alpa' in c.v1.schema.json's $defs"]

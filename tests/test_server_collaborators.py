@@ -52,3 +52,30 @@ def test_a_given_collaborator_serves_the_tool(tmp_path, server_class, keyword, t
         assert result["candidates"]["method"] == "search_ligands"
     else:
         assert result["method"] == method
+
+
+def test_the_runner_the_server_builds_keeps_the_servers_co_dock_cap(tmp_path, monkeypatch):
+    from unittest.mock import patch
+
+    from services.moldina_runner import MoldinaRunner
+
+    monkeypatch.setenv("MAX_CO_DOCK_LIGANDS", "8")
+    server = MoldinaRunnerServer(port=0, host="127.0.0.1", cache_dir=str(tmp_path),
+                                 settings=ServerSettings(co_dock_ligands=2), shared_secret=SECRET)
+    ligands = []
+    for stem in ("a", "b", "c"):
+        (tmp_path / f"{stem}.pdbqt").write_text("ROOT\nENDROOT\n", encoding="utf-8")
+        ligands.append(str(tmp_path / f"{stem}.pdbqt"))
+    server.setup_tools()
+
+    with patch("services.moldina_runner.platform.system", return_value="Linux"), \
+            patch.object(MoldinaRunner, "_find_moldina_executable", return_value="/usr/bin/Moldina"):
+        reply = server.app.test_client().post(
+            "/mcp", data=json.dumps({"jsonrpc": "2.0", "id": "c", "method": "tool_call", "params": {
+                "name": "run_docking", "arguments": {
+                    "receptor_path": str(tmp_path / "r.pdbqt"), "ligand_paths": ligands,
+                    "output_dir": str(tmp_path / "out"), "center": [0, 0, 0], "box_size": [20, 20, 20],
+                    "co_dock": True}}}),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {SECRET}"}).get_json()
+
+    assert "at most 2" in reply["error"]["message"]

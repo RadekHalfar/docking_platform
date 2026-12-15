@@ -69,6 +69,7 @@ class MoldinaRunnerServer(MCPServer):
                         cache_dir=self.cache_dir,
                         moldina_path=self.moldina_path,
                         wsl_distro=self.wsl_distro,
+                        settings=self.settings,
                     )
                 except RuntimeError as e:
                     logger.error(f"Failed to initialize MoldinaRunner: {e}")

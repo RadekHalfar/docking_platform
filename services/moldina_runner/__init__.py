@@ -49,7 +49,7 @@ from common.docking_stop import (
     validate_run_id,
 )
 from common import batch_status as rule
-from common.config import get_max_co_dock_ligands, load_server_settings
+from common.config import ServerSettings, load_server_settings
 from common.docking_budget import co_dock_seconds
 from common.docking_box import require_docking_box
 from common.file_io import atomic_write_json
@@ -223,17 +223,17 @@ def assembly_ligand_id(ligand_paths: Sequence[str]) -> str:
     return assembly
 
 
-def _check_co_dock(count: int, algorithm: str, exhaustiveness: int) -> None:
+def _check_co_dock(count: int, algorithm: str, exhaustiveness: int, settings: ServerSettings) -> None:
     """Refuse a co-dock call of *count* ligands that breaks the cap, then one whose time
     estimate is past this service's tool-runtime limit (the cap names the operator's own
-    number, so it answers first)."""
-    cap = get_max_co_dock_ligands()
+    number, so it answers first). Both limits come from *settings*."""
+    cap = settings.co_dock_ligands
     if count > cap:
         raise CoDockLimitError(
             f"co_dock asked for {count} ligands; at most {cap} fit one box (MAX_CO_DOCK_LIGANDS)"
         )
     estimate = co_dock_seconds(count, algorithm, exhaustiveness)
-    limit = load_server_settings().tool_runtime_seconds
+    limit = settings.tool_runtime_seconds
     if estimate > limit:
         advice = "co-dock fewer ligands, use the moldina search, or raise the limit" if (
             algorithm == "vina") else "co-dock fewer ligands, or raise the limit"
@@ -515,7 +515,7 @@ class MoldinaRunner:
     """
     
     def __init__(self, cache_dir: Optional[str] = None, moldina_path: Optional[str] = None, 
-                 wsl_distro: str = "Ubuntu"):
+                 wsl_distro: str = "Ubuntu", settings: Optional[ServerSettings] = None):
         """
         Initialize Moldina Runner.
         
@@ -523,7 +523,11 @@ class MoldinaRunner:
             cache_dir: Directory for caching results
             moldina_path: Path to Moldina executable in WSL/Linux (auto-detected if None)
             wsl_distro: WSL distribution name (default: Ubuntu)
+            settings: The service's settings, whose co-dock cap and tool-runtime limit bound a
+                co-dock call. The server passes its own; without them each co-dock call reads
+                the environment (``load_server_settings``).
         """
+        self._settings = settings
         self.cache_dir = Path(cache_dir) if cache_dir else Path.home() / ".docking_cache" / "moldina"
         ensure_directory(str(self.cache_dir))
         
@@ -901,7 +905,8 @@ class MoldinaRunner:
         run_id = new_run_id() if run_id is None else validate_run_id(run_id)
         co_dock = bool(co_dock) and len(ligand_paths) > 1
         if co_dock:
-            _check_co_dock(len(ligand_paths), algorithm, exhaustiveness)
+            _check_co_dock(len(ligand_paths), algorithm, exhaustiveness,
+                           self._settings or load_server_settings())
             units = [_DockUnit(assembly_ligand_id(ligand_paths), tuple(ligand_paths))]
         else:
             _check_unique_stems(ligand_paths)

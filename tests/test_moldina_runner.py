@@ -20,7 +20,10 @@ from pathlib import Path
 import subprocess as real_subprocess
 from unittest.mock import Mock, patch, MagicMock, mock_open
 
+from common.config import ServerSettings
 from services.moldina_runner import (
+    CoDockBudgetError,
+    CoDockLimitError,
     MoldinaRunner,
     _build_docking_command,
     _clamp_docking_params,
@@ -1659,6 +1662,28 @@ class TestCoDock:
             Path(p).touch()
             ligands.append(p)
         return receptor, ligands, os.path.join(temp_dir, "output")
+
+    def _given(self, temp_dir, settings):
+        with patch.object(MoldinaRunner, '_find_moldina_executable', return_value='/usr/bin/Moldina'):
+            return MoldinaRunner(cache_dir=temp_dir, settings=settings)
+
+    def test_the_cap_comes_from_the_settings_the_runner_is_given(self, temp_dir, mock_platform_linux,
+                                                                 mock_subprocess, monkeypatch):
+        monkeypatch.setenv("MAX_CO_DOCK_LIGANDS", "8")
+        runner = self._given(temp_dir, ServerSettings(co_dock_ligands=2))
+        receptor, ligands, output_dir = self._files(temp_dir, "a", "b", "c")
+
+        with pytest.raises(CoDockLimitError, match="at most 2"):
+            runner.run_moldina_docking(receptor, ligands, output_dir, (0, 0, 0), (20, 20, 20), co_dock=True)
+
+    def test_the_runtime_limit_comes_from_the_settings_the_runner_is_given(self, temp_dir, mock_platform_linux,
+                                                                           mock_subprocess, monkeypatch):
+        monkeypatch.setenv("MAX_JOB_RUNTIME_SECONDS", "36000")
+        runner = self._given(temp_dir, ServerSettings(tool_runtime_seconds=300))
+        receptor, ligands, output_dir = self._files(temp_dir, "a", "b")
+
+        with pytest.raises(CoDockBudgetError, match="needs about 480 s, past this service's MAX_JOB_RUNTIME_SECONDS of 300"):
+            runner.run_moldina_docking(receptor, ligands, output_dir, (0, 0, 0), (20, 20, 20), co_dock=True)
 
     def test_the_command_builder_puts_every_ligand_on_one_flag(self):
         cmd = _build_docking_command(

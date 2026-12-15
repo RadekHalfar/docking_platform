@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from common.config import MAX_CO_DOCK_LIGANDS_BOUNDS
 from services.llm_orchestrator.request_copies import read_copies
 
 
@@ -107,3 +108,23 @@ def test_the_parser_reads_copies_the_model_collapsed():
 
     assert parsed["parameters"]["ligand_ids"] == ["ATP", "ATP"]
     assert parsed["parameters"]["co_dock"] is True
+
+
+def test_a_count_no_configuration_could_allow_is_not_built_into_a_list():
+    """A request for more copies than the largest co-dock cap any configuration allows is
+    topped up to one past that largest cap, so the Tool service still refuses it naming its own
+    cap, and no process allocates the list the request asked for."""
+    parameters = read_copies("dock 6lu7 with 20000000 ATP", {"ligand_ids": ["ATP"]})
+
+    assert len(parameters["ligand_ids"]) == MAX_CO_DOCK_LIGANDS_BOUNDS[1] + 1
+    assert set(parameters["ligand_ids"]) == {"ATP"}
+    assert parameters["co_dock"] is True
+
+
+def test_a_count_inside_the_largest_cap_is_kept_whole():
+    """The guard is a memory bound only: every count a configuration could allow is unchanged."""
+    highest = MAX_CO_DOCK_LIGANDS_BOUNDS[1]
+
+    parameters = read_copies(f"dock 6lu7 with {highest} ATP", {"ligand_ids": ["ATP"]})
+
+    assert parameters["ligand_ids"] == ["ATP"] * highest

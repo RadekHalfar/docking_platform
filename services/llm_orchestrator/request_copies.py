@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping
 
+from common.config import MAX_CO_DOCK_LIGANDS_BOUNDS
+
 _COUNT_WORDS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
     "nine": 9, "ten": 10, "a pair of": 2, "pair of": 2,
@@ -29,12 +31,22 @@ _APART_RE = re.compile(
 )
 
 
+#: One past the largest co-dock cap any configuration allows. A request counts in words a
+#: person types, so a count can be any size; the copies are a list in this process before any
+#: Tool service sees them, and the service refuses anything past its own cap anyway. Counting
+#: no higher than this keeps a request for millions of copies from filling memory here, and
+#: still leaves the refusal to the service, which names its own cap.
+_COUNT_CEILING = MAX_CO_DOCK_LIGANDS_BOUNDS[1] + 1
+
+
 def _counts(request: str) -> Dict[str, int]:
-    """The copy count the request gives each word it counts, keyed case-insensitively."""
+    """The copy count the request gives each word it counts, keyed case-insensitively; no count
+    is read higher than :data:`_COUNT_CEILING`."""
     counts: Dict[str, int] = {}
     for match in _COUNT_RE.finditer(request):
         word = re.sub(r"\s+", " ", match["count"].lower())
-        counts[match["ligand"].casefold()] = int(word) if word.isdigit() else _COUNT_WORDS[word]
+        count = int(word) if word.isdigit() else _COUNT_WORDS[word]
+        counts[match["ligand"].casefold()] = min(count, _COUNT_CEILING)
     return counts
 
 

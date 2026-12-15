@@ -1,9 +1,10 @@
 # Stage 14 — C4: interchange contracts
 
-Status: AWAITING APPROVAL (acceptance amended; re-approve with `/approve-stage 14`)
+Status: CLOSED
 Batch: 13 14 → review R5
 Design approved 2026-12-14 (`/approve-stage 13 14`; Stage 13 re-approved after its amendment the same day)
 Acceptance amended 2026-12-15: the unknown ligand in the partial-download checks (A8, A9) is `00Z`, which RCSB lacks; `ZZZ` is a real component (6-formyltetrahydropterin)
+Re-approved 2026-12-15 (`/approve-stage 14`)
 
 Kind: **structural** · Module: M1 · Closes: R0-46, CF-6, CF-7, R2-48 · Built as a batch stage with
 `/define-contract`'s method (P-5)
@@ -208,19 +209,18 @@ fail; it used to report `ok`.
 **1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `1 failed, 6315 passed, 128 skipped, 153 deselected in 1088.51s`. The one failure is the known Windows save-bundle rename flake (`[WinError 5]` in `job.log`), and the file passes on rerun (57 passed). The two earlier full runs today each failed once the same way, in other save tests: see 2.
 - Spec tests, host tier: `tests/acceptance/14 tests/contract/14 tests/characterization/14` → 147
   passed, 14 deselected. Docker and integration tier (`DOCKING_IMAGE_TAG=stage14 … -m "docker or
-  integration"`) → 13 passed, 1 failed: `test_14_producers_live.py::test_a_real_partial_download_validates`.
-  The check is wrong, not the code: its "unknown" ligand `ZZZ` is a real chemical component
-  (6-formyltetrahydropterin; `data.rcsb.org/rest/v1/core/chemcomp/ZZZ` → 200), so the real
-  download is rightly `ok`. Proposed fix (needs `/amend-acceptance 14`): use `00Z`, which RCSB
-  does not have (both chemcomp and `_ideal.sdf` → 404), in that check and, for consistency, in
-  `test_14_producers.py`'s stubbed partial download and in A8's row in `acceptance.md`.
+  integration"`) → 14 passed, 102 deselected (after the amendment). The first run failed
+  `test_14_producers_live.py::test_a_real_partial_download_validates`, because its "unknown" ligand
+  `ZZZ` is a real chemical component (6-formyltetrahydropterin; chemcomp → 200), so the real
+  download was rightly `ok`. The acceptance was amended on 2026-12-15 to `00Z`, which RCSB lacks
+  (404). The host tier after the amendment: 102 passed in `tests/contract/14 tests/acceptance/14`.
 - Image tiers on `stage14` images: GUI 246 passed · chemistry 231 passed · receptor 108 passed ·
   real dock 2 passed.
 - Lint: pre-commit (ruff, gitleaks, import-linter) passed on every commit. Architecture:
   `lint-imports` 8 kept, 0 broken. Types: mypy 18 errors, equal to the baseline (18).
 - `python3 tools/check_contracts.py` → `contracts: all valid`.
 
-**Spec files unchanged since approval:** `git diff --stat stage-14-start..HEAD -- tests/acceptance/14 tests/contract/14 tests/characterization/14 docs/stages/14/acceptance.md` → empty.
+**Spec files unchanged since approval:** `git diff --stat stage-14-start..HEAD -- tests/acceptance/14 tests/contract/14 tests/characterization/14 docs/stages/14/acceptance.md` → only the recorded amendment `18d2759` (`ZZZ` → `00Z` in `test_14_producers.py`, `test_14_producers_live.py` and row A8).
 
 **Rewires:** none.
 
@@ -247,7 +247,6 @@ fail; it used to report `ok`.
 
 | What | Where | Observed how | Recommendation | Recorded in |
 |---|---|---|---|---|
-| The live partial-download spec check uses a ligand id RCSB has | `tests/contract/14/test_14_producers_live.py:58` | docker tier run above | amend to `00Z` (owner: `/amend-acceptance 14`) | this report; Next step |
 | The save-bundle rename fails with `WinError 5` now and then on Windows, on overwrite and on a first save | `services/llm_orchestrator/interactive_session.py:202` | 2 failures in the full host runs (`test_save_bundle_overwrite_allowed`, `test_chat_save_needs_a_name_and_defaults_to_all`), both pass on rerun; `job.log` shows the exception | retry the rename on `PermissionError` with a short back-off, as an `/approve-fix` | `.scratch/stage12b-findings/issues/02` (updated) |
 | `download_structures` now reports `partial` or `failed`, so the orchestrator's step line reads "(partial)" where it read "(with warnings)" | `services/rcsb_downloader/__init__.py` | spec A-rows; unit tests updated | keep (the contract requires it); mention in the release notes | this report |
 | The stub world's search finds MK1 for "indinavir"; real RCSB finds nothing for it (and nothing for "aspirin" today) | `tests/service_stubs.py` `RcsbHttp` | real capture, 2026-12-14 | leave: the stub serves the shape, the real search's recall is RCSB's | this report |
@@ -271,7 +270,7 @@ step in "Real-data run". Agent observations:
 | Row | Expected (from acceptance.md) | Observed by the agent |
 |---|---|---|
 | A1–A23 (host tier) | as written per row | 147 passed (acceptance, contract and characterisation, host tier) |
-| A9 live producers | each Tool's real reply validates; a partial download names its unknown ligand | 7 of 8 passed; the partial check fails because `ZZZ` exists in RCSB (see 1) |
+| A9 live producers | each Tool's real reply validates; a partial download names its unknown ligand 8 passed (after the amendment; see 1)
 | A24 real data | a real Workflow (1HSG + MK1) in a throwaway stack completes; every JSON file of its Job folder is described by a `job-folder` definition and validates against it; a bundle saved from it validates (`metadata`, `docking_box`) and holds a docked and a converted pose | 3 passed |
 | tools/list against the stack | the stack's services declare the same `returns` | 4 passed |
 | Owner GUI step | save `s14` from a 1HSG + MK1 run on the live stack; every key in `metadata.json` and `workflow_results.json` is described on its page | not run by the agent (the live stack is the owner's); the same files from the throwaway run validated in A24 |

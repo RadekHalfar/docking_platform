@@ -351,7 +351,8 @@ it is `partial` when any ligand failed or took the Open Babel fallback, and `fai
 none succeeded. `rotatable_bonds` is `null`, never 0, when the written PDBQT carries no
 `TORSDOF` line — a rigid ligand really reports 0, so the two are different answers.
 
-**Error Response Example:**
+**Error Response Example** (abridged: the whole shape, with every required field, is
+`contracts/ligand-preparer/examples/prepare_ligands.partial.json`):
 ```json
 {
   "jsonrpc": "2.0",
@@ -677,6 +678,7 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
     "stopped": false,
     "run_id": "3f9c0a1b2c4d",
     "docking_algorithm": "moldina",
+    "co_dock": false,
     "workers": 1,
     "skipped": 0,
     "receptor": "/data/jobs/job_001/prepared/6lu7.pdbqt",
@@ -693,11 +695,13 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
       {
         "ligand_id": "ATP",
         "ligand_path": "/data/jobs/job_001/prepared/ATP.pdbqt",
+        "co_dock": false,
+        "affinity_scope": "ligand",
         "output_path": "/data/jobs/job_001/docking/ATP_out.pdbqt",
         "log_path": null,
         "best_affinity": -8.5,
         "num_modes_found": 2,
-        "checksum": "m3n4o5p6q7r8...",
+        "checksum": "6f1c2d3e4a5b60718293a4b5c6d7e8f9",
         "modes": [
           {
             "mode": 1,
@@ -716,11 +720,13 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
       {
         "ligand_id": "HEM",
         "ligand_path": "/data/jobs/job_001/prepared/HEM.pdbqt",
+        "co_dock": false,
+        "affinity_scope": "ligand",
         "output_path": "/data/jobs/job_001/docking/HEM_out.pdbqt",
         "log_path": null,
         "best_affinity": -7.2,
         "num_modes_found": 1,
-        "checksum": "s9t0u1v2w3x4...",
+        "checksum": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
         "modes": [
           {
             "mode": 1,

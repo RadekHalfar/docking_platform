@@ -185,6 +185,7 @@ blocked by a directory — the stage's real-data run of 2026-12-03:
   "stopped": false,
   "run_id": "3f9c0a1b2c4d",
   "docking_algorithm": "vina",
+  "co_dock": false,
   "workers": 1,
   "skipped": 0,
   "receptor": "/workspace/tests/golden/2/6LU7.receptor.pdbqt",
@@ -198,6 +199,8 @@ blocked by a directory — the stage's real-data run of 2026-12-03:
     {
       "ligand_id": "lig_b",
       "ligand_path": "/tmp/tmp7rov156e/ligands/lig_b.pdbqt",
+      "co_dock": false,
+      "affinity_scope": "ligand",
       "error": "cannot write log: [Errno 21] Is a directory: '/tmp/tmp7rov156e/docking_results/lig_b_moldina_output.log'"
     }
   ],
@@ -205,6 +208,8 @@ blocked by a directory — the stage's real-data run of 2026-12-03:
     {
       "ligand_id": "lig_a",
       "ligand_path": "/tmp/tmp7rov156e/ligands/lig_a.pdbqt",
+      "co_dock": false,
+      "affinity_scope": "ligand",
       "output_path": "/tmp/tmp7rov156e/docking_results/lig_a_out.pdbqt",
       "log_path": null,
       "best_affinity": -3.317,

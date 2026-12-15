@@ -6,6 +6,7 @@ install_docker's own download/verify/execute branching is tested with
 urlretrieve and subprocess.run mocked out (see TestInstallDockerRefusesGarbageDownload).
 """
 import os
+import stat
 import subprocess
 import urllib.error
 from pathlib import Path
@@ -332,3 +333,27 @@ class TestInstallDockerRefusesGarbageDownload:
             install.install_docker("linux")
 
         mock_run.assert_not_called()
+
+
+def test_the_env_file_the_installer_writes_is_readable_by_its_owner_only(tmp_path):
+    """The secret and the LLM key live in .env, so on a shared host no other local user may
+    read it. On Windows the mode bits mean little, so only POSIX is asserted."""
+    assert install.ensure_env_secret(tmp_path) is True
+
+    mode = stat.S_IMODE((tmp_path / ".env").stat().st_mode)
+    if os.name == "posix":
+        assert mode == 0o600, oct(mode)
+
+
+def test_an_env_file_that_already_exists_keeps_its_own_permissions(tmp_path):
+    """Only a file the installer creates is narrowed: it does not change a mode the owner chose."""
+    env_file = tmp_path / ".env"
+    env_file.write_text("LLM_PROVIDER=none\n", encoding="utf-8")
+    if os.name == "posix":
+        env_file.chmod(0o640)
+
+    assert install.ensure_env_secret(tmp_path) is True
+
+    if os.name == "posix":
+        assert stat.S_IMODE(env_file.stat().st_mode) == 0o640
+    assert "LLM_PROVIDER=none" in env_file.read_text(encoding="utf-8")

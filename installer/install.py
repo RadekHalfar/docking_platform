@@ -224,9 +224,14 @@ SECRET_VARIABLE = "MCP_SHARED_SECRET"
 def ensure_env_secret(install_dir: Path) -> bool:
     """Give the install a shared secret: write a generated ``MCP_SHARED_SECRET`` (64 hex
     characters) into ``<install_dir>/.env`` when the file, the line or its value is missing, and
-    change nothing when one is set. Other lines are kept as they are. True when one was written."""
+    change nothing when one is set. Other lines are kept as they are. True when one was written.
+
+    A file this creates is readable by its owner only: it carries the secret and usually the LLM
+    key, and on a shared host every local user can otherwise read it. A file that already exists
+    keeps the mode its owner chose."""
     env_file = Path(install_dir) / ".env"
-    text = env_file.read_text(encoding="utf-8") if env_file.exists() else ""
+    existed = env_file.exists()
+    text = env_file.read_text(encoding="utf-8") if existed else ""
     lines = text.splitlines()
     for line in lines:
         name, sep, value = line.partition("=")
@@ -234,12 +239,17 @@ def ensure_env_secret(install_dir: Path) -> bool:
             return False
     entry = f"{SECRET_VARIABLE}={secrets.token_hex(32)}"
     kept = [line for line in lines if line.partition("=")[0].strip() != SECRET_VARIABLE]
+    if not existed:
+        # Created with the narrow mode rather than widened afterwards, so the secret is never
+        # written into a world-readable file, even for an instant.
+        env_file.touch(mode=0o600)
     env_file.write_text("\n".join([*kept, entry]) + "\n", encoding="utf-8")
     return True
 
 
 def _print_dry_run() -> None:
     print("[DRY RUN] Would check for Docker...")
+    print("[DRY RUN] Would write a generated MCP_SHARED_SECRET into .env if it has none...")
     print("[DRY RUN] Would build platform images from docker-compose.yml...")
     print("[DRY RUN] Would start services...")
     print("[DRY RUN] Would open http://localhost:3000")

@@ -4,7 +4,7 @@ Base MCP Server implementation.
 Provides common functionality for all MCP services:
 - JSON-RPC 2.0 message handling
 - Tool registration and discovery
-- HTTP/WebSocket endpoints
+- HTTP endpoints (`/mcp`, `/health`)
 - Error handling
 """
 import hmac

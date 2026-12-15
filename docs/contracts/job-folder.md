@@ -134,7 +134,9 @@ moved into the Parameters have one; no code writes it today.
 The live-run pointer: `run_id` and `started_at` of the Job's current docking run.
 - **Writer:** the orchestrator, before it calls `run_docking` (`common/docking_stop.write_current_run`).
 - **Readers:** `common/docking_stop` (`read_current_run`, `current_run_file`), used by the Results
-  view's progress, the GUI's Stop button (`ui/orchestrator_bridge`) and `benchmark_docking.py`.
+  view's progress, the GUI's Stop button (`ui/orchestrator_bridge`), the save gate when it copies a
+  run's outputs (`interactive_session._copy_run_outputs`), the orchestrator (which points it back
+  after a failed dock) and `benchmark_docking.py`.
 - **Schema:** `$defs.current_docking_run`.
 
 ### `docking_results/docking_progress_<run_id>.json`
@@ -171,8 +173,8 @@ Each docked unit's poses and the Moldina invocation's output (see Per-ligand fil
 - **Readers:** the pose converter (`convert_docked_poses`) reads the PDBQT; the save gate copies both
   into a bundle; people read the log.
 - **Format:** the PDBQT is the engine's multi-model file; `_moldina_output.log` is `=== STDOUT ===`,
-  the binary's stdout (its mode table), a blank line, `=== STDERR ===` and its stderr. Its format
-  becomes part of the contract with the pose-table parser's stage.
+  the binary's stdout (its mode table), a blank line, `=== STDERR ===` and its stderr. Only this
+  framing is part of the contract; the mode table inside it is the engine's own output.
 
 ### Fixed-name fallbacks
 Jobs from before run ids have `docking_results/center.txt`, `parameters.txt`,

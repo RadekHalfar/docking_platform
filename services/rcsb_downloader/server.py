@@ -28,7 +28,7 @@ class RCSBDownloaderServer(MCPServer):
         self.downloader = RCSBDownloader(cache_dir=cache_dir) if downloader is None else downloader
     
     def setup_tools(self):
-        """Register the download_structures tool."""
+        """Register the service's Tools."""
 
         def search_ligands_handler(name: str, max_results: int = 10) -> dict:
             """Handler for search_ligands tool."""

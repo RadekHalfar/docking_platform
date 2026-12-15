@@ -150,8 +150,9 @@ when it is absent.
 The tool reads the receptor and ligand files it is given and writes under `output_dir` on
 the shared output volume, mounted at a different path per container (`common/path_utils`
 maps between them). `run_id` becomes part of file names, so anything outside the pattern is
-refused. It holds no credentials and makes no outbound calls. Path confinement of
-`output_dir` is Stage 17's; authentication of the caller is the envelope's, from Stage 13.
+refused. It holds only the shared secret, which authenticates its callers (see
+[mcp-envelope](mcp-envelope.md)), and makes no outbound calls. `output_dir` is not confined to
+the caller's Job folder (SEC-02).
 
 ## Compatibility policy
 - Additive change (new optional field, new operation): minor version; consumers keep working.

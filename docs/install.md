@@ -1,6 +1,6 @@
 # Install and quickstart
 
-Kept current from Stage 1; every command here is run by the docs audit in review stages. The
+Kept current; every command here is run by the docs audit in review stages. The
 longer guides are [INSTALLATION.md](INSTALLATION.md) (native setup, troubleshooting) and
 [DOCKER_DEPLOYMENT.md](DOCKER_DEPLOYMENT.md) (the compose stack in depth).
 

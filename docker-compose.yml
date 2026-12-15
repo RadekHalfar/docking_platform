@@ -89,7 +89,7 @@ services:
       start_period: 40s
 
   # Protein Preparer Service (Port 8003)
-  # Prepares proteins for docking (clean, add H, PDBQT conversion)
+  # Prepares receptors for docking (pdb2pqr/PROPKA protonation, then a Meeko Polymer to PDBQT)
   protein-preparer:
     <<: *service-common
     image: mcp-protein-preparer:${DOCKING_IMAGE_TAG:-latest}
@@ -103,7 +103,7 @@ services:
     # port fixed at 8003 to match the healthcheck.
     ports:
       - "127.0.0.1:${PROTEIN_PREPARER_PORT:-8003}:8003"
-    # RDKit-based cleanup/protonation work -- moderate CPU/memory budget.
+    # pdb2pqr/PROPKA and Meeko work -- moderate CPU/memory budget.
     deploy:
       resources:
         limits:

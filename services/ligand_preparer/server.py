@@ -39,7 +39,7 @@ class LigandPreparerServer(MCPServer):
             raise
     
     def setup_tools(self):
-        """Register the prepare_ligands tool."""
+        """Register the service's Tools."""
         
         def prepare_ligands_handler(
             ligand_paths: list,

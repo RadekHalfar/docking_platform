@@ -245,7 +245,7 @@ docker compose up -d --remove-orphans
 
 `--remove-orphans` also stops containers of services that were removed from
 `docker-compose.yml`, so an upgrade that drops a service leaves no stale
-container behind (see `CHANGELOG.md` for services removed between
+container behind (see `docs/archive/CHANGELOG.md` for services removed between
 versions). The installer and its launcher scripts pass `--remove-orphans`
 themselves.
 
@@ -550,7 +550,7 @@ docker compose --profile dev run --rm script-runner chmod -R 777 /workspace/orch
   directory's permission. Each upload goes into a new directory of its own
   (`uploads/upload_<random>/<name>`), so no upload is ever written over.
   Files created by root with default permissions (for example by a root
-  container, or by a GUI version that ran as root — see `CHANGELOG.md`),
+  container, or by a GUI version that ran as root — see `docs/archive/CHANGELOG.md`),
   and deleting a job dir root created, need root's files handed to uid
   1000, once:
   ```bash

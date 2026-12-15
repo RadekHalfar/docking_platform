@@ -34,7 +34,6 @@ CACHE_DIR_ENV = "CACHE_DIR"
 CACHE_DIR_DEFAULT = "./cache"
 
 # Per-tool-call timeout, shared by every MCP service (see common/mcp_base.py).
-# Was already documented in .env.example but never actually read anywhere.
 MAX_TOOL_RUNTIME_ENV = "MAX_JOB_RUNTIME_SECONDS"
 MAX_TOOL_RUNTIME_DEFAULT = 3600
 # Up to a week: 0 would time out every call, and a far larger value overflows

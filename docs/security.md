@@ -1,6 +1,6 @@
 # Security
 
-Kept current from Stage 1. The findings are from the R0 baseline review
+Kept current. The findings are from the R0 baseline review
 ([report](reviews/R0-baseline-2026-12-01.md), "Security"); each open one names the plan stage
 that closes it. When a stage closes one, it moves to "Closed" with the commit.
 

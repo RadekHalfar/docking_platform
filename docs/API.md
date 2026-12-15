@@ -31,7 +31,7 @@ required argument is there and every argument name is one the Tool declares (-32
 All services implement these standard endpoints:
 
 Implementation note:
-Service MCP tool declarations are now built via shared helpers in `common/mcp_tooling.py` to keep parameter schemas consistent across services. This does not change the wire API.
+Service MCP tool declarations are built with shared helpers in `common/mcp_tooling.py`, which keep the parameter schemas consistent across services.
 
 ### Health Check
 ```

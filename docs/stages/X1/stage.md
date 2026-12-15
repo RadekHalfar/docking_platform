@@ -1,6 +1,6 @@
 # Stage X1 — Cross-module compatibility review
 
-Status: CARRIED BY R5 (owner, 2026-12-11)
+Status: DONE (2026-12-15), carried by R5 and accepted with it
 
 R5, the review that ends the batch of Stages 13 and 14, runs this stage's scope and exit criteria by
 the compatibility-review method and writes its findings to

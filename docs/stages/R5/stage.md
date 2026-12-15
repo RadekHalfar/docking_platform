@@ -1,6 +1,7 @@
 # Stage R5 - Review: Stages 12-14 (Tier 2)
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-15)
+Accepted 2026-12-15 (`/accept-stage R5 accepted`), which accepts the batch 13 14 too
 
 Tier: 2, with X1's compatibility checks - Covers: Stages 12, 12b, 13, 14, and X1's seven contracts - Target range: R4's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.

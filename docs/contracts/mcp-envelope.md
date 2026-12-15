@@ -32,8 +32,9 @@ Authorization: Bearer <MCP_SHARED_SECRET>
 
 A request is checked in this order and answered with the first rule it breaks: the secret; the
 body is JSON; the body is an object; `jsonrpc` is `"2.0"` and `method` a string; the method is
-`tools/list` or `tool_call`; `params`, and a `tool_call`'s `arguments`, are objects; the Tool
-exists; every required argument is there and every argument name is one the Tool declares.
+`tools/list` or `tool_call`; `params`, and a `tool_call`'s `arguments`, are objects; a
+`tool_call` names a Tool and the name is a string; the Tool exists; every required argument is
+there and every argument name is one the Tool declares.
 
 ## Semantics
 - Ordering: one request, one reply; a service runs at most its pool of Tools at once
@@ -43,7 +44,8 @@ exists; every required argument is there and every argument name is one the Tool
 - Size and rate limits: a Tool runs at most `MAX_JOB_RUNTIME_SECONDS` (default 3600 s) before
   the reply is `-32003`; the caller sets its own HTTP timeout per call.
 - Time, ids and units: `id` is the caller's (string or number) and comes back unchanged; it is
-  null when the server answers before reading it (`-32004`, `-32700`, `-32603`).
+  null when the server answers before reading it (`-32004`, `-32700`, `-32603`, and `-32600` for
+  a body that is not an object).
 
 ## Errors
 | Code | Message | HTTP status | When |

@@ -217,6 +217,12 @@ class MCPServer(ABC):
 
         if not tool_name:
             return self._error_response(request_id, Codes.INVALID_PARAMS, "Missing 'name' in params")
+        if not isinstance(tool_name, str):
+            # Without this, an unhashable name (a list, an object) raises on the lookup below and
+            # the caller gets an internal error for a request the envelope can refuse as bad params.
+            return self._error_response(
+                request_id, Codes.INVALID_PARAMS, "Invalid params: name must be a string"
+            )
         if not isinstance(arguments, dict):
             return self._error_response(
                 request_id, Codes.INVALID_PARAMS, "Invalid params: arguments must be an object"

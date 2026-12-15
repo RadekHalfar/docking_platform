@@ -53,3 +53,16 @@ def test_the_fake_names_the_type_of_a_reply_that_is_no_object():
 def test_the_fake_reports_every_service_healthy_by_default():
     assert FakeToolServices().healthy() == {"rcsb_downloader": True, "ligand_preparer": True,
                                             "protein_preparer": True, "moldina_runner": True}
+
+
+def test_a_handler_that_changes_a_nested_value_does_not_change_the_recorded_call():
+    """The port records the arguments as they were at call time, so a handler reaching into a
+    nested list cannot rewrite what the test asserts the caller sent."""
+    def handler(arguments):
+        arguments["ligand_paths"].append("/injected.pdbqt")
+        return {"status": "ok"}
+
+    tools = FakeToolServices({"prepare_ligands": handler})
+    tools.call("ligand_preparer", "prepare_ligands", {"ligand_paths": ["/a.pdbqt"]})
+
+    assert tools.calls[0].arguments["ligand_paths"] == ["/a.pdbqt"]

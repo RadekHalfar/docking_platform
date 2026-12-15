@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from common.tool_port import (
@@ -39,7 +40,9 @@ class FakeToolServices:
         if handler is None:
             raise ToolRefusedError(service=service, tool=tool, code=-32601,
                                    message=f"Tool not found: {tool}", http_status=200)
-        reply = handler(dict(call.arguments))
+        # A deep copy: the recorded call is what the caller sent, so a handler that reaches
+        # into a nested list cannot rewrite it.
+        reply = handler(copy.deepcopy(dict(call.arguments)))
         if not isinstance(reply, dict):
             raise ToolReplyError(service=service, tool=tool,
                                  message=f"{tool} on {service} answered with no object "

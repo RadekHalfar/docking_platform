@@ -22,9 +22,9 @@ without a usable one.
 A service checks a `/mcp` request in this order and answers the first rule it breaks:
 the secret (401, -32004); the body is JSON (400, -32700); the body is an object (400, -32600);
 `jsonrpc` is `"2.0"` and `method` a string (400, -32600); the method is `tools/list` or
-`tool_call` (404, -32601); `params`, and a `tool_call`'s `arguments`, are objects (-32602); the
-Tool exists (-32601); every required argument is there and every argument name is one the Tool
-declares (-32602). Errors from the rules after the method answer HTTP 200.
+`tool_call` (404, -32601); `params`, and a `tool_call`'s `arguments`, are objects (-32602); a
+`tool_call` names a Tool and the name is a string (-32602); the Tool exists (-32601); every
+required argument is there and every argument name is one the Tool declares (-32602). Errors from the rules after the method answer HTTP 200.
 
 ## Common Endpoints
 

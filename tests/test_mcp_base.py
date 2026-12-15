@@ -433,6 +433,8 @@ ENVELOPE_ERRORS = [
     (json.dumps(_call(name="echo", arguments=[])), True, 200, -32602, "7",
      "Invalid params: arguments must be an object"),
     (json.dumps(_call(arguments={})), True, 200, -32602, "7", "Missing 'name' in params"),
+    (json.dumps(_call(name=["echo"], arguments={})), True, 200, -32602, "7",
+     "Invalid params: name must be a string"),
     (json.dumps(_call(name="echo", arguments={"message": "m", "b": 1, "a": 2})), True, 200, -32602, "7",
      "Unknown parameter(s): b, a"),  # in the order the request names them
 ]
@@ -440,7 +442,7 @@ ENVELOPE_ERRORS = [
 
 @pytest.mark.parametrize("body, with_secret, status, code, reply_id, message", ENVELOPE_ERRORS,
                          ids=["no-secret", "bad-json", "array", "jsonrpc", "method", "params", "arguments",
-                              "no-name", "unknown-names"])
+                              "no-name", "name-not-a-string", "unknown-names"])
 def test_each_envelope_error_has_its_status_code_id_and_message(test_server, body, with_secret, status, code,
                                                                  reply_id, message):
     client = test_server.app.test_client()

@@ -18,6 +18,13 @@ Linux/Mac:
 
 ## 2. Start Core Services
 
+Compose needs a shared secret in `.env` before it starts anything; every request to a tool
+service carries it. Write one once:
+
+```powershell
+python3 -c "import secrets; print('MCP_SHARED_SECRET=' + secrets.token_hex(32))" >> .env
+```
+
 ```powershell
 docker compose up -d
 ```

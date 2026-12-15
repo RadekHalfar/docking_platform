@@ -111,7 +111,9 @@ CLI sees them.
 To avoid repeating flags, set `LLM_PROVIDER`, `LLM_MODEL` (and
 `LLM_API_KEY`) in `.env` (see `.env.example`). Docker Compose passes them to
 `script-runner` and `ui`; a `python nlp_orchestrator.py` run on the host
-doesn't read `.env`, so export them in your shell there.
+doesn't read `.env`, so export them in your shell there. Such a run also needs
+`MCP_SHARED_SECRET` exported (every call to a tool service carries it), and `MCP_*_URL` when the
+services are not on `localhost`.
 
 ### 3. Check Service Health
 

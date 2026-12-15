@@ -224,7 +224,8 @@ exists to prevent exactly that, not just to avoid overshoot. A dedicated benchma
 (`benchmark_docking.py`, repo root) measures sequential vs. parallel wall-clock time
 across worker counts against a previously-completed job's already-prepared files, and
 also prints this same cgroup-quota-vs-`os.cpu_count()` diagnostic. Run it on the host
-with `python3` (it needs `requests` and `docker` on PATH):
+with `python3` (it needs `requests` and `docker` on PATH, and `MCP_SHARED_SECRET` exported,
+which every call to a tool service carries):
 
 ```bash
 python3 benchmark_docking.py --job-id <prepared job> --worker-counts 2,4,6,8,10 \

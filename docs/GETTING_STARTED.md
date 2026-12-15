@@ -135,7 +135,14 @@ the platform.
 
 ## Step 5: Start the platform
 
-In the same terminal, type:
+In the same terminal, give the platform its shared secret (once). It is the password the
+parts use between themselves, and the platform does not start without one:
+
+```powershell
+python3 -c "import secrets; print('MCP_SHARED_SECRET=' + secrets.token_hex(32))" >> .env
+```
+
+Then start it:
 
 ```powershell
 docker compose up -d

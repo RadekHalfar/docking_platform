@@ -262,11 +262,14 @@ process; the Docker deployment runs Moldina directly and isn't affected.
 ### MCP Server
 
 ```python
+import os
+
 import requests
 
 # Run docking via MCP
 response = requests.post(
     "http://localhost:8004/mcp",
+    headers={"Authorization": f"Bearer {os.environ['MCP_SHARED_SECRET']}"},
     json={
         "jsonrpc": "2.0",
         "id": "1",
@@ -286,8 +289,7 @@ response = requests.post(
                 "energy_range": 100.0,
                 "docking_algorithm": "moldina"  # or "vina"
             }
-        },
-        "id": 1
+        }
     }
 )
 

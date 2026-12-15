@@ -273,9 +273,10 @@ Meeko's separate `Polymer` API, which is built for macromolecules.
 
 ## MCP Server Usage
 
-Start the MCP server:
+Start the MCP server (it reads the shared secret from the environment):
 
 ```bash
+export MCP_SHARED_SECRET=<the value in .env>     # Windows: $env:MCP_SHARED_SECRET = "..."
 python -m services.protein_preparer.server --port 8003
 ```
 

@@ -53,10 +53,13 @@ All services run in Docker containers.
 .\docker_build.ps1      # Windows PowerShell
 # ./docker_build.sh     # Linux/Mac
 
-# 2. Start all services (~30 seconds; about 2.2 GB of images, no LLM)
+# 2. Give the install its shared secret (once; every /mcp request carries it)
+python3 -c "import secrets; print('MCP_SHARED_SECRET=' + secrets.token_hex(32))" >> .env
+
+# 3. Start all services (~30 seconds; about 2.2 GB of images, no LLM)
 docker compose up -d
 
-# 3. Check services are healthy
+# 4. Check services are healthy
 docker compose ps
 
 # 4. Open the GUI and dock from its forms -- no LLM needed:
@@ -160,6 +163,9 @@ pip install --require-hashes -r requirements.txt
 pip install --require-hashes -r requirements/ligand-preparer.txt    # chemistry stack
 pip install --require-hashes -r requirements/protein-preparer.txt   # adds pdb2pqr, PROPKA
 
+# Every service, the CLI and the GUI read the shared secret from the environment
+export MCP_SHARED_SECRET=<the value in .env>       # Windows: $env:MCP_SHARED_SECRET = "..."
+
 # Start core API services individually (ports 8001-8004)
 python3 -m services.rcsb_downloader.server
 python3 -m services.ligand_preparer.server
@@ -190,7 +196,8 @@ All five images share one ~2 GB base layer, so together they take about
 These need an LLM (see [Choose an LLM](#choose-an-llm-optional)): add
 `--llm-provider`/`--llm-model`, or export `LLM_PROVIDER`/`LLM_MODEL` in your
 shell. `.env` is read only by Docker Compose, so it covers the
-`script-runner` commands above, not a `python` run on the host.
+`script-runner` commands above, not a `python` run on the host, which needs
+`MCP_SHARED_SECRET` exported as well.
 
 ```powershell
 # Simple command-line mode

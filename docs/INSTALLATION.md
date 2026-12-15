@@ -207,7 +207,13 @@ no marker is needed.
 
 ## Starting Services
 
-Each MCP service can be run independently:
+Each MCP service can be run independently. Every one of them reads the shared secret from the
+environment and stops without it, so export it first (the value is the `MCP_SHARED_SECRET` line
+of `.env`):
+
+```bash
+export MCP_SHARED_SECRET=<the value in .env>     # Windows: $env:MCP_SHARED_SECRET = "..."
+```
 
 ### RCSB Downloader
 ```bash
@@ -246,6 +252,7 @@ curl http://localhost:8001/health
 # List available tools
 curl -X POST http://localhost:8001/mcp \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $MCP_SHARED_SECRET" \
   -d '{
     "jsonrpc": "2.0",
     "id": "1",
@@ -255,6 +262,7 @@ curl -X POST http://localhost:8001/mcp \
 # Download a structure
 curl -X POST http://localhost:8001/mcp \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $MCP_SHARED_SECRET" \
   -d '{
     "jsonrpc": "2.0",
     "id": "2",

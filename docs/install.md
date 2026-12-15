@@ -31,6 +31,7 @@ version tag; each binary is smoke-run with `--dry-run` before upload.
 ### With docker compose
 ```
 ./docker_build.sh                          # Linux, macOS (Windows: .\docker_build.ps1)
+python3 -c "import secrets; print('MCP_SHARED_SECRET=' + secrets.token_hex(32))" >> .env
 docker compose up -d                       # the four tool services and the GUI
 ```
 `./docker_build.sh --tag <tag>` builds every image under another tag, and

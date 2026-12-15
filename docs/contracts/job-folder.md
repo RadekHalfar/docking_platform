@@ -15,9 +15,9 @@ A Job's folder holds everything its runs read and write. Both front ends read it
 that mount the shared volume at different paths (`common/path_utils`).
 
 ## Mount paths
-The shared volume is `<OUTPUT_BASE>`: `/app/orchestrator_output` in the orchestrator, the CLI's
-`script-runner` and the four Tool services, `/workspace/orchestrator_output` in the GUI, and the
-repository's `orchestrator_output/` on the host. A path written into a file is the writer's own
+The shared volume is `<OUTPUT_BASE>`: `/app/orchestrator_output` in the four Tool services and
+`chem-runner`, `/workspace/orchestrator_output` in the GUI and in the CLI's `script-runner` (where
+the orchestrator runs), and the repository's `orchestrator_output/` on the host. A path written into a file is the writer's own
 (the services write `/app/orchestrator_output/...`); `common/path_utils` maps one container's path
 to another's, and every reader maps before it opens a path it read from a file. A Job folder is
 `<OUTPUT_BASE>/job_<YYYYMMDD>_<HHMMSS>_<6 hex>/`.

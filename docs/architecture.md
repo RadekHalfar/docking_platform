@@ -48,10 +48,10 @@ inside the GUI process or the CLI process.
 | `ui_nice/` | NiceGUI web front end | `app.py` (HTTP, port 3000) | `ui`, `ui.core`, `common`, `services.llm_orchestrator` (3 ratchet exceptions); nicegui, fastapi |
 | `nlp_orchestrator.py` | Command-line front end: questions, wording and the interactive loop over the Session module | `main()` (CLI) | `common`, `services.llm_orchestrator` |
 | `installer/` | One-file installer: installs Docker, builds images, starts the stack | `install.py` (CLI) | stdlib only |
-| Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common`; requests, playwright |
+| Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common`, `services.llm_orchestrator` (`benchmark_docking.py` reads a Job's results through `workflow_results`); requests, playwright |
 | `tools/` | Development tooling: the **Throwaway stack** harness, lint ratchet, contract checker, CI guard, requirement locks, mutation runner, the redocking validation tools (`redocking.py`, `redocking_run.py`), the status-page builder (not part of any image) | CLI | `common` (`pdb_geometry`, `mcp_client`, for the redocking tools); stdlib, jsonschema, pyyaml; rdkit (redocking, in the `chem-runner` container only); docker CLI |
 
-Module-level import graph (from an AST scan of every tracked `.py` file, 2026-12-01, re-checked 2026-12-08; no cycles; `.importlinter` does not cover `tools`):
+Module-level import graph (from an AST scan of every tracked `.py` file, 2026-12-01, re-checked 2026-12-15; no cycles; `.importlinter` does not cover `tools`):
 
 ```mermaid
 flowchart TD
@@ -72,6 +72,7 @@ flowchart TD
   prot[services.protein_preparer] --> common
   mold[services.moldina_runner] --> common
   scripts[benchmark_* / example_*] --> common
+  scripts --> llm
   tools --> common
 ```
 
@@ -111,12 +112,15 @@ compatibility policy, and a v1 schema with examples under `contracts/<name>/` (c
 | [protein-preparer](contracts/protein-preparer.md) | the orchestrator and `protein-preparer` |
 | [moldina-runner](contracts/moldina-runner.md) | the orchestrator, the GUI's progress view and `moldina-runner` |
 | [job-folder](contracts/job-folder.md) | the orchestrator and `moldina-runner` (writers) and both front ends, Comparison and the Results view (readers), on the shared volume |
-| [saved-bundle](contracts/saved-bundle.md) | the save gate and the Results view, Comparison and the pose viewer |
+| [saved-bundle](contracts/saved-bundle.md) | the save gate (writer) and people (readers): no code reads a bundle back |
 
 ## Composition roots
 There is no single composition root; each process wires itself:
 - `services/<name>/server.py`: reads `ServerSettings` and the shared secret once
   (`common/mcp_bootstrap.load_server_config`), builds the service object and registers its MCP tools.
+  Each server also takes that object as an optional keyword (`downloader=`, `preparer=`, `runner=`),
+  so a test can build the real server and handlers around a stand-in
+  (`tests/service_stubs.py`, `harness.stubbed_tool_server`).
 - `ui_nice/app.py`: loads settings, builds the LLM client (`ui/settings.py` →
   `llm_factory`) and one `HttpToolServices` from `load_tool_service_settings()`, and creates
   one GUI Session per browser client.

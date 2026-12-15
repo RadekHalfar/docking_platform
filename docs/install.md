@@ -64,9 +64,11 @@ The services and the orchestrator read these environment variables:
 | `MCP_LIGAND_PREPARER_URL` | orchestrator, GUI, CLI | `http://localhost:8002` | ligand preparer |
 | `MCP_PROTEIN_PREPARER_URL` | orchestrator, GUI, CLI | `http://localhost:8003` | protein preparer |
 | `MCP_MOLDINA_RUNNER_URL` | orchestrator, GUI, CLI | `http://localhost:8004` | docking runner |
+| `MCP_SHARED_SECRET` | every tool service, orchestrator, GUI, CLI (`common/config.py`) | none (required) | the secret every `/mcp` request carries as `Authorization: Bearer <secret>`; at least 32 characters |
 | `MCP_SERVER_THREADS` | every tool service (`common/config.py`) | `8` | tool worker threads, 1–256 |
 | `MCP_HEALTH_RESERVE_THREADS` | every tool service | `4` | extra waitress threads kept free so `/health` answers under load, 1–64 |
 | `MAX_JOB_RUNTIME_SECONDS` | every tool service | `3600` | per-tool-call timeout in seconds, 1–604800 |
+| `MAX_CO_DOCK_LIGANDS` | moldina-runner | `4` | most ligands one co-dock call may hold, 2–16 |
 | `RCSB_DOWNLOADER_PORT`, `LIGAND_PREPARER_PORT`, `PROTEIN_PREPARER_PORT`, `MOLDINA_RUNNER_PORT` | every tool service | `8001`–`8004` | listening ports, 1–65535 |
 | `MOLDINA_PATH` | moldina-runner | none (the image sets `/usr/local/bin/moldina`) | the Moldina binary |
 | `MOLDINA_WSL_DISTRO` | moldina-runner on Windows | `Ubuntu` | WSL distribution that runs the Linux Moldina binary |

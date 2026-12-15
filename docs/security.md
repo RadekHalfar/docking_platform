@@ -21,13 +21,16 @@ deployment (Future Work: multi-user authentication).
 - MCP tool arguments carry file paths that are not confined to the caller's job folder (SEC-02).
 
 ## Agent and tool surfaces
-The MCP JSON-RPC endpoints (`/mcp` on ports 8001–8004) are reachable by any local process: no
-authentication, and their path arguments can write anywhere uid 1000 can (SEC-02). The LLM only
+Every request to an MCP JSON-RPC endpoint (`/mcp` on ports 8001–8004) carries the shared secret
+as `Authorization: Bearer <MCP_SHARED_SECRET>`, compared in constant time; a request without it is
+refused with -32004 and runs nothing. `/health` is open and answers only the service's name. The
+path arguments of an authenticated call can still write anywhere uid 1000 can (SEC-02). The LLM only
 proposes Workflow parameters; every write runs through the orchestrator's validated steps.
 
 ## Credentials
-The LLM API key lives in `.env` (git-ignored; `.env.example` is tracked) or in the GUI settings
-file under `cache/` (mode 0600). gitleaks runs in pre-commit and in CI. Open: SEC-01, SEC-07,
+The LLM API key and the shared secret `MCP_SHARED_SECRET` live in `.env` (git-ignored;
+`.env.example` is tracked); the key can also sit in the GUI settings file under `cache/` (mode
+0600). The installer generates a secret of 32 random bytes when `.env` has none. gitleaks runs in pre-commit and in CI. Open: SEC-01, SEC-07,
 SEC-09.
 
 ## Cost and resource ceilings
@@ -39,7 +42,7 @@ service (`docker-compose.yml`, `deploy.resources`).
 | Finding | Severity | Surface | Closed by |
 |---|---|---|---|
 | SEC-01 | medium | The GUI loads the stored LLM API key into the Settings field for every browser client, and any client can change the global provider settings | Stage 16 |
-| SEC-02 | medium | `/mcp` is unauthenticated, and its path arguments (`save_dir`, `output_dir`, `receptor_path`, `ligand_paths`) are not confined to the caller's job folder | Stage 13 (shared-secret authentication), Stage 17 (path confinement) |
+| SEC-02 | medium | The path arguments of a `/mcp` call (`save_dir`, `output_dir`, `receptor_path`, `ligand_paths`) are not confined to the caller's job folder. Its other half, that `/mcp` was unauthenticated, is closed: every request carries the shared secret | Stage 17 (path confinement); authentication done |
 | SEC-03 | medium | No Host-header check on Flask/waitress or NiceGUI, so a web page can reach the 127.0.0.1 ports by DNS rebinding | Stage 16 |
 | SEC-04 | medium | The Linux installer writes its Docker install script to a fixed `/tmp` path, re-opens it and runs it with sudo; no hash pin | Stage 19 |
 | SEC-05 | low | LLM-extracted ids, upload names and error text go into markdown unescaped | Stage 17 |

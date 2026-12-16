@@ -20,8 +20,38 @@ of LLM settings, and the Settings dialog says so.
 - Uploaded ligand and protein files, RCSB downloads and LLM output enter through the GUI, the CLI
   and the orchestrator; RDKit, gemmi, Meeko and dimorphite-dl parse them in process, and
   pdb2pqr/PROPKA and Open Babel as subprocesses, inside the preparer containers.
-- LLM-extracted ids, upload names and error text reach markdown unescaped (SEC-05).
-- MCP tool arguments carry file paths that are not confined to the caller's job folder (SEC-02).
+- LLM-extracted ids, upload names, Session ids and error text reach the GUI's markdown as text:
+  they go through `plain_text` or `code_span` (`ui/job_history.py`), so a link, an image or HTML
+  in them is shown as typed, and NiceGUI's own sanitising (`sanitize=True`) stays on.
+- A file or folder named after outside text (a ligand id) is percent-encoded outside
+  `[A-Za-z0-9._-]` (`common.utils.sanitize_filename`), so two names never meet and no name holds a
+  path separator, `:` or NUL; a PDB id is exactly four ASCII letters or digits, a component id one
+  to five.
+- A Workflow's Ligand folder must lie under the output base or a folder named in the
+  comma-separated `DOCKING_LIGAND_FOLDER_ROOTS` (the CLI adds its working directory), and may hold
+  at most 1000 ligand files; anything else fails the Step before a file is copied.
+- The results viewer reads and offers only files inside the result's own Job folder
+  (`<output base>/<job_id>`); `common.path_utils.from_container_path` gives `None` for a path
+  outside both its roots.
+
+## Path confinement
+A Tool's path arguments (`save_dir`, `output_dir`, `receptor_path`, `ligand_paths`,
+`protein_paths`, `pose_results[].output_path`) are confined by the service before its handler
+runs (`common/path_confinement.py`). A service's *path roots* are `/app/orchestrator_output`,
+`/app/demo_output` and `/app/cache/validation`, or the `os.pathsep`-separated folders in
+`MCP_PATH_ROOTS`; a *work folder* is a first-level folder under a path root (a Job folder). Each
+path must be absolute and resolve, with symbolic links followed and `..` collapsed, to a work
+folder or a path below one, and all paths of one call must lie in the same work folder. A path that
+does not exist yet is judged by where it would be. Otherwise the call is answered -32602 naming the
+argument, before anything is written or created.
+
+What confinement does not do: a caller with the shared secret can still read and write inside
+any one work folder, including another Job's; the rule keeps a call from spanning folders or
+leaving the roots, not from choosing its folder. Reads are confined only where a Tool reads its own path
+arguments.
+
+A service reads a request body of at most `MCP_MAX_REQUEST_BODY_BYTES` (default 8 MiB); waitress
+answers a larger one with HTTP 413 without reading it, before the secret is checked.
 
 ## Agent and tool surfaces
 Every request to an MCP JSON-RPC endpoint (`/mcp` on ports 8001–8004) carries the shared secret
@@ -30,7 +60,8 @@ refused with -32004 and runs nothing. `/health` is open and answers only the ser
 Tool call is logged by its Tool and argument names, never the values. A deliberate refusal
 (`ValueError`, `MCPToolError`) answers with its message; any other failure answers `Tool execution
 failed: internal error (ref <8 hex>)`, and the exception and its traceback are logged under that
-ref, so file paths and library errors stay in the service log. The path arguments of an authenticated call can still write anywhere uid 1000 can (SEC-02). The LLM only
+ref, so file paths and library errors stay in the service log. Its path arguments stay inside one
+work folder ("Path confinement" below). The LLM only
 proposes Workflow parameters; every write runs through the orchestrator's validated steps.
 
 ## Credentials
@@ -52,13 +83,8 @@ service (`docker-compose.yml`, `deploy.resources`).
 ## Open findings
 | Finding | Severity | Surface | Closed by |
 |---|---|---|---|
-| SEC-02 | medium | The path arguments of a `/mcp` call (`save_dir`, `output_dir`, `receptor_path`, `ligand_paths`) are not confined to the caller's job folder. Its other half, that `/mcp` was unauthenticated, is closed: every request carries the shared secret | Stage 17 (path confinement); authentication done |
 | SEC-04 | medium | The Linux installer writes its Docker install script to a fixed `/tmp` path, re-opens it and runs it with sudo; no hash pin | Stage 19 |
-| SEC-05 | low | LLM-extracted ids, upload names and error text go into markdown unescaped | Stage 17 |
-| SEC-06 | low | `from_container_path` passes `..` and outside-root paths through, and the results viewer reads whatever a result JSON names (R0-57) | Stage 17 |
-| SEC-08 | low | `ligand_folder` can name any directory; it is globbed recursively and the files are served by `/files` | Stage 17 |
 | SEC-11 | low | Base images and `ollama/ollama:latest` not pinned by digest; actions pinned by tag with no `permissions:`; 3Dmol without version or checksum (Python requirements are hashed locks since Stage 1) | Stage 18 |
-| SEC-12 | low | `sanitize_filename` is lossy and keeps `:` and NUL; `validate_pdb_id` accepts non-ASCII alphanumerics (R0-56) | Stage 17 |
 
 ## Closed
 | Finding | Severity | Surface | Closed by |
@@ -68,3 +94,8 @@ service (`docker-compose.yml`, `deploy.resources`).
 | SEC-07 | low | The UI container mounted the whole repository (including `.env`), and the remembered key in `cache/` was mounted into all four tool services | Stage 16: the GUI mounts its code and `ui_settings/` only (`5010e1f`) |
 | SEC-09 | low | `--llm-api-key` put the key in argv and shell history | Stage 16: deprecated with a warning; `LLM_API_KEY` is the documented way (`a479f9f`) |
 | SEC-10 | low | Full tool arguments logged at INFO; `str(e)` returned to callers | Stage 16: argument names only; an unexpected failure answers with a ref (`2a73330`) |
+| SEC-02 | medium | The path arguments of a `/mcp` call were not confined (authentication closed in Stage 13) | Stage 17: one work folder per call, -32602 before the handler runs (`25f0ca6`, `9bd4b30`); a request body limit (`39e743a`) |
+| SEC-05 | low | LLM-extracted ids, upload names and error text went into markdown unescaped | Stage 17: `plain_text` / `code_span` at every sink (`0d9b4fa`) |
+| SEC-06 | low | `from_container_path` passed `..` and outside-root paths through, and the results viewer read whatever a result JSON named (R0-57) | Stage 17: `None` outside both roots; the viewer keeps to the Job's folder (`63af2e7`) |
+| SEC-08 | low | `ligand_folder` could name any directory, globbed without a bound | Stage 17: allowed roots and a 1000-file cap (`d378fc2`) |
+| SEC-12 | low | `sanitize_filename` was lossy and kept `:` and NUL; `validate_pdb_id` accepted non-ASCII alphanumerics (R0-56) | Stage 17: percent-encoding over an allow-list; an ASCII-only id (`4f1bc06`) |

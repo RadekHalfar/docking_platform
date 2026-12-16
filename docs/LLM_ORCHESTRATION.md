@@ -377,7 +377,8 @@ center" isn't swallowed by it). After classifying, the system:
 1. Reads the current session's last `prepare_protein` result
    (`InteractiveSession.last_results`) for the prepared receptor PDB path,
    translating it from the MCP service's own container mount to this
-   process's local one (`common.path_utils.from_container_path`).
+   process's local one (`common.path_utils.from_container_path`); a path
+   outside the output folder is not read.
 2. If no prepared protein exists yet, prints a message asking the user to
    run protein preparation first — no error, no guess.
 3. Computes `center` (bounding-box midpoint) or `box_size` (bounding-box

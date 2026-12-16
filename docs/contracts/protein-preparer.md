@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.1.0 |
+| Version | 1.2.0 |
 | Status | active |
 | Producer (owner) | `services/protein_preparer` |
 | Consumers | `services/llm_orchestrator`, the Results and Comparison views, the saved-bundle writer, the redocking validation tier (`tools/redocking_run.py`) |
@@ -120,8 +120,8 @@ in `conversion_method`, `charges`, `ph_applied` and `ph_method`.
 The tool reads the structure files it is given and writes under `output_dir`, both on the
 shared output volume, which is mounted at a different path per container
 (`common/path_utils` maps between them). It holds no credentials and makes no outbound
-calls. Path confinement of `output_dir` is Stage 17's; authentication of the caller is the
-envelope's, from Stage 13.
+calls. The caller is authenticated by the envelope's shared secret ([mcp-envelope](mcp-envelope.md)).
+`protein_paths` and `output_dir` are confined: Each path argument must be absolute and lie, with symbolic links followed and `..` collapsed, in one work folder (a first-level folder under the service's path roots: `/app/orchestrator_output`, `/app/demo_output`, `/app/cache/validation`, or `MCP_PATH_ROOTS`), the same one for every path of the call; otherwise the call is answered -32602 naming the argument before the Tool runs, and nothing is written ([security](../security.md), "Path confinement").
 
 ## Compatibility policy
 - Additive change (new optional field, new operation): minor version; consumers keep working.
@@ -148,6 +148,7 @@ envelope's, from Stage 13.
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.2.0 | 2026-12-17 | `protein_paths` and `output_dir` are confined to one work folder (-32602 otherwise) | — |
 | 1.1.0 | 2026-12-14 | Additive: the schema gains the Tool's arguments (`$defs.prepare_proteins_request`); the result moves under `$defs.prepare_proteins`; `tools/list` declares the result's fields in its `returns` map | — |
 | 1.0.0 | 2026-12-02 | Initial version. Adds `charges`, `ph_applied`, `ph_method`, `preparation_version`, `dropped_residues`, `warnings`, `fallback_reason` and `tool_versions`; `conversion_method` gains `meeko_polymer`; `status` gains `partial` | — |
 

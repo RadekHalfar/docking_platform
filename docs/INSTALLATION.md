@@ -271,7 +271,7 @@ curl -X POST http://localhost:8001/mcp \
       "name": "download_structures",
       "arguments": {
         "protein_id": "1CRN",
-        "save_dir": "./data/test"
+        "save_dir": "/app/orchestrator_output/my_work/downloads"
       }
     }
   }'

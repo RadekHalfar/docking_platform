@@ -24,6 +24,8 @@ x-service-common: &service-common
     - PYTHONUNBUFFERED=1
     - MCP_SHARED_SECRET=${MCP_SHARED_SECRET:?set MCP_SHARED_SECRET in .env (the installer writes one; at least 32 characters)}
     - DOCKING_ALLOWED_HOSTS=${DOCKING_ALLOWED_HOSTS:-}
+    - MCP_PATH_ROOTS=${MCP_PATH_ROOTS:-}
+    - MCP_MAX_REQUEST_BODY_BYTES=${MCP_MAX_REQUEST_BODY_BYTES:-8388608}
 
 services:
   # RCSB Downloader Service (Port 8001)
@@ -140,6 +142,8 @@ services:
       - MOLDINA_PATH=/usr/local/bin/moldina
       - MCP_SHARED_SECRET=${MCP_SHARED_SECRET:?set MCP_SHARED_SECRET in .env (the installer writes one; at least 32 characters)}
       - DOCKING_ALLOWED_HOSTS=${DOCKING_ALLOWED_HOSTS:-}
+      - MCP_PATH_ROOTS=${MCP_PATH_ROOTS:-}
+      - MCP_MAX_REQUEST_BODY_BYTES=${MCP_MAX_REQUEST_BODY_BYTES:-8388608}
     # Resource limits for compute-intensive docking
     deploy:
       resources:
@@ -321,6 +325,7 @@ services:
       - MCP_MOLDINA_RUNNER_URL=http://moldina-runner:8004
       - MCP_SHARED_SECRET=${MCP_SHARED_SECRET:?set MCP_SHARED_SECRET in .env (the installer writes one; at least 32 characters)}
       - DOCKING_ALLOWED_HOSTS=${DOCKING_ALLOWED_HOSTS:-}
+      - DOCKING_LIGAND_FOLDER_ROOTS=${DOCKING_LIGAND_FOLDER_ROOTS:-}
     depends_on:
       rcsb-downloader:
         condition: service_healthy

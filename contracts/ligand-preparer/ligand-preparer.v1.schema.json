@@ -265,7 +265,8 @@
       "type": "object",
       "description": "The Tool's `arguments`; the envelope refuses any other name (-32602).",
       "required": [
-        "ligand_paths"
+        "ligand_paths",
+        "output_dir"
       ],
       "properties": {
         "ligand_paths": {
@@ -275,7 +276,8 @@
           }
         },
         "output_dir": {
-          "type": "string"
+          "type": "string",
+          "description": "Absolute, in the same work folder as `ligand_paths` (-32602 otherwise)."
         },
         "ph": {
           "type": "number"

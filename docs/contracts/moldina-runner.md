@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.2.0 |
+| Version | 1.3.0 |
 | Status | active |
 | Producer (owner) | `services/moldina_runner` |
 | Consumers | `services/llm_orchestrator`, the GUI's progress view and Stop button (`ui/core/results_view`, `ui/orchestrator_bridge`), `benchmark_docking.py`, the pose converter in `ligand-preparer`, the redocking validation tier (`tools/redocking_run.py`) |
@@ -151,8 +151,8 @@ The tool reads the receptor and ligand files it is given and writes under `outpu
 the shared output volume, mounted at a different path per container (`common/path_utils`
 maps between them). `run_id` becomes part of file names, so anything outside the pattern is
 refused. It holds only the shared secret, which authenticates its callers (see
-[mcp-envelope](mcp-envelope.md)), and makes no outbound calls. `output_dir` is not confined to
-the caller's Job folder (SEC-02).
+[mcp-envelope](mcp-envelope.md)), and makes no outbound calls. `receptor_path`, `ligand_paths`
+and `output_dir` are confined: Each path argument must be absolute and lie, with symbolic links followed and `..` collapsed, in one work folder (a first-level folder under the service's path roots: `/app/orchestrator_output`, `/app/demo_output`, `/app/cache/validation`, or `MCP_PATH_ROOTS`), the same one for every path of the call; otherwise the call is answered -32602 naming the argument before the Tool runs, and nothing is written ([security](../security.md), "Path confinement").
 
 ## Compatibility policy
 - Additive change (new optional field, new operation): minor version; consumers keep working.
@@ -171,6 +171,7 @@ the caller's Job folder (SEC-02).
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.3.0 | 2026-12-17 | `receptor_path`, `ligand_paths` and `output_dir` are confined to one work folder (-32602 otherwise) | — |
 | 1.2.0 | 2026-12-14 | Active (Stage 14). The schema (arguments and result) and examples; `tools/list` declares the result's fields in a `returns` map | — |
 | 1.1.0 | 2026-12-09 | Additive: the optional request field `co_dock`; the result's top-level `co_dock` and each entry's `co_dock` and `affinity_scope`; an assembly entry's `ligand_ids` and `ligand_paths`; the assembly id as a file stem; two new `-32000` refusals (the cap and the time budget) | — |
 | 1.0.0 | 2026-12-03 | Result fields written. Adds `run_id`, `failed_ligands`, `progress_file` and `status: "partial"`; per-run files carry the run id and `current_docking_run.json` points at the current run; progress gains `run_id`, `failed`, `error` and the terminal states `completed`/`failed` (replacing `done`); "no poses produced" is a failure | — |

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.1.0 |
+| Version | 1.2.0 |
 | Status | active |
 | Producer (owner) | `services/rcsb_downloader` |
 | Consumers | `services/llm_orchestrator` (`download_structures`), the CLI's ligand search in `nlp_orchestrator.py` (`search_ligands`) |
@@ -23,7 +23,7 @@ result's top-level fields in the Tool's `returns` map, the same names as the sch
 ## Operations or messages
 | Name | Direction | Request / payload | Response | Errors |
 |---|---|---|---|---|
-| `download_structures` | orchestrator → rcsb-downloader | `protein_id`, `ligand_ids`, `enable_name_resolution` (bool, false), `formats` (`{"protein": "pdb"\|"cif", "ligand": "sdf"\|"mol"}`), `save_dir` | the result object below | an invalid or unusable protein fails the call (`-32000`); a ligand that cannot be downloaded is listed in `failed_ligands` |
+| `download_structures` | orchestrator → rcsb-downloader | `protein_id`, `ligand_ids`, `enable_name_resolution` (bool, false), `formats` (`{"protein": "pdb"\|"cif", "ligand": "sdf"\|"mol"}`), `save_dir` (required) | the result object below | an invalid or unusable protein fails the call (`-32000`); a ligand that cannot be downloaded is listed in `failed_ligands` |
 | `search_ligands` | CLI → rcsb-downloader | `name` (required), `max_results` (number, 10) | `{query, candidates: [{component_id, name, score}]}` | a search API failure fails the call; a non-numeric `max_results` too |
 
 ### `download_structures` result
@@ -37,7 +37,7 @@ result's top-level fields in the Tool's `returns` map, the same names as the sch
 | `status` | `"ok"`, `"partial"`, `"failed"` | `ok`: every requested file arrived; `partial`: a ligand was lost (named in `failed_ligands`) but something arrived; `failed`: nothing arrived |
 
 `via` is `"search"` for a name that does not look like a component id and was resolved
-before downloading, and `"search_after_not_found"` for an id-shaped token (1–4
+before downloading, and `"search_after_not_found"` for an id-shaped token (1–5 ASCII
 alphanumerics) that RCSB did not have, which is then searched as a name — `"urea"` is not
 the component `UREA`, so it downloads `URE`. Both need `enable_name_resolution: true`. With
 it off, a not-found ligand's error ends `; name resolution is off (enable_name_resolution
@@ -89,9 +89,10 @@ the rule is not served and is replaced by a fresh download.
 
 ## Security
 The tool makes outbound HTTPS calls to `files.rcsb.org` and `search.rcsb.org` only, with a
-component id restricted to alphanumerics in the URL. It writes under `save_dir` and its
-cache folder. It holds no credentials. Path confinement of `save_dir` is Stage 17's;
-authentication of the caller is the envelope's, from Stage 13.
+PDB id of exactly four ASCII letters or digits and a component id of one to five in the URL. It
+writes under `save_dir` and its cache folder. It holds no credentials. The caller is
+authenticated by the envelope's shared secret ([mcp-envelope](mcp-envelope.md)). `save_dir` is
+confined: Each path argument must be absolute and lie, with symbolic links followed and `..` collapsed, in one work folder (a first-level folder under the service's path roots: `/app/orchestrator_output`, `/app/demo_output`, `/app/cache/validation`, or `MCP_PATH_ROOTS`), the same one for every path of the call; otherwise the call is answered -32602 naming the argument before the Tool runs, and nothing is written ([security](../security.md), "Path confinement").
 
 ## Compatibility policy
 - Additive change (new optional field, new operation): minor version; consumers keep working.
@@ -106,6 +107,7 @@ authentication of the caller is the envelope's, from Stage 13.
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.2.0 | 2026-12-17 | `save_dir` is required and confined to one work folder (-32602 otherwise; its relative default could only be refused); component ids may have five characters; a PDB id is ASCII only | — |
 | 1.1.0 | 2026-12-14 | Active (Stage 14). The schema (both Tools' arguments and results) and examples; `status` says whether the call delivered what it was asked for (`partial`, `failed`) instead of always `ok`, a change made while the contract was a draft; the orchestrator, its one reader, the one reader of `download_structures`, reads all three through `step_outcome` | — |
 | 1.0.0 | 2026-12-03 | Result fields written. Adds `name_resolutions`; an empty, HTML or truncated body is a download failure and is never cached; `max_results` is coerced before the cache | — |
 

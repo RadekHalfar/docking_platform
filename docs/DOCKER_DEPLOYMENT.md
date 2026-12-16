@@ -843,7 +843,7 @@ docker compose logs -f rcsb-downloader
 curl -X POST http://localhost:8001/mcp \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $MCP_SHARED_SECRET" \
-  -d '{"jsonrpc":"2.0","id":"1","method":"tool_call","params":{"name":"download_structures","arguments":{"protein_id":"1ABC","save_dir":"./data/test"}}}'
+  -d '{"jsonrpc":"2.0","id":"1","method":"tool_call","params":{"name":"download_structures","arguments":{"protein_id":"1ABC","save_dir":"/app/orchestrator_output/my_work/downloads"}}}'
 ```
 
 **Ligand Preparer (port 8002):**

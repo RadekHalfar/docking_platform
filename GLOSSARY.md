@@ -16,7 +16,9 @@ local file, or one entry of a **Ligand folder**.
 _Avoid_: compound, drug, molecule
 
 **Ligand folder**:
-A local directory whose structure files are each taken as one **Ligand** of a batch.
+A local directory whose structure files are each taken as one **Ligand** of a batch. It must lie
+under the output base or a folder in `DOCKING_LIGAND_FOLDER_ROOTS` (the CLI adds its working
+directory) and hold at most 1000 ligand files.
 
 **PDB ID**:
 The four-character RCSB identifier of a **Receptor** structure.
@@ -271,6 +273,16 @@ a rebound DNS name.
 A **Tool**'s deliberate "no" (`MCPToolError` or `ValueError`), whose message reaches the caller as
 written. Any other failure reaches the caller only as `internal error (ref <8 hex>)`, with the
 detail in the service log under that ref.
+
+**Path root**:
+A folder under which a **Tool service** accepts paths: `/app/orchestrator_output`,
+`/app/demo_output` and `/app/cache/validation`, or the folders in `MCP_PATH_ROOTS`.
+
+**Work folder**:
+A first-level folder under a **Path root** (a **Job folder** under `/app/orchestrator_output`).
+Every path argument of one **Tool** call must lie in the same work folder; otherwise the call is
+refused with -32602 before the Tool runs (path confinement).
+_Avoid_: sandbox, jail
 
 **Interchange contract**:
 The written agreement for one thing two separately deployed parts exchange: a page in

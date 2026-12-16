@@ -2,7 +2,8 @@
 
 The widgets stay in the GUI. Paths in a workflow result are the MCP
 services' own (``/app/orchestrator_output/...``) and are mapped onto
-*output_base* with ``common.path_utils.from_container_path``.
+*output_base* with ``common.path_utils.from_container_path``; a file is read or
+offered only inside the result's own Job folder (:func:`job_file`).
 
 For NiceGUI's Results tab: :func:`read_results_data`
 does all of one result's file reads at once, so a GUI with an event loop

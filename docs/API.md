@@ -33,7 +33,21 @@ the Host rule (400, -32600); the secret (401, -32004); the body is JSON (400, -3
 `jsonrpc` is `"2.0"` and `method` a string (400, -32600); the method is `tools/list` or
 `tool_call` (404, -32601); `params`, and a `tool_call`'s `arguments`, are objects (-32602); a
 `tool_call` names a Tool and the name is a string (-32602); the Tool exists (-32601); every
-required argument is there and every argument name is one the Tool declares (-32602). Errors from the rules after the method answer HTTP 200.
+required argument is there and every argument name is one the Tool declares (-32602); every path
+argument lies in the call's one work folder (-32602, "Paths" below). Errors from the rules after
+the method answer HTTP 200. A body larger than `MCP_MAX_REQUEST_BODY_BYTES` (default 8 MiB) is
+answered 413 by the server before any of these rules, without being read.
+
+### Paths
+A Tool's path arguments (`save_dir`, `output_dir`, `receptor_path`, `ligand_paths`,
+`protein_paths`, `pose_results[].output_path`) must be absolute and lie, with symbolic links
+followed and `..` collapsed, in one *work folder*: a first-level folder under the service's path
+roots (`/app/orchestrator_output`, `/app/demo_output`, `/app/cache/validation`, or the
+`os.pathsep`-separated folders in `MCP_PATH_ROOTS`). Every path of one call must lie in the same
+work folder, which may itself be the `output_dir`. A path that does not exist yet is judged by
+where it would be. Otherwise the call is answered -32602 naming the argument, before the Tool runs.
+The orchestrator uses the Job folder (`/app/orchestrator_output/<job_id>`) as each call's work
+folder.
 
 ## Common Endpoints
 
@@ -99,7 +113,7 @@ Downloads protein structures and ligand molecules from RCSB PDB.
 | `ligand_ids` | array | No | List of ligand identifiers or names (e.g., ['ATP', 'HEM', 'aspirin']) |
 | `enable_name_resolution` | boolean | No | Resolve ligand names to chem_comp IDs via RCSB search, including an ID-shaped name RCSB does not have, such as "urea" (default: false; the interactive flow uses `search_ligands` plus a user choice instead) |
 | `formats` | object | No | File formats: `{"protein": "pdb"\|"cif", "ligand": "sdf"\|"mol"}` |
-| `save_dir` | string | No | Directory to save files (default: "./data") |
+| `save_dir` | string | Yes | Directory to save files: absolute, inside one work folder (see [Paths](#paths)) |
 
 **Request Example:**
 ```json
@@ -116,7 +130,7 @@ Downloads protein structures and ligand molecules from RCSB PDB.
         "protein": "pdb",
         "ligand": "sdf"
       },
-      "save_dir": "/data/jobs/job_001/raw"
+      "save_dir": "/app/orchestrator_output/job_001/raw"
     }
   }
 }
@@ -128,10 +142,10 @@ Downloads protein structures and ligand molecules from RCSB PDB.
   "jsonrpc": "2.0",
   "id": "job_001_step_1",
   "result": {
-    "protein_path": "/data/jobs/job_001/raw/1ABC.pdb",
+    "protein_path": "/app/orchestrator_output/job_001/raw/1ABC.pdb",
     "ligand_paths": [
-      "/data/jobs/job_001/raw/ATP.sdf",
-      "/data/jobs/job_001/raw/HEM.sdf"
+      "/app/orchestrator_output/job_001/raw/ATP.sdf",
+      "/app/orchestrator_output/job_001/raw/HEM.sdf"
     ],
     "sources": {
       "protein": "https://files.rcsb.org/download/1ABC.pdb",
@@ -251,7 +265,7 @@ ligand, never a prepared entry with a default in place of the answer.
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `ligand_paths` | array | Yes | List of paths to ligand files (SDF, MOL, MOL2, or an already-prepared PDBQT, used as-is with `"conversion_method": "provided"`) |
-| `output_dir` | string | No | Directory to save prepared ligands (default: "./data/prepared") |
+| `output_dir` | string | Yes | Directory to save prepared ligands, in the same work folder as `ligand_paths` (see [Paths](#paths)) |
 | `ph` | number | No | pH for protonation state (default: 7.4). Applied by **dimorphite-dl**: it selects each ionisable group's protonation state, so the molecule that gets docked depends on this value — ibuprofen's carboxylic acid is neutral at pH 2.0 and an anion at pH 7.4. Ignored when `add_hydrogens` is false, and the result then reports `ph_applied: false` with a warning |
 | `add_hydrogens` | boolean | No | Add explicit hydrogens (default: true). False also suppresses the pH step, since there is nothing to protonate |
 | `generate_3d` | boolean | No | Generate 3D coordinates if missing (default: true) |
@@ -267,10 +281,10 @@ ligand, never a prepared entry with a default in place of the answer.
     "name": "prepare_ligands",
     "arguments": {
       "ligand_paths": [
-        "/data/jobs/job_001/raw/ATP.sdf",
-        "/data/jobs/job_001/raw/HEM.sdf"
+        "/app/orchestrator_output/job_001/raw/ATP.sdf",
+        "/app/orchestrator_output/job_001/raw/HEM.sdf"
       ],
-      "output_dir": "/data/jobs/job_001/prepared",
+      "output_dir": "/app/orchestrator_output/job_001/prepared",
       "ph": 7.4,
       "add_hydrogens": true,
       "optimize": true
@@ -288,9 +302,9 @@ ligand, never a prepared entry with a default in place of the answer.
     "prepared_ligands": [
       {
         "id": "ATP",
-        "input_path": "/data/jobs/job_001/raw/ATP.sdf",
-        "pdb_path": "/data/jobs/job_001/prepared/ATP_prepared.pdb",
-        "pdbqt_path": "/data/jobs/job_001/prepared/ATP.pdbqt",
+        "input_path": "/app/orchestrator_output/job_001/raw/ATP.sdf",
+        "pdb_path": "/app/orchestrator_output/job_001/prepared/ATP_prepared.pdb",
+        "pdbqt_path": "/app/orchestrator_output/job_001/prepared/ATP.pdbqt",
         "checksum": "a1b2c3d4e5f6...",
         "rotatable_bonds": 8,
         "conversion_method": "meeko",
@@ -314,9 +328,9 @@ ligand, never a prepared entry with a default in place of the answer.
       },
       {
         "id": "HEM",
-        "input_path": "/data/jobs/job_001/raw/HEM.sdf",
-        "pdb_path": "/data/jobs/job_001/prepared/HEM_prepared.pdb",
-        "pdbqt_path": "/data/jobs/job_001/prepared/HEM.pdbqt",
+        "input_path": "/app/orchestrator_output/job_001/raw/HEM.sdf",
+        "pdb_path": "/app/orchestrator_output/job_001/prepared/HEM_prepared.pdb",
+        "pdbqt_path": "/app/orchestrator_output/job_001/prepared/HEM.pdbqt",
         "checksum": "g7h8i9j0k1l2...",
         "rotatable_bonds": 8,
         "conversion_method": "meeko",
@@ -370,7 +384,7 @@ none succeeded. `rotatable_bonds` is `null`, never 0, when the written PDBQT car
     "prepared_ligands": [
       {
         "id": "ATP",
-        "pdbqt_path": "/data/jobs/job_001/prepared/ATP.pdbqt",
+        "pdbqt_path": "/app/orchestrator_output/job_001/prepared/ATP.pdbqt",
         "rotatable_bonds": 8
       }
     ],
@@ -379,7 +393,7 @@ none succeeded. `rotatable_bonds` is `null`, never 0, when the written PDBQT car
     "failed": 1,
     "errors": [
       {
-        "ligand": "/data/jobs/job_001/raw/INVALID.sdf",
+        "ligand": "/app/orchestrator_output/job_001/raw/INVALID.sdf",
         "error": "Failed to read molecule from /data/jobs/job_001/raw/INVALID.sdf",
         "tool": "rdkit"
       }
@@ -440,14 +454,14 @@ unconverted file `run_docking` wrote.
       "pose_results": [
         {
           "ligand_id": "ATP",
-          "output_path": "/data/jobs/job_001/docking_results/ATP_out.pdbqt",
+          "output_path": "/app/orchestrator_output/job_001/docking_results/ATP_out.pdbqt",
           "modes": [
             {"mode": 1, "affinity": -8.5, "rmsd_lb": 0.0, "rmsd_ub": 0.0},
             {"mode": 2, "affinity": -7.9, "rmsd_lb": 1.8, "rmsd_ub": 2.6}
           ]
         }
       ],
-      "output_dir": "/data/jobs/job_001/visualization"
+      "output_dir": "/app/orchestrator_output/job_001/visualization"
     }
   }
 }
@@ -464,9 +478,9 @@ unconverted file `run_docking` wrote.
         "ligand_id": "ATP",
         "num_poses": 2,
         "conversion_method": "meeko",
-        "sdf_path": "/data/jobs/job_001/visualization/ATP_poses.sdf",
-        "pdb_path": "/data/jobs/job_001/visualization/ATP_poses.pdb",
-        "mol2_path": "/data/jobs/job_001/visualization/ATP_poses.mol2"
+        "sdf_path": "/app/orchestrator_output/job_001/visualization/ATP_poses.sdf",
+        "pdb_path": "/app/orchestrator_output/job_001/visualization/ATP_poses.pdb",
+        "mol2_path": "/app/orchestrator_output/job_001/visualization/ATP_poses.mol2"
       }
     ],
     "errors": [],
@@ -539,8 +553,8 @@ mistyped as the acceptor `NA`.
   "params": {
     "name": "prepare_proteins",
     "arguments": {
-      "protein_paths": ["/data/jobs/job_001/raw/6lu7.pdb"],
-      "output_dir": "/data/jobs/job_001/prepared",
+      "protein_paths": ["/app/orchestrator_output/job_001/raw/6lu7.pdb"],
+      "output_dir": "/app/orchestrator_output/job_001/prepared",
       "ph": 7.4,
       "remove_waters": true,
       "remove_heteroatoms": false,
@@ -559,9 +573,9 @@ mistyped as the acceptor `NA`.
     "prepared_proteins": [
       {
         "id": "6lu7",
-        "input_path": "/data/jobs/job_001/raw/6lu7.pdb",
-        "pdb_path": "/data/jobs/job_001/prepared/6lu7_prepared.pdb",
-        "pdbqt_path": "/data/jobs/job_001/prepared/6lu7.pdbqt",
+        "input_path": "/app/orchestrator_output/job_001/raw/6lu7.pdb",
+        "pdb_path": "/app/orchestrator_output/job_001/prepared/6lu7_prepared.pdb",
+        "pdbqt_path": "/app/orchestrator_output/job_001/prepared/6lu7.pdbqt",
         "initial_atoms": 2500,
         "final_atoms": 2918,
         "atoms_removed": 113,
@@ -658,12 +672,12 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
   "params": {
     "name": "run_docking",
     "arguments": {
-      "receptor_path": "/data/jobs/job_001/prepared/6lu7.pdbqt",
+      "receptor_path": "/app/orchestrator_output/job_001/prepared/6lu7.pdbqt",
       "ligand_paths": [
-        "/data/jobs/job_001/prepared/ATP.pdbqt",
-        "/data/jobs/job_001/prepared/HEM.pdbqt"
+        "/app/orchestrator_output/job_001/prepared/ATP.pdbqt",
+        "/app/orchestrator_output/job_001/prepared/HEM.pdbqt"
       ],
-      "output_dir": "/data/jobs/job_001/docking",
+      "output_dir": "/app/orchestrator_output/job_001/docking",
       "center": [10.5, 20.3, -5.2],
       "box_size": [25.0, 30.0, 35.0],
       "docking_algorithm": "moldina",
@@ -690,23 +704,23 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
     "co_dock": false,
     "workers": 1,
     "skipped": 0,
-    "receptor": "/data/jobs/job_001/prepared/6lu7.pdbqt",
+    "receptor": "/app/orchestrator_output/job_001/prepared/6lu7.pdbqt",
     "total": 2,
     "successful": 2,
     "failed": 0,
     "errors": [],
     "failed_ligands": [],
-    "config_file": "/data/jobs/job_001/docking/center_3f9c0a1b2c4d.txt",
-    "parameters_file": "/data/jobs/job_001/docking/parameters_3f9c0a1b2c4d.txt",
-    "progress_file": "/data/jobs/job_001/docking/docking_progress_3f9c0a1b2c4d.json",
-    "output_dir": "/data/jobs/job_001/docking",
+    "config_file": "/app/orchestrator_output/job_001/docking/center_3f9c0a1b2c4d.txt",
+    "parameters_file": "/app/orchestrator_output/job_001/docking/parameters_3f9c0a1b2c4d.txt",
+    "progress_file": "/app/orchestrator_output/job_001/docking/docking_progress_3f9c0a1b2c4d.json",
+    "output_dir": "/app/orchestrator_output/job_001/docking",
     "results": [
       {
         "ligand_id": "ATP",
-        "ligand_path": "/data/jobs/job_001/prepared/ATP.pdbqt",
+        "ligand_path": "/app/orchestrator_output/job_001/prepared/ATP.pdbqt",
         "co_dock": false,
         "affinity_scope": "ligand",
-        "output_path": "/data/jobs/job_001/docking/ATP_out.pdbqt",
+        "output_path": "/app/orchestrator_output/job_001/docking/ATP_out.pdbqt",
         "log_path": null,
         "best_affinity": -8.5,
         "num_modes_found": 2,
@@ -728,10 +742,10 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
       },
       {
         "ligand_id": "HEM",
-        "ligand_path": "/data/jobs/job_001/prepared/HEM.pdbqt",
+        "ligand_path": "/app/orchestrator_output/job_001/prepared/HEM.pdbqt",
         "co_dock": false,
         "affinity_scope": "ligand",
-        "output_path": "/data/jobs/job_001/docking/HEM_out.pdbqt",
+        "output_path": "/app/orchestrator_output/job_001/docking/HEM_out.pdbqt",
         "log_path": null,
         "best_affinity": -7.2,
         "num_modes_found": 1,
@@ -814,7 +828,7 @@ The codes `common/mcp_base.py` returns, with the HTTP status of each; the contra
 | -32700 | Parse error | 400 | The body isn't valid JSON |
 | -32600 | Invalid Request | 400 | The body is a JSON array or value rather than an object, `jsonrpc` isn't `"2.0"`, or `method` is missing or not a string |
 | -32601 | Method not found / Tool not found | 404, 200 | An unknown method (404), or an unknown Tool name (200) |
-| -32602 | Invalid params | 200 | `params` or `arguments` not an object, no Tool `name`, a missing required argument, or unknown argument names (all named in the message) |
+| -32602 | Invalid params | 200 | `params` or `arguments` not an object, no Tool `name`, a missing required argument, unknown argument names, or a path argument outside the call's one work folder (all named in the message) |
 | -32603 | Internal error | 500 | An unexpected server error; the message is `Internal error (ref <8 hex>)` and the detail stays in the service log under that ref |
 | -32000 | Tool execution failed | 200 | The Tool refused (a `ValueError` or `MCPToolError`, for example an invalid PDB ID): the message carries the reason. Any other exception: `Tool execution failed: internal error (ref <8 hex>)`, with the exception and its traceback in the service log under that ref |
 | -32003 | Timeout | 200 | The Tool ran past `MAX_JOB_RUNTIME_SECONDS`; a Tool with a stop hook (`run_docking`) is asked to stop |
@@ -837,7 +851,7 @@ tools = HttpToolServices(settings.urls, settings.secret)
 result = tools.call("rcsb_downloader", "download_structures", {
     "protein_id": "1ABC",
     "ligand_ids": ["ATP"],
-    "save_dir": "./data/test",
+    "save_dir": "/app/orchestrator_output/my_work/downloads",
 })
 
 print(f"Downloaded protein: {result['protein_path']}")

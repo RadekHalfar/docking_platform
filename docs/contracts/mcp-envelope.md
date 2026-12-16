@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.1.0 |
+| Version | 1.2.0 |
 | Status | active |
 | Producer (owner) | `common/mcp_base` (`MCPServer`), in all four Tool services |
 | Consumers | the orchestrator, the CLI and the GUI through the tool-call port's HTTP adapter (`common/mcp_client.HttpToolServices`); `benchmark_docking.py` and the redocking tools through `common/mcp_client.call_mcp_tool`; any MCP client |
@@ -42,8 +42,14 @@ there and every argument name is one the Tool declares.
   (`MCP_SERVER_THREADS`, default 8) and queues the rest.
 - Idempotency and retries: `tools/list` is safe to repeat; whether a `tool_call` is depends on
   the Tool (its service's contract says).
-- Size and rate limits: a Tool runs at most `MAX_JOB_RUNTIME_SECONDS` (default 3600 s) before
-  the reply is `-32003`; the caller sets its own HTTP timeout per call.
+- Size and rate limits: a request body may be at most `MCP_MAX_REQUEST_BODY_BYTES` (default
+  8 MiB, 8388608 bytes); waitress answers a larger one with HTTP 413 and a plain-text body, without
+  reading it, before any check above (so without the secret too). A Tool runs at most
+  `MAX_JOB_RUNTIME_SECONDS` (default 3600 s) before the reply is `-32003`; the caller sets its own
+  HTTP timeout per call.
+- Paths: a Tool's path arguments are confined to one work folder, a first-level folder under the
+  service's path roots (`MCP_PATH_ROOTS`; [security](../security.md), "Path confinement"); the
+  refusal is -32602, checked after the argument names and before the Tool runs.
 - Time, ids and units: `id` is the caller's (string or number) and comes back unchanged; it is
   null when the server answers before reading it (`-32004`, `-32700`, `-32603`, and `-32600` for
   a body that is not an object).
@@ -56,7 +62,7 @@ there and every argument name is one the Tool declares.
 | -32700 | Parse error | 400 | The body isn't valid JSON |
 | -32600 | Invalid Request | 400 | The body is a JSON array or value rather than an object, `jsonrpc` isn't `"2.0"`, or `method` is missing or not a string |
 | -32601 | Method not found / Tool not found | 404, 200 | An unknown method (404), or an unknown Tool name (200) |
-| -32602 | Invalid params | 200 | `params` or `arguments` not an object, no Tool `name`, a missing required argument, or unknown argument names (all named in the message) |
+| -32602 | Invalid params | 200 | `params` or `arguments` not an object, no Tool `name`, a missing required argument, unknown argument names, or a path argument outside the call's one work folder (all named in the message) |
 | -32603 | Internal error | 500 | An unexpected server error; the message is `Internal error (ref <8 hex>)` and the detail stays in the service log under that ref |
 | -32000 | Tool execution failed | 200 | The Tool refused (a `ValueError` or `MCPToolError`, for example an invalid PDB ID): the message carries the reason. Any other exception: `Tool execution failed: internal error (ref <8 hex>)`, with the exception and its traceback in the service log under that ref |
 | -32003 | Timeout | 200 | The Tool ran past `MAX_JOB_RUNTIME_SECONDS`; a Tool with a stop hook (`run_docking`) is asked to stop |
@@ -90,5 +96,6 @@ secret authenticates the caller as part of this installation; it does not tell c
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.2.0 | 2026-12-17 | A request body larger than `MCP_MAX_REQUEST_BODY_BYTES` (8 MiB) is answered 413 unread; a path argument outside the call's one work folder is -32602 (no documented client is affected: each sends absolute paths inside one Job or work folder) | — |
 | 1.1.0 | 2026-12-16 | The Host rule: a request whose `Host` names no allowed host is refused with 400 and -32600 before any other check, on `/health` too (no documented client is affected: each reaches a service as `localhost:<port>` or by its Compose name). The -32603 reply and the -32000 reply to an unexpected exception carry `internal error (ref <8 hex>)` in place of the exception text; a refusal (`ValueError`, `MCPToolError`) keeps its message | — |
 | 1.0.0 | 2026-12-14 | Initial version, describing the envelope as the services answer it: `tools/list`, `tool_call`, the Bearer shared secret on every `/mcp` request (Stage 13), `/health` open, the request rules and the error table | — |

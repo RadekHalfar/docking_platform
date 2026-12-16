@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.1.0 |
+| Version | 1.2.0 |
 | Status | active |
 | Producer (owner) | `services/ligand_preparer` |
 | Consumers | `services/llm_orchestrator`, the Results and Comparison views, the pose viewer, the saved-bundle writer, the redocking validation tier (`tools/redocking_run.py`) |
@@ -25,7 +25,7 @@ and their results. The JSON-RPC envelope around them, with the error codes, is
 ## Operations or messages
 | Name | Direction | Request / payload | Response | Errors |
 |---|---|---|---|---|
-| `prepare_ligands` | orchestrator → ligand-preparer | `ligand_paths` (array, required), `output_dir` (string, `./data/prepared`), `ph` (number, 7.4), `add_hydrogens` (bool, true), `generate_3d` (bool, true), `optimize` (bool, true) | the batch object below | per-ligand failures are listed in `errors`; transport errors follow the envelope's JSON-RPC codes |
+| `prepare_ligands` | orchestrator → ligand-preparer | `ligand_paths` (array, required), `output_dir` (string, required), `ph` (number, 7.4), `add_hydrogens` (bool, true), `generate_3d` (bool, true), `optimize` (bool, true) | the batch object below | per-ligand failures are listed in `errors`; transport errors follow the envelope's JSON-RPC codes |
 | `convert_docked_poses` | orchestrator → ligand-preparer | `pose_results` (array, required), `output_dir` (string, required), `formats` (array of `sdf`/`pdb`/`mol2`) | `{status, converted, errors}`; each `converted` entry is `{ligand_id, num_poses, conversion_method, <format>_path...}`, one `<format>_path` per requested format that was written | a pose file that could not be read is listed in `errors` with its `ligand_id`; `status` is `ok`, `partial` (some poses lost) or `failed` (none converted) |
 
 ### Batch result
@@ -134,8 +134,9 @@ engine accepts. No field is a success-shaped default: what was *asked for* lives
 The tool reads the structure files it is given and writes under `output_dir`, both on the
 shared output volume, which is mounted at a different path per container
 (`common/path_utils` maps between them). It holds no credentials and makes no outbound
-calls. Path confinement of `output_dir` is Stage 17's; authentication of the caller is the
-envelope's, from Stage 13.
+calls. The caller is authenticated by the envelope's shared secret ([mcp-envelope](mcp-envelope.md)).
+`ligand_paths`, `output_dir` and each `pose_results[].output_path` are confined: Each path argument must be absolute and lie, with symbolic links followed and `..` collapsed, in one work folder (a first-level folder under the service's path roots: `/app/orchestrator_output`, `/app/demo_output`, `/app/cache/validation`, or `MCP_PATH_ROOTS`), the same one for every path of the call; otherwise the call is answered -32602 naming the argument before the Tool runs, and nothing is written ([security](../security.md), "Path confinement"). A
+ligand's file name is its id percent-encoded outside `[A-Za-z0-9._-]`.
 
 ## Compatibility policy
 - Additive change (new optional field, new operation): minor version; consumers keep working.
@@ -162,6 +163,7 @@ envelope's, from Stage 13.
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.2.0 | 2026-12-17 | `prepare_ligands.output_dir` is required (its relative default could only be refused); both Tools' paths are confined to one work folder (-32602 otherwise); a ligand id is percent-encoded outside `[A-Za-z0-9._-]` in file names | — |
 | 1.1.0 | 2026-12-14 | Additive: the schema gains `convert_docked_poses` (result and arguments) and both Tools' arguments; `note` and the multi-molecule fields are declared; `tools/list` declares each result's fields in its `returns` map | — |
 | 1.0.0 | 2026-12-02 | Initial version. Adds `charges`, `ph_applied`, `ph_method`, `repairs`, `preparation_version`, `warnings`, `fallback_reason` and `tool_versions`; `rotatable_bonds` may be `null`; `conversion_method` is one of `meeko`, `openbabel`, `provided`; `status` gains `partial`; error entries gain `tool` | — |
 

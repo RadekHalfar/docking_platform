@@ -218,7 +218,9 @@
     "download_structures_request": {
       "type": "object",
       "description": "The Tool's `arguments`; the envelope refuses any other name (-32602).",
-      "required": [],
+      "required": [
+        "save_dir"
+      ],
       "properties": {
         "protein_id": {
           "type": "string",
@@ -251,7 +253,8 @@
           }
         },
         "save_dir": {
-          "type": "string"
+          "type": "string",
+          "description": "Absolute, inside one work folder under the service's path roots (-32602 otherwise)."
         }
       },
       "additionalProperties": false

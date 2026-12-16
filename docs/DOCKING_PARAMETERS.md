@@ -28,7 +28,7 @@ Complete overview of all parameters used in the molecular docking workflow acros
 | `ligand_ids` | array | No | `[]` | List of ligand identifiers or names (e.g., `['ATP', 'HEM']`) |
 | `enable_name_resolution` | boolean | No | `false` | Resolve ligand names to chem_comp IDs via RCSB search |
 | `formats` | object | No | `{'protein': 'pdb', 'ligand': 'sdf'}` | File formats for download |
-| `save_dir` | string | No | `"./data"` | Directory to save downloaded files |
+| `save_dir` | string | **Yes** | - | Directory to save downloaded files (absolute, inside one work folder) |
 
 ### Format Options
 
@@ -51,7 +51,7 @@ Complete overview of all parameters used in the molecular docking workflow acros
     "protein": "pdb",
     "ligand": "sdf"
   },
-  "save_dir": "/data/downloads"
+  "save_dir": "/app/orchestrator_output/job_001/downloads"
 }
 ```
 
@@ -73,7 +73,7 @@ Complete overview of all parameters used in the molecular docking workflow acros
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `ligand_paths` | array | **Yes** | - | List of paths to ligand files (SDF, MOL, MOL2, or an already-prepared PDBQT, used as-is — see [LIGAND_PREPARATION.md](LIGAND_PREPARATION.md#already-prepared-pdbqt-ligands)) |
-| `output_dir` | string | No | `"./data/prepared"` | Directory to save prepared PDBQT files |
+| `output_dir` | string | **Yes** | - | Directory to save prepared PDBQT files (absolute, in the same work folder as `ligand_paths`) |
 | `ph` | number | No | `7.4` | pH for protonation state (physiological pH) |
 | `add_hydrogens` | boolean | No | `true` | Add explicit hydrogen atoms |
 | `generate_3d` | boolean | No | `true` | Generate 3D coordinates if missing |
@@ -124,10 +124,10 @@ Complete overview of all parameters used in the molecular docking workflow acros
 ```json
 {
   "ligand_paths": [
-    "/data/downloads/ATP.sdf",
-    "/data/downloads/HEM.sdf"
+    "/app/orchestrator_output/job_001/downloads/ATP.sdf",
+    "/app/orchestrator_output/job_001/downloads/HEM.sdf"
   ],
-  "output_dir": "/data/prepared",
+  "output_dir": "/app/orchestrator_output/job_001/prepared",
   "ph": 7.4,
   "add_hydrogens": true,
   "generate_3d": true,
@@ -200,8 +200,8 @@ needs; keeping a cofactor would need a Meeko residue template for it.
 
 ```json
 {
-  "protein_paths": ["/data/downloads/6lu7.pdb"],
-  "output_dir": "/data/prepared",
+  "protein_paths": ["/app/orchestrator_output/job_001/downloads/6lu7.pdb"],
+  "output_dir": "/app/orchestrator_output/job_001/prepared",
   "ph": 7.4,
   "add_hydrogens": true,
   "remove_waters": true,
@@ -395,12 +395,12 @@ needs; keeping a cofactor would need a Meeko residue template for it.
 
 ```json
 {
-  "receptor_path": "/data/prepared/6lu7.pdbqt",
+  "receptor_path": "/app/orchestrator_output/job_001/prepared/6lu7.pdbqt",
   "ligand_paths": [
-    "/data/prepared/ATP.pdbqt",
-    "/data/prepared/HEM.pdbqt"
+    "/app/orchestrator_output/job_001/prepared/ATP.pdbqt",
+    "/app/orchestrator_output/job_001/prepared/HEM.pdbqt"
   ],
-  "output_dir": "/data/docking_results",
+  "output_dir": "/app/orchestrator_output/job_001/docking_results",
   "center": [10.5, 20.3, -5.2],
   "box_size": [25.0, 30.0, 35.0],
   "cpu": 1,
@@ -472,14 +472,14 @@ directly and offers as PDBQT/PDB/SDF/MOL2 downloads (see
   "pose_results": [
     {
       "ligand_id": "ATP",
-      "output_path": "/data/docking_results/ATP_out.pdbqt",
+      "output_path": "/app/orchestrator_output/job_001/docking_results/ATP_out.pdbqt",
       "modes": [
         {"mode": 1, "affinity": -8.5, "rmsd_lb": 0.0, "rmsd_ub": 0.0},
         {"mode": 2, "affinity": -7.2, "rmsd_lb": 1.9, "rmsd_ub": 2.7}
       ]
     }
   ],
-  "output_dir": "/data/visualization"
+  "output_dir": "/app/orchestrator_output/job_001/visualization"
 }
 ```
 

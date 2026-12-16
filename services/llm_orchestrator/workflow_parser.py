@@ -77,7 +77,7 @@ class WorkflowParser:
     """Validates and enriches parsed workflow data."""
     
     def __init__(self, state_manager: Optional[Any] = None):
-        self.parsed_workflow = None
+        self.parsed_workflow: Optional[Dict[str, Any]] = None
         self.state_manager = state_manager
 
     def set_state_manager(self, state_manager: Optional[Any]) -> None:

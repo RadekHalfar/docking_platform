@@ -374,7 +374,7 @@ def prepare_protein(context: StepContext) -> Mapping[str, Any]:
     )
     proteins = result.get("prepared_proteins", [])
     if not (proteins and proteins[0].get("pdbqt_path")):
-        reasons = [e.get("error") for e in result.get("errors", []) if isinstance(e, dict) and e.get("error")]
+        reasons = [str(e["error"]) for e in result.get("errors", []) if isinstance(e, dict) and e.get("error")]
         message = "Protein preparation returned no prepared receptor"
         raise StepIncomplete(f"{message}: {'; '.join(reasons)}" if reasons else message, result)
 

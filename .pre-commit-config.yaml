@@ -29,3 +29,19 @@ repos:
         additional_dependencies: [import-linter==2.15]
         pass_filenames: false
         types: [python]
+
+      # Types over [tool.mypy] files (common/, services/llm_orchestrator/), blocking. The hook's
+      # environment holds mypy, the stubs and pydantic (pins from requirements/); the CI `types`
+      # job runs mypy with the whole requirements.txt installed.
+      - id: mypy
+        name: types (mypy)
+        entry: mypy
+        language: python
+        language_version: python3.12
+        additional_dependencies:
+          - mypy==2.4.1
+          - types-requests==2.33.0.20261030
+          - types-PyYAML==6.0.12.20261122
+          - pydantic==2.14.3
+        pass_filenames: false
+        types: [python]

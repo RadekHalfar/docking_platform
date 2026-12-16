@@ -234,7 +234,14 @@ EC3 is a new exception from an in-process call, not a file or wire change.
 - Known differences, not pinned by any check: a run stopped before Step 2 no longer leaves an empty
   `prepared/`; at `VERBOSITY_NORMAL` the logger's per-Step "✅" line is the Step's summary.
 - Full host suite run before the commit: everything green except EC6's three config checks (slice 5).
-- Current slice: 5 (types). Next action: run mypy 2.4.1 in a container to list the 18 errors.
+- Slice 5 done: after slice 3, mypy (container, full `requirements.txt`) counted 8 errors, not
+  18 (the rewrite removed the rest): `parsed_workflow` untyped (4), two `var-annotated`, the
+  protein row's `reasons`, and `MCPTool.to_definition` passing dumps where the model takes
+  `MCPToolParameter`s (now the instances: same pydantic class, same `tools/list` output).
+  pre-commit's `mypy` hook runs on Python 3.12 (`language_version`; pre-commit's default here is
+  3.10) with mypy, the two stub packages and pydantic pinned as in `requirements/`.
+- Current slice: 6 (`real_workflow_runs`, docs). Next action: the script under `tests/` beside
+  `real_workflow_job.py`.
 
 ## Close report
 

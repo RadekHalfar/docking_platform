@@ -2,7 +2,7 @@
 # pytest is configured in pytest.ini, ruff in ruff.toml, coverage in .coveragerc.
 
 [tool.mypy]
-# Reporting only until Stage 15, when the CI `types` job becomes blocking (plan, Part 3).
+# Blocking: the pre-commit `mypy` hook and the CI `types` job fail on any error.
 files = ["common", "services/llm_orchestrator"]
 python_version = "3.12"
 ignore_missing_imports = true
@@ -10,9 +10,8 @@ cache_dir = ".mypy_cache"
 
 [tool.stage-baselines]
 # mypy 2.4.1 errors on the files above, counted as the CI `types` job counts them: with the
-# full `requirements.txt` installed (stubs included). A container without those stubs counts
-# one fewer. Lower it when the count drops; it is the starting point for Stage 15.
-mypy_errors = 18
+# full `requirements.txt` installed (stubs included). Zero, and kept there: mypy is blocking.
+mypy_errors = 0
 
 [tool.mutmut]
 # mutmut 3 needs fork(), so it runs in a container: tools/mutate.sh <file>... replaces

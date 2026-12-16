@@ -31,21 +31,17 @@ jobs:
       - run: pip install --require-hashes -r requirements.txt
       - run: pre-commit run --all-files
 
-  # mypy on common/ and services/llm_orchestrator/ (pyproject.toml). Reporting only until Stage 15:
-  # it prints the count next to the recorded baseline and never fails the run.
+  # mypy on common/ and services/llm_orchestrator/ (pyproject.toml): any error fails the run.
   types:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install --require-hashes -r requirements.txt
-      - name: mypy (reporting)
-        run: |
-          mypy | tail -1 || true
-          echo "baseline: $(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["tool"]["stage-baselines"]["mypy_errors"])') errors"
+      - name: mypy
+        run: mypy
 
   # The ruff baseline and the import-linter exceptions may only shrink.
   ratchet:

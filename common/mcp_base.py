@@ -80,7 +80,7 @@ class MCPTool:
         return MCPToolDefinition(
             name=self.name,
             description=self.description,
-            parameters=[p.model_dump() for p in self.parameters],
+            parameters=list(self.parameters),
             returns=self.returns
         )
     

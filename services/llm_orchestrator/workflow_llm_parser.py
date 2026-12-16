@@ -391,7 +391,7 @@ def generate_llm_follow_up_question(
     Falls back to a deterministic question if the LLM call fails or gives no text.
     """
     issue = parser_obj.get_parameter_issue(current_param)
-    current_workflow = parser_obj.parsed_workflow or {"services": [], "parameters": {}, "missing_required": []}
+    current_workflow: Dict[str, Any] = parser_obj.parsed_workflow or {"services": [], "parameters": {}, "missing_required": []}
 
     prompt = (
         f"Target parameter: {current_param}\n"
@@ -431,7 +431,7 @@ def extract_updates_with_llm(
 
     Returns an empty dict when the LLM call fails or produces no usable value.
     """
-    workflow = parser_obj.parsed_workflow or {"services": [], "parameters": {}, "missing_required": []}
+    workflow: Dict[str, Any] = parser_obj.parsed_workflow or {"services": [], "parameters": {}, "missing_required": []}
 
     prompt = (
         "Task: read one user reply and convert it into workflow parameter updates.\n\n"

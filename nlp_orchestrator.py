@@ -102,9 +102,6 @@ NO_LLM_MESSAGE = (
     "    then --llm-provider ollama --llm-model gemma3:4b (the model downloads on first use)\n"
     "The GUI (http://localhost:3000) runs docking from its forms without an LLM."
 )
-# How a key reaches the CLI: the deprecated flag's help and warning say so.
-LLM_KEY_HINT = "Export the key as LLM_API_KEY instead (.env sets it under Docker Compose)."
-
 # Printed when a provider is set but no model (LLM_MODEL defaults to
 # empty); the GUI's Apply refuses the same.
 NO_MODEL_MESSAGE = (
@@ -1148,12 +1145,9 @@ Examples:
   # List old jobs older than 30 days (dry run -- add --yes to actually delete)
   python nlp_orchestrator.py cleanup-jobs --older-than-days 30
 
-An LLM provider's API key goes in the LLM_API_KEY environment variable (.env sets it
-under Docker Compose), not on the command line, where other users can read it in the
-process list.
+An LLM provider's API key goes in LLM_API_KEY (.env under Docker Compose), never on the command line.
 """
     )
-    
     parser.add_argument(
         "command",
         nargs="?",
@@ -1181,8 +1175,7 @@ process list.
     )
     parser.add_argument(
         "--llm-api-key",
-        default=None,
-        help=f"Deprecated: other users can read it in the process list. {LLM_KEY_HINT}"
+        help="Deprecated: other users can read it in the process list. Export the key as LLM_API_KEY instead."
     )
     parser.add_argument(
         "--llm-base-url",
@@ -1196,19 +1189,16 @@ process list.
     )
     parser.add_argument(
         "--protein-file",
-        default=None,
         help="Path to a local protein .pdb/.cif/.mmcif file to use instead of downloading from RCSB"
     )
     parser.add_argument(
         "--ligand-files",
         action="append",
-        default=None,
         help="Path to a local ligand file (.sdf/.mol/.mol2/.pdbqt) to use instead of downloading from RCSB. "
              "Repeat the flag for multiple ligands (e.g. --ligand-files a.sdf --ligand-files b.sdf)."
     )
     parser.add_argument(
         "--ligand-folder",
-        default=None,
         help="Path to a directory of local ligand files (.sdf/.mol/.mol2/.pdbqt, scanned recursively) "
              "to dock against, instead of --ligand-files or ligand IDs in the command."
     )
@@ -1239,12 +1229,12 @@ process list.
         default=os.getenv("CLARIFICATION_MODE", CLARIFICATION_MODE_HYBRID),
         help="Missing-parameter clarification mode: 'hybrid' (default, LLM + deterministic checks) or 'legacy' (deterministic-only)."
     )
-    
+
     args = parser.parse_args()
-    if args.llm_api_key is None:
-        args.llm_api_key = os.getenv("LLM_API_KEY")
+    if args.llm_api_key is not None:
+        print("Warning: --llm-api-key is deprecated. Export the key as LLM_API_KEY instead.", file=sys.stderr)
     else:
-        print(f"Warning: --llm-api-key is deprecated. {LLM_KEY_HINT}", file=sys.stderr)
+        args.llm_api_key = os.getenv("LLM_API_KEY")
 
     # argparse checks --clarification-mode, but not a default taken from
     # the environment: an unknown value would silently become hybrid.
@@ -1274,8 +1264,7 @@ process list.
     
     if args.debug:
         configure_cli_logging(debug=True)
-    
-    # Initialize components
+
     llm_client = None
     if is_llm_configured(args.llm_provider):
         llm_client = create_llm_client(

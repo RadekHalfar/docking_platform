@@ -277,6 +277,16 @@ sides of the changed rule as X1 did.
   - `docs/security.md` closes SEC-01/03/07/09/10 with their commits.
   - `mcp-envelope.md` goes to 1.1.0 (still v1): the Host rule row, Security, changelog.
     `API.md` gains the Host rule and the same error row.
+- Full host suite on 2026-12-16 found two regressions this stage caused, both fixed:
+  - Stage 6b's frozen checks call a service's `main()` in process and expect `ConfigError`. Slice
+    1's `load_server_config` turned it into `SystemExit(2)`, and Stage 17's frozen checks expect
+    `ConfigError` too. Fix: `load_server_config` raises `StartupConfigError(ConfigError,
+    SystemExit)`. Caught, it is the `ConfigError`; uncaught, Python prints its `code` (one line:
+    the service and the error) and exits 1, with no traceback.
+  - Stage 10's CLI cap (1,760 lines) was crossed by the deprecation code. Fix: four redundant
+    `default=None` lines and one empty comment removed, and the hint inlined.
+- GLOSSARY: **Allowed host**, **Tool refusal**. The `.scratch` security issue (06) records the
+  five closed SEC rows.
 - Current slice: 7 (docker tier on a stage tag).
 
 ## Close report

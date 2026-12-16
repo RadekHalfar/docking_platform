@@ -19,3 +19,8 @@ Source: `docs/reviews/R0-baseline-2026-12-01.md` · 12 findings (9 low, 3 medium
 | SEC-11 | low | Supply chain: base images and `ollama/ollama:latest` not pinned by digest; `requirements.txt` uses `>=` only, no lock; actions pinned by tag with no `permissions:`; 3Dmol without version/checksum. | Digests, lock with hashes, SHA-pinned actions, `contents: read` |
 
 ## Comments
+
+- 2026-12-16, Stage 16: SEC-01 (`8ea06f4`, `1764480`), SEC-03 (`96461d7`, `1764480`), SEC-07
+  (`5010e1f`), SEC-09 (`a479f9f`) and SEC-10 (`2a73330`) are closed; `docs/security.md` lists
+  them under Closed. Still open here: SEC-02, SEC-05, SEC-06, SEC-08 and SEC-12 (Stage 17),
+  SEC-11 and R0-93 (Stage 18), SEC-04 (Stage 19).

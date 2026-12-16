@@ -261,6 +261,17 @@ _Avoid_: MCP client (for the port as a whole)
 `MCP_SHARED_SECRET`, at least 32 characters, which every `/mcp` request to a **Tool service**
 carries as `Authorization: Bearer <secret>`; a request without it is refused with -32004.
 
+**Allowed host**:
+A name the GUI and the **Tool services** answer in a request's `Host` header: `localhost`,
+`127.0.0.1`, `::1`, a **Tool service**'s Compose name, and the names in `DOCKING_ALLOWED_HOSTS`.
+Any other host is refused with HTTP 400 (the Host rule), so a web page cannot reach them through
+a rebound DNS name.
+
+**Tool refusal**:
+A **Tool**'s deliberate "no" (`MCPToolError` or `ValueError`), whose message reaches the caller as
+written. Any other failure reaches the caller only as `internal error (ref <8 hex>)`, with the
+detail in the service log under that ref.
+
 **Interchange contract**:
 The written agreement for one thing two separately deployed parts exchange: a page in
 `docs/contracts/`, a JSON Schema and examples in `contracts/`, checked by `tools/check_contracts.py`.

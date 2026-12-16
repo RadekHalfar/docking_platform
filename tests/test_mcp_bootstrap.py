@@ -56,3 +56,22 @@ class TestResolveCacheDir:
 
     def test_cli_value_empty_string_is_respected_not_treated_as_falsy(self):
         assert resolve_cache_dir("") == ""
+
+
+def test_a_bad_value_at_startup_is_a_config_error_that_also_ends_the_process(monkeypatch):
+    """Caught, it is the ConfigError callers expect; uncaught, the interpreter prints its code as
+    one line (the service, the variable) and exits non-zero without a traceback."""
+    import pytest
+
+    from common.config import ConfigError
+    from common.mcp_bootstrap import load_server_config
+
+    monkeypatch.delenv("MCP_SHARED_SECRET", raising=False)
+
+    with pytest.raises(ConfigError) as caught:
+        load_server_config("rcsb_downloader")
+
+    assert isinstance(caught.value, SystemExit)
+    assert caught.value.variable == "MCP_SHARED_SECRET"
+    assert caught.value.code == f"rcsb_downloader: {caught.value}"
+    assert "\n" not in caught.value.code

@@ -7,7 +7,6 @@ services' Dockerfiles pass are honoured by every service the same way.
 """
 import argparse
 import logging
-import sys
 from typing import Optional, Tuple
 
 from common.config import (
@@ -61,16 +60,27 @@ def configure_service_logging(name: str) -> None:
     logging.basicConfig(level=logging.INFO, format=f"[{name}] %(asctime)s - %(levelname)s - %(message)s")
 
 
+class StartupConfigError(ConfigError, SystemExit):
+    """A :class:`ConfigError` met while a service starts. A caller can catch it as a
+    ``ConfigError``; left uncaught it ends the process as ``SystemExit`` does: the interpreter
+    prints its ``code`` (the service and the error, one line, never a secret's value) to stderr
+    and exits with status 1, without a traceback."""
+
+    def __init__(self, service: Optional[str], error: ConfigError):
+        ValueError.__init__(self, *error.args)
+        self.variable, self.value, self.reason = error.variable, error.value, error.reason
+        self.code = f"{service or 'server'}: {error}"
+
+
 def load_server_config(service: Optional[str] = None) -> Tuple[ServerSettings, str]:
     """The checked server settings of *service* (its allowed Host names included; ``None``: the
     loopback names and ``DOCKING_ALLOWED_HOSTS`` only) and the shared secret, read once by a
     service's ``main()`` before it builds anything.
 
-    A bad or missing value stops the service: one stderr line naming the variable (never the
-    secret's value), exit status 2, no traceback.
+    A bad or missing value raises :class:`StartupConfigError`, which stops the service with one
+    stderr line naming the variable.
     """
     try:
         return load_server_settings(service=service), load_shared_secret()
     except ConfigError as exc:
-        print(f"{service or 'server'}: {exc}", file=sys.stderr, flush=True)
-        raise SystemExit(2) from None
+        raise StartupConfigError(service, exc) from None

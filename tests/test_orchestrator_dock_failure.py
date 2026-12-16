@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-import services.llm_orchestrator.orchestrator as orchestrator_module
+import services.llm_orchestrator.step_table as step_table_module
 from services.llm_orchestrator import WorkflowStateManager
 from services.llm_orchestrator.orchestrator import WorkflowOrchestrator
 from tests.tool_doubles import mock_tools
@@ -84,7 +84,7 @@ def test_a_failing_stop_write_does_not_hide_the_dock_error(tmp_path, monkeypatch
     def unwritable(docking_dir, run_id=None):
         raise PermissionError(f"Permission denied: {docking_dir}/STOP_REQUESTED_{run_id}")
 
-    monkeypatch.setattr(orchestrator_module, "request_docking_stop", unwritable)
+    monkeypatch.setattr(step_table_module, "request_docking_stop", unwritable)
 
     def timed_out(service_url, tool_name, arguments, timeout=300):
         raise RuntimeError("MCP call to run_docking timed out")
@@ -102,15 +102,15 @@ def test_a_programming_error_in_the_cleanup_is_not_logged_away(tmp_path, monkeyp
     def broken(docking_dir, run_id=None):
         raise TypeError("unexpected keyword")
 
-    monkeypatch.setattr(orchestrator_module, "request_docking_stop", broken)
+    monkeypatch.setattr(step_table_module, "request_docking_stop", broken)
 
     import pytest
 
     with pytest.raises(TypeError):
-        orchestrator_module._after_failed_dock_call(tmp_path, "run1", None)
+        step_table_module._after_failed_dock_call(tmp_path, "run1", None)
 
 
 def test_an_invalid_run_id_in_the_cleanup_is_logged_not_raised(tmp_path, caplog):
-    orchestrator_module._after_failed_dock_call(tmp_path, "bad/id", None)
+    step_table_module._after_failed_dock_call(tmp_path, "bad/id", None)
 
     assert "Could not write the stop flag of docking run bad/id" in caplog.text

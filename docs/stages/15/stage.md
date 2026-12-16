@@ -223,8 +223,18 @@ EC3 is a new exception from an in-process call, not a file or wire change.
   `orchestrator.py` re-imports them (`noqa: F401`, the frozen tests import them from there);
   `_skipped_ligand_lines` and `_copy_local_inputs` are gone, the RCSB-skip message is built from
   `interpret_step`'s notes.
-- Current slice: 3 (the loop and the five rows). Next action: `StepContext` and the dock row's
-  `before_guard`, driven by characterisation 15 and A7–A9/A15.
+- Slice 3 done, with slice 4 folded in (the check sits at the top of `execute_workflow`, one line,
+  so the loop and the refusal landed together): the five rows' work and the helpers they use
+  (`docking_timeout_seconds`, `_after_failed_dock_call`, `prepared_per_copy`, `dock_summary`) live
+  in `step_table.py`; `orchestrator.py` re-imports the ones tests import from it. The merge is
+  `workflow_results.merge_results`, ordered by the table. `StepContext.results` is a snapshot of
+  this run's results when the Step starts (A9). `tests/test_orchestrator_dock_failure.py` patches
+  `request_docking_stop` in `step_table` now (my unit test, following the code).
+  `execute_workflow` is 87 lines; `orchestrator.py` 399 (was 1017).
+- Known differences, not pinned by any check: a run stopped before Step 2 no longer leaves an empty
+  `prepared/`; at `VERBOSITY_NORMAL` the logger's per-Step "✅" line is the Step's summary.
+- Full host suite run before the commit: everything green except EC6's three config checks (slice 5).
+- Current slice: 5 (types). Next action: run mypy 2.4.1 in a container to list the 18 errors.
 
 ## Close report
 

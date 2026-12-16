@@ -207,6 +207,43 @@ X1 did. R5-19 (the codes' two homes) does not fire: no code changes.
   cap reach it through the Workflow context. Stage 16 made `load_server_config` raise
   `StartupConfigError` (a `ConfigError` carrying `variable`, as A8 expects) and moved named
   refusals to `MCPToolError`. No spec test or public interface is affected; all 444 host checks collect.
+- Slices 1–10 built and committed (2026-12-16/17): `0a4cc50` rule, `25f0ca6` envelope + harness,
+  `9bd4b30` services, `39e743a` body limit, `63af2e7` path mapping + viewer, `4f1bc06` names,
+  `d378fc2` ligand folder, `0d9b4fa` markdown, `e6976bb` scripts, `a1f7f51` docs. Two commits
+  carry a neighbour's lines: `39e743a` holds `load_ligand_folder_roots` (same file as the body
+  limit) and `d378fc2` holds the CLI's `from_container_path` `None` check (same file as the CLI
+  roots).
+- Decisions: a call spanning two work folders names the argument outside the folder most of its
+  paths share (first seen wins a tie), so A1's "second work folder" checks name the odd one out;
+  `null` for a path argument is left to the Tool like an omitted one; the library-level relative
+  defaults (`RCSBDownloader.download_structures`, `LigandPreparer.prepare_ligands`) stay, as
+  in-process callers are not confined, and only the Tools' declarations changed. A Ligand
+  folder's files are refused too when one links outside the roots. `code_span` (fenced past every
+  backtick run) is the third escaping helper beside `escape_markdown` / `plain_text`, for a folder
+  or Session id whose characters must stay literal in the markdown (Stage 7's `ligs_batch7`).
+- Not red first: the unit tests for the box picker's `None` receptor, `ligand_inputs`' empty id
+  and `code_span` were written after their code (the spec checks were red first).
+- My own GUI tests (box picker, sessions) seeded the receptor from `tests/fixtures/`, outside the
+  output base; EC4 makes the GUI refuse that, so `nicegui_harness.picker_receptor()` copies it into
+  a Job folder under `OUTPUT_BASE`.
+- `example_prepare_ligand.py` was rewritten against the v1 result shapes and exits 1 on a failed
+  example (R0-39's half for this script; the issue stays open for `example_complete_workflow.py`'s
+  exit code).
+- 2026-12-17 full host suite (images `s17` built): 22 failed, 7122 passed, 156 skipped. 20 were
+  my unit tests (scan roots, the viewer's Job id, paths outside a work folder, percent-encoded
+  names), fixed in `519fa3c`. Frozen-spec conflicts the design's list missed:
+  - Stage 3 `test_the_handler_still_accepts_no_formats_and_a_subset` patches `register_mcp_tool`
+    with a fixed signature, so a `path_arguments=` keyword on the services' register calls broke
+    it. Resolved in code (`519fa3c`): each server lists its Tools' path arguments in
+    `TOOL_PATH_ARGUMENTS`, which `MCPServer.register_tool` applies; the register calls are as before.
+  - Stage 6b `test_a_ligand_folder_with_one_basename_in_two_subfolders_docks_both` docks
+    `tmp_path/ligands` with output base `tmp_path/out` (`stage6b_support.run_workflow`, the
+    harness orchestrator, no roots). EC6 refuses a folder outside the roots, and A16's own checks
+    need a sibling of the output base refused through the same harness orchestrator, so no harness
+    default passes both. Owner decision needed: `/amend-acceptance 6b` (recommended: the folder
+    under the output base, `tmp_path / "out" / "ligands"`, as 12b's front-ends check did).
+- Next: owner decision on the 6b check; then the full host suite again, GUI, chemistry, receptor
+  and docker tiers on `s17`, redocking validation, mutation, close.
 
 ## Close report
 

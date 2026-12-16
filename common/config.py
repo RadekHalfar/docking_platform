@@ -33,6 +33,14 @@ SERVICE_HOST_NAMES: dict[str, str] = {
     "moldina_runner": "moldina-runner",
 }
 
+# Where a Tool's path arguments may point (common/path_confinement.py): each call stays inside
+# one work folder, a first-level folder under one of these roots. MCP_PATH_ROOTS names others,
+# separated by os.pathsep.
+DEFAULT_PATH_ROOTS: Tuple[str, ...] = (
+    "/app/orchestrator_output", "/app/demo_output", "/app/cache/validation",
+)
+PATH_ROOTS_ENV = "MCP_PATH_ROOTS"
+
 # Environment-variable names that override port defaults
 SERVICE_PORT_ENV_VARS: dict[str, str] = {
     "rcsb_downloader": "RCSB_DOWNLOADER_PORT",
@@ -114,6 +122,8 @@ class ServerSettings:
     co_dock_ligands: int = MAX_CO_DOCK_LIGANDS_DEFAULT
     # The Host names the server answers; any other Host is refused before anything runs.
     allowed_hosts: frozenset = frozenset(DEFAULT_ALLOWED_HOSTS)
+    # The path roots a Tool call's paths must lie under (one work folder per call).
+    path_roots: Tuple[str, ...] = DEFAULT_PATH_ROOTS
 
     @property
     def waitress_threads(self) -> int:
@@ -169,6 +179,18 @@ def host_allowed(header: Optional[str], allowed: frozenset) -> bool:
     return bool(name) and name in allowed
 
 
+def load_path_roots(environ: Mapping[str, str]) -> Tuple[str, ...]:
+    """The path roots ``MCP_PATH_ROOTS`` names in *environ* (``os.pathsep``-separated, empty
+    items dropped), or :data:`DEFAULT_PATH_ROOTS` when it names none. A relative root is a
+    :class:`ConfigError`: it would depend on the service's working directory."""
+    raw = environ.get(PATH_ROOTS_ENV, "")
+    roots = tuple(item.strip() for item in raw.split(os.pathsep) if item.strip())
+    for root in roots:
+        if not os.path.isabs(root):
+            raise ConfigError(PATH_ROOTS_ENV, raw, f"{root!r} is not an absolute path")
+    return roots or DEFAULT_PATH_ROOTS
+
+
 def load_server_settings(environ: Optional[Mapping[str, str]] = None, service: Optional[str] = None) -> ServerSettings:
     """Read and check every server variable in *environ* (default: ``os.environ``); *service*
     names whose Host names the server answers (:func:`load_allowed_hosts`).
@@ -194,6 +216,7 @@ def load_server_settings(environ: Optional[Mapping[str, str]] = None, service: O
             env, MAX_CO_DOCK_LIGANDS_ENV, MAX_CO_DOCK_LIGANDS_DEFAULT, MAX_CO_DOCK_LIGANDS_BOUNDS
         ),
         allowed_hosts=load_allowed_hosts(service, env),
+        path_roots=load_path_roots(env),
     )
 
 

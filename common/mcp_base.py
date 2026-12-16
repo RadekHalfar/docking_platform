@@ -17,6 +17,7 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from typing import Any, Dict, List, Optional, Callable, Tuple
 from flask import Flask, request, jsonify
 from common.config import ALLOWED_HOSTS_ENV, ServerSettings, host_allowed
+from common.path_confinement import PathRefused, confine
 from common.schemas import MCPToolDefinition, MCPToolParameter
 from common.tool_errors import MCPToolError
 
@@ -69,6 +70,7 @@ class MCPTool:
         handler: Callable,
         returns: Optional[Dict[str, Any]] = None,
         on_timeout: Optional[Callable[[Dict[str, Any]], Optional[bool]]] = None,
+        path_arguments: Tuple[str, ...] = (),
     ):
         self.name = name
         self.description = description
@@ -80,6 +82,9 @@ class MCPTool:
         # writes its run's stop flag). Returning False means nothing was
         # stopped.
         self.on_timeout = on_timeout
+        # The arguments that hold paths (a name, or ``list[].field``); the server keeps each call
+        # inside one work folder under its path roots (common/path_confinement.py).
+        self.path_arguments = tuple(path_arguments)
     
     def to_definition(self) -> MCPToolDefinition:
         """Convert to MCP tool definition for tools/list."""
@@ -259,6 +264,11 @@ class MCPServer(ABC):
         valid, error_msg = tool.validate_arguments(arguments)
         if not valid:
             return self._error_response(request_id, Codes.INVALID_PARAMS, error_msg or "Invalid params")
+        try:
+            confine(arguments, tool.path_arguments, self.settings.path_roots)
+        except PathRefused as refused:
+            self.logger.warning("Tool '%s' refused a path: %s", tool_name, refused.argument)
+            return self._error_response(request_id, Codes.INVALID_PARAMS, f"Invalid params: {refused}")
         
         # Execute tool off-thread so a call that hangs past tool_timeout_seconds
         # can be answered instead of leaving the client waiting indefinitely.

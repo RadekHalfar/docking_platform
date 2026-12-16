@@ -126,13 +126,20 @@ def _settings(settings: Mapping[str, Any]) -> Any:
     return ServerSettings(**settings)
 
 
+def _work_folder_settings(root: Path, settings: Mapping[str, Any]) -> Any:
+    """`ServerSettings` from *settings*, with `path_roots=(root.parent,)` unless they name others,
+    so *root* is the one work folder of the server's calls."""
+    return _settings({"path_roots": (str(Path(root).parent),), **settings})
+
+
 #: The servers whose real collaborator needs RDKit to be built.
 _NEEDS_RDKIT = ("ligand_preparer", "protein_preparer")
 
 
 def tool_server(service: str, root: Path, **settings: Any) -> Any:
     """One of the four service servers by service name, its cache under *root*, `ServerSettings`
-    from *settings* over the defaults, `TEST_SECRET`; Tools not yet registered (`setup_tools()`),
+    from *settings* over the defaults (its path roots `(root.parent,)`, so *root* is the calls'
+    work folder), `TEST_SECRET`; Tools not yet registered (`setup_tools()`),
     no socket. Where RDKit is not installed (the host), the two preparers are built around their
     `tests.service_stubs` chemistry, as `stubbed_tool_server` builds them: the envelope (`MCPServer`)
     is the same, only the chemistry behind the handlers is the stand-in."""
@@ -144,19 +151,21 @@ def tool_server(service: str, root: Path, **settings: Any) -> Any:
 
         collaborators = service_stubs.collaborators(service, Path(root))
     return server_class(port=0, host="127.0.0.1", cache_dir=str(Path(root) / "server-cache"),
-                        settings=_settings(settings), shared_secret=TEST_SECRET, **collaborators)
+                        settings=_work_folder_settings(root, settings), shared_secret=TEST_SECRET,
+                        **collaborators)
 
 
 def stubbed_tool_server(service: str, root: Path) -> Any:
     """One of the four service servers with its Tools registered, built around the stand-ins of
     `tests.service_stubs` (RCSB's HTTP API, the chemistry, the Moldina binary), so its real
-    handlers run on the host; caches under *root*, default `ServerSettings`, `TEST_SECRET`."""
+    handlers run on the host; caches under *root*, default `ServerSettings` with path roots
+    `(root.parent,)` (so *root* is the calls' work folder), `TEST_SECRET`."""
     from tests import service_stubs
 
     module, name = _SERVER_CLASSES[service]
     server_class = getattr(importlib.import_module(module), name)
     server = server_class(port=0, host="127.0.0.1", cache_dir=str(Path(root) / "server-cache"),
-                          settings=_settings({}), shared_secret=TEST_SECRET,
+                          settings=_work_folder_settings(root, {}), shared_secret=TEST_SECRET,
                           **service_stubs.collaborators(service, Path(root)))
     server.setup_tools()
     return server

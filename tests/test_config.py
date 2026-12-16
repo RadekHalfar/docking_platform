@@ -205,3 +205,29 @@ def test_without_the_variable_only_the_defaults_are_allowed():
     from common.config import DEFAULT_ALLOWED_HOSTS, load_allowed_hosts
 
     assert load_allowed_hosts(None, {}) == frozenset(DEFAULT_ALLOWED_HOSTS)
+
+
+# ---------------------------------------------------------------------------
+# MCP_PATH_ROOTS
+# ---------------------------------------------------------------------------
+
+def test_an_empty_path_roots_variable_means_the_defaults():
+    settings = config.load_server_settings({"MCP_PATH_ROOTS": " "})
+
+    assert settings.path_roots == config.DEFAULT_PATH_ROOTS
+
+
+def test_path_roots_drop_empty_items_and_strip_spaces(tmp_path):
+    first, second = str(tmp_path / "a"), str(tmp_path / "b")
+    import os
+
+    raw = f" {first} {os.pathsep}{os.pathsep}{second}"
+    assert config.load_server_settings({"MCP_PATH_ROOTS": raw}).path_roots == (first, second)
+
+
+def test_a_relative_path_root_stops_the_service_naming_the_variable():
+    with pytest.raises(config.ConfigError) as caught:
+        config.load_server_settings({"MCP_PATH_ROOTS": "relative/root"})
+
+    assert caught.value.variable == "MCP_PATH_ROOTS"
+    assert "absolute" in caught.value.reason

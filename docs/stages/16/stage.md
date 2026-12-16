@@ -267,7 +267,17 @@ sides of the changed rule as X1 did.
     overwriting. `prepare_install_env` runs it.
   - Docs: DOCKER_DEPLOYMENT (security model) and GUI_GUIDE (location; the key's
     configured/forget behaviour).
-- Current slice: 6 (CLI flag and docs).
+- Slice 6 done.
+  - `--llm-api-key` is deprecated (`a479f9f`). Its help and the warning say to export
+    `LLM_API_KEY`: `.env` reaches only Compose containers.
+  - Compose passes `DOCKING_ALLOWED_HOSTS` (empty by default) to the four services (through the
+    `x-service-common` anchor and moldina-runner's own list) and to `ui`. Without it, a name set
+    in `.env` would never reach the containers. The variable is documented in `.env.example` and
+    DOCKER_DEPLOYMENT.
+  - `docs/security.md` closes SEC-01/03/07/09/10 with their commits.
+  - `mcp-envelope.md` goes to 1.1.0 (still v1): the Host rule row, Security, changelog.
+    `API.md` gains the Host rule and the same error row.
+- Current slice: 7 (docker tier on a stage tag).
 
 ## Close report
 

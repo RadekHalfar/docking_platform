@@ -18,9 +18,18 @@ null, and runs nothing; `/health` needs no secret. The secret is `MCP_SHARED_SEC
 (the installer writes a generated one, at least 32 characters); a service refuses to start
 without a usable one.
 
+### Host rule
+Before any other check, on `/mcp` and `/health` alike, a service refuses a request whose `Host`
+header is missing or names no allowed host: HTTP 400, error -32600 `Invalid Request: Host not
+allowed (add the name to DOCKING_ALLOWED_HOSTS)`, `id` null, nothing run. The allowed hosts are
+`localhost`, `127.0.0.1`, `::1`, the service's Compose name (`rcsb-downloader`, `ligand-preparer`,
+`protein-preparer`, `moldina-runner`) and the comma-separated names in `DOCKING_ALLOWED_HOSTS`;
+the port and case are ignored. A web page that reaches a 127.0.0.1 port through a rebound DNS name
+sends its own host name, so it is refused.
+
 ### Request rules
 A service checks a `/mcp` request in this order and answers the first rule it breaks:
-the secret (401, -32004); the body is JSON (400, -32700); the body is an object (400, -32600);
+the Host rule (400, -32600); the secret (401, -32004); the body is JSON (400, -32700); the body is an object (400, -32600);
 `jsonrpc` is `"2.0"` and `method` a string (400, -32600); the method is `tools/list` or
 `tool_call` (404, -32601); `params`, and a `tool_call`'s `arguments`, are objects (-32602); a
 `tool_call` names a Tool and the name is a string (-32602); the Tool exists (-32601); every
@@ -800,6 +809,7 @@ The codes `common/mcp_base.py` returns, with the HTTP status of each; the contra
 
 | Code | Message | HTTP status | When |
 |---|---|---|---|
+| -32600 | Invalid Request: Host not allowed (add the name to DOCKING_ALLOWED_HOSTS) | 400 | On `/mcp` or `/health`, the `Host` header is missing or names no allowed host (`localhost`, `127.0.0.1`, `::1`, the service's Compose name, or a name in `DOCKING_ALLOWED_HOSTS`; port and case ignored); nothing runs |
 | -32004 | Unauthorized | 401 | No `Authorization: Bearer <MCP_SHARED_SECRET>` header, or another secret; nothing runs |
 | -32700 | Parse error | 400 | The body isn't valid JSON |
 | -32600 | Invalid Request | 400 | The body is a JSON array or value rather than an object, `jsonrpc` isn't `"2.0"`, or `method` is missing or not a string |

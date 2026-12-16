@@ -744,6 +744,14 @@ machine**, accessed by the person running Docker Compose on that machine. It is
 to a LAN/VPN, or anywhere another user or process could reach these ports —
 doing so would expose unauthenticated job execution and file read/write.
 
+**Host check.** The GUI and the four tool services answer only requests whose
+`Host` header names `localhost`, `127.0.0.1`, `::1`, the service's Compose name,
+or a name listed (comma-separated) in `DOCKING_ALLOWED_HOSTS` in `.env`; any
+other host gets HTTP 400. A web page that reaches a 127.0.0.1 port through a
+rebound DNS name sends its own host name, so it is refused. If you reach this
+machine by another name (an SSH tunnel to `myhost`, say), add that name to
+`DOCKING_ALLOWED_HOSTS` and recreate the containers.
+
 **A remembered API key is stored in plain text.** When "Remember API key on
 this computer" is ticked in the GUI's Settings, the key is written to
 `./ui_settings/.docking_platform_settings.json` (mode 0600: readable only by the

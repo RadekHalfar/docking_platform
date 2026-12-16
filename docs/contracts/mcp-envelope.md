@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.0.0 |
+| Version | 1.1.0 |
 | Status | active |
 | Producer (owner) | `common/mcp_base` (`MCPServer`), in all four Tool services |
 | Consumers | the orchestrator, the CLI and the GUI through the tool-call port's HTTP adapter (`common/mcp_client.HttpToolServices`); `benchmark_docking.py` and the redocking tools through `common/mcp_client.call_mcp_tool`; any MCP client |
@@ -30,7 +30,8 @@ Authorization: Bearer <MCP_SHARED_SECRET>
 | `tool_call` | caller → service, `POST /mcp` | `{"jsonrpc": "2.0", "id": <id>, "method": "tool_call", "params": {"name": <tool>, "arguments": {...}}}` | `result`: the Tool's result object, as its service's contract defines it | see Errors |
 | `/health` | caller → service, `GET /health` | none; open: it needs no secret and runs nothing | `{"status": "ok", "service": <name>}` | none |
 
-A request is checked in this order and answered with the first rule it breaks: the secret; the
+A request is checked in this order and answered with the first rule it breaks: the Host rule
+(below; it applies to `/health` too); the secret; the
 body is JSON; the body is an object; `jsonrpc` is `"2.0"` and `method` a string; the method is
 `tools/list` or `tool_call`; `params`, and a `tool_call`'s `arguments`, are objects; a
 `tool_call` names a Tool and the name is a string; the Tool exists; every required argument is
@@ -50,6 +51,7 @@ there and every argument name is one the Tool declares.
 ## Errors
 | Code | Message | HTTP status | When |
 |---|---|---|---|
+| -32600 | Invalid Request: Host not allowed (add the name to DOCKING_ALLOWED_HOSTS) | 400 | On `/mcp` or `/health`, the `Host` header is missing or names no allowed host (`localhost`, `127.0.0.1`, `::1`, the service's Compose name, or a name in `DOCKING_ALLOWED_HOSTS`; port and case ignored); nothing runs |
 | -32004 | Unauthorized | 401 | No `Authorization: Bearer <MCP_SHARED_SECRET>` header, or another secret; nothing runs |
 | -32700 | Parse error | 400 | The body isn't valid JSON |
 | -32600 | Invalid Request | 400 | The body is a JSON array or value rather than an object, `jsonrpc` isn't `"2.0"`, or `method` is missing or not a string |
@@ -66,7 +68,8 @@ service fault. Through the tool-call port these arrive as `ToolAuthError` (-3200
 `ToolRefusedError` (every other code), with the code and message.
 
 ## Security
-`/mcp` needs the shared secret, compared in constant time; `/health` is open and answers only
+Every request must name an allowed host in its `Host` header (the Host rule above), so a web page
+cannot reach a service through a rebound DNS name. `/mcp` needs the shared secret, compared in constant time; `/health` is open and answers only
 `ok` with the service's name. The secret is `MCP_SHARED_SECRET` (at least 32 characters; the
 installer writes a generated one, and a service refuses to start without a usable one). The
 services are reachable only on the Compose network and, from the host, on `127.0.0.1`. The
@@ -87,4 +90,5 @@ secret authenticates the caller as part of this installation; it does not tell c
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.1.0 | 2026-12-16 | The Host rule: a request whose `Host` names no allowed host is refused with 400 and -32600 before any other check, on `/health` too (no documented client is affected: each reaches a service as `localhost:<port>` or by its Compose name). The -32603 reply and the -32000 reply to an unexpected exception carry `internal error (ref <8 hex>)` in place of the exception text; a refusal (`ValueError`, `MCPToolError`) keeps its message | — |
 | 1.0.0 | 2026-12-14 | Initial version, describing the envelope as the services answer it: `tools/list`, `tool_call`, the Bearer shared secret on every `/mcp` request (Stage 13), `/health` open, the request rules and the error table | — |

@@ -21,12 +21,26 @@ Prerequisites:
 - Moldina installed in WSL (Windows) or natively (Linux)
 """
 import os
-import requests
+import posixpath
 from pathlib import Path
+
+import requests
 
 from common.config import load_shared_secret
 from common.mcp_client import call_mcp_tool as _call_mcp_tool
-from common.path_utils import normalize_path_for_docker
+from common.path_utils import from_container_path, normalize_path_for_docker
+
+# The services keep each call inside one work folder under their path roots (docs/security.md):
+# this example writes everything into one folder of demo_output/, which the services see at
+# /app/demo_output.
+LOCAL_ROOT = Path("demo_output")
+CONTAINER_ROOT = "/app/demo_output"
+WORK_FOLDER = "example_complete_workflow"
+
+
+def container_path(*parts: str) -> str:
+    """A path inside the work folder, as the services see it."""
+    return posixpath.join(CONTAINER_ROOT, WORK_FOLDER, *parts)
 
 
 def call_mcp_tool(service_url, tool_name, arguments, request_id="1"):
@@ -46,7 +60,7 @@ def main():
     # Configuration
     PROTEIN_ID = "6lu7"  # SARS-CoV-2 Main Protease
     LIGAND_IDS = ["ATP", "HEM"]  # Example ligands
-    OUTPUT_BASE = "./demo_output"
+    OUTPUT_BASE = LOCAL_ROOT / WORK_FOLDER
     
     # MCP service URLs
     RCSB_URL = "http://localhost:8001"
@@ -72,7 +86,7 @@ def main():
                 "protein": "pdb",
                 "ligand": "sdf"
             },
-            "save_dir": normalize_path_for_docker(os.path.join(OUTPUT_BASE, "downloaded"))
+            "save_dir": container_path("downloaded")
         }
     )
     
@@ -95,7 +109,7 @@ def main():
         "prepare_proteins",
         {
             "protein_paths": [normalize_path_for_docker(protein_pdb)],
-            "output_dir": normalize_path_for_docker(os.path.join(OUTPUT_BASE, "prepared_proteins")),
+            "output_dir": container_path("prepared_proteins"),
             "ph": 7.4,
             "remove_waters": True,
             "remove_heteroatoms": True,
@@ -122,7 +136,7 @@ def main():
         "prepare_ligands",
         {
             "ligand_paths": [normalize_path_for_docker(p) for p in ligand_sdfs],
-            "output_dir": normalize_path_for_docker(os.path.join(OUTPUT_BASE, "prepared_ligands")),
+            "output_dir": container_path("prepared_ligands"),
             "ph": 7.4,
             "add_hydrogens": True,
             "optimize": True
@@ -157,9 +171,9 @@ def main():
         MOLDINA_URL,
         "run_docking",
         {
-            "receptor_path": normalize_path_for_docker(receptor_pdbqt),
+            "receptor_path": receptor_pdbqt,
             "ligand_paths": [normalize_path_for_docker(p) for p in ligand_pdbqts],
-            "output_dir": normalize_path_for_docker(os.path.join(OUTPUT_BASE, "docking_results")),
+            "output_dir": container_path("docking_results"),
             "center": CENTER,
             "box_size": BOX_SIZE,
             "cpu": 4,
@@ -184,12 +198,12 @@ def main():
     print("STEP 5: Convert docked poses")
     print("=" * 80)
 
-    pose_results = [
-        {**result, "output_path": normalize_path_for_docker(result["output_path"])}
-        for result in docking_data["results"]
-        if result["output_path"] and os.path.exists(result["output_path"])
-    ]
-    viz_dir = os.path.join(OUTPUT_BASE, "visualization")
+    def written(path):
+        local = from_container_path(path, LOCAL_ROOT, CONTAINER_ROOT) if path else None
+        return local is not None and local.exists()
+
+    pose_results = [result for result in docking_data["results"] if written(result["output_path"])]
+    viz_dir = container_path("visualization")
 
     if pose_results:
         print(f"\n📊 Converting {len(pose_results)} docked pose file(s)...")
@@ -200,7 +214,7 @@ def main():
                 "convert_docked_poses",
                 {
                     "pose_results": pose_results,
-                    "output_dir": normalize_path_for_docker(viz_dir),
+                    "output_dir": viz_dir,
                 },
             )
 

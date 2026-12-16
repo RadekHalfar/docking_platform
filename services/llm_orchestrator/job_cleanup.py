@@ -17,7 +17,7 @@ from .workflow_state_manager import WorkflowStateManager
 
 # job_id format: job_YYYYMMDD_HHMMSS_<hex> (see common.utils.generate_job_id).
 # Only directories matching this are ever considered -- other directories
-# under orchestrator_output/ (e.g. _benchmark_*, uploads/) are deliberately
+# under orchestrator_output/ (e.g. uploads/) are deliberately
 # left alone, since they aren't "jobs" this tool knows how to reason about.
 _JOB_ID_TIMESTAMP_RE = re.compile(r"^job_(\d{8})_(\d{6})_")
 

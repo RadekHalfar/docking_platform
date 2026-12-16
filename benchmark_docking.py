@@ -506,7 +506,9 @@ def main() -> None:
     rows = []
     baseline_seconds = None
     for label, parallel, workers in configs:
-        output_dir = f"{CONTAINER_OUTPUT_BASE}/_benchmark_{run_id}/{label}"
+        # Inside the source Job's folder: a call's paths must share one work folder
+        # (docs/security.md), and the receptor and ligands are that Job's.
+        output_dir = f"{CONTAINER_OUTPUT_BASE}/{args.job_id}/benchmark_{run_id}/{label}"
         print(f"--- {label} (parallel={parallel}, max_workers={workers}) ---")
         sampler = ContainerStatsSampler(args.container_name, args.stats_interval) if args.sample_stats else None
         result, error, elapsed = run_timed(
@@ -560,7 +562,7 @@ def main() -> None:
     if args.sample_stats:
         print("Memory is sampled (each `docker stats` call takes ~1-2 s), so peaks are lower bounds. "
               "MiB/worker = (peak - idle) / min(workers, ligands).")
-    print(f"\nOutput written under orchestrator_output/_benchmark_{run_id}/ (safe to delete afterward).")
+    print(f"\nOutput written under orchestrator_output/{args.job_id}/benchmark_{run_id}/ (safe to delete afterward).")
 
     if args.json_out:
         payload = {

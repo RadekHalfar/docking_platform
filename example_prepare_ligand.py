@@ -2,10 +2,18 @@
 Example: How to prepare ligands for docking
 
 This example shows how to:
-1. Download a ligand from PubChem or RCSB
-2. Prepare it for AutoDock Vina docking
+1. Download a ligand from RCSB and prepare it for docking
+2. Download a protein-ligand complex and prepare its ligand
+3. Prepare several ligands at once
+
+The services keep each call inside one work folder under their path roots (docs/security.md),
+so every file here lands in one folder of demo_output/, which the services see at
+/app/demo_output. Run it with the stack up and MCP_SHARED_SECRET set (the installer writes it
+into .env).
 """
-import json
+import posixpath
+import sys
+
 import requests
 
 from common.config import load_shared_secret
@@ -15,184 +23,124 @@ from common.mcp_client import call_mcp_tool
 RCSB_SERVER = "http://localhost:8001/mcp"
 LIGAND_SERVER = "http://localhost:8002/mcp"
 
+# The one work folder, as the services see it.
+WORK_FOLDER = "/app/demo_output/example_prepare_ligand"
+
+
+def work_path(*parts):
+    """A path inside the work folder."""
+    return posixpath.join(WORK_FOLDER, *parts)
+
+
 def call_mcp(server_url, tool_name, arguments):
-    """Helper function to call an MCP tool."""
+    """Call an MCP tool; None (and the reason printed) when the call fails."""
     try:
-        result = call_mcp_tool(server_url, tool_name, arguments, secret=load_shared_secret())
+        return call_mcp_tool(server_url, tool_name, arguments, secret=load_shared_secret())
+    except requests.exceptions.ConnectionError:
+        raise
     except Exception as exc:
         print(f"Error: {exc}")
         return None
-    
-    return result
+
+
+def succeeded(result):
+    """Whether a Tool result produced something (``ok``, or ``partial``: some items lost)."""
+    return bool(result) and result.get("status") in ("ok", "partial")
+
+
+def report_prepared(result):
+    """Print each prepared ligand and each error; True when at least one was prepared."""
+    if not succeeded(result):
+        print("   ✗ Failed to prepare ligands")
+        for error in (result or {}).get("errors", []):
+            print(f"   - {error.get('ligand')}: {error.get('error')}")
+        return False
+    for ligand in result["prepared_ligands"]:
+        print(f"   ✓ {ligand['id']}: {ligand['pdbqt_path']}")
+        print(f"     - Rotatable bonds: {ligand.get('rotatable_bonds')}, method: {ligand.get('conversion_method')}")
+    for error in result.get("errors", []):
+        print(f"   ✗ {error.get('ligand')}: {error.get('error')}")
+    return True
 
 
 def example_1_download_and_prepare_ligand():
-    """
-    Example 1: Download ATP ligand from RCSB and prepare it for docking
-    
-    ATP is a common ligand found in many protein structures.
-    """
+    """Example 1: download ATP from RCSB and prepare it for docking."""
     print("=" * 60)
     print("Example 1: Download and Prepare ATP Ligand")
     print("=" * 60)
-    
-    # Step 1: Download ATP ligand from RCSB
+
     print("\n1. Downloading ATP ligand from RCSB...")
     result = call_mcp(RCSB_SERVER, "download_structures", {
-        "protein_id": "",  # Empty - we only want the ligand
         "ligand_ids": ["ATP"],
-        "save_dir": "./data/example_ligands"
+        "save_dir": work_path("ligands"),
     })
-    
-    if result and result.get("status") == "success":
-        ligand_file = result["ligand_files"][0]
-        print(f"   ✓ Downloaded: {ligand_file}")
-    else:
+    if not succeeded(result) or not result.get("ligand_paths"):
         print("   ✗ Failed to download ligand")
-        return
-    
-    # Step 2: Prepare ligand for docking
+        return False
+    ligand_file = result["ligand_paths"][0]
+    print(f"   ✓ Downloaded: {ligand_file}")
+
     print("\n2. Preparing ligand for docking...")
-    result = call_mcp(LIGAND_SERVER, "prepare_ligands", {
+    return report_prepared(call_mcp(LIGAND_SERVER, "prepare_ligands", {
         "ligand_paths": [ligand_file],
-        "output_dir": "./data/prepared_ligands",
+        "output_dir": work_path("prepared"),
         "ph": 7.4,
         "add_hydrogens": True,
         "generate_3d": True,
-        "optimize": True
-    })
-    
-    if result and result.get("status") == "success":
-        prepared = result["ligands"][0]
-        print(f"   ✓ Prepared PDBQT: {prepared['output_file']}")
-        print(f"   ✓ Number of atoms: {prepared['num_atoms']}")
-        print(f"   ✓ Rotatable bonds: {prepared['rotatable_bonds']}")
-        print(f"   ✓ Method used: {prepared['method']}")
-        print(f"   ✓ Processing time: {prepared['processing_time']:.2f}s")
-    else:
-        print("   ✗ Failed to prepare ligand")
-        if result:
-            print(f"   Error: {result.get('errors', [])}")
+        "optimize": True,
+    }))
 
 
-def example_2_prepare_local_sdf():
-    """
-    Example 2: Prepare a ligand from a local SDF file
-    
-    This assumes you already have an SDF file (e.g., downloaded from PubChem).
-    """
+def example_2_download_ligand_from_complex():
+    """Example 2: download 1HSG (HIV-1 protease) with its inhibitor MK1, and prepare MK1."""
     print("\n" + "=" * 60)
-    print("Example 2: Prepare Local SDF File")
+    print("Example 2: Download Ligand from Protein-Ligand Complex")
     print("=" * 60)
-    
-    # Example SDF files you might have
-    sdf_files = [
-        "./data/example_ligands/ATP.sdf",
-        # Add more ligand files here
-    ]
-    
-    print(f"\n1. Preparing {len(sdf_files)} ligand(s)...")
-    result = call_mcp(LIGAND_SERVER, "prepare_ligands", {
-        "ligand_paths": sdf_files,
-        "output_dir": "./data/prepared_ligands",
-        "ph": 7.4
-    })
-    
-    if result:
-        print(f"\n   Summary:")
-        print(f"   - Total: {result['summary']['total']}")
-        print(f"   - Successful: {result['summary']['successful']}")
-        print(f"   - Failed: {result['summary']['failed']}")
-        
-        if result['summary']['successful'] > 0:
-            print(f"\n   Prepared ligands:")
-            for lig in result['ligands']:
-                if lig['status'] == 'success':
-                    print(f"   ✓ {lig['ligand_name']}: {lig['output_file']}")
-                    print(f"     - Rotatable bonds: {lig['rotatable_bonds']}")
 
-
-def example_3_download_ligand_from_complex():
-    """
-    Example 3: Download a ligand from a protein-ligand complex
-    
-    For example, 1HSG is HIV-1 protease with an inhibitor (MK1).
-    """
-    print("\n" + "=" * 60)
-    print("Example 3: Download Ligand from Protein-Ligand Complex")
-    print("=" * 60)
-    
-    # 1HSG contains HIV protease with MK1 inhibitor
-    print("\n1. Downloading MK1 ligand from 1HSG structure...")
+    print("\n1. Downloading 1HSG and its MK1 ligand...")
     result = call_mcp(RCSB_SERVER, "download_structures", {
-        "protein_id": "1HSG",  # HIV-1 protease
-        "ligand_ids": ["MK1"],  # The inhibitor
-        "save_dir": "./data/example_complex"
+        "protein_id": "1HSG",
+        "ligand_ids": ["MK1"],
+        "save_dir": work_path("complex"),
     })
-    
-    if result and result.get("status") == "success":
-        print(f"   ✓ Protein: {result['protein_file']}")
-        if result.get('ligand_files'):
-            print(f"   ✓ Ligand: {result['ligand_files'][0]}")
-            
-            # Now prepare the ligand
-            print("\n2. Preparing MK1 ligand...")
-            prep_result = call_mcp(LIGAND_SERVER, "prepare_ligands", {
-                "ligand_paths": result['ligand_files'],
-                "output_dir": "./data/prepared_ligands",
-                "ph": 7.4
-            })
-            
-            if prep_result and prep_result.get("status") == "success":
-                prepared = prep_result["ligands"][0]
-                print(f"   ✓ Ready for docking: {prepared['output_file']}")
-        else:
-            print("   ✗ No ligand files downloaded")
+    if not succeeded(result) or not result.get("ligand_paths"):
+        print("   ✗ No ligand files downloaded")
+        return False
+    print(f"   ✓ Protein: {result.get('protein_path')}")
+    print(f"   ✓ Ligand: {result['ligand_paths'][0]}")
+
+    print("\n2. Preparing MK1 ligand...")
+    return report_prepared(call_mcp(LIGAND_SERVER, "prepare_ligands", {
+        "ligand_paths": result["ligand_paths"],
+        "output_dir": work_path("prepared"),
+        "ph": 7.4,
+    }))
 
 
-def example_4_batch_preparation():
-    """
-    Example 4: Prepare multiple ligands at once
-    
-    Useful for virtual screening with multiple compounds.
-    """
+def example_3_batch_preparation():
+    """Example 3: download several ligands in one call and prepare them in one call."""
     print("\n" + "=" * 60)
-    print("Example 4: Batch Ligand Preparation")
+    print("Example 3: Batch Ligand Preparation")
     print("=" * 60)
-    
-    # Download multiple common ligands
+
     ligands_to_download = ["ATP", "ADP", "NAD", "FAD"]
-    
     print(f"\n1. Downloading {len(ligands_to_download)} ligands...")
-    downloaded_files = []
-    
-    for ligand_id in ligands_to_download:
-        result = call_mcp(RCSB_SERVER, "download_structures", {
-            "protein_id": "",
-            "ligand_ids": [ligand_id],
-            "save_dir": "./data/batch_ligands"
-        })
-        
-        if result and result.get("ligand_files"):
-            downloaded_files.extend(result["ligand_files"])
-            print(f"   ✓ {ligand_id}")
-    
-    if downloaded_files:
-        print(f"\n2. Preparing {len(downloaded_files)} ligands for docking...")
-        result = call_mcp(LIGAND_SERVER, "prepare_ligands", {
-            "ligand_paths": downloaded_files,
-            "output_dir": "./data/prepared_batch",
-            "ph": 7.4,
-            "add_hydrogens": True,
-            "generate_3d": True,
-            "optimize": True
-        })
-        
-        if result:
-            print(f"\n   Results:")
-            for lig in result.get("ligands", []):
-                status_symbol = "✓" if lig["status"] == "success" else "✗"
-                print(f"   {status_symbol} {lig['ligand_name']}: {lig.get('output_file', lig.get('error'))}")
+    result = call_mcp(RCSB_SERVER, "download_structures", {
+        "ligand_ids": ligands_to_download,
+        "save_dir": work_path("batch"),
+    })
+    if not succeeded(result) or not result.get("ligand_paths"):
+        print("   ✗ No ligand files downloaded")
+        return False
+    for failed in result.get("failed_ligands", []):
+        print(f"   ✗ {failed['ligand_id']}: {failed['error']}")
+
+    print(f"\n2. Preparing {len(result['ligand_paths'])} ligands for docking...")
+    return report_prepared(call_mcp(LIGAND_SERVER, "prepare_ligands", {
+        "ligand_paths": result["ligand_paths"],
+        "output_dir": work_path("prepared_batch"),
+        "ph": 7.4,
+    }))
 
 
 def print_usage_tips():
@@ -237,7 +185,7 @@ def print_usage_tips():
    - Verify PDBQT file (check for charges, TORSDOF line)
    - Prepare your protein receptor
    - Define docking grid/box
-   - Run docking with AutoDock Vina
+   - Run docking (moldina-runner's run_docking)
    - Analyze and visualize results
 """)
 
@@ -247,38 +195,23 @@ if __name__ == "__main__":
     print("╔" + "=" * 58 + "╗")
     print("║" + " " * 10 + "LIGAND PREPARATION EXAMPLES" + " " * 21 + "║")
     print("╚" + "=" * 58 + "╝")
-    
-    print("\nMake sure both servers are running:")
-    print("  Terminal 1: python -m services.rcsb_downloader.server")
-    print("  Terminal 2: python -m services.ligand_preparer.server")
-    print()
-    
+
     try:
-        # Run examples
-        example_1_download_and_prepare_ligand()
-        example_2_prepare_local_sdf()
-        example_3_download_ligand_from_complex()
-        example_4_batch_preparation()
-        
-        # Print tips
-        print_usage_tips()
-        
-        print("\n" + "=" * 60)
-        print("✓ All examples completed!")
-        print("=" * 60)
-        print("\nCheck the following directories for output:")
-        print("  - ./data/example_ligands/")
-        print("  - ./data/prepared_ligands/")
-        print("  - ./data/batch_ligands/")
-        print("  - ./data/prepared_batch/")
-        print()
-        
+        outcomes = [
+            example_1_download_and_prepare_ligand(),
+            example_2_download_ligand_from_complex(),
+            example_3_batch_preparation(),
+        ]
     except requests.exceptions.ConnectionError:
-        print("\n✗ Error: Could not connect to servers!")
-        print("   Make sure both servers are running:")
+        print("\n✗ Error: Could not connect to the services.")
+        print("   Start the stack (docker compose up -d) and check:")
         print("   - RCSB Downloader: http://localhost:8001")
         print("   - Ligand Preparer: http://localhost:8002")
-    except Exception as e:
-        print(f"\n✗ Error: {e}")
-        import traceback
-        traceback.print_exc()
+        sys.exit(1)
+
+    print_usage_tips()
+    print("\n" + "=" * 60)
+    print(f"{sum(outcomes)} of {len(outcomes)} examples succeeded.")
+    print(f"Files are in demo_output/{posixpath.basename(WORK_FOLDER)}/ on the host.")
+    print("=" * 60)
+    sys.exit(0 if all(outcomes) else 1)

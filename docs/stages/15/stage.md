@@ -219,7 +219,12 @@ EC3 is a new exception from an in-process call, not a file or wire change.
   row flag, `Step.rerun_keeps_dependents` (the preparation rows still list `get_input_files`
   upstream, because they do consume it). `DEFAULT_STEPS`, `StepContext` and the default `steps`
   argument come with slice 3.
-- Current slice: 2 (`ligand_inputs.py`). Next action: move the allocation helpers.
+- Slice 2 done: `ligand_inputs.py` holds the allocation helpers and `input_renames`;
+  `orchestrator.py` re-imports them (`noqa: F401`, the frozen tests import them from there);
+  `_skipped_ligand_lines` and `_copy_local_inputs` are gone, the RCSB-skip message is built from
+  `interpret_step`'s notes.
+- Current slice: 3 (the loop and the five rows). Next action: `StepContext` and the dock row's
+  `before_guard`, driven by characterisation 15 and A7–A9/A15.
 
 ## Close report
 

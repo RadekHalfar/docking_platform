@@ -1,7 +1,8 @@
 # Stage 15 — D2: step-table Workflow runner
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 Batch: 15 16 17 → review R6
+Design approved 2026-12-16 (`/approve-stage 15 16 17`; the planning decisions in "Open defects and triggers" as proposed)
 
 Kind: **structural** · Module: M2 · Absorbs the archive's `execute_workflow()` cancellation-guard
 duplication and its `workflow_results.json` merge-staleness item; makes mypy blocking (Q6)

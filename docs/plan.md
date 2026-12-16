@@ -309,9 +309,9 @@ adds mutation testing on each stage's changed files.
 | 14 | C4 — interchange contracts: six tools, the envelope, the job folder, the saved bundle (structural) | DONE (2026-12-15, with review R5; acceptance amended and re-approved 2026-12-15) | [stage](stages/14/stage.md) |
 | X1 | Cross-module compatibility review: both sides against the contracts | DONE (2026-12-15, carried by R5; `docs/reviews/compat-orchestrator-services-2026-12-15.md`) | [stage](stages/X1/stage.md) |
 | R5 | Review: Stages 12–14 (Tier 2), with X1's compatibility checks | DONE (2026-12-15) | [stage](stages/R5/stage.md) |
-| 15 | D2 — step-table Workflow runner; mypy becomes blocking (structural) | AWAITING APPROVAL | [stage](stages/15/stage.md) |
-| 16 | F1 — credential exposure, Host checks and mounts (defect) | AWAITING APPROVAL | [stage](stages/16/stage.md) |
-| 17 | F2 — path confinement and input bounds (defect) | AWAITING APPROVAL | [stage](stages/17/stage.md) |
+| 15 | D2 — step-table Workflow runner; mypy becomes blocking (structural) | IN PROGRESS | [stage](stages/15/stage.md) |
+| 16 | F1 — credential exposure, Host checks and mounts (defect) | APPROVED | [stage](stages/16/stage.md) |
+| 17 | F2 — path confinement and input bounds (defect) | APPROVED | [stage](stages/17/stage.md) |
 | R6 | Review: Stages 15–17 (Tier 2) | NOT STARTED | [stage](stages/R6/stage.md) |
 | 18 | F3 — supply chain and image slimming (defect) | NOT STARTED | [stage](stages/18/stage.md) |
 | 19 | D — installer, build and example scripts (defect) | NOT STARTED | [stage](stages/19/stage.md) |

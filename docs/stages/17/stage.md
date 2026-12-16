@@ -1,7 +1,8 @@
 # Stage 17 — F2: path confinement and input bounds
 
-Status: AWAITING APPROVAL
+Status: APPROVED
 Batch: 15 16 17 → review R6
+Design approved 2026-12-16 (`/approve-stage 15 16 17`; the planning decisions in "Open defects and triggers" as proposed)
 
 Kind: **defect** · Module: M1 (confinement) and M3 (markdown escaping) · Closes: SEC-02's
 confinement half (its authentication half shipped in Stage 13), SEC-05, SEC-08, R0-56, R0-57

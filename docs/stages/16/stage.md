@@ -1,7 +1,8 @@
 # Stage 16 — F1: credential and auth exposure
 
-Status: AWAITING APPROVAL
+Status: APPROVED
 Batch: 15 16 17 → review R6
+Design approved 2026-12-16 (`/approve-stage 15 16 17`; the planning decisions in "Open defects and triggers" as proposed)
 
 Kind: **defect** · Module: M3 (GUI) and M1 (service Host checks) · Closes: SEC-01, SEC-03, SEC-07,
 SEC-09, SEC-10 (`.scratch/r0-baseline/issues/06-stage-f-security-hardening.md`) and

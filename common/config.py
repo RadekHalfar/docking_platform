@@ -11,6 +11,7 @@ service at startup with the variable named, instead of failing every call.
 """
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Mapping, Optional, Tuple
 
 # Default port numbers per service
@@ -40,6 +41,10 @@ DEFAULT_PATH_ROOTS: Tuple[str, ...] = (
     "/app/orchestrator_output", "/app/demo_output", "/app/cache/validation",
 )
 PATH_ROOTS_ENV = "MCP_PATH_ROOTS"
+
+# Where a Workflow's Ligand folder may be (common/file_utils.scan_ligand_folder): the output
+# base, plus the comma-separated folders this variable names.
+LIGAND_FOLDER_ROOTS_ENV = "DOCKING_LIGAND_FOLDER_ROOTS"
 
 # Environment-variable names that override port defaults
 SERVICE_PORT_ENV_VARS: dict[str, str] = {
@@ -76,6 +81,12 @@ MCP_HEALTH_RESERVE_THREADS_BOUNDS: Tuple[int, int] = (1, 64)
 MAX_CO_DOCK_LIGANDS_ENV = "MAX_CO_DOCK_LIGANDS"
 MAX_CO_DOCK_LIGANDS_DEFAULT = 4
 MAX_CO_DOCK_LIGANDS_BOUNDS: Tuple[int, int] = (2, 16)
+
+# The largest request body a service reads (waitress refuses a larger one with 413 before
+# buffering it; waitress's own default is 1 GiB). 8 MiB holds any Tool call the platform makes.
+MAX_REQUEST_BODY_ENV = "MCP_MAX_REQUEST_BODY_BYTES"
+MAX_REQUEST_BODY_DEFAULT = 8 * 1024 * 1024
+MAX_REQUEST_BODY_BOUNDS: Tuple[int, int] = (1024, 1024 * 1024 * 1024)
 
 PORT_BOUNDS: Tuple[int, int] = (1, 65535)
 
@@ -124,6 +135,8 @@ class ServerSettings:
     allowed_hosts: frozenset = frozenset(DEFAULT_ALLOWED_HOSTS)
     # The path roots a Tool call's paths must lie under (one work folder per call).
     path_roots: Tuple[str, ...] = DEFAULT_PATH_ROOTS
+    # The largest /mcp request body read; a larger one is answered 413 unread.
+    max_request_body_bytes: int = MAX_REQUEST_BODY_DEFAULT
 
     @property
     def waitress_threads(self) -> int:
@@ -191,6 +204,16 @@ def load_path_roots(environ: Mapping[str, str]) -> Tuple[str, ...]:
     return roots or DEFAULT_PATH_ROOTS
 
 
+def load_ligand_folder_roots(
+    output_base: "os.PathLike[str] | str", environ: Optional[Mapping[str, str]] = None
+) -> Tuple[Path, ...]:
+    """The folders a Ligand folder may lie in: *output_base*, then each comma-separated folder
+    ``DOCKING_LIGAND_FOLDER_ROOTS`` names in *environ* (default: ``os.environ``)."""
+    env = os.environ if environ is None else environ
+    named = (item.strip() for item in env.get(LIGAND_FOLDER_ROOTS_ENV, "").split(","))
+    return (Path(output_base), *(Path(item) for item in named if item))
+
+
 def load_server_settings(environ: Optional[Mapping[str, str]] = None, service: Optional[str] = None) -> ServerSettings:
     """Read and check every server variable in *environ* (default: ``os.environ``); *service*
     names whose Host names the server answers (:func:`load_allowed_hosts`).
@@ -217,6 +240,9 @@ def load_server_settings(environ: Optional[Mapping[str, str]] = None, service: O
         ),
         allowed_hosts=load_allowed_hosts(service, env),
         path_roots=load_path_roots(env),
+        max_request_body_bytes=_bounded_int(
+            env, MAX_REQUEST_BODY_ENV, MAX_REQUEST_BODY_DEFAULT, MAX_REQUEST_BODY_BOUNDS
+        ),
     )
 
 

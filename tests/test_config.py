@@ -231,3 +231,16 @@ def test_a_relative_path_root_stops_the_service_naming_the_variable():
 
     assert caught.value.variable == "MCP_PATH_ROOTS"
     assert "absolute" in caught.value.reason
+
+
+@pytest.mark.parametrize("raw", ["0", "1023", "1073741825"])
+def test_a_body_limit_outside_its_bounds_stops_the_service(raw):
+    with pytest.raises(config.ConfigError) as caught:
+        config.load_server_settings({"MCP_MAX_REQUEST_BODY_BYTES": raw})
+
+    assert caught.value.variable == "MCP_MAX_REQUEST_BODY_BYTES"
+
+
+@pytest.mark.parametrize("raw, expected", [("1024", 1024), ("1073741824", 1073741824)])
+def test_a_body_limit_at_its_bounds_is_taken(raw, expected):
+    assert config.load_server_settings({"MCP_MAX_REQUEST_BODY_BYTES": raw}).max_request_body_bytes == expected

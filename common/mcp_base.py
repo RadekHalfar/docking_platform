@@ -357,4 +357,7 @@ class MCPServer(ABC):
         # concurrent requests.
         from waitress import serve
 
-        serve(self.app, host=self.host, port=self.port, threads=self.settings.waitress_threads)
+        # max_request_body_size: waitress answers a larger body 413 without reading it, before
+        # the request reaches Flask (and the secret check).
+        serve(self.app, host=self.host, port=self.port, threads=self.settings.waitress_threads,
+              max_request_body_size=self.settings.max_request_body_bytes)

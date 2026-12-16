@@ -293,8 +293,9 @@ def test_run_serves_via_waitress_not_flask_dev_server(test_server, monkeypatch):
     calls = []
     test_server.settings = ServerSettings(tool_runtime_seconds=60, tool_threads=9, health_reserve_threads=3)
 
-    def _fake_serve(app, host, port, threads):
-        calls.append({"app": app, "host": host, "port": port, "threads": threads})
+    def _fake_serve(app, host, port, threads, max_request_body_size):
+        calls.append({"app": app, "host": host, "port": port, "threads": threads,
+                      "max_request_body_size": max_request_body_size})
 
     monkeypatch.setattr("waitress.serve", _fake_serve)
 
@@ -306,6 +307,7 @@ def test_run_serves_via_waitress_not_flask_dev_server(test_server, monkeypatch):
     assert calls[0]["host"] == "127.0.0.1"
     assert calls[0]["port"] == 9999
     assert calls[0]["threads"] == 12
+    assert calls[0]["max_request_body_size"] == 8 * 1024 * 1024
 
 
 def test_waitress_thread_pool_is_larger_than_tool_executor_pool():

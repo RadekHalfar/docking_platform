@@ -249,8 +249,9 @@ def _triggers(workflow: dict) -> set[str]:
 
 
 def test_ci_runs_lint_types_and_the_ratchet_on_every_push_and_pull_request():
-    """EC6: `lint` runs pre-commit on all files, `types` runs mypy without failing the run, and
-    `ratchet` runs `tools/ratchet.py check` — each on push and pull_request."""
+    """EC6: `lint` runs pre-commit on all files, `types` runs mypy, and `ratchet` runs
+    `tools/ratchet.py check` — each on push and pull_request. Whether `types` may fail the run
+    is not pinned: it reports only until Stage 15, which makes it blocking (amended 2026-12-16)."""
     jobs = _workflow_jobs()
     for job_id in ("lint", "types", "ratchet"):
         assert job_id in jobs, f"no `{job_id}` CI job"
@@ -258,11 +259,4 @@ def test_ci_runs_lint_types_and_the_ratchet_on_every_push_and_pull_request():
     assert "pre-commit run --all-files" in _runs(jobs["lint"][0])
     assert "tools/ratchet.py check" in _runs(jobs["ratchet"][0])
 
-    types_job = jobs["types"][0]
-    assert "mypy" in _runs(types_job)
-    mypy_steps = [s for s in types_job.get("steps", []) if "mypy" in str(s.get("run", ""))]
-    never_fails = types_job.get("continue-on-error") is True or all(
-        s.get("continue-on-error") is True or re.search(r"\|\|\s*(true|exit 0)", str(s.get("run", "")))
-        for s in mypy_steps
-    )
-    assert never_fails, "the mypy job must report without failing the run until Stage 15"
+    assert "mypy" in _runs(jobs["types"][0])

@@ -5,6 +5,7 @@ Accepted 2026-12-02 (owner: /accept-stage 1 accepted, after F1 was fixed and the
 Acceptance amended 2026-12-05: the ratchet count check (A31) asserts at most 7 import-linter exceptions, not exactly 7 (Q6 "can only shrink"; Stage 6b deleted one; owner decision).
 Design re-approved 2026-12-05 (owner: /approve-stage 1 after the amendment; nothing to build, the amended check passes, so the stage returns to DONE).
 <!-- NOT STARTED · DESIGNING · AWAITING APPROVAL · IN PROGRESS · AWAITING ACCEPTANCE · BLOCKED (reason) · DONE (YYYY-MM-DD) -->
+Acceptance amended 2026-12-16: the CI `types` job is no longer required to be report-only, since Stage 15 makes mypy blocking (`/amend-acceptance 1 6 6b 12b 13`)
 
 Kind: **tooling** · Module: M4 · Closes: R0-10, R0-40, R0-42, R0-49, R0-80, R0-81, R0-82, R0-84
 (`.scratch/r0-baseline/issues/01-stage-t-tooling-and-test-hygiene.md`) and R0-95

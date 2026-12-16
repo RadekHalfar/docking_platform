@@ -50,8 +50,12 @@ services:
     ports: !override
       - "127.0.0.1::3000"
     volumes: !override
-      - ./:/workspace:ro
-      - harness-cache:/workspace/cache
+      - ./common:/workspace/common:ro
+      - ./services:/workspace/services:ro
+      - ./ui:/workspace/ui:ro
+      - ./ui_nice:/workspace/ui_nice:ro
+      - ./docker-compose.yml:/workspace/docker-compose.yml:ro
+      - harness-ui-settings:/workspace/ui_settings
       - harness-output:/workspace/orchestrator_output
     environment:
       LLM_PROVIDER: none
@@ -81,3 +85,4 @@ volumes:
   harness-cache:
   harness-demo:
   harness-output:
+  harness-ui-settings:

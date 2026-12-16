@@ -561,7 +561,7 @@ docker compose --profile dev run --rm script-runner chmod -R 777 /workspace/orch
   carry root ownership are enforced: a root-owned 0644 upload refuses an
   in-place write with `Errno 13`. If that happens
   there, run the same `chown` inside a root container, e.g.
-  `docker exec -u root mcp-ui chown -R 1000:1000 /workspace/orchestrator_output /workspace/cache`.
+  `docker exec -u root mcp-ui chown -R 1000:1000 /workspace/orchestrator_output /workspace/ui_settings`.
 - Settings → Resources → File Sharing
 
 ### Network Issues
@@ -746,10 +746,17 @@ doing so would expose unauthenticated job execution and file read/write.
 
 **A remembered API key is stored in plain text.** When "Remember API key on
 this computer" is ticked in the GUI's Settings, the key is written to
-`./cache/.docking_platform_settings.json` (mode 0600: readable only by the
-GUI's user, uid 1000 in the container). Anyone with that user's access, or
-root, on the machine can read it; leave the box unticked to keep the key in
-the browser session only, or set `LLM_API_KEY` in `.env` instead. On Docker
+`./ui_settings/.docking_platform_settings.json` (mode 0600: readable only by the
+GUI's user, uid 1000 in the container). Only the `ui` container mounts
+`ui_settings/`, and it mounts no other host folder but its code and
+`orchestrator_output/`, so neither the tool services nor the GUI can read
+`.env` or `cache/` through a mount. Anyone with that user's access, or
+root, on the machine can read the file; leave the box unticked to keep the key
+in the GUI's memory only, or set `LLM_API_KEY` in `.env` instead. The key
+never goes to the browser: the Settings dialog shows only whether one is
+configured. An install that kept the file in `cache/` has it moved by the
+installer (`installer/install.py`); it never overwrites a file already in
+`ui_settings/`. On Docker
 Desktop for Windows the mode holds inside Docker (a container running as
 another uid gets "Permission denied"), but on the
 host itself the file is as private as the repo folder's own permissions, like

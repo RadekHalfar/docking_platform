@@ -290,13 +290,18 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      # Read-only: Dockerfile.ui doesn't COPY app source, it runs straight off
-      # this mount, but the UI only ever needs to *read* code -- all of its
-      # actual writes (uploads, settings, job output) land in the two rw
-      # mounts below. Read-only here means a compromised ui container can no
-      # longer modify source/Dockerfiles/docker-compose.yml on the host.
-      - ./:/workspace:ro
-      - ./cache:/workspace/cache
+      # Dockerfile.ui copies no code: the GUI runs off these read-only binds of
+      # the packages it imports (and docker-compose.yml, which ui/worker_cap.py
+      # reads). Not the repository root, so the container cannot read .env, the
+      # cache or anything else beside the code. Its writes land in the two rw
+      # mounts: ui_settings/ (the settings file, which may hold the remembered
+      # LLM key; no other service mounts it) and orchestrator_output/.
+      - ./common:/workspace/common:ro
+      - ./services:/workspace/services:ro
+      - ./ui:/workspace/ui:ro
+      - ./ui_nice:/workspace/ui_nice:ro
+      - ./docker-compose.yml:/workspace/docker-compose.yml:ro
+      - ./ui_settings:/workspace/ui_settings
       - ./orchestrator_output:/workspace/orchestrator_output
     environment:
       - PYTHONUNBUFFERED=1
@@ -307,7 +312,7 @@ services:
       - LLM_MODEL=${LLM_MODEL:-}
       - LLM_API_KEY=${LLM_API_KEY:-}
       - LLM_BASE_URL=${LLM_BASE_URL:-}
-      - DOCKING_PLATFORM_SETTINGS_FILE=/workspace/cache/.docking_platform_settings.json
+      - DOCKING_PLATFORM_SETTINGS_FILE=/workspace/ui_settings/.docking_platform_settings.json
       - MCP_RCSB_DOWNLOADER_URL=http://rcsb-downloader:8001
       - MCP_LIGAND_PREPARER_URL=http://ligand-preparer:8002
       - MCP_PROTEIN_PREPARER_URL=http://protein-preparer:8003

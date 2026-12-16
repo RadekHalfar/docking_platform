@@ -6,7 +6,10 @@ COPY requirements/ui.txt /app/requirements/ui.txt
 RUN pip install --no-cache-dir --require-hashes -r /app/requirements/ui.txt
 
 # appuser (uid 1000) already exists in mcp-docking-base. Every UI write lands
-# in the rw cache/ and orchestrator_output/ mounts (see docker-compose.yml).
+# in the rw ui_settings/ and orchestrator_output/ mounts (see docker-compose.yml).
+# ui_settings/ exists in the image owned by appuser, so a named volume mounted
+# there (the throwaway stack's) starts writable by it.
+RUN mkdir -p /workspace/ui_settings && chown appuser:appuser /workspace/ui_settings
 USER appuser
 
 WORKDIR /workspace

@@ -117,6 +117,14 @@ restarting the container.
   [DOCKER_DEPLOYMENT.md](DOCKER_DEPLOYMENT.md#security-model-single-machine-deployment-only). Unticking it
   and applying removes the key from the file, and so does applying a
   provider that takes no key (Ollama, None).
+  The key never goes to the browser. The field always opens empty, and a label
+  above it reads **API key: configured** or **not configured**, adding "(from
+  the LLM_API_KEY environment variable)" when `.env` supplies it. Apply with
+  the field empty keeps the current key; a typed key replaces it; tick
+  **Forget the stored key** and apply to drop the remembered one (the key from
+  `LLM_API_KEY`, if set, is used again).
+- The dialog notes that the provider, model and remembered key apply to every
+  browser that opens the GUI: the settings file is one for the whole install.
 
 Each time the dialog opens it shows the current session's settings and looks
 for Ollama afresh, and again when you change the Ollama endpoint (press
@@ -127,9 +135,9 @@ a **Set up an LLM to chat** button that opens this dialog.
 
 Click **Apply settings** to rebuild the LLM client and persist
 provider/model/endpoint (and the API key, if remembered) to the settings
-file. In Docker that is `/workspace/cache/.docking_platform_settings.json`
+file. In Docker that is `/workspace/ui_settings/.docking_platform_settings.json`
 (`DOCKING_PLATFORM_SETTINGS_FILE` in `docker-compose.yml`), which is
-`./cache/.docking_platform_settings.json` on the host, so it survives both a browser refresh — which
+`./ui_settings/.docking_platform_settings.json` on the host, so it survives both a browser refresh — which
 resets the page's in-memory session — and a container restart). The client
 is built before anything is saved, so settings the client rejects are
 neither saved nor used, and the error is shown in the dialog. Settings are
@@ -137,7 +145,7 @@ per browser tab; the file on disk is shared, so a newly opened tab starts
 from the last ones applied.
 
 To reset to the values from `.env` / `docker-compose.yml`, delete
-`cache/.docking_platform_settings.json` and refresh the page.
+`ui_settings/.docking_platform_settings.json` and refresh the page.
 
 ## Chat: Describing Your Workflow
 

@@ -247,9 +247,34 @@ def ensure_env_secret(install_dir: Path) -> bool:
     return True
 
 
+SETTINGS_NAME = ".docking_platform_settings.json"
+
+
+def move_settings_file(install_dir: Path) -> None:
+    """Make ``<install_dir>/ui_settings/``, the GUI's settings folder (only the ``ui`` container
+    mounts it), and move a settings file left in ``cache/`` into it, so no remembered LLM key
+    stays where the tool services can read it. A file already in ``ui_settings/`` is never
+    overwritten: both stay, and the old one is named for deletion. Says what it did; never prints
+    the file's contents. The move keeps the file's mode."""
+    install_dir = Path(install_dir)
+    settings_dir = install_dir / "ui_settings"
+    settings_dir.mkdir(exist_ok=True)
+    old = install_dir / "cache" / SETTINGS_NAME
+    if not old.is_file():
+        return
+    new = settings_dir / SETTINGS_NAME
+    if new.exists():
+        print(f"  {new} already exists, so {old} was left where it is. Delete {old}: "
+              "it may hold a remembered API key.")
+        return
+    os.replace(old, new)
+    print(f"  Moved {old} to {new} (the GUI's settings now live in ui_settings/).")
+
+
 def _print_dry_run() -> None:
     print("[DRY RUN] Would check for Docker...")
     print("[DRY RUN] Would write a generated MCP_SHARED_SECRET into .env if it has none...")
+    print("[DRY RUN] Would move a settings file left in cache/ into ui_settings/...")
     print("[DRY RUN] Would build platform images from docker-compose.yml...")
     print("[DRY RUN] Would start services...")
     print("[DRY RUN] Would open http://localhost:3000")
@@ -282,6 +307,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if ensure_env_secret(install_dir):
         print(f"  Wrote a new {SECRET_VARIABLE} into {install_dir / '.env'}.")
+    move_settings_file(install_dir)
 
     os_name = detect_os()
 

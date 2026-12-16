@@ -257,7 +257,17 @@ sides of the changed rule as X1 did.
     `Page.use_app_tools()` gives the page the app's tool factory.
   - `test_stage16_gui.py` is now in the CI `gui-tier` job (`tests.yml`) and in CLAUDE.md.
   - GUI tier on s15 with the working tree: 277 passed.
-- Current slice: 5 (mounts and installer).
+- Slice 5 done.
+  - `ui` binds `common/`, `services/`, `ui/`, `ui_nice/` and `docker-compose.yml` read-only,
+    plus `ui_settings/` and `orchestrator_output/` read-write. The harness `ui` does the same,
+    with a project volume `harness-ui-settings`.
+  - `Dockerfile.ui` makes `/workspace/ui_settings` owned by appuser, so that volume starts
+    writable.
+  - `installer.move_settings_file` creates `ui_settings/` and moves the old file without
+    overwriting. `prepare_install_env` runs it.
+  - Docs: DOCKER_DEPLOYMENT (security model) and GUI_GUIDE (location; the key's
+    configured/forget behaviour).
+- Current slice: 6 (CLI flag and docs).
 
 ## Close report
 

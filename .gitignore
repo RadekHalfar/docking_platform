@@ -46,6 +46,8 @@ htmlcov/
 # Data
 data/jobs/*/
 cache/
+# The GUI's settings file (may hold a remembered LLM API key); only the ui container mounts it.
+ui_settings/
 *.pdb
 *.pdbqt
 *.sdf

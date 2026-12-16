@@ -259,7 +259,10 @@ def real_workflow_runs(stack: Any, root: Path, runs: Sequence[Mapping[str, Any]]
 
 
 def prepare_install_env(install_dir: Path) -> None:
-    """The installer's `.env` step on an install folder: it writes a generated shared secret when none is set."""
-    from installer.install import ensure_env_secret
+    """The installer's preparation of an install folder: the `.env` step (a generated shared secret
+    when none is set), then the settings step (`ui_settings/`, and a settings file left in `cache/`
+    moved there)."""
+    from installer.install import ensure_env_secret, move_settings_file
 
     ensure_env_secret(Path(install_dir))
+    move_settings_file(Path(install_dir))

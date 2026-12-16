@@ -43,7 +43,7 @@ class ProteinPreparerServer(MCPServer):
         
         def prepare_proteins_handler(
             protein_paths: list,
-            output_dir: str = "./data/prepared",
+            output_dir: str,
             ph: float = 7.4,
             add_hydrogens: bool = True,
             remove_waters: bool = True,
@@ -66,6 +66,7 @@ class ProteinPreparerServer(MCPServer):
             name="prepare_proteins",
             description="Prepare protein structures for AutoDock Vina docking",
             handler=prepare_proteins_handler,
+            path_arguments=("protein_paths", "output_dir"),
             parameters=build_tool_parameters([
                 ("protein_paths", "array", "List of paths to protein files to prepare (.pdb, or .cif/.mmcif, converted with gemmi)", True),
                 ("output_dir", "string", "Directory where prepared PDBQT files will be saved", True),

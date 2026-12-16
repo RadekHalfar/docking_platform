@@ -38,11 +38,11 @@ class RCSBDownloaderServer(MCPServer):
             }
         
         def download_structures_handler(
+            save_dir: str,
             protein_id: Optional[str] = None,
             ligand_ids: Optional[list] = None,
             enable_name_resolution: bool = False,
             formats: Optional[dict] = None,
-            save_dir: str = "./data"
         ) -> dict:
             """Handler for download_structures tool."""
             return self.downloader.download_structures(
@@ -74,12 +74,13 @@ class RCSBDownloaderServer(MCPServer):
             name="download_structures",
             description="Download protein structures and ligands from RCSB PDB",
             handler=download_structures_handler,
+            path_arguments=("save_dir",),
             parameters=build_tool_parameters([
                 ("protein_id", "string", "PDB identifier (4 characters, e.g., '1ABC'). Omit to skip protein download (e.g. when supplying a local protein file)."),
                 ("ligand_ids", "array", "List of ligand identifiers or names (e.g., ['ATP', 'HEM', 'aspirin'])"),
                 ("enable_name_resolution", "boolean", "Resolve ligand names to chem_comp IDs via RCSB search (default: false; use search_ligands + user selection for interactive flow)"),
                 ("formats", "object", "File formats: {'protein': 'pdb'|'cif', 'ligand': 'sdf'|'mol'}"),
-                ("save_dir", "string", "Directory to save downloaded files"),
+                ("save_dir", "string", "Directory to save downloaded files (absolute, inside a work folder)", True),
             ]),
             returns={
                 # `partial`: a ligand was lost (named in failed_ligands) but something arrived.

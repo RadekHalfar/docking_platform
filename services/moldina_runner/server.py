@@ -127,6 +127,7 @@ class MoldinaRunnerServer(MCPServer):
             ),
             handler=run_docking_handler,
             on_timeout=stop_on_timeout,
+            path_arguments=("receptor_path", "ligand_paths", "output_dir"),
             parameters=build_tool_parameters([
                 ("receptor_path", "string", "Path to receptor PDBQT file", True),
                 ("ligand_paths", "array", "List of paths to ligand PDBQT files", True),

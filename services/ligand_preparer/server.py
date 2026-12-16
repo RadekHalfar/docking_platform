@@ -43,7 +43,7 @@ class LigandPreparerServer(MCPServer):
         
         def prepare_ligands_handler(
             ligand_paths: list,
-            output_dir: str = "./data/prepared",
+            output_dir: str,
             ph: float = 7.4,
             add_hydrogens: bool = True,
             generate_3d: bool = True,
@@ -68,9 +68,10 @@ class LigandPreparerServer(MCPServer):
                 "$$$$-delimited records) expands into one prepared ligand per molecule."
             ),
             handler=prepare_ligands_handler,
+            path_arguments=("ligand_paths", "output_dir"),
             parameters=build_tool_parameters([
                 ("ligand_paths", "array", "List of paths to ligand files (SDF, MOL, MOL2, or an already-prepared PDBQT, used as-is). A single SDF path may contain multiple molecules, each of which is prepared separately.", True),
-                ("output_dir", "string", "Directory to save prepared ligands"),
+                ("output_dir", "string", "Directory to save prepared ligands (absolute, in the same work folder as the ligand files)", True),
                 ("ph", "number", "pH for protonation state (default: 7.4)"),
                 ("add_hydrogens", "boolean", "Add explicit hydrogens (default: true)"),
                 ("generate_3d", "boolean", "Generate 3D coordinates if missing (default: true)"),
@@ -136,6 +137,7 @@ class LigandPreparerServer(MCPServer):
                 "converting each format independently, if that fails)."
             ),
             handler=convert_docked_poses_handler,
+            path_arguments=("pose_results[].output_path", "output_dir"),
             parameters=build_tool_parameters([
                 ("pose_results", "array", "Per-ligand docking result dicts (ligand_id, output_path, modes) as produced by run_docking", True),
                 ("output_dir", "string", "Directory to write <ligand_id>_poses.<format> files to", True),

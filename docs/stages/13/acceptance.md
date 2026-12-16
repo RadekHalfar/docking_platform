@@ -59,7 +59,7 @@ File names below are in `tests/acceptance/13/` unless they say otherwise.
 | A30 | EC8 — `MCPServer` takes `ServerSettings` and the secret as arguments and loads nothing (R3-24); `get_max_tool_runtime_seconds` is gone | `::test_the_server_classes_take_settings_and_secret_by_keyword`, `::test_a_server_loads_nothing_from_the_environment`, `::test_get_max_tool_runtime_seconds_is_gone` | `settings` and `shared_secret` keyword-only, required, on `MCPServer` and the four service classes; servers build under a broken server environment with no secret, each holding the `settings` it was given (`tool_runtime_seconds` 5, no environment value in the pools or `co_dock_ligands`) and answering `tools/list` with `TEST_SECRET` (200) but not without it (401); with another secret in `MCP_SHARED_SECRET`, that secret is refused (401) and `TEST_SECRET` accepted; the function is not in `common.config` |
 | A31 | EC8 — importing `services.llm_orchestrator` imports none of `llm_adapters` | `::test_importing_the_orchestrator_package_imports_no_llm_adapter` | a fresh interpreter's `sys.modules` has no `llm_adapters` module |
 | A32 | EC9 — no literal JSON-RPC code in `common/mcp_base.py` outside `JSONRPCErrorCodes` | `test_stage13_envelope.py::test_no_literal_jsonrpc_code_outside_the_codes_class`, `::test_unauthorized_is_one_of_the_codes` | no `-32xxx` on any line outside the class; `UNAUTHORIZED == -32004`, the other codes unchanged |
-| A33 | EC10 — the port contract suite passes for `FakeToolServices` (host) and `HttpToolServices` (throwaway stack) | `tests/contract/13/test_13_tool_port_contract.py` (host: fake and `HttpToolServices` over the wire to real envelopes, plus any registered implementation; `-m docker`: `HttpToolServices` against the stack) | replies arrive as the Tool's own object; arguments round-trip; any mapping accepted and left unchanged; all four service names accepted, five others `ValueError`; unknown Tool -32601; failing Tool -32000 with its reason; non-object reply `ToolReplyError`; no reply `ToolUnreachableError`; `healthy()` has the four names, all True or all False; live: a real reply, -32601, -32602, -32000 (co-dock cap), all healthy, wrong secret `ToolAuthError` (401, -32004), closed port unreachable |
+| A33 | EC10 — the port contract suite passes for `FakeToolServices` (host) and `HttpToolServices` (throwaway stack) | `tests/contract/13/test_13_tool_port_contract.py` (host: fake and `HttpToolServices` over the wire to real envelopes, plus any registered implementation; `-m docker`: `HttpToolServices` against the stack) | replies arrive as the Tool's own object; arguments round-trip; any mapping accepted and left unchanged; all four service names accepted, five others `ValueError`; unknown Tool -32601; failing Tool -32000 with its reason (on `http-wire` the scripted Tool fails with a `ValueError`, a deliberate refusal whose message the envelope keeps; amended 2026-12-16); non-object reply `ToolReplyError`; no reply `ToolUnreachableError`; `healthy()` has the four names, all True or all False; live: a real reply, -32601, -32602, -32000 (co-dock cap), all healthy, wrong secret `ToolAuthError` (401, -32004), closed port unreachable; the live -32000 call sends the receptor, the five ligands and `output_dir` under its one `contract13_<id>` work folder in `/app/orchestrator_output` (amended 2026-12-16) |
 | A34 | EC11 — characterisation stays green | `tests/characterization/13/` | see below |
 | A35 | Q4 Portability — faking the tool services is an adapter, a passing contract suite and a config entry | A33 plus A2 (a full Workflow through the fake) and A26 (the same through the real adapter) | the orchestrator's code is the same in both |
 | A36 | Q5 Localhost-desktop security — no unauthenticated caller can run a Tool | A17, A19, A21, A22, A23 | — |
@@ -98,6 +98,34 @@ all 42 passed (2026-12-11).
 
 Excluded as the named defects: error bodies on non-2xx, `raise_on_error=False`, replies without a
 result, malformed envelopes, unknown argument names, the missing secret.
+
+## Amendments
+
+Amended 2026-12-16 (`/amend-acceptance 13`, with 1, 6, 6b and 12b), so the checks hold both
+before and after Stages 15-17 (their acceptance files, "Conflicts with frozen checks"). Only
+`tests/contract/13/test_13_tool_port_contract.py` changed; nothing removed or loosened, every
+assertion as it was:
+
+- `_HttpOverWire` (the `http-wire` implementation): the scripted Tool's `Failure` becomes a
+  `ValueError` inside the real `MCPServer`, not a plain `RuntimeError`. Stage 16 EC7 answers an
+  unexpected exception with a generic `internal error (ref ...)` and keeps the message of a
+  `ValueError`; `test_a_failing_tool_reaches_the_caller_with_32000_and_its_reason` still asserts
+  -32000 and the reason in the message and in `str(error)`.
+- `test_live_a_failing_tool_reaches_the_caller_with_32000`: `receptor_path`, the five
+  `ligand_paths` and `output_dir` lie under one work folder
+  `/app/orchestrator_output/contract13_<id>` (`prepared/`, `docking_results/`), instead of
+  `/app/prepared/...`, which Stage 17 EC1 refuses with -32602 before the co-dock cap is checked.
+  The files need not exist (EC1 judges where a path resolves); the cap refusal comes first today.
+
+Checked and left unchanged (they hold under Stages 15-17 as designed): the envelope and docker
+unknown-argument checks that send paths outside a work folder or relative values (Stage 17 runs
+the argument-name check before confinement); `test_a_real_service_refuses_an_unknown_argument_before_its_tool_runs`
+(`save_dir` is the server's work folder under Stage 17's `tool_server`);
+`test_live_a_tool_reply_reaches_the_caller` and `test_an_unauthenticated_tool_call_runs_nothing`
+(`output_dir` is a work folder itself, accepted by EC1); the characterisation's raising Tool
+(a `ValueError`, kept by Stage 16 EC7); every host-tier request (Flask's test client sends
+`Host: localhost`; the scripted wire drops the client's `Host`); docker-tier requests go to
+`127.0.0.1` ports or compose names; no check pins a service log line with argument values.
 
 ## Harness needed
 

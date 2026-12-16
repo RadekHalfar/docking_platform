@@ -99,7 +99,8 @@ class _HttpOverWire:
                 try:
                     return run(arguments)
                 except Failure as exc:
-                    raise RuntimeError(str(exc)) from exc
+                    # A deliberate refusal (a ValueError), whose message the envelope hands back.
+                    raise ValueError(str(exc)) from exc
             return call
 
         declared = [MCPToolParameter(name=n, type="any", description=n, required=False) for n in ARGUMENT_NAMES]
@@ -324,14 +325,16 @@ def test_live_a_missing_required_argument_is_refused_with_32602(live):
 
 @pytest.mark.docker
 def test_live_a_failing_tool_reaches_the_caller_with_32000(live):
-    """Five copies with `co_dock` are over the cap: `moldina-runner` refuses before any work."""
+    """Five copies with `co_dock` are over the cap: `moldina-runner` refuses before any work.
+    Every path lies in the call's one work folder (none of the inputs need exist)."""
     port = _port()
-    five = [f"/app/prepared/L{i}.pdbqt" for i in range(5)]
+    work = f"/app/orchestrator_output/contract13_{uuid.uuid4().hex[:8]}"
+    five = [f"{work}/prepared/L{i}.pdbqt" for i in range(5)]
 
     with pytest.raises(port.ToolRefusedError) as caught:
         live.call("moldina_runner", "run_docking",
-                  {"receptor_path": "/app/prepared/r.pdbqt", "ligand_paths": five,
-                   "output_dir": f"/app/orchestrator_output/contract13_{uuid.uuid4().hex[:8]}",
+                  {"receptor_path": f"{work}/prepared/r.pdbqt", "ligand_paths": five,
+                   "output_dir": f"{work}/docking_results",
                    "center": [0.0, 0.0, 0.0], "box_size": [20.0, 20.0, 20.0], "co_dock": True}, timeout=120)
 
     assert caught.value.code == -32000

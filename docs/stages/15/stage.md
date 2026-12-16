@@ -240,8 +240,12 @@ EC3 is a new exception from an in-process call, not a file or wire change.
   `MCPToolParameter`s (now the instances: same pydantic class, same `tools/list` output).
   pre-commit's `mypy` hook runs on Python 3.12 (`language_version`; pre-commit's default here is
   3.10) with mypy, the two stub packages and pydantic pinned as in `requirements/`.
-- Current slice: 6 (`real_workflow_runs`, docs). Next action: the script under `tests/` beside
-  `real_workflow_job.py`.
+- Slice 6 done: `harness.real_workflow_runs` writes the runs to
+  `root/real_workflow_runs_input.json` and runs `tests/real_workflow_runs_job.py` in the stack's
+  `script-runner`; the script's loop (`run_all`) is host-tested through the fake.
+  `docs/architecture.md` names `step_table` and `ligand_inputs`.
+- All six slices built. Next action: /close-stage 15 (full host suite, the docker-tier spec
+  checks with a stage image tag, the real-data run A19, mutation testing on `step_table.py`).
 
 ## Close report
 

@@ -223,6 +223,29 @@ def real_workflow(stack: Any, root: Path) -> Path:
     return root / job_id
 
 
+def real_workflow_runs(stack: Any, root: Path, runs: Sequence[Mapping[str, Any]]) -> Path:
+    """Run one Job in *stack*'s `script-runner` against its services: for each entry of *runs*
+    (`{"services": [...], "parameters": {...}}`), in order, save its parameters as the Job's next
+    Revision (source `initial_parse` for the first, `rerun` after) with the Job's
+    `WorkflowStateManager`, and call `execute_workflow` with that state manager and the stack's
+    `HttpToolServices`. Then copy the whole Job folder to *root*; return the copy. The list of
+    each call's returned results is written to `root / "real_workflow_runs.json"` (outside the
+    Job folder) and the container's output to `root / "real_workflow_runs.log"`; a script that
+    raises fails the call. The loop lives in `tests/real_workflow_runs_job.py`."""
+    import json
+    import uuid
+    from datetime import datetime
+
+    job_id = f"job_{datetime.now():%Y%m%d_%H%M%S}_{uuid.uuid4().hex[:6]}"
+    root = Path(root)
+    (root / "real_workflow_runs_input.json").write_text(json.dumps(list(runs)), encoding="utf-8")
+    result = stack.run("script-runner", "python", "-I", "tests/real_workflow_runs_job.py", job_id,
+                       volumes=(f"{root}:/out",))
+    (root / "real_workflow_runs.log").write_text(result.stdout + result.stderr, encoding="utf-8")
+    result.check_returncode()
+    return root / job_id
+
+
 def prepare_install_env(install_dir: Path) -> None:
     """The installer's `.env` step on an install folder: it writes a generated shared secret when none is set."""
     from installer.install import ensure_env_secret

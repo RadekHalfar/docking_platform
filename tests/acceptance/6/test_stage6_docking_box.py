@@ -219,20 +219,23 @@ def test_the_runner_refuses_a_bad_box_before_creating_output_dir(tmp_path, field
 @pytest.mark.parametrize("field,case,value", CASES, ids=[f"{f}-{c}" for f, c, _v in CASES])
 def test_the_run_docking_tool_answers_a_bad_box_with_a_tool_error(tmp_path, field, case, value):
     """EC "Docking box": "the `run_docking` tool answers with a JSON-RPC error (`-32000`)", and
-    creates nothing."""
-    server_root = tmp_path / "server"
-    server_root.mkdir()
-    server = harness.tool_server("moldina_runner", server_root)
+    creates nothing.
+
+    Every path of the call lies in one work folder, the server's root (`job`), so the call
+    reaches the box check whether or not the server confines paths to work folders."""
+    work_folder = tmp_path / "job"
+    work_folder.mkdir()
+    server = harness.tool_server("moldina_runner", work_folder)
     server.runner = _runner(tmp_path)
     server.setup_tools()
-    out = tmp_path / "docking_results"
+    out = work_folder / "docking_results"
     box = {"center": GOOD_CENTER, "box_size": GOOD_SIZE, field: value}
 
     reply = server.app.test_client().post("/mcp", json={
         "jsonrpc": "2.0", "id": "s6", "method": "tool_call",
         "params": {"name": "run_docking", "arguments": {
-            "receptor_path": str(tmp_path / "receptor.pdbqt"),
-            "ligand_paths": [str(_ligand(tmp_path))],
+            "receptor_path": str(work_folder / "receptor.pdbqt"),
+            "ligand_paths": [str(_ligand(work_folder))],
             "output_dir": str(out),
             "center": box["center"],
             "box_size": box["box_size"],

@@ -72,7 +72,7 @@ Linux too (the last command, or the CI host-tier job).
 | A26 | Docking box — parser marks `box_size` invalid for the same plus a zero or negative element | `…::test_the_parser_marks_a_bad_box_size_invalid` (×10) | issue `"invalid"`; `validate_box_size` False |
 | A27 | Docking box — `[-5, 0, 1]` stays a valid `center` | `…::test_the_parser_keeps_a_negative_center_and_a_good_box_valid` | no issue |
 | A28 | Docking box — `run_moldina_docking` raises `ValueError` naming the field, before `output_dir` exists | `…::test_the_runner_refuses_a_bad_box_before_creating_output_dir` (17 cases) | `ValueError` containing `center`/`box_size`; `output_dir` absent |
-| A29 | Docking box — `run_docking` answers `-32000` | `…::test_the_run_docking_tool_answers_a_bad_box_with_a_tool_error` (17 cases; server from `harness.tool_server`, request with `harness.auth_headers()`) | error code -32000, message names the field; `output_dir` absent |
+| A29 | Docking box — `run_docking` answers `-32000` | `…::test_the_run_docking_tool_answers_a_bad_box_with_a_tool_error` (17 cases; server from `harness.tool_server` on the work folder `<tmp_path>/job`, request with `harness.auth_headers()`; the receptor, the ligand and `output_dir` all under that one work folder, amended 2026-12-16 so the call passes Stage 17's path confinement and reaches the box check) | error code -32000, message names the field; `output_dir` absent |
 | A30 | Docking box — the CLI's box-size prompt refuses `[-5, 0, 1]` | `…::test_the_cli_box_size_prompt_refuses_a_non_positive_size` | asked again; `[25.0, 30.0, 35.0]` taken |
 | A31 | `common/docking_box` (public interface) | `…::test_the_shared_rule_*` (18) | `None` for valid, a reason otherwise; `ValueError("center…"/"box_size…")`; float triples |
 | A32 | Front ends — `resume_session` on a corrupt manifest raises and keeps GUI state | `tests/acceptance/6/test_stage6_front_ends.py::test_loading_a_job_with_a_corrupt_manifest_raises_and_keeps_the_gui_state` (×2) | `CorruptJsonError`; viewed Job, active Session, form and params unchanged; Job folder unchanged |
@@ -98,7 +98,8 @@ constructor, no port class). Used, and the behaviour the checks rely on:
 - `harness.TEST_SECRET: str` and `harness.auth_headers(secret: str = TEST_SECRET) -> dict[str, str]`:
   every `/mcp` request (A29) carries `auth_headers()`; before Stage 13 the server ignores it.
 - `harness.tool_server(service: str, root: Path, **settings) -> MCPServer`: called as
-  `tool_server("moldina_runner", <tmp_path>/server)` with no settings (A29). The checks rely
+  `tool_server("moldina_runner", <tmp_path>/job)` with no settings (A29; amended 2026-12-16:
+  the folder is the call's one work folder, and every path the call sends lies below it). The checks rely
   on: `root` is an existing, otherwise empty directory the server may use for its cache; the
   Tools are not yet registered (the check sets `server.runner` to its own `MoldinaRunner`, then
   calls `setup_tools()`, so the `run_docking` handler uses that runner); the result is the real

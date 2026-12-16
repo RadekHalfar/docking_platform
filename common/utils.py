@@ -4,7 +4,9 @@ Common utilities for the docking system.
 import hashlib
 import logging
 import os
+import re
 import secrets
+import string
 from pathlib import Path
 from typing import Any, Dict, Optional
 from datetime import datetime
@@ -105,36 +107,31 @@ def generate_job_id() -> str:
     return f"job_{timestamp}_{random_suffix}"
 
 
+#: A PDB id: exactly four ASCII letters or digits.
+_PDB_ID = re.compile(r"[0-9A-Za-z]{4}")
+
+#: The characters a sanitised file name keeps as they are; every other one is percent-encoded.
+_FILENAME_SAFE = frozenset(string.ascii_letters + string.digits + "._-")
+
+
 def validate_pdb_id(pdb_id: str) -> bool:
-    """
-    Validate PDB ID format.
-    
-    PDB IDs are 4 alphanumeric characters.
-    
-    Args:
-        pdb_id: PDB identifier
-        
-    Returns:
-        True if valid format
-    """
-    if not isinstance(pdb_id, str) or not pdb_id or len(pdb_id) != 4:
-        return False
-    return pdb_id.isalnum()
+    """Whether *pdb_id* is a PDB id: exactly four ASCII letters or digits (no other script's
+    digits, no surrounding space or newline)."""
+    return isinstance(pdb_id, str) and _PDB_ID.fullmatch(pdb_id) is not None
 
 
 def sanitize_filename(filename: str) -> str:
+    """*filename* as one safe file-name component: ``[A-Za-z0-9._-]`` kept, every other
+    character percent-encoded as its UTF-8 bytes (``%`` itself included), so distinct names
+    stay distinct (``urllib.parse.unquote`` gives the name back) and no result holds a path
+    separator, ``:`` or NUL.
+
+    Raises ValueError for a name that cannot be a file name: empty, ``.``, ``..`` or holding NUL.
     """
-    Sanitize a filename to prevent path traversal.
-    
-    Args:
-        filename: Original filename
-        
-    Returns:
-        Sanitized filename
-    """
-    # Remove path separators and other unsafe characters
-    unsafe_chars = ['/', '\\', '..', '~', '$', '&', '|', ';', '<', '>', '`']
-    sanitized = filename
-    for char in unsafe_chars:
-        sanitized = sanitized.replace(char, '_')
-    return sanitized
+    if filename in ("", ".", "..") or "\x00" in filename:
+        raise ValueError(f"not a usable file name: {filename!r}")
+    return "".join(
+        char if char in _FILENAME_SAFE
+        else "".join(f"%{byte:02X}" for byte in char.encode("utf-8", errors="surrogatepass"))
+        for char in filename
+    )

@@ -38,10 +38,18 @@ def downloaded_per_copy(paths: Sequence[str], ligand_ids: Sequence[str]) -> List
     download's ``name_resolutions`` before counting) waits for the stage that turns name
     resolution on in the Workflow.
     """
-    copies = Counter(
-        sanitize_filename(" ".join(str(i).split())).casefold() for i in ligand_ids
-    )
+    copies = Counter(_file_stem(i) for i in ligand_ids)
     return [path for path in paths for _ in range(copies.get(PurePath(path).stem.casefold(), 1))]
+
+
+def _file_stem(ligand_id: object) -> str:
+    """The case-folded file stem the downloader gives *ligand_id* (an id no file can be named
+    after, such as the empty string, is compared as it is)."""
+    text = " ".join(str(ligand_id).split())
+    try:
+        return sanitize_filename(text).casefold()
+    except ValueError:
+        return text.casefold()
 
 
 @dataclass(frozen=True)

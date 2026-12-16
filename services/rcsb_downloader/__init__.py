@@ -126,10 +126,12 @@ class RCSBDownloader:
 
     @staticmethod
     def _is_probable_chem_comp_id(value: str) -> bool:
-        """Return True when *value* looks like an RCSB chemical component ID."""
+        """Return True when *value* looks like an RCSB chemical component ID: 1-5 ASCII
+        letters or digits (RCSB issues five-character ids once the three-character ones run
+        out)."""
         if not value:
             return False
-        return bool(re.fullmatch(r"[A-Za-z0-9]{1,4}", value.strip()))
+        return bool(re.fullmatch(r"[A-Za-z0-9]{1,5}", value.strip()))
 
     def search_ligands(self, name: str, max_results: int = 10) -> List[Dict[str, Any]]:
         """Search RCSB chemical components by ligand common name.

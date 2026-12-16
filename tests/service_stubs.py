@@ -24,9 +24,10 @@ import requests
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 #: Identifier -> fixture served for it.
-STRUCTURES = {"1HSG.pdb": "mini_protein.pdb", "MK1_ideal.sdf": "benzene.sdf"}
+STRUCTURES = {"1HSG.pdb": "mini_protein.pdb", "MK1_ideal.sdf": "benzene.sdf",
+              "A1I98_ideal.sdf": "benzene.sdf"}
 #: Search text (lower case) -> component ids found.
-SEARCHES = {"indinavir": ["MK1"]}
+SEARCHES = {"indinavir": ["MK1"], "taxol": ["MK1"]}
 
 #: The ligand pH method the results name (`services.ligand_preparer.chemistry.PH_METHOD`, whose
 #: module needs dimorphite-dl, which the host does not have).

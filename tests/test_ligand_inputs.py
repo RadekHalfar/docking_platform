@@ -21,3 +21,9 @@ def test_inputs_without_a_clash_record_no_rename(tmp_path):
     allocations = allocate_ligand_inputs(["/job/downloads/MK1.sdf"], [str(tmp_path / "ATP.sdf")], tmp_path)
 
     assert input_renames(allocations) == []
+
+
+def test_an_id_no_file_can_be_named_after_counts_without_raising():
+    from services.llm_orchestrator.ligand_inputs import downloaded_per_copy
+
+    assert downloaded_per_copy(["/d/ATP.sdf"], ["ATP", "", "ATP"]) == ["/d/ATP.sdf", "/d/ATP.sdf"]

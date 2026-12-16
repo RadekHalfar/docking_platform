@@ -537,3 +537,45 @@ def test_confirm_without_tool_configuration_starts_nothing_and_says_why(state, t
 
     assert "MCP_SHARED_SECRET" in (outcome.error or "")
     assert state.bridge is None
+
+
+def test_run_while_a_run_is_going_is_refused_inline(state, tmp_path, factory):
+    _fill_form(state)
+    state.bridge = FakeBridge(running=True)
+
+    outcome = run_control.run_docking(state, tmp_path, factory)
+
+    assert outcome == Outcome(error=f"{run_control.RUNNING_REASON} before docking again.")
+    assert factory.made == [] and list(tmp_path.iterdir()) == []
+
+
+def test_confirm_while_a_run_is_going_is_refused_and_keeps_the_plan(state, tmp_path, factory):
+    _active_completed_session(state, tmp_path)
+    state.form["param_center_x"] = "9.0"
+    run_control.run_docking(state, tmp_path, factory)
+    staged = state.pending_rerun
+    state.bridge = FakeBridge(running=True)
+
+    outcome = run_control.confirm_redock(state, tmp_path, factory)
+
+    assert outcome == Outcome(error=f"{run_control.RUNNING_REASON} before redocking.")
+    assert state.pending_rerun == staged and factory.made == []
+
+
+def test_a_form_value_that_is_not_a_number_is_refused_inline(state, tmp_path, factory):
+    _fill_form(state)
+    state.form["param_center_x"] = "ten"
+
+    outcome = run_control.run_docking(state, tmp_path, factory)
+
+    assert outcome.error and "'ten' is not a number." in outcome.error
+    assert factory.made == []
+
+
+def test_a_run_without_a_job_name_has_an_empty_one(state, tmp_path, factory):
+    _fill_form(state)
+    state.form.pop("param_job_name", None)
+
+    run_control.run_docking(state, tmp_path, factory)
+
+    assert state.job_name == "" and state.bridge.started_with[1]["job_name"] == ""

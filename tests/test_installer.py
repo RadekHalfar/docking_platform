@@ -357,3 +357,48 @@ def test_an_env_file_that_already_exists_keeps_its_own_permissions(tmp_path):
     if os.name == "posix":
         assert stat.S_IMODE(env_file.stat().st_mode) == 0o640
     assert "LLM_PROVIDER=none" in env_file.read_text(encoding="utf-8")
+
+
+SETTINGS = ".docking_platform_settings.json"
+
+
+def _old_settings(install_dir: Path, text: str = '{"provider": "openai"}') -> Path:
+    old = install_dir / "cache" / SETTINGS
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_text(text, encoding="utf-8")
+    return old
+
+
+def test_move_settings_file_moves_the_file_into_ui_settings_and_says_so(tmp_path, capsys):
+    old = _old_settings(tmp_path)
+
+    install.move_settings_file(tmp_path)
+
+    new = tmp_path / "ui_settings" / SETTINGS
+    assert new.read_text(encoding="utf-8") == '{"provider": "openai"}'
+    assert not old.exists()
+    assert capsys.readouterr().out == (
+        f"  Moved {old} to {new} (the GUI's settings now live in ui_settings/).\n")
+
+
+def test_move_settings_file_leaves_both_when_ui_settings_has_one(tmp_path, capsys):
+    old = _old_settings(tmp_path, "old")
+    new = tmp_path / "ui_settings" / SETTINGS
+    new.parent.mkdir()
+    new.write_text("new", encoding="utf-8")
+
+    install.move_settings_file(tmp_path)
+
+    assert (old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8")) == ("old", "new")
+    assert capsys.readouterr().out == (
+        f"  {new} already exists, so {old} was left where it is. Delete {old}: "
+        "it may hold a remembered API key.\n")
+
+
+def test_move_settings_file_makes_the_folder_even_with_nothing_to_move(tmp_path, capsys):
+    install.move_settings_file(tmp_path)
+    install.move_settings_file(tmp_path)
+
+    assert (tmp_path / "ui_settings").is_dir()
+    assert list((tmp_path / "ui_settings").iterdir()) == []
+    assert capsys.readouterr().out == ""

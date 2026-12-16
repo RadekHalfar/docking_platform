@@ -1,6 +1,6 @@
 # The GUI fails at the first Run click without the shared secret
 
-Status: open (owner decision at R5's acceptance; deferred to Stage 16)
+Status: fixed in Stage 16 (`1764480`), awaiting acceptance at R6
 Severity: medium
 
 ## Evidence
@@ -24,3 +24,8 @@ Decide between the two in Stage 16, which owns the GUI's credential surface:
 
 ## Links
 `docs/reviews/R5-2026-12-15.md` (R5-5, Owner decisions)
+
+## Comments
+- 2026-12-16, Stage 16: Run, Redock and the box picker's Load build the tool-call adapter before
+  anything is written. A missing secret is refused inline, naming `MCP_SHARED_SECRET`, and no
+  Job folder is made (`ui/core/run_control._new_bridge`, `ui/core/box_picker`). Covered by A19.

@@ -3,6 +3,8 @@ Unit tests for MCP base server.
 """
 import pytest
 import json
+import logging
+import re
 import time
 from common.config import ServerSettings
 from common.mcp_base import MCPServer, MCPTool, MCPToolError, MCPToolParameter, JSONRPCErrorCodes
@@ -482,3 +484,48 @@ def test_a_server_listens_on_every_interface_unless_given_a_host():
     local = MockMCPServer("s", 9999, "127.0.0.1", settings=ServerSettings(), shared_secret=SECRET)
 
     assert (default.host, local.host) == ("0.0.0.0", "127.0.0.1")
+
+
+def _post_call(test_client, **params):
+    return json.loads(test_client.post("/mcp", data=json.dumps(_call(**params)), content_type="application/json").data)
+
+
+def test_a_tool_call_is_logged_by_its_name_and_sorted_argument_names(test_server, test_client, caplog):
+    caplog.set_level(logging.INFO, logger="test_server")
+
+    _post_call(test_client, name="echo", arguments={"message": "a value"})
+
+    assert "Executing tool: echo with arguments: ['message']" in [r.getMessage() for r in caplog.records]
+
+
+def test_a_refusal_is_logged_as_a_warning_with_its_message(test_server, test_client, caplog):
+    def refuses(message: str) -> dict:
+        raise ValueError("no such box")
+
+    test_server.tools["echo"].handler = refuses
+    caplog.set_level(logging.INFO, logger="test_server")
+
+    _post_call(test_client, name="echo", arguments={"message": "m"})
+
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert [r.getMessage() for r in warnings] == ["Tool 'echo' refused: no such box"]
+
+
+def test_an_unexpected_failure_answers_the_callers_id_with_a_ref_logged_with_its_traceback(
+        test_server, test_client, caplog):
+    def broken(message: str) -> dict:
+        raise KeyError("inner detail")
+
+    test_server.tools["echo"].handler = broken
+    caplog.set_level(logging.INFO, logger="test_server")
+
+    reply = _post_call(test_client, name="echo", arguments={"message": "m"})
+
+    message = reply["error"]["message"]
+    match = re.fullmatch(r"Tool execution failed: internal error \(ref ([0-9a-f]{8})\)", message)
+    assert match, message
+    assert reply == {"jsonrpc": "2.0", "id": "7",
+                     "error": {"code": JSONRPCErrorCodes.TOOL_EXECUTION_ERROR, "message": message}}
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert [r.getMessage() for r in errors] == [f"Tool 'echo' failed (ref {match.group(1)})"]
+    assert errors[0].exc_info and errors[0].exc_info[0] is KeyError

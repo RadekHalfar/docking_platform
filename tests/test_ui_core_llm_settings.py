@@ -147,3 +147,32 @@ def test_with_environment_key_fills_an_empty_key_as_loading_does(provider, key, 
 
     assert llm_settings.with_environment_key(settings, environ)["api_key"] == expected
     assert settings["api_key"] == key  # a copy
+
+
+def test_key_from_environment_reads_the_process_environment_by_default(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "env-k")
+
+    assert llm_settings.key_from_environment({"api_key": "env-k"}) is True
+
+
+def test_key_from_environment_is_false_without_the_variable_whatever_the_key():
+    assert llm_settings.key_from_environment({"api_key": "XXXX"}, {}) is False
+
+
+def test_forget_leaves_an_empty_key():
+    settings = llm_settings.settings_from_form("openai", "m", "", "typed", "", True,
+                                               current={"api_key": "old"}, forget_api_key=True)
+
+    assert settings["api_key"] == ""
+
+
+def test_a_current_without_a_key_leaves_an_empty_key():
+    settings = llm_settings.settings_from_form("openai", "m", "", "", "", True, current={"api_key": None})
+
+    assert settings["api_key"] == ""
+
+
+def test_with_environment_key_reads_the_process_environment_by_default(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "env-k")
+
+    assert llm_settings.with_environment_key({"provider": "openai", "api_key": ""})["api_key"] == "env-k"

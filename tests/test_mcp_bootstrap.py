@@ -75,3 +75,27 @@ def test_a_bad_value_at_startup_is_a_config_error_that_also_ends_the_process(mon
     assert caught.value.variable == "MCP_SHARED_SECRET"
     assert caught.value.code == f"rcsb_downloader: {caught.value}"
     assert "\n" not in caught.value.code
+
+
+def test_load_server_config_gives_the_service_its_compose_name(monkeypatch):
+    from common.mcp_bootstrap import load_server_config
+
+    monkeypatch.setenv("MCP_SHARED_SECRET", "s" * 40)
+
+    settings, _ = load_server_config("ligand_preparer")
+
+    assert "ligand-preparer" in settings.allowed_hosts
+
+
+def test_a_bad_value_without_a_service_name_is_reported_as_the_servers(monkeypatch):
+    import pytest
+
+    from common.config import ConfigError
+    from common.mcp_bootstrap import load_server_config
+
+    monkeypatch.delenv("MCP_SHARED_SECRET", raising=False)
+
+    with pytest.raises(ConfigError) as caught:
+        load_server_config()
+
+    assert caught.value.code == f"server: {caught.value}"

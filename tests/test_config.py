@@ -169,3 +169,33 @@ def test_server_settings_allow_the_named_services_compose_name_only(service, nam
 
     assert name in allowed
     assert not (set(SERVICE_HOST_NAMES.values()) - {name}) & allowed
+
+
+def test_load_allowed_hosts_reads_the_process_environment_by_default(monkeypatch):
+    from common.config import load_allowed_hosts
+
+    monkeypatch.setenv("DOCKING_ALLOWED_HOSTS", "from-env.example")
+
+    assert "from-env.example" in load_allowed_hosts(None)
+
+
+def test_load_allowed_hosts_lower_cases_strips_and_drops_empty_items():
+    from common.config import DEFAULT_ALLOWED_HOSTS, load_allowed_hosts
+
+    allowed = load_allowed_hosts(None, {"DOCKING_ALLOWED_HOSTS": " A.Example ,, b.example ,"})
+
+    assert allowed == frozenset({*DEFAULT_ALLOWED_HOSTS, "a.example", "b.example"})
+
+
+def test_server_settings_take_the_allowed_hosts_from_the_given_environment(monkeypatch):
+    from common.config import load_server_settings
+
+    monkeypatch.delenv("DOCKING_ALLOWED_HOSTS", raising=False)
+
+    assert "given.example" in load_server_settings({"DOCKING_ALLOWED_HOSTS": "given.example"}).allowed_hosts
+
+
+def test_a_missing_host_header_is_refused_whatever_the_set_holds():
+    from common.config import host_allowed
+
+    assert host_allowed(None, frozenset({"xxxx", ""})) is False

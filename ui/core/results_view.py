@@ -108,18 +108,39 @@ def dock_results_by_ligand(result: dict) -> dict[str, dict]:
     }
 
 
-def pose_records(result: dict, output_base: Path) -> dict[str, list[str]]:
+def job_file(output_base: Path, job_id: Optional[str], raw_path: str) -> Optional[Path]:
+    """The local file a result names as *raw_path*, when it lies inside the result's own
+    Job folder ``<output_base>/<job_id>`` and exists; ``None`` otherwise (no Job id, a path
+    mapped outside the shared volume, a file of another Job, a link pointing out)."""
+    if not job_id or Path(job_id).name != job_id or job_id in (".", ".."):
+        return None
+    path = from_container_path(raw_path, output_base)
+    if path is None:
+        return None
+    job_dir = (Path(output_base) / job_id).resolve()
+    try:
+        resolved = path.resolve()
+    except (OSError, RuntimeError):  # e.g. a symlink loop
+        return None
+    if not resolved.is_relative_to(job_dir) or resolved == job_dir or not resolved.is_file():
+        return None
+    return path
+
+
+def pose_records(result: dict, output_base: Path, job_id: Optional[str] = None) -> dict[str, list[str]]:
     """Each ligand's docked poses as single-record SDF texts, from the
     visualize step's converted SDF files, in that step's order. Ligands
-    whose SDF is missing or empty are left out."""
+    whose SDF is missing, empty or outside the Job's folder (*job_id*,
+    default the result's ``job_id``) are left out."""
+    job_id = job_id or result.get("job_id")
     records_by_ligand: dict[str, list[str]] = {}
     for entry in result.get("results", {}).get("visualize", {}).get("converted", []):
         ligand_id = entry.get("ligand_id")
         raw_sdf_path = entry.get("sdf_path")
         if not ligand_id or not raw_sdf_path:
             continue
-        sdf_path = from_container_path(raw_sdf_path, output_base)
-        if not sdf_path.exists():
+        sdf_path = job_file(output_base, job_id, raw_sdf_path)
+        if sdf_path is None:
             continue
         records = split_sdf_records(sdf_path.read_bytes().decode("utf-8", errors="replace"))
         if records:
@@ -148,8 +169,11 @@ def pose_label(modes: list[dict], i: int) -> str:
     return f"Mode {i}"
 
 
-def pose_download_paths(result: dict, output_base: Path, fmt: str) -> list[tuple[str, Path]]:
-    """``(ligand, file)`` for each docked ligand's pose file in *fmt*, if on disk.
+def pose_download_paths(
+    result: dict, output_base: Path, fmt: str, job_id: Optional[str] = None
+) -> list[tuple[str, Path]]:
+    """``(ligand, file)`` for each docked ligand's pose file in *fmt*, if on disk
+    inside the Job's folder (*job_id*, default the result's ``job_id``).
 
     PDBQT is the docking engine's native output (no conversion, always
     available if docking succeeded for that ligand); PDB/SDF/MOL2 are the
@@ -161,6 +185,7 @@ def pose_download_paths(result: dict, output_base: Path, fmt: str) -> list[tuple
         for entry in result.get("results", {}).get("visualize", {}).get("converted", [])
         if entry.get("ligand_id")
     }
+    job_id = job_id or result.get("job_id")
     paths = []
     for ligand_id, dock_entry in dock_results_by_ligand(result).items():
         if fmt == "pdbqt":
@@ -169,8 +194,8 @@ def pose_download_paths(result: dict, output_base: Path, fmt: str) -> list[tuple
             raw_path = converted.get(ligand_id, {}).get(f"{fmt}_path")
         if not raw_path:
             continue
-        path = from_container_path(raw_path, output_base)
-        if path.exists():
+        path = job_file(output_base, job_id, raw_path)
+        if path is not None:
             paths.append((ligand_id, path))
     return paths
 
@@ -213,13 +238,15 @@ def read_results_data(output_base: Path, job_id: str, result: dict) -> ResultsDa
     data = ResultsData()
     raw_receptor = result.get("results", {}).get("visualize", {}).get("receptor_pdb")
     if raw_receptor:
-        receptor_path = from_container_path(raw_receptor, output_base)
-        if receptor_path.exists():
+        receptor_path = job_file(output_base, job_id, raw_receptor)
+        if receptor_path is not None:
             data.receptor_pdb = receptor_path.read_bytes().decode("utf-8", errors="replace")
         else:
             data.receptor_missing = True
-    data.pose_records = pose_records(result, output_base)
-    data.pose_downloads = {fmt: pose_download_paths(result, output_base, fmt) for fmt in POSE_DOWNLOAD_FORMATS}
+    data.pose_records = pose_records(result, output_base, job_id)
+    data.pose_downloads = {
+        fmt: pose_download_paths(result, output_base, fmt, job_id) for fmt in POSE_DOWNLOAD_FORMATS
+    }
     if (Path(output_base) / job_id).exists():
         data.other_files = other_download_files(output_base, job_id)
     return data

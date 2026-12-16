@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import platform
+import posixpath
 from pathlib import Path
+from typing import Optional
 
 
 def normalize_path_for_docker(path: str) -> str:
@@ -48,7 +51,7 @@ def to_container_path(path: str, workspace_root: Path, container_root: str = "/a
 
 def from_container_path(
     path: str, local_root: Path, container_root: str = "/app/orchestrator_output"
-) -> Path:
+) -> Optional[Path]:
     """Reverse of :func:`to_container_path`: remap a path as an MCP service
     sees it on its own container mount (e.g. an ``"/app/orchestrator_output/
     job_x/..."`` result field) back to *this* process's own local mount of
@@ -59,13 +62,19 @@ def from_container_path(
     container -- sees it at a different path. *local_root* is that caller's own view
     of the ``orchestrator_output`` directory itself (``OUTPUT_BASE`` for the
     ``ui`` container, ``WorkflowOrchestrator.output_base`` for the CLI).
-    Returns *path* unchanged (as a ``Path``) if it isn't under
-    *container_root* -- e.g. it's already a local path, or points somewhere
-    else entirely.
+
+    With ``..`` collapsed: a path under *container_root* maps onto *local_root*; a path
+    already under *local_root* (a front end whose results hold local paths) is returned
+    as it is; any other path gives ``None``, so a result cannot point a reader elsewhere.
     """
-    p = Path(normalize_path_for_docker(path))
-    try:
-        rel = p.relative_to(container_root)
-    except ValueError:
-        return p
-    return Path(local_root) / rel
+    text = normalize_path_for_docker(path)
+    container = posixpath.normpath(normalize_path_for_docker(container_root))
+    if text.startswith("/"):
+        collapsed = posixpath.normpath(text)
+        if collapsed == container or collapsed.startswith(container.rstrip("/") + "/"):
+            return Path(local_root) / posixpath.relpath(collapsed, container)
+    local = Path(os.path.normpath(text))
+    root = Path(os.path.normpath(str(local_root)))
+    if local.is_absolute() and local.is_relative_to(root):
+        return local
+    return None

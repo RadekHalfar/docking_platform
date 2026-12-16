@@ -29,6 +29,7 @@ from ui_nice.mol_viewer import MolViewer
 
 PREPARING = "Preparing receptor for box picking..."
 RECEPTOR_GONE = "Prepared receptor no longer on disk — reload it."
+RECEPTOR_OUTSIDE = "The prepared receptor lies outside the output folder — reload it."
 RECEPTOR_UNREADABLE = "Could not read the prepared receptor ({error}) — reload it."
 NO_CENTER = "Click a receptor atom in the viewer to set the box center."
 PLACEHOLDER = (
@@ -119,8 +120,12 @@ class BoxPickerView:
             self._drop_viewer()
             return
         if receptor != self._shown and receptor != self._loading:
-            self._loading = receptor
             path = from_container_path(receptor, self.controller.output_base)
+            if path is None:
+                self._failed = (receptor, RECEPTOR_OUTSIDE)
+                self.sync()
+                return
+            self._loading = receptor
             background_tasks.create(self._load(receptor, path), name="box picker receptor")
         self._sync_box()
 

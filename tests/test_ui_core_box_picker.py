@@ -358,3 +358,18 @@ def test_prep_without_tool_configuration_starts_nothing_and_says_why(state, tmp_
     assert started is False and severity == "error"
     assert "MCP_SHARED_SECRET" in message
     assert state.box_picker_bridge is None and state.box_picker_receptor_pdb == "/old/receptor.pdb"
+
+
+def test_a_prepared_receptor_outside_the_output_base_answers_the_pending_command_unread(state, tmp_path):
+    outside = tmp_path / "elsewhere" / "receptor.pdb"
+    outside.parent.mkdir()
+    outside.write_text("ATOM      1  CA  ALA A   1       1.000   2.000   3.000  1.00  0.00           C\n")
+    base = tmp_path / "orchestrator_output"
+    base.mkdir()
+    state.box_picker_bridge = FakeBridge(result=_prepared(outside))
+    state.pending_geometry_targets = ("center",)
+
+    box_picker.process_box_picker_bridge(state, base)
+
+    assert "center" not in state.params
+    assert box_picker.RECEPTOR_OUTSIDE in state.messages[-1]["content"]

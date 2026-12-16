@@ -146,7 +146,7 @@ def find_receptor_pdb(state, output_base: Path) -> Optional[Path]:
     if not raw_path:
         return None
     resolved = from_container_path(raw_path, output_base)
-    return resolved if resolved.exists() else None
+    return resolved if resolved is not None and resolved.exists() else None
 
 
 def set_protein_geometry(state, target: str, center: list[float], box_size: list[float]) -> None:
@@ -162,6 +162,10 @@ def set_protein_geometry(state, target: str, center: list[float], box_size: list
             "to cover the whole protein (+10% margin)."
         )
     reply(state, message)
+
+
+#: Why a receptor path from a result is not read.
+RECEPTOR_OUTSIDE = "the prepared receptor lies outside the output folder"
 
 
 def geometry_failed(state, exc: Exception) -> None:
@@ -220,8 +224,12 @@ def process_box_picker_bridge(
         pdb_path = resolve_prepared_protein_pdb_path(result)
         if pdb_path:
             state.box_picker_receptor_pdb = pdb_path
+            local_path = from_container_path(pdb_path, output_base)
             for target in pending_targets:
-                apply_geometry(state, from_container_path(pdb_path, output_base), target)
+                if local_path is None:
+                    geometry_failed(state, ValueError(RECEPTOR_OUTSIDE))
+                else:
+                    apply_geometry(state, local_path, target)
         else:
             panel_error = "Receptor was prepared but no PDB path was returned."
             failure = "Receptor was prepared but no PDB path was returned -- could not set this."

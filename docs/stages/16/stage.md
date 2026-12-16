@@ -1,6 +1,6 @@
 # Stage 16 — F1: credential and auth exposure
 
-Status: APPROVED
+Status: IN PROGRESS
 Batch: 15 16 17 → review R6
 Design approved 2026-12-16 (`/approve-stage 15 16 17`; the planning decisions in "Open defects and triggers" as proposed)
 
@@ -156,6 +156,13 @@ sides of the changed rule as X1 did.
   request handling, excluding the named defects
 - Port contract suite: not needed
 - Eval set: not needed
+
+## Working notes
+- 2026-12-16: started after Stage 15 closed. Drift check (source changed since the design commit
+  `542890c`): Stage 15's own changes only. `common/mcp_base.py` `to_definition` passes the
+  parameter models (no effect on the Host rule or the error replies); the orchestrator, step table
+  and `ui/job_history.py`'s lock path are not named by this stage. Nothing to absorb.
+- Current slice: 1 (allowed hosts and the services' Host rule).
 
 ## Close report
 

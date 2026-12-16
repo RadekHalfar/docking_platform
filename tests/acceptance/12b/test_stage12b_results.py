@@ -33,7 +33,9 @@ def scope_warning(comparison):
 # ---------------------------------------------------------------------------
 
 def _co_docked_job(tmp_path):
-    """A finished co-dock run on disk: one pose PDBQT, one converted SDF."""
+    """A finished co-dock run on disk under the output base *tmp_path*: its Job folder is
+    `<output base>/<job_id>` (`tmp_path/job_two_atp`), holding one pose PDBQT and its
+    converted SDF, PDB and MOL2."""
     docking = tmp_path / "job_two_atp" / "docking_results"
     docking.mkdir(parents=True, exist_ok=True)
     pose = docking / "complex_2xATP_out.pdbqt"
@@ -61,7 +63,7 @@ def test_the_pose_viewer_offers_the_one_assembly_entry(tmp_path):
     result = _co_docked_job(tmp_path)
 
     assert list(dock_results_by_ligand(result)) == ["complex_2xATP"]
-    assert list(pose_records(result, tmp_path / "job_two_atp")) == ["complex_2xATP"]
+    assert list(pose_records(result, tmp_path)) == ["complex_2xATP"]
 
 
 @pytest.mark.parametrize("fmt", ["pdbqt", "sdf", "pdb", "mol2"])
@@ -71,7 +73,7 @@ def test_the_pose_downloads_offer_the_one_assembly_entry(fmt, tmp_path):
 
     result = _co_docked_job(tmp_path)
 
-    offered = pose_download_paths(result, tmp_path / "job_two_atp", fmt)
+    offered = pose_download_paths(result, tmp_path, fmt)
 
     assert [ligand for ligand, _path in offered] == ["complex_2xATP"]
     assert all(path.exists() for _ligand, path in offered)

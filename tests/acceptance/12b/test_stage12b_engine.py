@@ -410,7 +410,7 @@ ASSEMBLY_IDS = [
     (["ATP.pdbqt", "HEM.pdbqt", "ATP.pdbqt"], "complex_2xATP_HEM"),
     (["ATP.pdbqt"], "complex_ATP"),
     (["ATP.pdbqt", "HEM.pdbqt"], "complex_ATP_HEM"),
-    (["/a/b/ATP$1.pdbqt", "/a/b/ATP$1.pdbqt"], "complex_2xATP_1"),
+    (["/a/b/ATP-1.pdbqt", "/a/b/ATP-1.pdbqt"], "complex_2xATP-1"),
 ]
 
 

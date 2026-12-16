@@ -205,18 +205,21 @@ def test_the_cli_and_the_gui_send_the_same_run_docking_request(monkeypatch, tmp_
 @pytest.mark.parametrize("co_dock", [True, False])
 def test_both_front_ends_agree_on_the_folder_refusal(co_dock, monkeypatch, tmp_path):
     """EC8: "the same refusals" -- a folder with co-dock is refused in both; without it,
-    neither refuses."""
+    neither refuses. The folder lies under the CLI's output base, where a Ligand folder is
+    allowed, so only the co-dock rule can refuse it; the GUI form is handed the same folder."""
     from ui.core.form import FormError
 
-    reply = workflow_reply(protein_id="6LU7", ligand_folder=str(tmp_path / "ligs"), co_dock=co_dock, **BOX)
-    (tmp_path / "ligs").mkdir()
-    (tmp_path / "ligs" / "benzene.sdf").write_text("benzene\n", encoding="utf-8")
+    out = tmp_path / "out"
+    folder = out / "ligs"
+    reply = workflow_reply(protein_id="6LU7", ligand_folder=str(folder), co_dock=co_dock, **BOX)
+    folder.mkdir(parents=True)
+    (folder / "benzene.sdf").write_text("benzene\n", encoding="utf-8")
 
-    code, _client, _tools = cli(monkeypatch, tmp_path / "out", "dock the folder",
+    code, _client, _tools = cli(monkeypatch, out, "dock the folder",
                                 replies=[reply], answers=["y", "y"])
 
     state = _form(input_mode="folder", param_protein_id="6LU7", param_co_dock=co_dock)
-    state.params["ligand_folder"] = str(tmp_path / "ligs")
+    state.params["ligand_folder"] = str(folder)
     try:
         _collect(state)
         gui_refused = False

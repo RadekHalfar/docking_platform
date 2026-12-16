@@ -1,6 +1,7 @@
 # Stage 12b — Copies of a ligand dock
 
 Status: DONE (2026-12-09)
+Acceptance amended 2026-12-16: tool calls put every path in one work folder, the results-view checks pass the output base, the folder-refusal check's folder lies under the output base and the assembly-id case uses `ATP-1`, for Stage 17 (`/amend-acceptance 1 6 6b 12b 13`)
 
 Design approved 2026-12-09 (owner, no notes; the open question's "cap's default of 8" corrected to 4, matching EC4 and the frozen checks).
 

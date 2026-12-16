@@ -23,7 +23,12 @@ from tests import harness
 
 pytestmark = [pytest.mark.docker, pytest.mark.acceptance]
 
-FIVE = [f"/app/prepared/L{index}.pdbqt" for index in range(5)]
+# Every path of one call lies in that call's own work folder under the shared output root
+# (none of the files need to exist): a path outside one work folder is refused as -32602 before
+# the handler runs, and these checks are about the refusals the handler makes.
+CAP_JOB = "/app/orchestrator_output/job_co_dock"
+REPEAT_JOB = "/app/orchestrator_output/job_co_dock_2"
+FIVE = [f"{CAP_JOB}/prepared/L{index}.pdbqt" for index in range(5)]
 BOX = {"center": [1.0, 2.0, 3.0], "box_size": [24.0, 24.0, 24.0]}
 
 
@@ -54,8 +59,8 @@ def test_the_cap_refusal_crosses_the_envelope_as_32000(throwaway_stack):
     """EC4: "refused as `-32000` before any file is written, naming the count and the limit"."""
     answer = _call(
         throwaway_stack,
-        {"receptor_path": "/app/prepared/receptor.pdbqt", "ligand_paths": FIVE,
-         "output_dir": "/app/orchestrator_output/job_co_dock/docking_results",
+        {"receptor_path": f"{CAP_JOB}/prepared/receptor.pdbqt", "ligand_paths": FIVE,
+         "output_dir": f"{CAP_JOB}/docking_results",
          "co_dock": True, **BOX},
     )
 
@@ -70,9 +75,9 @@ def test_a_repeated_path_is_refused_without_co_dock_and_accepted_with_it(throwaw
     """EC2 over the wire: the two answers differ only in `co_dock`. Neither call can dock
     (the paths do not exist), so each is refused -- but for different reasons, and the
     repeated-stem refusal must be the one that happens only without `co_dock`."""
-    repeated = ["/app/prepared/ATP.pdbqt", "/app/prepared/ATP.pdbqt"]
-    request = {"receptor_path": "/app/prepared/receptor.pdbqt", "ligand_paths": repeated,
-               "output_dir": "/app/orchestrator_output/job_co_dock_2/docking_results", **BOX}
+    repeated = [f"{REPEAT_JOB}/prepared/ATP.pdbqt", f"{REPEAT_JOB}/prepared/ATP.pdbqt"]
+    request = {"receptor_path": f"{REPEAT_JOB}/prepared/receptor.pdbqt", "ligand_paths": repeated,
+               "output_dir": f"{REPEAT_JOB}/docking_results", **BOX}
 
     without = _call(throwaway_stack, dict(request))
     with_it = _call(throwaway_stack, {**request, "co_dock": True})

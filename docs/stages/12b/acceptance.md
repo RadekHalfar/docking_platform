@@ -15,6 +15,28 @@ The Docker checks (A12, A28) call the throwaway stack's `moldina-runner` through
 send their raw `tools/list` request with `harness.stack_headers`. The GUI checks' bridge stand-in accepts
 whatever the composition root passes the bridge class. No check's meaning, ID or expected value changed.
 
+**Amended 2026-12-16** (`/amend-acceptance 1 6 6b 12b 13`, owner): the checks hold both before and
+after Stages 15–17 (the conflicts listed in `docs/stages/17/acceptance.md`, and one found while
+amending). Four changes, none removing a check or loosening an assertion:
+- The assembly-id case `ATP$1` (expected `complex_2xATP_1`) becomes `/a/b/ATP-1.pdbqt` twice,
+  expected `complex_2xATP-1`: a stem of `[A-Za-z0-9._-]` only, whose id is the same under today's
+  `sanitize_filename` and Stage 17's percent-encoding. The row still shows that the folder is dropped
+  and the stem kept whole; it no longer shows an unsafe character being replaced (that is Stage 17's
+  to pin).
+- A16's pose viewer and pose download checks pass `tmp_path` as the output base, so the Job folder
+  is `<output base>/<job_id>` (`tmp_path/job_two_atp`), the real one under Stage 17 EC4; same
+  assertions.
+- A12 and A28's Docker calls put every path of a call in that call's own work folder
+  (`/app/orchestrator_output/job_co_dock/…` and `/app/orchestrator_output/job_co_dock_2/…`), so
+  Stage 17's path confinement lets them reach the refusals they check; the files still need not
+  exist; same assertions.
+- A21's `test_both_front_ends_agree_on_the_folder_refusal` puts the Ligand folder under the CLI's
+  output base (`tmp_path/out/ligs`, was `tmp_path/ligs`), and the GUI form is handed the same folder
+  (the form's check has no output base of its own). Under Stage 17 EC6 a folder outside the
+  orchestrator's ligand-folder roots (the output base by default) fails the Step, so without this the
+  co-dock-off case would exit 1 for a reason other than the co-dock rule; same assertions, and the
+  folder refusal it checks is still the co-dock rule's alone.
+
 Spec-test folders: `tests/acceptance/12b/` (222 checks: 204 host tier, 6 chemistry, 6 GUI, 3
 `docker`, 3 `image`), `tests/characterization/12b/` (25 checks, all green on today's code) and
 `evals/12b/` (12 phrasings, live tier). Host tier, about 20 seconds:
@@ -57,7 +79,7 @@ File names below are in `tests/acceptance/12b/` unless they say otherwise.
 | A13 | EC4 "an out-of-bounds value … stops the service at startup with the variable named" | `test_stage12b_engine.py::test_an_out_of_bounds_cap_stops_the_service_at_startup`, `…::test_the_caps_default_and_bounds_are_checked_in`, `…::test_the_cap_reads_its_environment_variable` | `load_server_settings` raises `ConfigError` naming `MAX_CO_DOCK_LIGANDS` for `1`, `17`, `0`, `-2`, `four`, `""`, `2.5`; the checked-in default is 4 and the bounds `(2, 16)`; `2`, `16` and `" 4 "` are accepted |
 | A14 | EC5 "A ligand named twice is downloaded once and prepared once … and the dock call still receives its path once per copy" | `test_stage12b_orchestrator.py::test_a_ligand_named_twice_is_downloaded_once_and_prepared_once`, `…::test_a_copy_of_a_local_file_is_prepared_once_and_docked_twice`, `…::test_two_copies_and_a_third_ligand_are_one_assembly` | `download_structures` asks for each distinct id once; `prepare_ligands` gets one path per distinct input; `run_docking` gets one path per copy, in request order; no "would overwrite the prepared ligand" anywhere in the results; "two ATP and one HEM" is one assembly of three |
 | A15 | EC6 "every pose record holds both copies (two fragments, one record per mode)" and the file names | `test_stage12b_pose_conversion.py` (chemistry tier) | `complex_2xATP_poses.{sdf,pdb,mol2}` written and nothing else; three SDF records for three modes, each two fragments and twice one copy's atom count, each carrying its own affinity; each PDB `MODEL` holds both copies' atoms; the Open Babel fallback (no `REMARK SMILES`) still writes both copies; four copies (the cap) convert to four fragments |
-| A16 | EC6 "the GUI's pose viewer and pose downloads offer that one entry" | `test_stage12b_results.py::test_the_pose_viewer_offers_the_one_assembly_entry`, `…::test_the_pose_downloads_offer_the_one_assembly_entry`, `test_stage12b_orchestrator.py::test_the_visualize_step_converts_the_one_assembly_pose_file` | `dock_results_by_ligand`, `pose_records` and `pose_download_paths` (pdbqt, sdf, pdb, mol2) each offer exactly `complex_2xATP`, every offered file on disk; `convert_docked_poses` is asked for that one entry |
+| A16 | EC6 "the GUI's pose viewer and pose downloads offer that one entry" | `test_stage12b_results.py::test_the_pose_viewer_offers_the_one_assembly_entry`, `…::test_the_pose_downloads_offer_the_one_assembly_entry`, `test_stage12b_orchestrator.py::test_the_visualize_step_converts_the_one_assembly_pose_file` | `dock_results_by_ligand`, `pose_records` and `pose_download_paths` (pdbqt, sdf, pdb, mol2) each offer exactly `complex_2xATP`, every offered file on disk, read with the output base `tmp_path` holding the Job folder `job_two_atp` (amended 2026-12-16); `convert_docked_poses` is asked for that one entry |
 | A17 | EC6 with the real binary | `test_stage12b_real_dock.py::test_the_real_poses_convert_into_one_assembly_entry` (`image` tier) | The file the binary wrote converts with no errors into `complex_<…>_poses.sdf`, every record two fragments |
 | A18 | EC7 (Q1) "The Results view labels a co-docked row as the assembly of its copies" | `test_stage12b_results.py::test_the_results_row_of_a_co_docked_entry_names_the_assembly`, `…::test_a_per_ligand_row_is_labelled_as_before`, `test_stage12b_front_ends.py::test_the_dock_step_reads_a_co_docked_entry_as_copies_docked_together` | `dock_entry_label(assembly_entry())` is exactly `"ATP ×2, co-docked"`, built from the entry's `ligand_ids` (an assembly id that hides them, `complex_4ligands` with four ATP, still reads `"ATP ×4, co-docked"`); a per-ligand entry is still just its `ligand_id`; `ui.core.results_view.dock_entry_label is services.llm_orchestrator.step_outcome.dock_entry_label`, so both front ends read it the same way |
 | A19 | EC7 (Q1) the Comparison warning "in the GUI and in the CLI" | `test_stage12b_results.py::test_the_comparison_warning_names_the_co_docked_job_and_its_copies`, `…::test_the_comparison_warning_names_every_co_docked_job`, `…::test_no_warning_without_an_assembly`, `…::test_the_warning_survives_a_job_that_cannot_be_read`, `test_stage12b_front_ends.py::test_the_cli_comparison_warns_about_an_assembly_affinity`, `…::test_the_cli_comparison_stays_quiet_for_per_ligand_jobs`, `test_stage12b_gui.py::test_the_comparison_banner_carries_the_scope_warning`, `…::test_a_screening_comparison_carries_no_scope_banner` | `scope_warning` returns exactly `⚠ two ATP reports one affinity for a co-docked assembly (ATP ×2), which is not comparable with per-ligand affinities.` — one plain-text line, naming every assembly-scope job and no others; `None` when no job has assembly scope; the CLI prints exactly that one line; the GUI's comparison HTML carries it in its banner; neither says it for screening jobs |
@@ -69,7 +91,7 @@ File names below are in `tests/acceptance/12b/` unless they say otherwise.
 | A25 | EC10 "`python3 tools/check_contracts.py` and the CI guard stay green" | `test_stage12b_documents.py::test_the_contract_and_ci_guards_stay_green` | Both exit 0 |
 | A26 | EC11 "at least 10 of the 12 committed phrasings yield both the right multiplicity in `ligand_ids` and the right `co_dock`" | `evals/12b/test_12b_co_dock_phrasings.py` (`integration`, MetaCentrum `gemma4` through the e-INFRA CZ gateway `https://llm.ai.e-infra.cz/v1`, with the set's own 180 s read timeout); the scorer's own grading is checked hermetically by `test_stage12b_llm_boundary.py::test_the_eval_scorer_grades_a_reply_on_both_halves` | ≥ 10 of 12 cases pass both halves; at most one of the seven copy/"together" phrasings missed, at most one screening phrasing wrongly co-docked; the report names each miss. Skipped, never passed, when no MetaCentrum token is found, when the gateway is unreachable or does not list the model, **or when any parse never answers**. `gemma4` on MetaCentrum is the model by the owner's decision of 2026-12-09 (amended through `/amend-acceptance 12b`): measured that day with the same parser and scorer, the local Ollama's `gemma3:1b` scored 9/12 (below the threshold) and `gemma4` 12/12 at about 1–2 s a parse; the cases, the threshold and the grading are unchanged. The token is read from `METACENTRUM_API_KEY`, else from `LLM_API_KEY` when `LLM_PROVIDER` is `metacentrum` (process environment first, then the ignored `.env`), and never printed, logged or put into a message. `cases.json` records `read_timeout_seconds: 180` and `score.client_for` applies it (checked hermetically by `…::test_the_eval_client_reads_the_sets_own_timeout_and_refuses_a_paid_endpoint`); any endpoint other than the MetaCentrum gateway or a local model server is refused |
 | A27 | EC11's hermetic half: the boundary and the prompts | `test_stage12b_llm_boundary.py` | A boolean `co_dock` survives the workflow parse, a follow-up and a command; anything else (`"true"`, `1`, `0`, `[]`, `{}`, `""`, `None`) is dropped; all four prompts (workflow, follow-up, command extraction, session intent) mention `co_dock`, the command extractor lists it among its fields, the multiplicity rule and the folder rule are still in the workflow prompt |
-| A28 | EC4, EC2 over the wire (the contract) | `test_stage12b_docker.py` (`docker` tier; calls through `harness.stack_call`, the raw `tools/list` with `harness.stack_headers`) | A running `moldina-runner` advertises `co_dock` in `tools/list`; the cap refusal is `-32000` naming 5, 4 and the variable; a repeated path is refused as a duplicate stem only when `co_dock` is absent |
+| A28 | EC4, EC2 over the wire (the contract) | `test_stage12b_docker.py` (`docker` tier; calls through `harness.stack_call`, the raw `tools/list` with `harness.stack_headers`) | A running `moldina-runner` advertises `co_dock` in `tools/list`; the cap refusal is `-32000` naming 5, 4 and the variable; a repeated path is refused as a duplicate stem only when `co_dock` is absent. Every path of one call lies in that call's own work folder under `/app/orchestrator_output` (amended 2026-12-16; the files need not exist) |
 | A29 | Q7 cost ceiling | `test_stage12b_llm_boundary.py::test_the_eval_set_is_not_part_of_the_default_suite`; `evals/12b/score.py` | `testpaths = tests` keeps the eval set out of a plain run; every eval test carries the `integration` marker; the scorer refuses every endpoint but the MetaCentrum gateway (free for academic users) and a local model server -- OpenAI, Anthropic and any other host are refused -- and makes one call per case (12) |
 
 ## Harness needed
@@ -157,7 +179,9 @@ Expected:
 - `MAX_CO_DOCK_LIGANDS` of `1`, `17`, `0`, `-2`, `four`, `""`, `2.5` → the service does not start.
 - A screening run of more ligands than the cap → untouched by the cap.
 - An assembly id longer than 64 characters → `complex_4ligands`, and the pose file carries it.
-- A stem with an unsafe character (`ATP$1`) → `complex_2xATP_1` (`sanitize_filename`).
+- A stem given with its folder (`/a/b/ATP-1.pdbqt` twice) → `complex_2xATP-1`: the folder is dropped and
+  a stem of safe characters kept whole (amended 2026-12-16 from `ATP$1` → `complex_2xATP_1`, which
+  Stage 17's `sanitize_filename` turns into `ATP%241`).
 - `co_dock` as `"true"`, `1`, `0` or `[]` from the LLM → dropped, so the run screens rather than
   guessing.
 - `co_dock` true beside `ligand_files` → allowed (files are co-dockable, a folder is not).
@@ -167,6 +191,15 @@ Expected:
 - A job written before this stage (no `affinity_scope`) → reads as per-ligand, no warning.
 - An all-failed co-dock call → one `failed_ligands` entry, keyed by the assembly id.
 - An empty `ligand_paths` list → unchanged (it raises today; pinned in characterisation).
+
+## Conflicts with frozen checks
+None open. Checked 2026-12-16 against Stages 15–17's designs (not yet built), beyond the four
+amended above:
+- Checked without conflict: the rest of `tests/acceptance/12b/` and `tests/characterization/12b/`
+  (Stage 15 is a refactor of the runner, Stage 16 keeps the `ValueError` refusals' messages and
+  `pytest.raises(RuntimeError)` still catches an `MCPToolError`; the engine, real-dock and
+  pose-conversion checks call the runner and the preparer directly, below the confinement check;
+  the Comparison checks read no file a result names).
 
 ## Not covered
 - **Whether a co-docked assembly fits the box.** Out of scope by the stage's own words; the

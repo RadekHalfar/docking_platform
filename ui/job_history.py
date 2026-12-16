@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from common.file_io import FileLock, JsonFileError, atomic_write_json
-from services.llm_orchestrator.workflow_results import RESULTS_FILE, read_results, results_path
+from services.llm_orchestrator.workflow_results import RESULTS_FILE, read_results, results_lock_path, results_path
 
 logger = logging.getLogger(__name__)
 
@@ -160,8 +160,8 @@ def rename_job(job_dir: str, new_name: str) -> None:
     """Update the job_name field of a job's workflow_results.json in place.
 
     Locked and atomic to match the orchestrator's own read-merge-write of
-    this same file (services/llm_orchestrator/orchestrator.py, same
-    ``.workflow_results.lock`` path) -- without this, renaming a session
+    this same file (``workflow_results.merge_results``, the same
+    ``results_lock_path``) -- without this, renaming a session
     while it's actively being redocked could race that write and clobber
     the redock's freshly-merged results with this function's stale read.
 
@@ -170,8 +170,7 @@ def rename_job(job_dir: str, new_name: str) -> None:
     (the file is then left as it was).
     """
     results_file = results_path(job_dir)
-    lock_file = Path(job_dir) / ".workflow_results.lock"
-    with FileLock(lock_file):
+    with FileLock(results_lock_path(job_dir)):
         results = read_results(job_dir, strict=True)
         if results is None:
             raise FileNotFoundError(f"No results file in {job_dir}")

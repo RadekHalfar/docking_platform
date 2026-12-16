@@ -129,8 +129,8 @@ def _dependents(steps: Sequence[Step]) -> Dict[str, List[str]]:
     """For each Step, the Steps that consume its result, directly or through others, in table order."""
     direct: Dict[str, set] = {row.name: set() for row in steps}
     for row in steps:
-        for name in row.upstream:
-            direct.setdefault(name, set()).add(row.name)
+        for name in row.upstream & direct.keys():
+            direct[name].add(row.name)
     closure: Dict[str, List[str]] = {}
     for row in steps:
         seen: set = set()
@@ -139,7 +139,7 @@ def _dependents(steps: Sequence[Step]) -> Dict[str, List[str]]:
             name = todo.pop()
             if name not in seen:
                 seen.add(name)
-                todo.extend(direct.get(name, ()))
+                todo.extend(direct[name])
         closure[row.name] = [other.name for other in steps if other.name in seen]
     return closure
 

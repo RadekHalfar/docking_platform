@@ -49,3 +49,34 @@ def test_an_unknown_name_is_refused_even_over_a_fresh_job():
 
     assert raised.value.stale == ()
     assert "'A'" in str(raised.value)
+
+
+def test_the_unknown_name_message_names_only_the_unknown_names():
+    with pytest.raises(ServicesListError) as raised:
+        check_services_list(["x", "a", "y"], set(), CHAIN)
+
+    assert str(raised.value) == "services ['x', 'a', 'y'] name no Step of the Workflow: 'x', 'y'"
+
+
+def test_the_stale_message_names_the_stale_steps_in_table_order():
+    with pytest.raises(ServicesListError) as raised:
+        check_services_list(["a"], {"b", "c"}, CHAIN)
+
+    assert str(raised.value) == "services ['a'] would leave the earlier results of b, c stale; list them too"
+
+
+def test_an_upstream_name_outside_the_table_makes_nothing_stale():
+    table = (_row("a"), _row("b", {"a", "elsewhere"}))
+
+    assert check_services_list(["a", "b"], {"a", "b"}, table) is None
+
+
+def test_summarise_sets_the_closing_line_and_the_log_detail():
+    from pathlib import Path
+
+    from services.llm_orchestrator.step_table import StepContext
+
+    context = StepContext(job_dir=Path("."), parameters={}, results={}, tools=None)
+    context.summarise("Done", "done in detail")
+
+    assert (context.summary, context.log_detail) == ("Done", "done in detail")

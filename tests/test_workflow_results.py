@@ -73,3 +73,88 @@ def test_a_damaged_file_is_logged_with_its_error_and_read_as_none_when_not_stric
     message = caplog.records[0].getMessage()
     assert message.startswith("Ignoring unusable JSON file ")
     assert "workflow_results.json" in message
+
+
+# ---------------------------------------------------------------------------
+# earlier_steps: the Steps with a result already in the Job
+# ---------------------------------------------------------------------------
+
+def test_the_earlier_steps_are_the_steps_holding_a_result(tmp_path):
+    from services.llm_orchestrator.workflow_results import earlier_steps
+
+    _write(tmp_path / "job", json.dumps(STORED))
+
+    assert earlier_steps(tmp_path / "job") == {"dock"}
+
+
+@pytest.mark.parametrize("content", [None, "{not json", "folder", json.dumps({"results": ["dock"]}),
+                                     json.dumps({"status": "completed"})],
+                         ids=["missing", "corrupt", "a_folder", "results_not_an_object", "no_results"])
+def test_a_job_without_usable_results_has_no_earlier_steps(tmp_path, content):
+    from services.llm_orchestrator.workflow_results import earlier_steps
+
+    job = tmp_path / "job"
+    job.mkdir()
+    if content == "folder":
+        results_path(job).mkdir()
+    elif content is not None:
+        _write(job, content)
+
+    assert earlier_steps(job) == frozenset()
+
+
+# ---------------------------------------------------------------------------
+# merge_results: a run's results written over the Job's earlier ones
+# ---------------------------------------------------------------------------
+
+STEPS = ["get_input_files", "dock", "visualize"]
+
+
+def _run(executed, results, job_name=""):
+    return {"job_id": "job", "job_name": job_name, "status": "completed",
+            "services_executed": list(executed), "results": dict(results), "errors": []}
+
+
+def test_a_run_over_an_empty_job_is_written_as_it_is(tmp_path):
+    from services.llm_orchestrator.workflow_results import merge_results
+
+    (tmp_path / "job").mkdir()
+    run = _run(["dock"], {"dock": {"n": 1}})
+
+    written = merge_results(tmp_path / "job", run, ["dock"], STEPS)
+
+    assert written == run
+    assert json.loads(results_path(tmp_path / "job").read_text(encoding="utf-8")) == run
+
+
+def test_the_runs_own_job_name_wins_over_the_earlier_one_and_an_empty_one_keeps_it(tmp_path):
+    from services.llm_orchestrator.workflow_results import merge_results
+
+    _write(tmp_path / "job", json.dumps(_run(["dock"], {"dock": {}}, job_name="old")))
+
+    assert merge_results(tmp_path / "job", _run(["dock"], {"dock": {}}, job_name="new"), ["dock"], STEPS)["job_name"] == "new"
+    assert merge_results(tmp_path / "job", _run(["dock"], {"dock": {}}), ["dock"], STEPS)["job_name"] == "new"
+
+
+def test_an_earlier_file_without_results_merges_as_none(tmp_path):
+    from services.llm_orchestrator.workflow_results import merge_results
+
+    _write(tmp_path / "job", json.dumps({"job_id": "job", "services_executed": ["get_input_files"]}))
+
+    written = merge_results(tmp_path / "job", _run(["dock"], {"dock": {"n": 2}}), ["dock"], STEPS)
+
+    assert written["results"] == {"dock": {"n": 2}}
+    assert written["services_executed"] == ["get_input_files", "dock"]
+
+
+def test_a_step_asked_for_but_not_finished_loses_its_earlier_result_and_needs_none(tmp_path):
+    from services.llm_orchestrator.workflow_results import merge_results
+
+    _write(tmp_path / "job", json.dumps(_run(["get_input_files", "dock"],
+                                             {"get_input_files": {"n": 1}, "dock": {"n": 1}})))
+    failed = {**_run([], {}), "status": "failed"}
+
+    written = merge_results(tmp_path / "job", failed, ["dock", "visualize"], STEPS)
+
+    assert written["results"] == {"get_input_files": {"n": 1}}
+    assert written["services_executed"] == ["get_input_files"]

@@ -24,6 +24,11 @@ def results_path(job_dir: Union[Path, str]) -> Path:
     return Path(job_dir) / RESULTS_FILE
 
 
+def results_lock_path(job_dir: Union[Path, str]) -> Path:
+    """The lock every read-modify-write of a Job's Workflow results holds (``common.file_io.FileLock``)."""
+    return Path(job_dir) / ".workflow_results.lock"
+
+
 @dataclass(frozen=True)
 class WorkflowResults:
     """A read `workflow_results.json`. Unknown keys stay in `raw`; missing optional keys read as
@@ -82,15 +87,15 @@ def merge_results(job_dir: Union[Path, str], results: Dict[str, Any], services: 
 
     Raises ``OSError`` when the file cannot be written.
     """
-    with FileLock(Path(job_dir) / ".workflow_results.lock"):
+    with FileLock(results_lock_path(job_dir)):
         on_disk = read_results(job_dir, strict=False)
         existing = dict(on_disk.raw) if on_disk else None
         if existing:
             merged = dict(existing.get("results", {}))
-            merged.update(results.get("results", {}))
+            merged.update(results["results"])
             this_run = set(results["services_executed"])
             for step in set(services) - this_run:
-                if step not in results.get("results", {}):
+                if step not in results["results"]:
                     merged.pop(step, None)
             previously = set(existing.get("services_executed", [])) - set(services)
             results["results"] = merged

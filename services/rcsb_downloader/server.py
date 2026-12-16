@@ -99,7 +99,7 @@ def main():
     configure_service_logging("rcsb_downloader")
     parser = build_service_arg_parser("rcsb_downloader", "RCSB Downloader MCP Server")
     args = parser.parse_args()
-    settings, shared_secret = load_server_config()
+    settings, shared_secret = load_server_config("rcsb_downloader")
     server = RCSBDownloaderServer(
         host=args.host,
         port=resolve_port("rcsb_downloader", args.port),

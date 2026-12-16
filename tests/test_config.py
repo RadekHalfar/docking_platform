@@ -133,3 +133,26 @@ class TestServerSettings:
             config.load_server_settings({"MCP_SERVER_THREADS": "many"})
 
         assert (caught.value.value, caught.value.reason) == ("many", "not an integer (expected 1-256)")
+
+
+# ---------------------------------------------------------------------------
+# host_allowed: the Host header against an allowed set (port and case ignored)
+# ---------------------------------------------------------------------------
+
+import pytest as _pytest  # noqa: E402
+
+
+@_pytest.mark.parametrize("header", ["localhost", "localhost:8001", "LocalHost:3000", "[::1]", "[::1]:8004",
+                                     "rcsb-downloader:8001", " localhost "])
+def test_an_allowed_host_in_any_form_is_allowed(header):
+    from common.config import host_allowed
+
+    assert host_allowed(header, frozenset({"localhost", "::1", "rcsb-downloader"}))
+
+
+@_pytest.mark.parametrize("header", [None, "", ":8001", "evil.test", "localhost.evil.test", "localhost:80:80",
+                                     "[::1", "::1", "[::1]x"])
+def test_a_missing_malformed_or_foreign_host_is_refused(header):
+    from common.config import host_allowed
+
+    assert not host_allowed(header, frozenset({"localhost", "::1"}))

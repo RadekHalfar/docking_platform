@@ -21,6 +21,18 @@ SERVICE_DEFAULT_PORTS: dict[str, int] = {
     "moldina_runner": 8004,
 }
 
+# The Host names every service and the GUI answer (DNS-rebinding guard): the loopback names a
+# local client uses. Each service also answers its compose name, and DOCKING_ALLOWED_HOSTS adds
+# more (comma-separated).
+DEFAULT_ALLOWED_HOSTS: Tuple[str, ...] = ("localhost", "127.0.0.1", "::1")
+ALLOWED_HOSTS_ENV = "DOCKING_ALLOWED_HOSTS"
+SERVICE_HOST_NAMES: dict[str, str] = {
+    "rcsb_downloader": "rcsb-downloader",
+    "ligand_preparer": "ligand-preparer",
+    "protein_preparer": "protein-preparer",
+    "moldina_runner": "moldina-runner",
+}
+
 # Environment-variable names that override port defaults
 SERVICE_PORT_ENV_VARS: dict[str, str] = {
     "rcsb_downloader": "RCSB_DOWNLOADER_PORT",
@@ -100,6 +112,8 @@ class ServerSettings:
     tool_threads: int = MCP_SERVER_THREADS_DEFAULT
     health_reserve_threads: int = MCP_HEALTH_RESERVE_THREADS_DEFAULT
     co_dock_ligands: int = MAX_CO_DOCK_LIGANDS_DEFAULT
+    # The Host names the server answers; any other Host is refused before anything runs.
+    allowed_hosts: frozenset = frozenset(DEFAULT_ALLOWED_HOSTS)
 
     @property
     def waitress_threads(self) -> int:
@@ -124,8 +138,40 @@ def _bounded_int(
     return value
 
 
-def load_server_settings(environ: Optional[Mapping[str, str]] = None) -> ServerSettings:
-    """Read and check every server variable in *environ* (default: ``os.environ``).
+def load_allowed_hosts(service: Optional[str], environ: Optional[Mapping[str, str]] = None) -> frozenset:
+    """The Host names *service* answers (``None``: the GUI): :data:`DEFAULT_ALLOWED_HOSTS`, the
+    service's compose name, and the comma-separated names in ``DOCKING_ALLOWED_HOSTS`` of
+    *environ* (default: ``os.environ``). Names are lower-cased; empty items are dropped."""
+    env = os.environ if environ is None else environ
+    names = set(DEFAULT_ALLOWED_HOSTS)
+    if service is not None:
+        names.add(SERVICE_HOST_NAMES[service])
+    names.update(item.strip().lower() for item in env.get(ALLOWED_HOSTS_ENV, "").split(","))
+    names.discard("")
+    return frozenset(names)
+
+
+def host_allowed(header: Optional[str], allowed: frozenset) -> bool:
+    """Whether a request's raw ``Host`` header names one of *allowed* (port and case ignored).
+
+    A missing or empty header is refused, as is anything that is not ``name[:port]`` or
+    ``[ipv6][:port]``: a bare IPv6 address is not a valid Host.
+    """
+    host = (header or "").strip().lower()
+    if host.startswith("["):
+        name, bracket, rest = host[1:].partition("]")
+        if not bracket or (rest and not rest.startswith(":")):
+            return False
+    else:
+        name, _, port = host.partition(":")
+        if ":" in port:
+            return False
+    return bool(name) and name in allowed
+
+
+def load_server_settings(environ: Optional[Mapping[str, str]] = None, service: Optional[str] = None) -> ServerSettings:
+    """Read and check every server variable in *environ* (default: ``os.environ``); *service*
+    names whose Host names the server answers (:func:`load_allowed_hosts`).
 
     The four service ports are checked too, so a bad one stops any service at
     startup. Raises :class:`ConfigError` for the first bad value.
@@ -147,6 +193,7 @@ def load_server_settings(environ: Optional[Mapping[str, str]] = None) -> ServerS
         co_dock_ligands=_bounded_int(
             env, MAX_CO_DOCK_LIGANDS_ENV, MAX_CO_DOCK_LIGANDS_DEFAULT, MAX_CO_DOCK_LIGANDS_BOUNDS
         ),
+        allowed_hosts=load_allowed_hosts(service, env),
     )
 
 

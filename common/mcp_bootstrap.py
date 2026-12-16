@@ -7,9 +7,17 @@ services' Dockerfiles pass are honoured by every service the same way.
 """
 import argparse
 import logging
+import sys
 from typing import Optional, Tuple
 
-from common.config import ServerSettings, get_cache_dir, get_service_port, load_server_settings, load_shared_secret
+from common.config import (
+    ConfigError,
+    ServerSettings,
+    get_cache_dir,
+    get_service_port,
+    load_server_settings,
+    load_shared_secret,
+)
 
 
 def build_service_arg_parser(
@@ -53,8 +61,16 @@ def configure_service_logging(name: str) -> None:
     logging.basicConfig(level=logging.INFO, format=f"[{name}] %(asctime)s - %(levelname)s - %(message)s")
 
 
-def load_server_config() -> Tuple[ServerSettings, str]:
-    """The checked server settings and the shared secret, read once by a service's ``main()``
-    before it builds anything; a bad or missing value raises ``ConfigError`` naming the variable
-    (never the secret's value), so the service stops at startup."""
-    return load_server_settings(), load_shared_secret()
+def load_server_config(service: Optional[str] = None) -> Tuple[ServerSettings, str]:
+    """The checked server settings of *service* (its allowed Host names included; ``None``: the
+    loopback names and ``DOCKING_ALLOWED_HOSTS`` only) and the shared secret, read once by a
+    service's ``main()`` before it builds anything.
+
+    A bad or missing value stops the service: one stderr line naming the variable (never the
+    secret's value), exit status 2, no traceback.
+    """
+    try:
+        return load_server_settings(service=service), load_shared_secret()
+    except ConfigError as exc:
+        print(f"{service or 'server'}: {exc}", file=sys.stderr, flush=True)
+        raise SystemExit(2) from None

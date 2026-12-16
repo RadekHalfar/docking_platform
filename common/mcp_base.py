@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from typing import Any, Dict, List, Optional, Callable, Tuple
 from flask import Flask, request, jsonify
-from common.config import ServerSettings
+from common.config import ALLOWED_HOSTS_ENV, ServerSettings, host_allowed
 from common.schemas import MCPToolDefinition, MCPToolParameter
 
 logger = logging.getLogger(__name__)
@@ -139,7 +139,20 @@ class MCPServer(ABC):
     
     def _setup_routes(self):
         """Setup Flask routes for MCP endpoints."""
-        
+
+        @self.app.before_request
+        def refuse_foreign_host():
+            """The Host rule (docs/API.md), before every route and before the secret check: a
+            request whose raw Host header is missing or names no allowed host is refused, so a
+            page on another site cannot reach the service through a rebound DNS name. The raw
+            header, not ``request.host``: Werkzeug fills that from SERVER_NAME when it is missing."""
+            if host_allowed(request.environ.get("HTTP_HOST"), self.settings.allowed_hosts):
+                return None
+            return jsonify(self._error_response(
+                None, Codes.INVALID_REQUEST,
+                f"Invalid Request: Host not allowed (add the name to {ALLOWED_HOSTS_ENV})",
+            )), 400
+
         @self.app.route('/health', methods=['GET'])
         def health():
             """Health check endpoint."""

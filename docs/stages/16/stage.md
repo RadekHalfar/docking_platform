@@ -223,7 +223,17 @@ sides of the changed rule as X1 did.
   `542890c`): Stage 15's own changes only. `common/mcp_base.py` `to_definition` passes the
   parameter models (no effect on the Host rule or the error replies); the orchestrator, step table
   and `ui/job_history.py`'s lock path are not named by this stage. Nothing to absorb.
-- Current slice: 1 (allowed hosts and the services' Host rule).
+- Slice 1 done: `common/config.py` holds the allowed set, `load_allowed_hosts` and
+  `host_allowed(header, allowed)` (a pure check, unit-tested in `tests/test_config.py`);
+  `MCPServer` refuses a foreign Host in a `before_request` hook reading the raw `HTTP_HOST`;
+  `load_server_config(service=None)` (optional: Stage 17's frozen checks call it with none) prints
+  one stderr line and exits 2 on a `ConfigError` (R5-10).
+- Harness: the frozen host-tier checks build all four servers with `harness.tool_server`, which
+  cannot build the two preparers without RDKit (Stage 13 limited its own such check to the other
+  two). `tool_server` now builds a preparer around its `service_stubs` chemistry where RDKit is not
+  installed (`# harness-ok`); the envelope under test is the same class. Decided here, not an
+  amendment: no spec test changed.
+- Current slice: 2 (errors and logs).
 
 ## Close report
 

@@ -207,7 +207,7 @@ def main():
     )
 
     args = parser.parse_args()
-    settings, shared_secret = load_server_config()
+    settings, shared_secret = load_server_config("moldina_runner")
 
     server = MoldinaRunnerServer(
         host=args.host,

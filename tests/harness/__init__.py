@@ -30,6 +30,7 @@ interpreter and inside any service image (no Flask, RDKit or NiceGUI at import t
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import json
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence
@@ -125,14 +126,25 @@ def _settings(settings: Mapping[str, Any]) -> Any:
     return ServerSettings(**settings)
 
 
+#: The servers whose real collaborator needs RDKit to be built.
+_NEEDS_RDKIT = ("ligand_preparer", "protein_preparer")
+
+
 def tool_server(service: str, root: Path, **settings: Any) -> Any:
     """One of the four service servers by service name, its cache under *root*, `ServerSettings`
     from *settings* over the defaults, `TEST_SECRET`; Tools not yet registered (`setup_tools()`),
-    no socket."""
+    no socket. Where RDKit is not installed (the host), the two preparers are built around their
+    `tests.service_stubs` chemistry, as `stubbed_tool_server` builds them: the envelope (`MCPServer`)
+    is the same, only the chemistry behind the handlers is the stand-in."""
     module, name = _SERVER_CLASSES[service]
     server_class = getattr(importlib.import_module(module), name)
+    collaborators: Dict[str, Any] = {}
+    if service in _NEEDS_RDKIT and importlib.util.find_spec("rdkit") is None:  # harness-ok: the preparers cannot be built without RDKit; the stand-in keeps their envelope checkable on the host
+        from tests import service_stubs
+
+        collaborators = service_stubs.collaborators(service, Path(root))
     return server_class(port=0, host="127.0.0.1", cache_dir=str(Path(root) / "server-cache"),
-                        settings=_settings(settings), shared_secret=TEST_SECRET)
+                        settings=_settings(settings), shared_secret=TEST_SECRET, **collaborators)
 
 
 def stubbed_tool_server(service: str, root: Path) -> Any:

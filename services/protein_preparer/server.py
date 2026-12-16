@@ -112,7 +112,7 @@ def main():
     configure_service_logging("protein_preparer")
     parser = build_service_arg_parser("protein_preparer", "Protein Preparer MCP Server")
     args = parser.parse_args()
-    settings, shared_secret = load_server_config()
+    settings, shared_secret = load_server_config("protein_preparer")
     server = ProteinPreparerServer(
         host=args.host,
         port=resolve_port("protein_preparer", args.port),

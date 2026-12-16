@@ -163,7 +163,7 @@ def main():
     configure_service_logging("ligand_preparer")
     parser = build_service_arg_parser("ligand_preparer", "Ligand Preparer MCP Server")
     args = parser.parse_args()
-    settings, shared_secret = load_server_config()
+    settings, shared_secret = load_server_config("ligand_preparer")
     server = LigandPreparerServer(
         host=args.host,
         port=resolve_port("ligand_preparer", args.port),

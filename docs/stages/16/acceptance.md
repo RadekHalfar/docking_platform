@@ -135,7 +135,10 @@ Design constraints the frozen checks of earlier stages put on the build (not con
   narrowing the mounts must keep that file (read-only) or the GUI falls back to `os.cpu_count()`.
 
 ## Conflicts with frozen checks
-- 13 (port contract suite): `tests/contract/13/test_13_tool_port_contract.py::test_a_failing_tool_reaches_the_caller_with_32000_and_its_reason[http-wire]`:
+- **Resolved by amendment 2026-12-16** (the owner's `/amend-acceptance 1 6 6b 12b 13`): the
+  `http-wire` probe now raises `ValueError` (not `MCPToolError`), so the check holds before and
+  after Stage 16. The conflict as first recorded:
+  13 (port contract suite): `tests/contract/13/test_13_tool_port_contract.py::test_a_failing_tool_reaches_the_caller_with_32000_and_its_reason[http-wire]`:
   the `http-wire` implementation turns the scripted `Failure` into a plain
   `RuntimeError(str(exc))` inside a real `MCPServer` (`_HttpOverWire.build`, `handler`), and
   the test asserts `"the PDB ID 9ZZZ does not exist"` reaches the caller. Under EC7 a plain

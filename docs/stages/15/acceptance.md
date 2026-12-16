@@ -114,13 +114,15 @@ def real_workflow_runs(stack: Any, root: Path, runs: Sequence[Mapping[str, Any]]
 
 ## Conflicts with frozen checks
 
-- Stage 1: `tests/acceptance/1/test_stage1_ratchet_and_lint.py::test_ci_runs_lint_types_and_the_ratchet_on_every_push_and_pull_request`
+- Stage 1 (resolved by amendment 2026-12-16, `/amend-acceptance 1 6 6b 12b 13`: the check no
+  longer requires a report-only `types` job): `tests/acceptance/1/test_stage1_ratchet_and_lint.py::test_ci_runs_lint_types_and_the_ratchet_on_every_push_and_pull_request`
   asserts the `types` job "must report without failing the run until Stage 15"
   (`continue-on-error` on the job, or `|| true`/`exit 0` on every mypy step). EC6 requires the
   opposite, so this check fails once the stage meets EC6. Proposed: `/amend-acceptance 1` to
   drop the `never_fails` assertion (keep the job's presence and triggers), approved with this
   stage.
-- Stage 6b: `tests/characterization/6b/test_6b_inputs_and_config_unchanged.py` —
+- Stage 6b (resolved by amendment 2026-12-16, `/amend-acceptance 1 6 6b 12b 13`: the three
+  `_copy_local_inputs` checks are dropped): `tests/characterization/6b/test_6b_inputs_and_config_unchanged.py` —
   `test_copy_local_inputs_without_a_clash_keeps_order_names_and_content`,
   `test_copy_local_inputs_of_one_file_listed_twice_copies_it_to_one_destination` and
   `test_copy_local_inputs_of_nothing_returns_nothing` call `WorkflowOrchestrator._copy_local_inputs`,

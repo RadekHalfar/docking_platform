@@ -150,40 +150,40 @@ Design constraints the frozen checks of earlier stages put on the build (not con
   `mcp-envelope.md`'s error tables equal: put 413 in both tables or in prose only.
 - The test-client `Host` is `localhost` and the scripted wire's URLs are `*.test`: Stage 16's
   allowed hosts must still admit them (Stage 16's own constraint).
-- `tests/characterization/6b/test_6b_inputs_and_config_unchanged.py` replaces `waitress.serve`
-  with a function of `(app, host, port, threads)` only: see the conflicts.
+- Stand-ins for `waitress.serve` in the 6b checks take `**kwargs` since the 2026-12-16
+  amendment, so `MCPServer.run` may pass `max_request_body_size` by keyword.
 - On macOS `tmp_path` lies under a symlinked `/var`; the rule must resolve the roots as well as
   the paths, or every check whose roots are temp folders refuses everything.
 
 ## Conflicts with frozen checks
-Each is an earlier frozen spec test this stage's promise contradicts; the owner decides each at
-approval (amend the earlier stage, or change this design). Each carries a recommended amendment.
+Earlier frozen spec tests this stage's promise contradicted. None is open: each was either
+resolved by the owner's `/amend-acceptance 1 6 6b 12b 13` on 2026-12-16 or holds under the
+reworded exit criteria.
 - 12b: `tests/acceptance/12b/test_stage12b_engine.py::test_the_assembly_id_names_every_distinct_stem_with_its_count[paths6-complex_2xATP_1]`
-  expects the stem `ATP$1` to appear as `ATP_1` in the assembly id; EC5 makes `sanitize_filename`
-  give `ATP%241`. Recommended: `/amend-acceptance 12b`, expected value `complex_2xATP%241`.
+  expected the stem `ATP$1` to appear as `ATP_1`, against EC5's percent-encoding. Resolved by
+  amendment 2026-12-16 (the assembly id's stem is now `ATP-1`).
 - 12b: `tests/acceptance/12b/test_stage12b_results.py::test_the_pose_viewer_offers_the_one_assembly_entry`
-  and `::test_the_pose_downloads_offer_the_one_assembly_entry` (4) pass the Job folder itself
-  (`tmp_path/job_two_atp`) as the output base, so EC4's Job folder is
-  `tmp_path/job_two_atp/job_two_atp` and the files lie outside it. Recommended: `/amend-acceptance
-  12b`, pass `tmp_path` as the output base.
+  and `::test_the_pose_downloads_offer_the_one_assembly_entry` (4) passed the Job folder itself as
+  the output base, so EC4's Job folder would have been `job_two_atp/job_two_atp`. Resolved by
+  amendment 2026-12-16 (`tmp_path` is the output base).
 - 12b: `tests/acceptance/12b/test_stage12b_docker.py::test_the_cap_refusal_crosses_the_envelope_as_32000`
-  and `::test_a_repeated_path_is_refused_without_co_dock_and_accepted_with_it` send
-  `receptor_path` and ligands at `/app/prepared/…`, outside every default root: -32602, not the
-  -32000 refusals they expect. Recommended: `/amend-acceptance 12b`, move those paths into the
-  call's own Job folder (`/app/orchestrator_output/job_co_dock[_2]/prepared/…`).
+  and `::test_a_repeated_path_is_refused_without_co_dock_and_accepted_with_it` sent
+  `/app/prepared/…` paths, outside every default root. Resolved by amendment 2026-12-16 (the
+  paths are in the call's own work folder).
+- 12b: `tests/acceptance/12b/test_stage12b_front_ends.py::test_both_front_ends_agree_on_the_folder_refusal`
+  named a ligand folder outside the CLI's roots (EC6). Resolved by amendment 2026-12-16 (the
+  folder is under the CLI's output base). This one was missing from the list before.
 - 13 (port contract suite): `tests/contract/13/test_13_tool_port_contract.py::test_live_a_failing_tool_reaches_the_caller_with_32000`
-  sends `/app/prepared/…` paths: -32602, not -32000. Recommended: `/amend-acceptance 13`, put the
-  receptor and the five ligands under the call's `contract13_<id>` work folder.
+  sent `/app/prepared/…` paths. Resolved by amendment 2026-12-16 (paths under `contract13_<id>`).
 - 6: `tests/acceptance/6/test_stage6_docking_box.py::test_the_run_docking_tool_answers_a_bad_box_with_a_tool_error`
-  builds `tool_server("moldina_runner", tmp_path / "server")` (path roots `(tmp_path,)` under the
-  harness change); the receptor is the file `tmp_path/receptor.pdbqt` (not inside a work folder)
-  and the ligands and `docking_results` lie in different first-level folders: -32602 before the
-  box is checked. Recommended: `/amend-acceptance 6`, put the receptor, the ligands and
-  `docking_results` under one folder (`tmp_path / "job"`) and build the server on that folder.
+  put the receptor, the ligands and `docking_results` in different first-level folders. Resolved
+  by amendment 2026-12-16 (the call lies under `tmp_path/job`).
 - 6b (characterisation): `tests/characterization/6b/test_6b_inputs_and_config_unchanged.py::test_the_server_with_default_settings_serves_with_twelve_waitress_threads`
-  replaces `waitress.serve` with `lambda app, host, port, threads: …`; EC3 passes
-  `max_request_body_size`, so the replacement raises `TypeError`. Recommended: `/amend-acceptance
-  6b`, give the stand-in `**kwargs` and keep asserting `threads == 12`.
+  replaced `waitress.serve` with `lambda app, host, port, threads: …`, which EC3's
+  `max_request_body_size` breaks. Resolved by amendment 2026-12-16 (the stand-in takes `**kwargs`).
+- 6b (acceptance): `tests/acceptance/6b/test_stage6b_config.py`'s two `waitress.serve` stand-ins
+  had the same fixed signature. Resolved by amendment 2026-12-16 (`**kwargs`). This one was
+  missing from the list before.
 - Resolved by the reworded EC1 (the work folder itself is accepted, a missing input reaches the
   handler): `tests/contract/13/test_13_tool_port_contract.py::test_live_a_tool_reply_reaches_the_caller`
   and `tests/acceptance/13/test_stage13_docker.py::test_an_unauthenticated_tool_call_runs_nothing`
@@ -207,8 +207,8 @@ approval (amend the earlier stage, or change this design). Each carries a recomm
 - The newly required `save_dir` / `prepare_ligands.output_dir`: no frozen check calls a real
   service without them (Stage 13's calls that omit them go to scripted wire answers or are
   refused first by the unknown-argument check).
-- Checked without conflict: `tests/acceptance/{2,3,4,6b,7,8,11,12,14}`, the rest of
-  `tests/acceptance/{6,10,12b,13}`, `tests/characterization/{2,3,4,7,9,12,12b,13}`, the rest of
+- Checked without conflict: `tests/acceptance/{2,3,4,7,8,11,12,14}`, the rest of
+  `tests/acceptance/{6,6b,10,12b,13}`, `tests/characterization/{2,3,4,7,9,12,12b,13}`, the rest of
   `tests/contract/{13,14}` (Stage 4's timeouts and Stage 14's producer chain stay in one work
   folder; Stage 13's envelope checks hit the argument-name check first; Stage 7's upload and
   summary messages use plain names).

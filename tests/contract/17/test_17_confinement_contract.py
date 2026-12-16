@@ -161,6 +161,13 @@ class _Adapter:
 # Stage 13's contract, on confined Tools
 # ---------------------------------------------------------------------------
 
+def _assert_base_check_holds(check, adapter, monkeypatch, *arguments) -> None:
+    """Run one of Stage 13's frozen checks on *adapter*: its own asserts and `pytest.raises` judge
+    the implementation; it returns nothing when they hold."""
+    outcome = check(adapter, monkeypatch, *arguments)
+    assert outcome is None, f"{check.__name__} returned {outcome!r}"
+
+
 BASE_TESTS = [
     base.test_a_tool_reply_reaches_the_caller_as_the_tools_own_object,
     base.test_arguments_arrive_as_given,
@@ -177,19 +184,21 @@ BASE_TESTS = [
 @every_implementation
 @pytest.mark.parametrize("check", BASE_TESTS, ids=lambda f: f.__name__[len("test_"):])
 def test_stage_13s_contract_holds_on_confined_tools(impl, check, monkeypatch, world):
-    check(_Adapter(impl, world), monkeypatch)
+    _assert_base_check_holds(check, _Adapter(impl, world), monkeypatch)
 
 
 @every_implementation
 @pytest.mark.parametrize("service", ["", "rcsb-downloader", "ui"])
 def test_a_service_outside_the_four_is_still_a_value_error(impl, monkeypatch, world, service):
-    base.test_a_service_outside_the_four_is_a_value_error(_Adapter(impl, world), monkeypatch, service)
+    _assert_base_check_holds(base.test_a_service_outside_the_four_is_a_value_error,
+                             _Adapter(impl, world), monkeypatch, service)
 
 
 @every_implementation
 @pytest.mark.parametrize("reply", [[1, 2], None], ids=["list", "none"])
 def test_a_reply_that_is_not_an_object_is_still_a_reply_error(impl, monkeypatch, world, reply):
-    base.test_a_reply_that_is_not_an_object_is_a_reply_error(_Adapter(impl, world), monkeypatch, reply)
+    _assert_base_check_holds(base.test_a_reply_that_is_not_an_object_is_a_reply_error,
+                             _Adapter(impl, world), monkeypatch, reply)
 
 
 # ---------------------------------------------------------------------------

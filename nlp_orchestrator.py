@@ -55,7 +55,7 @@ from services.llm_orchestrator.interactive_session import (
 from services.llm_orchestrator.job_comparator import preparation_warning, scope_warning
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, VERBOSITY_NORMAL, VERBOSITY_MCP_DEMO
 from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
-from common.config import ConfigError, load_tool_service_settings
+from common.config import ConfigError, load_ligand_folder_roots, load_tool_service_settings
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, docking_algorithm_label, normalize_docking_algorithm
 from common.pdb_geometry import read_protein_geometry
 from common.path_utils import from_container_path
@@ -243,9 +243,9 @@ def _handle_set_protein_geometry(
     # The path is as the protein_preparer MCP service's own container sees
     # it (e.g. "/app/orchestrator_output/..."); translate to this process's
     # own local mount of the same shared volume before reading it directly.
-    local_path = from_container_path(raw_path, orchestrator.output_base)
-    if not local_path.exists():
-        print(f"Prepared receptor no longer on disk: {local_path}")
+    local_path = from_container_path(raw_path, orchestrator.output_base)  # None: outside it
+    if local_path is None or not local_path.exists():
+        print(f"Prepared receptor not on disk under the output folder: {raw_path}")
         return set()
 
     try:
@@ -1280,9 +1280,9 @@ An LLM provider's API key goes in LLM_API_KEY (.env under Docker Compose), never
         print(f"❌ {exc}")
         return 1
     tools = HttpToolServices(settings.urls, settings.secret)
-    orchestrator = WorkflowOrchestrator(output_base=args.output_dir, tools=tools, verbosity=current_verbosity)
+    orchestrator = WorkflowOrchestrator(output_base=args.output_dir, tools=tools, verbosity=current_verbosity,
+                                        ligand_folder_roots=(*load_ligand_folder_roots(args.output_dir), Path.cwd()))
     parser_obj = WorkflowParser()
-
     # Handle special commands
     if args.check_health:
         return _check_health(llm_client, args, orchestrator)

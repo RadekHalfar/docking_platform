@@ -13,8 +13,9 @@ import time
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
+from common.file_utils import DEFAULT_MAX_LIGAND_FILES
 from common.job_log import append_job_log
 from common.path_utils import to_container_path
 from common.tool_port import ToolRefusedError, ToolReplyError, ToolServices
@@ -74,6 +75,8 @@ class WorkflowOrchestrator:
         verbosity: int = VERBOSITY_NORMAL,
         on_message: Callable[[str], None] = print,
         steps: Sequence[Step] = DEFAULT_STEPS,
+        ligand_folder_roots: Optional[Sequence[Union[str, Path]]] = None,
+        max_ligand_files: int = DEFAULT_MAX_LIGAND_FILES,
     ):
         """
         Initialize orchestrator.
@@ -88,6 +91,9 @@ class WorkflowOrchestrator:
                 passes its run's own log queue, so concurrent runs in one
                 process never share a stream.
             steps: The step table run by ``execute_workflow``, in order.
+            ligand_folder_roots: Where a Ligand folder may lie (``None``: the output base only;
+                a composition root passes ``common.config.load_ligand_folder_roots``).
+            max_ligand_files: The most ligand files a Ligand folder may hold.
         """
         self.output_base = Path(output_base).resolve()
         ensure_shared_directory(self.output_base)
@@ -97,6 +103,10 @@ class WorkflowOrchestrator:
         self._on_message = on_message
         self.tools = tools
         self.steps: Sequence[Step] = tuple(steps)
+        self.ligand_folder_roots = tuple(
+            Path(root) for root in (ligand_folder_roots if ligand_folder_roots is not None else [self.output_base])
+        )
+        self.max_ligand_files = max_ligand_files
         # The running Workflow's state (what later Steps read), saved in each checkpoint.
         self.workflow_state: Dict[str, Any] = {}
         self.current_job_id: Optional[str] = None
@@ -337,6 +347,7 @@ class WorkflowOrchestrator:
             call_tool=self.call_tool, container_path=self.normalize_path,
             copy_local_input=self._copy_local_input, copy_allocated=self._copy_allocated,
             say=self._step_print, log_details=self.verbosity != VERBOSITY_LOW,
+            ligand_folder_roots=self.ligand_folder_roots, max_ligand_files=self.max_ligand_files,
         )
 
     def _stop_requested(self, run: _Run) -> bool:

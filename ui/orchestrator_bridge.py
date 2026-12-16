@@ -5,6 +5,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from common.config import load_ligand_folder_roots
 from common.docking_stop import request_docking_stop
 
 logger = logging.getLogger(__name__)
@@ -85,6 +86,8 @@ class OrchestratorBridge:
             orchestrator = WorkflowOrchestrator(
                 output_base=output_base, tools=self._tools, verbosity=VERBOSITY_LOW,
                 on_message=self._log_message,
+                # The output base and DOCKING_LIGAND_FOLDER_ROOTS (common.config).
+                ligand_folder_roots=load_ligand_folder_roots(output_base),
             )
             result = orchestrator.execute_workflow(
                 workflow,

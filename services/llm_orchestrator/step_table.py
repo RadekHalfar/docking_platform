@@ -23,7 +23,7 @@ from common.docking_stop import (
     run_file_path,
     write_current_run,
 )
-from common.file_utils import scan_ligand_folder
+from common.file_utils import DEFAULT_MAX_LIGAND_FILES, scan_ligand_folder
 from common.tool_port import ToolServices
 from common.utils import ensure_shared_directory
 from services.llm_orchestrator.ligand_inputs import (
@@ -65,6 +65,9 @@ class StepContext:
     copy_local_input: Callable[[str, Path], str] = lambda source, dest: source
     copy_allocated: Callable[[Sequence[Any]], List[str]] = lambda allocations: []
     say: Callable[[str], None] = lambda message: None
+    # Where a Ligand folder may lie, and how many ligand files it may hold.
+    ligand_folder_roots: Sequence[Path] = ()
+    max_ligand_files: int = DEFAULT_MAX_LIGAND_FILES
     log_details: bool = True
     summary: Optional[str] = None
     log_detail: Optional[str] = None
@@ -244,7 +247,9 @@ def get_input_files(context: StepContext) -> Dict[str, Any]:
     ligand_folder = sources.ligand_folder
     if ligand_folder:
         # Every matching file in the folder is docked.
-        local_ligand_files = scan_ligand_folder(ligand_folder)
+        local_ligand_files = scan_ligand_folder(
+            ligand_folder, roots=context.ligand_folder_roots, max_files=context.max_ligand_files
+        )
         if not local_ligand_files:
             raise ValueError(f"No ligand files found in {ligand_folder}")
         context.say(f"   \U0001f4c1 Found {len(local_ligand_files)} ligand file(s) in {ligand_folder}")

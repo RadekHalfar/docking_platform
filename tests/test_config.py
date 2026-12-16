@@ -199,3 +199,9 @@ def test_a_missing_host_header_is_refused_whatever_the_set_holds():
     from common.config import host_allowed
 
     assert host_allowed(None, frozenset({"xxxx", ""})) is False
+
+
+def test_without_the_variable_only_the_defaults_are_allowed():
+    from common.config import DEFAULT_ALLOWED_HOSTS, load_allowed_hosts
+
+    assert load_allowed_hosts(None, {}) == frozenset(DEFAULT_ALLOWED_HOSTS)

@@ -1,6 +1,6 @@
 # Stage 16 — F1: credential and auth exposure
 
-Status: IN PROGRESS
+Status: CLOSED
 Batch: 15 16 17 → review R6
 Design approved 2026-12-16 (`/approve-stage 15 16 17`; the planning decisions in "Open defects and triggers" as proposed)
 
@@ -287,10 +287,184 @@ sides of the changed rule as X1 did.
     `default=None` lines and one empty comment removed, and the hint inlined.
 - GLOSSARY: **Allowed host**, **Tool refusal**. The `.scratch` security issue (06) records the
   five closed SEC rows.
-- Current slice: 7 (docker tier on a stage tag).
+- Slice 7 done: the docker tier on `s16`. It found the `load_server_settings` shadowing bug
+  (`5c7666a`, with a unit test). Stage closed 2026-12-16.
 
-## Close report
+## Close report (2026-12-16)
+
+**Delivered:**
+- *Secrets stay on the server.* The Settings dialog never receives the API key: the field opens
+  empty with no reveal toggle; `settings-api-key-state` reads `configured` or `not configured`
+  (naming `LLM_API_KEY` when the environment supplies it); Apply keeps, replaces or (with
+  `settings-api-key-forget`) forgets the key; a notice says the settings are shared by every
+  browser.
+- *Host checks.* The four services and the GUI refuse a `Host` they do not allow with 400: the
+  services with -32600, before the secret check, on `/mcp` and `/health`; the GUI through
+  `TrustedHostMiddleware`. The allowed set is the loopback names, the service's Compose name and
+  `DOCKING_ALLOWED_HOSTS`, which Compose now passes through.
+- *Narrower mounts.* The `ui` container mounts only its code, `ui_settings/` and
+  `orchestrator_output/`. The settings file moved to `ui_settings/`, which the installer creates,
+  moving an old file there without ever overwriting.
+- *The CLI flag.* `--llm-api-key` is deprecated with one warning; `LLM_API_KEY` is the documented
+  way.
+- *Errors and logs.* Tool calls are logged by argument names only. An unexpected failure answers
+  `Tool execution failed: internal error (ref <8 hex>)` with the traceback logged under that ref;
+  a `ValueError` or `MCPToolError` (new, `common/tool_errors.py`, re-exported by `common/mcp_base`)
+  keeps its message, and the named service refusals became `MCPToolError`s.
+- *Folded in.* R5-5: Run, Redock and the box picker's Load refuse inline, naming
+  `MCP_SHARED_SECRET`, before any Job folder is made. R5-10: a bad setting at startup is a
+  `StartupConfigError`, both a `ConfigError` and a `SystemExit`, so a service prints one line and
+  exits without a traceback.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `6698 passed, 576 skipped, 184 deselected in 1068.28s` (Stage 16's spec tests ran in it: the start tag exists).
+- An earlier full run the same day failed 25 checks, all of them regressions from this stage, now
+  fixed (`ea50b85`):
+  - 24 in Stage 6b: `main()` must raise `ConfigError`, which slice 1 had turned into
+    `SystemExit(2)`.
+  - 1 in Stage 10: the CLI's 1,760-line cap.
+- Spec tests:
+  - Host tier (`tests/characterization/16` 47, `tests/acceptance/16` 163) green in the full run.
+    The 3 POSIX-only checks passed in `mcp-docking-ui:s16` (Linux).
+  - GUI tier: `test_stage16_gui.py` 31 passed, within the whole GUI tier.
+  - Docker tier: `DOCKING_IMAGE_TAG=s16 python3 -m pytest tests/acceptance/16/test_stage16_docker.py -m docker`
+    → `11 passed`. Its first run found the shadowing bug (below).
+- Image tiers on `s16`: GUI 277 passed · chemistry 231 passed · receptor 108 passed · real dock 2
+  passed.
+- The whole repo's docker tier on `s16`: 92 passed, 7 failed, 41 skipped. All 7 are Stage 3's byte
+  checks (`test_stage3_images.py`), which compare images with Stage 3's recorded sizes and fail on
+  any later build. This is R1-35, deferred with a Future Work row. The growth is 47–66 KB of code
+  in `mcp-docking-base`.
+- Lint, types, architecture: pre-commit (gitleaks, ruff, import-linter, mypy) passed on every
+  commit.
+
+**Spec files unchanged since approval:** `git diff --stat stage-16-start..HEAD -- tests/acceptance/16 tests/characterization/16 docs/stages/16/acceptance.md` → empty.
+
+**Rewires:** none.
+
+**Harness:**
+- `tests/harness/__init__.py` (+19 −4): `tool_server` builds the preparers with their stand-ins
+  when RDKit is missing (one new `harness-ok` line: "the preparers cannot be built without RDKit;
+  the stand-in keeps their envelope checkable on the host"), and `prepare_install_env` runs the
+  installer's settings step.
+- `tests/nicegui_harness.py` (not under `tests/harness`): `nice_env` allows Host `test`, and
+  `Page.use_app_tools()`.
+- The file keeps 5 `harness-ok` lines, one of them new.
+
+**Build mode:** in this session; 7 slices in 8 commits, plus 2 regression fixes and 1 test commit ·
+main-session compactions: one, before slice 2.
+
+**Bugs found while building (each with a regression test):**
+- `load_server_settings` reused `service` as its port-loop variable, so three services allowed
+  `moldina-runner` instead of their own Compose name. Found by the docker tier; fixed in `5c7666a`,
+  covered by `test_config.py::test_server_settings_allow_the_named_services_compose_name_only`.
+- The two regressions above (`ea50b85`).
+- The box picker's Load had R5-5's gap too. It got the same refusal (`1764480`), with a unit test.
+
+**Mutation testing:** `tools/mutate.sh --tag s16 common/config.py common/mcp_base.py common/mcp_bootstrap.py common/tool_errors.py ui/core/llm_settings.py ui/core/run_control.py installer/install.py`.
+- First run: 1094/1551 killed (70.5%), 403 survived, 54 with no tests.
+  - Most of the survivors in this stage's code came from checks that exist only in
+    `tests/acceptance/16`, which mutmut leaves out: `load_allowed_hosts`, the log lines, the ref,
+    `move_settings_file`, `key_from_environment`, forget, `run_control`'s refusals.
+  - Unit tests now cover them (`7b0496b`).
+- Re-run (without `tool_errors.py`, which has no mutants): 1176/1551 killed (75.8%), 321 survived.
+  In the functions this stage changed or names, 16 survive:
+  - 1 is killed by a test added after the re-run (`load_allowed_hosts` with no variable).
+  - Equivalent (6): `host_allowed`'s `rpartition` for any realistic allowed set;
+    `load_server_settings`' port-check default (the value is discarded); `key_from_environment`'s
+    `None` default (×2, falsy like `""`); `run_docking`'s `missing_required` default (×2,
+    `validate_workflow` always sets it).
+  - Unreachable (3): `_handle_tool_call`'s "Invalid params" fallback (`validate_arguments` always
+    gives a message).
+  - Log text that predates the stage (5): the timeout log line in `_handle_tool_call`.
+- Elsewhere (code this stage did not change), counts only:
+  - `installer/install.py`: `install_docker` 96, `main` 93, `ensure_env_secret` 16,
+    `is_docker_*` 24, `_download_and_verify` 11, `wait_for_health` 9, `_print_dry_run` 8,
+    `write_launcher` 2.
+  - `common/mcp_bootstrap.build_service_arg_parser` 16.
+  - `common/mcp_base`: `_answer` 5, `__init__` 4, `run` 2, `register_tool` 1, `_run_timeout_hook`
+    1.
+  - `common/config`: `load_tool_service_settings` 5, `get_max_co_dock_ligands` 1.
+  - `ui/core`: `run_control.save_session` 4, `plan_redock` 4, `process_docking_bridge` 1;
+    `llm_settings.persist_settings` 3.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| Stage 13's timeout envelope check measured 5.6 s against its 4 s bound while a throwaway stack and a browser ran | `tests/characterization/13/test_13_envelope_unchanged.py` | the mutation runner's baseline run; it passed in the full suite and in the re-run on a quiet machine | leave unless it fails again on a quiet machine | `.scratch/stage16-findings/issues/01` |
+| An existing install keeps its settings file in `cache/` until the installer runs (or a hand move); a recreated live stack opens with the `.env` defaults | owner's live stack | design of the mount change | owner: run `installer/install.py` once when rebuilding `latest` | `.scratch/stage16-findings/issues/02` |
+| Stage 3's docker byte checks fail on any image built after Stage 3 (7 on `s16`) | `tests/acceptance/3/test_stage3_images.py` | the repo-wide `-m docker` run | as R1-35 says: amend when an all-folders docker run must be green | Future Work (R1-35) |
+| An empty key field keeps the current key even when Apply changes the provider (the old pre-filled field did the same) | `ui/core/llm_settings.settings_from_form` | design reading | leave; the design says so; R6 may weigh sending a key only to the provider it was entered for | this report |
+| The throwaway stack's `ui` takes `LLM_MODEL` and `LLM_ENDPOINT` from the owner's `.env` (the harness resets only the provider and key) | `docker/compose.harness.yml` | the real-data run's dialog showed the `.env` model | leave: neither is a secret, and the provider is `none` | this report |
+| `download_structures` with `formats` as a list now answers the generic internal error instead of the `AttributeError` text | `services/rcsb_downloader` | the new error rule applies to the open defect | fix with that issue | `.scratch/stage16-planning/issues/02` (comment) |
+
+**3. Docs updated:**
+- `docs/security.md`: threat model, agent surfaces, credentials; SEC-01/03/07/09/10 Closed with
+  their commits.
+- `docs/contracts/mcp-envelope.md` 1.1.0 (Host rule row, Security, changelog) and `docs/API.md`
+  (the Host rule, the error table).
+- `docs/DOCKER_DEPLOYMENT.md` (the Host check, `ui_settings/`, the security model).
+- `docs/GUI_GUIDE.md` (the key state, keep/replace/forget, the shared notice, the file location).
+- `docs/LLM_ORCHESTRATION.md` and `README.md` (`LLM_API_KEY`, the flag deprecated).
+- `.env.example` (`DOCKING_ALLOWED_HOSTS`), `docker-compose.yml` and
+  `docker/compose.harness.yml` comments, `Dockerfile.ui`.
+- `CLAUDE.md` and `.github/workflows/tests.yml` (the GUI-tier file list).
+- GLOSSARY: **Allowed host**, **Tool refusal**.
+- Plan: the R5-10 Future Work row removed (done); `.scratch/r5-findings/issues/01` (R5-5) marked
+  fixed; the R0 security issue file commented.
+
+**4. Acceptance run sheet:** every row of `acceptance.md` is executable except A22 (a reader's
+judgement) and the browser part of the real-data run.
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A22 | it says what the Host rule, the key handling, the narrowed mounts, the deprecated flag and the generic errors now guarantee, and what is still open (SEC-02, SEC-04, SEC-05, SEC-06, SEC-08, SEC-11, SEC-12 as their stages stand; no multi-user authentication) | `docs/security.md` covers each: the Host rule in the threat model, the log and error rule in agent surfaces, the key, mounts and flag in credentials. The open table keeps SEC-02/04/05/06/08/11/12 with their stages, and the threat model still says there is no multi-user authentication (Future Work) |
+| Real-data run, pytest part | the pytest run passes (11 checks) | 11 passed (`s16`) |
+| Real-data run, curls | each `evil.test` curl prints `400` and each `localhost` curl `200` | stack `dockingtest-9c05d4d0` (four services and `ui`): all five ports `evil.test=400 localhost=200` |
+| Real-data run, browser | after the reload the Settings dialog shows the key as "configured" with an empty field and no reveal toggle, a notice says the settings apply to every browser, and the search finds `sk-owner-check` in neither the DOM nor any WebSocket frame | headless Chromium (Playwright, sharing the `ui` container's network): set OpenAI, `gpt-4o-mini`, `sk-owner-check-0000000000000000`, Remember, Apply → "Settings applied."; after the reload: `API key: configured`, field empty, 0 reveal toggles, notice shown, key in the DOM: no, in any of the 11 WebSocket frames after the reload: no. The owner's own browser run is still theirs |
+
+Executable acceptance tests: host tier in the full run above; GUI tier 31 passed; docker tier
+`11 passed` · acceptance files unchanged since approval: yes.
+
+**5. Real-data example:** the run sheet's real-data rows above, against throwaway stack
+`dockingtest-9c05d4d0` on `s16` images; output as quoted there.
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-16-start..HEAD"` → 10 commits scanned, no
+leaks found. The diff grep for `sk-`, `ghp_`, `glpat-`, `AKIA`, private keys and bearer values
+matched nothing. The keys in the tests are fixed fakes (`sk-stage16-…`, `sk-owner-check-…`).
+`.gitignore` covers `.env`, `.env.*`, `cache/` and now `ui_settings/`.
+
+**7. Commits in this stage:**
+```
+7b0496b test(security): kill Stage 16's mutation survivors
+5c7666a fix(config): each service allows its own Compose name
+ea50b85 fix(startup): a bad setting is a ConfigError and a clean exit
+50def91 docs(security): the Host rule, the settings folder and closed SEC rows
+a479f9f feat(cli): --llm-api-key is deprecated in favour of LLM_API_KEY
+5010e1f feat(deploy): the GUI mounts only its code and ui_settings/
+1764480 feat(ui): the key stays on the server; GUI refuses a foreign Host
+8ea06f4 feat(ui): settings keep, replace or forget the key without showing it
+2a73330 feat(security): Tool failures reply with a ref, logs name arguments only
+96461d7 feat(security): services refuse a foreign Host header
+ab62273 docs(16): detailed design
+```
+plus this close commit.
+
+Status: CLOSED (a stage of batch 15 16 17 → R6)
 
 ## Acceptance findings
 
 ## Delivered
+Stage 16 did the following:
+- Kept the LLM key on the server. The Settings dialog shows only whether one is configured, can
+  replace or forget it, and says the settings are shared.
+- Made the four services and the GUI refuse a foreign `Host` header, so DNS rebinding cannot
+  reach them.
+- Narrowed the GUI container to its code and a new `ui_settings/` folder, which the installer
+  fills from the old location.
+- Deprecated `--llm-api-key` in favour of `LLM_API_KEY`.
+- Logged Tool arguments by name only, and answered unexpected failures with a ref.
+- Folded in R5-5 (a missing secret is refused inline before a Job folder exists) and R5-10 (a
+  startup config error is one line, no traceback).
+
+Closed 2026-12-16 (batch 15 16 17; acceptance at review R6).

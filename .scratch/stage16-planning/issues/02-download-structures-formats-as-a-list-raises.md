@@ -13,3 +13,8 @@ generic internal-error message instead of that text.
 ## Recommendation
 Check `formats`' type in the handler and refuse it with a `ValueError` (-32000 with a message), or
 add type checks to the envelope's -32602 rule.
+
+## Comments
+- 2026-12-16, Stage 16: the reply changed with the new error rule. The `AttributeError` is an
+  unexpected failure, so the caller now gets `Tool execution failed: internal error (ref <8 hex>)`
+  and the traceback is in the service log under that ref. The defect itself is unchanged.

@@ -32,6 +32,17 @@ none: review stage, no new behaviour.
 
 ## Design
 ### Approach
+Planned with the batch (2026-12-16); the method is section 4, plus:
+- Both sides of the v1 contract rules the batch adds, by the compatibility-review method (§5), as
+  R5 carried X1: the Host rule and the internal-error message (`mcp-envelope.md`, Stage 16), the
+  body limit and the path-confinement refusal (the envelope and the four Tool contracts, Stage 17).
+  Every client (orchestrator, GUI, the scripts, the redocking harness) against every service.
+- The architecture pass takes R5-25 (the duplicated ligand-identity normalisation, parameter lists,
+  service-name tables and post-and-map sequence) as its deepening candidates.
+- Mutation testing on the modules the batch adds or rewrites only (`step_table.py`, the rewritten
+  `orchestrator.py` runner, `common/path_confinement.py`, the changed `common/mcp_base.py`,
+  `path_utils.py`, `utils.py`, `file_utils.py`, `ui/core/llm_settings.py`), since R5's pass over 14
+  modules did not finish inside the review.
 ### Risks and open questions
 
 ## Spec tests

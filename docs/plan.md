@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stages 13 and 14 and review R5 (with X1) accepted 2026-12-15 and pushed. Next: `/plan-stage 15 16 17` (none of the three is designed; R6 is their review), then `/approve-stage 15 16 17`. R5's two owner decisions stand as recommended: R5-4 left as it is, R5-5 deferred to Stage 16 (`.scratch/r5-findings/issues/01`). R5's mutation pass over the 14 changed modules did not finish inside the review; a narrower pass over the modules a batch adds is the scope for R6. Live stack: `.env` needs `MCP_SHARED_SECRET` (≥32 chars) before the next `docker compose up`. Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`, `.scratch/stage12-findings/issues/` (three, low), `.scratch/stage12b-findings/issues/` (two; 02 medium: the Windows save-bundle rename flake), `.scratch/stage13-findings/issues/` (02–04), `.scratch/r5-findings/issues/01`.
+**Next step:** owner: review the design and acceptance checks of Stages 15, 16 and 17 (batch, review R6; designed 2026-12-16), then `/approve-stage 15 16 17 [stop-after=<id>]`. Before approval, five frozen spec sets need `/amend-acceptance` for conflicts listed in the stages' `acceptance.md` ("Conflicts with frozen checks"): Stage 1 (mypy no longer report-only), 6b (`_copy_local_inputs` retired; the twelve-threads check's stand-in `serve`), 13 (a plain `RuntimeError` loses its text; a live call's paths), plus 6 and 12b (paths outside one work folder; an assembly id with `$`). Planning decisions to settle at approval are in each stage's "Open defects and triggers". Live stack: `.env` needs `MCP_SHARED_SECRET` (≥32 chars) before the next `docker compose up`; the local `latest` images predate Stage 12b (`.scratch/stage16-planning/issues/03`). Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`, `.scratch/stage12-findings/issues/` (three, low), `.scratch/stage12b-findings/issues/` (two; 02 medium: the Windows save-bundle rename flake), `.scratch/stage13-findings/issues/` (02–04), `.scratch/stage16-planning/issues/` (three, low).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -309,9 +309,9 @@ adds mutation testing on each stage's changed files.
 | 14 | C4 — interchange contracts: six tools, the envelope, the job folder, the saved bundle (structural) | DONE (2026-12-15, with review R5; acceptance amended and re-approved 2026-12-15) | [stage](stages/14/stage.md) |
 | X1 | Cross-module compatibility review: both sides against the contracts | DONE (2026-12-15, carried by R5; `docs/reviews/compat-orchestrator-services-2026-12-15.md`) | [stage](stages/X1/stage.md) |
 | R5 | Review: Stages 12–14 (Tier 2), with X1's compatibility checks | DONE (2026-12-15) | [stage](stages/R5/stage.md) |
-| 15 | D2 — step-table Workflow runner; mypy becomes blocking (structural) | NOT STARTED | [stage](stages/15/stage.md) |
-| 16 | F1 — credential exposure, Host checks and mounts (defect) | NOT STARTED | [stage](stages/16/stage.md) |
-| 17 | F2 — path confinement and input bounds (defect) | NOT STARTED | [stage](stages/17/stage.md) |
+| 15 | D2 — step-table Workflow runner; mypy becomes blocking (structural) | AWAITING APPROVAL | [stage](stages/15/stage.md) |
+| 16 | F1 — credential exposure, Host checks and mounts (defect) | AWAITING APPROVAL | [stage](stages/16/stage.md) |
+| 17 | F2 — path confinement and input bounds (defect) | AWAITING APPROVAL | [stage](stages/17/stage.md) |
 | R6 | Review: Stages 15–17 (Tier 2) | NOT STARTED | [stage](stages/R6/stage.md) |
 | 18 | F3 — supply chain and image slimming (defect) | NOT STARTED | [stage](stages/18/stage.md) |
 | 19 | D — installer, build and example scripts (defect) | NOT STARTED | [stage](stages/19/stage.md) |
@@ -333,7 +333,7 @@ Open defects live in the issue tracker: `.scratch/r0-baseline/issues/` (one file
 group), plus the per-stage folders `.scratch/stage1-findings/`, `.scratch/stage4-findings/`,
 `.scratch/stage5-findings/`, `.scratch/stage6-findings/`, `.scratch/stage6b-findings/`,
 `.scratch/stage7-findings/`, `.scratch/stage8-findings/`, `.scratch/stage9-findings/`, `.scratch/r2-findings/`,
-`.scratch/r3-findings/`, and the topic
+`.scratch/r3-findings/`, `.scratch/stage16-planning/`, and the topic
 folders `.scratch/llm-findings/`, `.scratch/ci-hygiene/` and `.scratch/image-reproducibility/`. Each stage header names the issue file and the finding ids it closes; the issue file's
 `Status:` line moves when the stage closes.
 

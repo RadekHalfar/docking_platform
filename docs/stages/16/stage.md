@@ -1,10 +1,11 @@
 # Stage 16 — F1: credential and auth exposure
 
-Status: NOT STARTED
+Status: AWAITING APPROVAL
+Batch: 15 16 17 → review R6
 
 Kind: **defect** · Module: M3 (GUI) and M1 (service Host checks) · Closes: SEC-01, SEC-03, SEC-07,
-SEC-09, SEC-10
-(`.scratch/r0-baseline/issues/06-stage-f-security-hardening.md`)
+SEC-09, SEC-10 (`.scratch/r0-baseline/issues/06-stage-f-security-hardening.md`) and
+`.scratch/r5-findings/issues/01` (R5-5)
 
 ## Goal
 Stop the stored LLM API key from reaching any browser client, close the DNS-rebinding path to the
@@ -12,41 +13,141 @@ Stop the stored LLM API key from reaching any browser client, close the DNS-rebi
 
 ## Scope
 - In: the Settings dialog never receiving a stored key (a "configured / not configured" state plus
-  a set-and-forget field), and provider settings that one client cannot change for everyone
-  without saying so; Host-header checks on the MCP services (waitress/Flask) and on NiceGUI;
-  the UI container's mounts narrowed so `.env` and the key cache are not shared with the four tool
-  services; `--llm-api-key` deprecated in favour of `LLM_API_KEY`; tool arguments logged by key
-  only and generic messages returned to callers.
-- Out: path confinement and the shared secret (Stage 17); image pinning (Stage 18); real
-  multi-user authentication (Future Work: it needs the owner's deployment decision).
+  a set-and-forget field), and a notice that provider settings apply to every browser; Host-header
+  checks on the four MCP services and on NiceGUI; the UI container's mounts narrowed to the code it
+  runs, and the settings file moved to a folder only the UI container mounts; `--llm-api-key`
+  deprecated in favour of `LLM_API_KEY`; tool arguments logged by name only, and a generic message
+  with a reference returned for an unexpected failure.
+- Folded in at planning: R5-5 (the GUI's first Run click without `MCP_SHARED_SECRET`) and R5-10 (a
+  service's `main()` lets `ConfigError` escape as a traceback): both sit on the credential and
+  bootstrap paths this stage changes.
+- Out: path confinement and input bounds (Stage 17); image pinning (Stage 18); real multi-user
+  authentication (Future Work: it needs the owner's deployment decision).
 
 ## Exit criteria
-- No HTTP response from the GUI contains the stored key (asserted by scanning the rendered
-  Settings page and its websocket payloads in a GUI-tier test).
-- A request with a foreign `Host` header is refused by every MCP service and by NiceGUI
-  (parametrised test per port).
-- The UI container no longer mounts the repo wholesale, and the tool services no longer see the
-  settings cache (asserted against `docker-compose.yml` in a test).
-- `--llm-api-key` warns and is documented as deprecated; `LLM_API_KEY` is the documented path.
-- Tool-argument logs contain keys without values; a caller receives no `str(e)` internals
-  (asserted on a failing tool call).
-- `docs/security.md` describes the posture these changes leave, and what is still open.
+Sharpened at planning (2026-12-16); the numbers are the acceptance checks.
+1. **No stored key in the browser.** With a key remembered in the settings file, opening the
+   Settings dialog leaves the API-key field (`settings-api-key`) empty, and a state label
+   (`settings-api-key-state`) reads `configured`; with none, `not configured`. No element's value,
+   text or props, and no message the server sends the client, contains the stored key (GUI-tier test
+   scanning the page's elements and the outbound websocket payloads). The reveal toggle is gone.
+2. **Set and forget.** Apply with the key field empty keeps the stored key (the GUI's LLM client
+   still gets it); Apply with a value replaces it; `settings-api-key-forget` clears it from memory and
+   from the file. `ui.core.llm_settings.api_key_state(settings) -> str` returns `"configured"` or
+   `"not configured"` for the key the GUI would use. Forget clears only the remembered key: with
+   `LLM_API_KEY` set in the environment the state reads `configured` afterwards, and the dialog says
+   the key comes from the environment.
+3. **Shared settings say so.** The dialog shows a notice (`settings-shared-notice`) that the
+   provider, model and remembered key apply to every browser that opens the GUI.
+4. **Foreign Host refused.** Each of the four MCP services answers a request whose `Host` header
+   (port ignored, case ignored) is not in its allowed set with HTTP 400 and JSON-RPC error -32600
+   (`Host not allowed`), on `/mcp` and `/health`, before the shared-secret check and without running
+   anything; a missing `Host` is refused the same way. The allowed set is `localhost`, `127.0.0.1`,
+   `::1`, the service's compose name (`rcsb-downloader`, `ligand-preparer`, `protein-preparer`,
+   `moldina-runner`) and the comma-separated names in `DOCKING_ALLOWED_HOSTS`. NiceGUI refuses a
+   foreign `Host` with HTTP 400 on `/`, `/health` and `/files/...`, with `localhost`, `127.0.0.1`,
+   `::1` and `DOCKING_ALLOWED_HOSTS` allowed. Parametrised per service and the GUI; the compose
+   healthchecks and the throwaway-stack harness keep working (`-m docker`).
+5. **Narrow mounts.** In `docker-compose.yml`: the `ui` service mounts neither the repo root (`./` or
+   `.`) nor `./cache` nor any path holding `.env`; it mounts `./ui_settings` read-write, and
+   `DOCKING_PLATFORM_SETTINGS_FILE` points inside it; no other service mounts `./ui_settings`.
+   `ui_settings/` is git-ignored. The installer moves a settings file left at
+   `cache/.docking_platform_settings.json` to `ui_settings/` (when none is there yet), so no key stays
+   readable by the tool services: after the step no `cache/.docking_platform_settings.json` is left,
+   and the installer prints that it moved the file. It never overwrites a file already in
+   `ui_settings/` (then it leaves both and prints that the old one should be deleted).
+6. **Deprecated flag.** `nlp_orchestrator.py --llm-api-key X` still works, prints one warning to
+   stderr naming `LLM_API_KEY`, and its help says it is deprecated; no CLI message (the help epilog,
+   `NO_LLM_MESSAGE`), `README.md` or page under `docs/` recommends the flag, and they name
+   `LLM_API_KEY` as the way to pass a key.
+7. **Logs and errors.** A tool call's log line names the Tool and its argument names, with no
+   argument values. A Tool failing with an unexpected exception is answered with -32000 and the
+   message `Tool execution failed: internal error (ref <8 hex>)`; the exception text appears in
+   neither the reply nor its HTTP body, and the same ref and the traceback appear in the service log.
+   A deliberate refusal keeps its message in the reply, as today: a `ValueError` (which covers
+   `LigandPreparationError`, `DuplicateLigandStemError`, `CoDockLimitError`, `CoDockBudgetError`) or
+   an `MCPToolError` (new in `common/mcp_base`, a `RuntimeError`). These become `MCPToolError`s:
+   `DockingRunInProgressError`, `ReceptorPreparationError`, `InvalidStructureBody`, `LigandNotFound`,
+   rcsb-downloader's "Failed to search ligands" and "Failed to download" (so a mistyped PDB id still
+   names itself), ligand-preparer's two OpenBabel conversion failures, and moldina-runner's "Moldina
+   execution failed for all ligands". Every other exception, a plain `RuntimeError` included (a
+   missing RDKit or WSL, rcsb-downloader's "Failed to save <path>"), gets the generic message. The
+   envelope's -32603 reply likewise carries no `str(e)`.
+8. **The GUI without the secret** (R5-5). With `MCP_SHARED_SECRET` unset, a Run click (and a Redock)
+   creates no Job folder and shows an inline error naming `MCP_SHARED_SECRET`; no exception escapes
+   the handler.
+9. **A service without its config** (R5-10). Each service's `main()`, with `MCP_SHARED_SECRET` unset,
+   exits non-zero with one stderr line naming the variable and no traceback.
+10. **Docs.** `docs/security.md` describes the posture these changes leave and what is still open;
+    SEC-01, SEC-03, SEC-07, SEC-09 and SEC-10 move to closed; `docs/contracts/mcp-envelope.md` and
+    `docs/API.md` describe the Host rule and the internal-error message.
+11. **Characterisation.** `tests/characterization/16/` (settings load and save, the services'
+    request handling outside the named defects) stays green.
 
 ## Real-data example
-In the live-style GUI (throwaway stack) with a key configured: the Settings page shows
-"configured" with no value in the DOM or the websocket frames, and `curl -H "Host: evil.test"`
-against each service port and the GUI is refused.
+In the live-style GUI (throwaway stack) with a key configured: the Settings page shows "configured"
+with no value in the DOM or the websocket frames, and `curl -H "Host: evil.test"` against each
+service port and the GUI is refused, while the same `curl` with `Host: localhost` is answered. The
+services' half runs as a `-m docker` check; the GUI half is an owner check (the `throwaway_stack`
+fixture starts only the four services), with the steps in `acceptance.md`.
 
 ## Design
-### Approach
+Batch stage: this is the stage's contract (scope, exit criteria, public interface, real-data
+example). Its detailed design (slices, seams, files, risks) is written when the stage starts,
+against the code Stage 15 leaves (`/approve-stage` step 4).
+
 ### Public interface (used by the acceptance checks)
-### Slices, ports and adapters touched (A4 category for each dependency)
-### Level check (does this stage fire an A0 trigger?)
-### Data shapes and contract changes
-### Files
-### Test seams (unit, contract/integration, live, evals)
-### Dependencies added (with reasons)
-### Risks and open questions
+- **Settings** (`ui/core/llm_settings.py`, `ui/settings.py`):
+  `api_key_state(settings: Mapping[str, Any]) -> str`;
+  `settings_from_form(provider, model, endpoint, api_key, base_url, remember_api_key=False, *,
+  current: Mapping[str, Any] | None = None, forget_api_key: bool = False) -> dict`: an empty
+  `api_key` keeps `current`'s key, `forget_api_key` drops it. `load_settings()` and
+  `save_settings()` keep their names and file shape.
+- **Settings dialog markers** (`ui_nice/settings_dialog.py`): `settings-api-key` (empty input, no
+  reveal toggle), `settings-api-key-state`, `settings-api-key-forget`, `settings-shared-notice`.
+- **Allowed hosts** (`common/config.py`): `DEFAULT_ALLOWED_HOSTS = ("localhost", "127.0.0.1", "::1")`;
+  `SERVICE_HOST_NAMES: dict[str, str]` (service name → compose name);
+  `load_allowed_hosts(service: str | None, environ: Mapping[str, str] | None = None) ->
+  frozenset[str]` (`None` = the GUI). `ServerSettings` gains `allowed_hosts: frozenset[str]`, which
+  `mcp_bootstrap.load_server_config` fills.
+- **The envelope** (`common/mcp_base.py`): the Host check runs first, on every route; then the
+  request rules of Stage 13 unchanged. `class MCPToolError(RuntimeError)`: a handler's deliberate,
+  caller-facing failure.
+- **The GUI**: `ui_nice.app` adds Starlette's `TrustedHostMiddleware` (Starlette 1.10.0, checked in
+  `mcp-docking-ui:latest` 2026-12-16) with `load_allowed_hosts(None)`.
+- **The CLI**: `--llm-api-key` kept, deprecated.
+- **The installer**: `installer/install.py`'s settings step; harness
+  `harness.prepare_install_env(install_dir)` runs it with the `.env` step.
+- **Harness**: `tool_server(service, root, **settings)` (accepts `allowed_hosts=`), `probe_server`,
+  `auth_headers`, `stack_call`, `stack_headers`, the GUI-tier `tests/nicegui_harness.py` fixtures
+  (`page`, `nice_env`, `element`, `set_value`, `click`), and the `throwaway_stack` fixture. Harness
+  changes: `Page.use_app_tools()` (pages built after it use the composition root's `tool_services`
+  instead of the fake; EC8); `nice_env` sets `DOCKING_ALLOWED_HOSTS=test`, because NiceGUI's
+  simulated user is `http://test` and every GUI-tier test would otherwise be refused once the
+  middleware lands; `harness.prepare_install_env` runs the installer's settings step too.
+- The new GUI-tier file `tests/acceptance/16/test_stage16_gui.py` joins the CI `gui-tier` job's list
+  and CLAUDE.md's GUI-tier command.
+
+### Level check
+No A0 trigger.
+
+### Contract changes
+`mcp-envelope.md` v1 gains the Host rule (a refusal for a request no documented client sends: every
+client reaches a service as `localhost:<port>` or by its compose name) and the internal-error
+message text; no new code, no field change, so it stays v1 with a changelog entry. R6 checks both
+sides of the changed rule as X1 did.
+
+### Open defects and triggers
+- `.scratch/r5-findings/issues/01` (R5-5; the owner deferred it to this stage): **fold in** (EC8),
+  as the issue's second option: refuse before the Job folder is made, inline error. Rejected: failing
+  GUI startup without the secret, which would amend Stage 13's approved lazy adapter.
+- R5-10 (fires: the stage changes `mcp_bootstrap` to load the allowed hosts): **fold in** (EC9).
+- "19 mutation survivors in `common/mcp_base.py`" (fires in part: EC7 makes the tool-call log line
+  observable): **leave** the row; R6's mutation pass re-measures it.
+- "Settings 'Download a model' needs Enter" (fires: next Settings-dialog stage): **leave**. Its fix
+  must be reproduced in the owner's browser, and it has nothing to do with credentials.
+- R0-75, settings load on the event loop (fires: `app.py` changes): **leave**. No slow open is
+  observed, and the middleware does not change it.
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/16/`

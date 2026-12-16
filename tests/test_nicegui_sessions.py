@@ -22,6 +22,7 @@ from ui.core.state import GREETING_MESSAGE  # noqa: E402
 from ui_nice import sessions_tab  # noqa: E402
 from ui_nice.controller import SAVING  # noqa: E402
 from tests.nicegui_harness import (  # noqa: E402
+    picker_receptor,
     HISTORY_JOB_ID,
     REV1_PARAMS,
     REV2_PARAMS,
@@ -156,7 +157,7 @@ async def test_revision_history_hidden_without_active_session(user: User, page):
 async def test_restore_revision_loads_its_params_and_marks_all_pending(user: User, page, output_base):
     def seed(state):
         state_manager = active_session_with_two_revisions(state, output_base)
-        state.box_picker_receptor_pdb = str(FIXTURE_PDB)  # same protein: kept
+        state.box_picker_receptor_pdb = str(picker_receptor())  # same protein: kept
         state_manager.save_draft_parameters({**REV2_PARAMS, "center": [9.0, 9.0, 9.0]})
 
     page.seed(seed)
@@ -240,7 +241,7 @@ async def test_restore_drops_box_picker_receptor_only_for_another_protein(
             validated({**REV2_PARAMS, "protein_id": protein_id, "center": [9.0, 9.0, 9.0]}),
             source="interactive_update",
         ))
-        state.box_picker_receptor_pdb = str(FIXTURE_PDB)
+        state.box_picker_receptor_pdb = str(picker_receptor())
 
     page.seed(seed)
     await _open(user, page)

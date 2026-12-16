@@ -32,7 +32,14 @@ from ui.core.form import (
 )
 from ui.core.run_control import active_bridge_job_id
 from ui.core.state import BUSY_REASONS, reply
-from ui.job_history import JOB_NAME_MAX_CHARS, escape_markdown, list_completed_and_failed_jobs, rename_job
+from ui.job_history import (
+    JOB_NAME_MAX_CHARS,
+    code_span,
+    escape_markdown,
+    list_completed_and_failed_jobs,
+    plain_text,
+    rename_job,
+)
 
 # A failed session's first error, as its row shows it.
 FIRST_ERROR_CHARS = 80
@@ -156,19 +163,19 @@ def session_row_label(job: dict, detail: str) -> str:
     its id, then *detail*."""
     job_name = job.get("job_name") or ""
     if job_name:
-        return f"**{escape_markdown(job_name)}**  `{job['job_id']}`  {detail}"
-    return f"{job['job_id']}  {detail}"
+        return f"**{escape_markdown(job_name)}**  {code_span(job['job_id'])}  {detail}"
+    return f"{code_span(job['job_id'])}  {detail}"
 
 
 def completed_session_detail(job: dict) -> str:
-    return f"{job['protein_id']} ({job['ligand_count']} ligand(s))"
+    return f"{plain_text(str(job['protein_id']))} ({job['ligand_count']} ligand(s))"
 
 
 def failed_session_detail(job: dict) -> str:
     first_error = job.get("first_error", "Unknown error")
     if len(first_error) > FIRST_ERROR_CHARS:
         first_error = first_error[:FIRST_ERROR_CHARS - 3] + "..."
-    return f"{job['protein_id']} — {first_error}"
+    return f"{plain_text(str(job['protein_id']))} — {plain_text(first_error)}"
 
 
 def rename_session_file(job: dict, new_name: str) -> Optional[str]:

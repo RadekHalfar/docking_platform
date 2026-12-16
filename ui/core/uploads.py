@@ -13,6 +13,7 @@ from typing import Sequence
 
 from common.utils import ensure_shared_directory
 from ui.core.state import reply
+from ui.job_history import plain_text
 
 
 def save_upload(name: str, data: bytes, upload_dir: Path) -> Path:
@@ -54,7 +55,7 @@ def apply_protein_upload(state, name: str, path: Path) -> None:
     state.params.pop("protein_id", None)
     if state.form.get("input_mode") == "mixed":
         state.form["param_protein_id"] = ""
-    reply(state, f"Local protein file set: **{name}**")
+    reply(state, f"Local protein file set: **{plain_text(name)}**")
 
 
 def clear_protein_upload(state) -> None:
@@ -84,9 +85,9 @@ def apply_ligand_uploads(state, paths: Sequence[Path], *, folder_mode: bool = Fa
     if folder_mode:
         state.params.pop("ligand_folder", None)
     names = [PurePath(f).name for f in files]
-    message = f"{len(names)} local ligand file(s) set: **{', '.join(names)}**"
+    message = f"{len(names)} local ligand file(s) set: **{', '.join(map(plain_text, names))}**"
     if replaced:
-        message += f" (replaced the earlier {', '.join(replaced)})"
+        message += f" (replaced the earlier {', '.join(map(plain_text, replaced))})"
     reply(state, message)
 
 

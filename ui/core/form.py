@@ -23,6 +23,7 @@ from common.utils import whole_number
 from services.llm_orchestrator.interactive_session import InteractiveSession
 from services.llm_orchestrator.run_sources import CONTRADICTS, SOURCE_KEYS, SourceError, resolve_sources
 from ui.core.state import DEFAULT_INPUT_MODE, GREETING_MESSAGE, INPUT_MODE_LABELS, INPUT_MODES, GuiSession, reply
+from ui.job_history import code_span, plain_text
 from ui.worker_cap import default_worker_count, max_workers_for
 
 BOX_FORM_KEYS = (
@@ -492,7 +493,7 @@ def commit_protein_id(state) -> None:
     pid = str(state.form.get("param_protein_id", "")).strip()
     if pid and pid != state.params.get("protein_id", ""):
         state.params["protein_id"] = pid
-        reply(state, f"Updated protein ID: **{pid}**")
+        reply(state, f"Updated protein ID: **{plain_text(pid)}**")
 
 
 def commit_ligand_ids(state) -> None:
@@ -502,7 +503,7 @@ def commit_ligand_ids(state) -> None:
     ids = [l.strip() for l in text.split(",") if l.strip()]
     if ids and ids != state.params.get("ligand_ids"):
         state.params["ligand_ids"] = ids
-        reply(state, f"Updated ligands: **{', '.join(ids)}**")
+        reply(state, f"Updated ligands: **{', '.join(map(plain_text, ids))}**")
 
 
 def params_summary(state) -> Optional[str]:
@@ -536,23 +537,23 @@ def params_summary(state) -> Optional[str]:
     if "Protein" in warnings:
         protein = warnings["Protein"]
     elif source.get("protein_id"):
-        protein = source["protein_id"]
+        protein = plain_text(str(source["protein_id"]))
     elif source.get("protein_file"):
-        protein = Path(source["protein_file"]).name
+        protein = plain_text(Path(source["protein_file"]).name)
     else:
         protein = "—"
 
     if "Ligands" in warnings:
         ligands = warnings["Ligands"]
     elif source.get("ligand_folder"):
-        ligands = f"every file in folder `{source['ligand_folder']}`"
+        ligands = f"every file in folder {code_span(str(source['ligand_folder']))}"
     else:
         # NOTE (known limitation): every file is listed, and the summary is redrawn on each Docking Box
         # keystroke -- about 30 KB of markdown per keystroke with 1000 files.
         # Fix if a large Batch Processing drop makes typing in the box fields
         # lag: list the first few and "(+N more)".
         names = list(source.get("ligand_ids") or []) + [Path(p).name for p in source.get("ligand_files") or []]
-        ligands = ", ".join(names) or "—"
+        ligands = ", ".join(plain_text(str(name)) for name in names) or "—"
 
     def coord(keys: tuple) -> str:
         parts = [str(form.get(k, "")).strip() for k in keys]

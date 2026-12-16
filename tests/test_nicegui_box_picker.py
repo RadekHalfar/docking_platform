@@ -18,6 +18,7 @@ from common.pdb_geometry import compute_protein_center_and_box  # noqa: E402
 from ui.core.form import BOX_FORM_KEYS  # noqa: E402
 from ui_nice.mol_viewer import MolViewer  # noqa: E402
 from tests.nicegui_harness import (  # noqa: E402
+    picker_receptor,
     active_session_with_two_revisions,
     atom_click,
     click,
@@ -86,7 +87,7 @@ async def test_deferred_geometry_command_applies_and_shows_reply(user: User, pag
 
     @page.seed
     def _(state):
-        state.box_picker_bridge = prep_done_bridge()
+        state.box_picker_bridge = prep_done_bridge(picker_receptor())
         state.pending_geometry_targets = ("center",)
 
     await user.open("/")
@@ -271,7 +272,7 @@ async def test_load_prepares_the_receptor_and_shows_the_viewer(user: User, page,
     bridges = []
 
     def bridge(_tools):
-        bridges.append(prep_done_bridge())
+        bridges.append(prep_done_bridge(picker_receptor()))
         return bridges[-1]
 
     monkeypatch.setattr("ui.orchestrator_bridge.OrchestratorBridge", bridge)
@@ -283,7 +284,7 @@ async def test_load_prepares_the_receptor_and_shows_the_viewer(user: User, page,
     shown = await viewer(user)
     assert "ATOM" in shown.receptor_pdb
     assert bridges[0].started_with[1]["services"] == ["get_input_files", "prepare_protein"]
-    assert page.state.box_picker_receptor_pdb == str(FIXTURE_PDB)
+    assert page.state.box_picker_receptor_pdb == str(picker_receptor())
     assert not element(user, "load-receptor").visible
     assert element(user, "box-picker-caption").text.startswith("Click a receptor atom")
 
@@ -308,8 +309,8 @@ async def test_discard_returns_to_the_load_button(user: User, page):
     assert _field(user, "param_center_x") == "1.0"
 
 
-async def test_receptor_gone_from_disk_offers_reload(user: User, page, tmp_path):
-    page.seed(lambda state: setattr(state, "box_picker_receptor_pdb", str(tmp_path / "gone.pdb")))
+async def test_receptor_gone_from_disk_offers_reload(user: User, page, output_base):
+    page.seed(lambda state: setattr(state, "box_picker_receptor_pdb", str(output_base / "job_x" / "gone.pdb")))
     await user.open("/")
 
     await user.should_see("Prepared receptor no longer on disk — reload it.")
@@ -323,7 +324,7 @@ async def test_new_session_drops_the_picked_receptor(user: User, page, output_ba
     @page.seed
     def _(state):
         active_session_with_two_revisions(state, output_base)
-        state.box_picker_receptor_pdb = str(FIXTURE_PDB)
+        state.box_picker_receptor_pdb = str(picker_receptor())
 
     await user.open("/")
     await viewer(user)
@@ -398,7 +399,7 @@ async def test_an_unreadable_receptor_is_read_once_and_reported(user: User, page
         raise PermissionError(13, "Permission denied")
 
     monkeypatch.setattr("ui_nice.box_picker_panel._read_text", unreadable)
-    page.seed(lambda state: setattr(state, "box_picker_receptor_pdb", str(FIXTURE_PDB)))
+    page.seed(lambda state: setattr(state, "box_picker_receptor_pdb", str(picker_receptor())))
     await user.open("/")
 
     await user.should_see("Could not read the prepared receptor")

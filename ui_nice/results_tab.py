@@ -29,6 +29,7 @@ from nicegui import background_tasks, run, ui
 from services.llm_orchestrator.interactive_session import SAVED_RESULTS_DIRNAME
 from ui.core import results_view, run_control, save_results
 from ui.core.sessions import load_workflow_results
+from ui.job_history import code_span
 from ui.results import (
     build_comparison_html,
     comparison_preparation_warning,
@@ -219,7 +220,7 @@ class ResultsView:
                 return
             status = shown.result.get("status")
             if status in ("failed", "cancelled"):
-                markdown(f"Session `{job_id}` failed.").classes("text-negative").mark("results-status")
+                markdown(f"Session {code_span(job_id)} failed.").classes("text-negative").mark("results-status")
                 for err in shown.result.get("errors", []):
                     ui.label(str(err)).classes("text-caption").mark("results-error")
                 return

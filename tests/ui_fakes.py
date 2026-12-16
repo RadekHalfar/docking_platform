@@ -40,12 +40,12 @@ class FakeBridge:
         return self._error
 
 
-def prep_done_bridge():
-    """A finished "Load receptor for box picking" job that prepared FIXTURE_PDB."""
+def prep_done_bridge(pdb_path: Path = FIXTURE_PDB):
+    """A finished "Load receptor for box picking" job that prepared *pdb_path*."""
     return FakeBridge(
         result={
             "status": "completed",
-            "results": {"prepare_protein": {"prepared_proteins": [{"pdb_path": str(FIXTURE_PDB)}]}},
+            "results": {"prepare_protein": {"prepared_proteins": [{"pdb_path": str(pdb_path)}]}},
         }
     )
 

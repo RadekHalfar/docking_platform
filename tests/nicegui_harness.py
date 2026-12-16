@@ -36,6 +36,8 @@ from __future__ import annotations
 import asyncio
 import functools
 import json
+import os
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable
@@ -243,11 +245,20 @@ def atom_click(user, center) -> None:
     user.find(marker=BOX_PICKER_VIEWER).trigger("atom_click", {"center": list(center)})
 
 
+def picker_receptor() -> Path:
+    """FIXTURE_PDB copied into a Job folder under the page's output base (``OUTPUT_BASE``), where
+    the GUI reads a prepared receptor; the same path on every call."""
+    path = Path(os.environ["OUTPUT_BASE"]) / "job_picker_receptor" / FIXTURE_PDB.name
+    path.parent.mkdir(exist_ok=True)
+    shutil.copyfile(FIXTURE_PDB, path)
+    return path
+
+
 def load_picker_receptor(page: Page, center, size) -> None:
     """A receptor loaded for box picking, with these Docking Box fields
     (strings, as typed)."""
     def seed(state):
-        state.box_picker_receptor_pdb = str(FIXTURE_PDB)
+        state.box_picker_receptor_pdb = str(picker_receptor())
         for key, value in zip(BOX_FORM_KEYS, (*center, *size)):
             state.form[key] = value
 

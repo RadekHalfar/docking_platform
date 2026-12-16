@@ -38,6 +38,17 @@ def plain_text(text: str) -> str:
     return escape_markdown(text).replace("<", "&lt;")
 
 
+def code_span(text: str) -> str:
+    """*text* as a markdown code span, shown as typed (markup and HTML inside it are not
+    interpreted): fenced with one backtick more than its longest run of backticks, and padded
+    with a space where it starts or ends with one. For a name whose characters must stay
+    readable in the markdown source too (a folder, a Session's id)."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * (longest + 1)
+    pad = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{fence}{pad}{text}{pad}{fence}"
+
+
 # A cancelled run (stopped via the GUI's "Stop" button) is listed alongside
 # genuine failures -- both are "not completed", and share the same
 # Load/Rename/Delete affordances.

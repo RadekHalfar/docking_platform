@@ -230,7 +230,7 @@ def test_session_row_labels():
     unnamed = {"job_id": "job_2", "job_name": "", "protein_id": "?", "first_error": "x" * 100}
     detail = sessions.failed_session_detail(unnamed)
     assert detail == "? — " + "x" * 77 + "..."
-    assert sessions.session_row_label(unnamed, detail) == f"job_2  {detail}"
+    assert sessions.session_row_label(unnamed, detail) == f"`job_2`  {detail}"
     assert sessions.failed_session_detail({"protein_id": "?"}) == "? — Unknown error"
 
 

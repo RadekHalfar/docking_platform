@@ -453,3 +453,15 @@ class TestTheListingEntryExactly:
         }))
 
         assert [j["protein_id"] for j in list_completed_jobs(str(tmp_path))] == ["?"]
+
+
+@pytest.mark.parametrize("text, span", [
+    ("ligs_batch7", "`ligs_batch7`"),
+    ("a`b", "``a`b``"),
+    ("x``y`", "``` x``y` ```"),
+    ("`lead", "`` `lead ``"),
+])
+def test_code_span_fences_past_every_backtick_run(text, span):
+    from ui.job_history import code_span
+
+    assert code_span(text) == span

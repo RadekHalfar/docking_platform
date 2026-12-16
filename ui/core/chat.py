@@ -38,7 +38,7 @@ from services.llm_orchestrator.workflow_llm_parser import (
 from ui.core import box_picker, sessions
 from ui.core.form import apply_parsed_params, follow_named_source, selected_docking_algorithm
 from ui.core.state import reply
-from ui.job_history import plain_text
+from ui.job_history import code_span, plain_text
 
 logger = logging.getLogger(__name__)
 
@@ -283,11 +283,11 @@ def apply_parsed_message(state, parsed: dict, named: set, *, context: Optional[t
 
     lines = ["Got it! Here's what I extracted:"]
     if p.get("protein_id"):
-        lines.append(f"- Protein: **{p['protein_id']}**")
+        lines.append(f"- Protein: **{plain_text(str(p['protein_id']))}**")
     if p.get("ligand_ids"):
-        lines.append(f"- Ligands: **{', '.join(p['ligand_ids'])}**")
+        lines.append(f"- Ligands: **{', '.join(plain_text(str(i)) for i in p['ligand_ids'])}**")
     if p.get("ligand_folder"):
-        lines.append(f"- Ligand folder: `{p['ligand_folder']}`")
+        lines.append(f"- Ligand folder: {code_span(str(p['ligand_folder']))}")
     if p.get("center"):
         c = p["center"]
         lines.append(f"- Center: ({c[0]}, {c[1]}, {c[2]})")

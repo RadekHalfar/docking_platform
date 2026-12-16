@@ -28,7 +28,7 @@ from common.path_utils import from_container_path
 from services.llm_orchestrator.interactive_session import SAVED_RESULTS_DIRNAME
 from services.llm_orchestrator.step_outcome import dock_entry_label  # noqa: F401 - one wording, both front ends
 from services.llm_orchestrator.step_outcome import outcome_notes as _outcome_notes
-from ui.job_history import escape_markdown
+from ui.job_history import code_span, escape_markdown
 
 # The Session Log viewer shows the log's last lines; the download has all of it.
 JOB_LOG_TAIL_LINES = 500
@@ -51,8 +51,8 @@ def outcome_notes(result: dict) -> list[str]:
 def job_label(job_id: str, job_name: Optional[str]) -> str:
     """Markdown label for a job header: bold name (if any) plus the id."""
     if job_name:
-        return f"**{escape_markdown(job_name)}** (`{job_id}`)"
-    return f"`{job_id}`"
+        return f"**{escape_markdown(job_name)}** ({code_span(job_id)})"
+    return code_span(job_id)
 
 
 def docked_with_caption(result: dict) -> Optional[str]:

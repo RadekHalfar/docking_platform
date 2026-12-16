@@ -1,6 +1,6 @@
 # Stage 17 — F2: path confinement and input bounds
 
-Status: APPROVED
+Status: IN PROGRESS
 Batch: 15 16 17 → review R6
 Design approved 2026-12-16 (`/approve-stage 15 16 17`; the planning decisions in "Open defects and triggers" as proposed)
 
@@ -163,6 +163,13 @@ X1 did. R5-19 (the codes' two homes) does not fire: no code changes.
 - Port contract suite: `tests/contract/17/`, which imports Stage 13's tool-call suite as a
   parametrised base and adds the refusal cases; Stage 13's frozen suite is not edited
 - Eval set: not needed
+
+## Working notes
+- 2026-12-16 drift check at start: Stage 15 moved the ligand-folder scan from the orchestrator into
+  `services/llm_orchestrator/step_table.py` (the Step that copies the folder); the roots and the
+  cap reach it through the Workflow context. Stage 16 made `load_server_config` raise
+  `StartupConfigError` (a `ConfigError` carrying `variable`, as A8 expects) and moved named
+  refusals to `MCPToolError`. No spec test or public interface is affected; all 444 host checks collect.
 
 ## Close report
 

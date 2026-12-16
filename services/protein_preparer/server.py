@@ -22,6 +22,9 @@ logger = logging.getLogger(__name__)
 
 class ProteinPreparerServer(MCPServer):
     """MCP Server for protein preparation."""
+
+    #: What the envelope confines to one work folder (common/path_confinement.py).
+    TOOL_PATH_ARGUMENTS = {"prepare_proteins": ("protein_paths", "output_dir")}
     
     def __init__(self, port: int = 8003, host: str = "0.0.0.0", cache_dir: str = "./cache",
                  *, settings: ServerSettings, shared_secret: str,
@@ -66,7 +69,6 @@ class ProteinPreparerServer(MCPServer):
             name="prepare_proteins",
             description="Prepare protein structures for AutoDock Vina docking",
             handler=prepare_proteins_handler,
-            path_arguments=("protein_paths", "output_dir"),
             parameters=build_tool_parameters([
                 ("protein_paths", "array", "List of paths to protein files to prepare (.pdb, or .cif/.mmcif, converted with gemmi)", True),
                 ("output_dir", "string", "Directory where prepared PDBQT files will be saved", True),

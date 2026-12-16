@@ -22,6 +22,12 @@ logger = logging.getLogger(__name__)
 
 class LigandPreparerServer(MCPServer):
     """MCP Server for ligand preparation."""
+
+    #: What the envelope confines to one work folder (common/path_confinement.py).
+    TOOL_PATH_ARGUMENTS = {
+        "prepare_ligands": ("ligand_paths", "output_dir"),
+        "convert_docked_poses": ("pose_results[].output_path", "output_dir"),
+    }
     
     def __init__(self, port: int = 8002, host: str = "0.0.0.0", cache_dir: str = "./cache",
                  *, settings: ServerSettings, shared_secret: str,
@@ -68,7 +74,6 @@ class LigandPreparerServer(MCPServer):
                 "$$$$-delimited records) expands into one prepared ligand per molecule."
             ),
             handler=prepare_ligands_handler,
-            path_arguments=("ligand_paths", "output_dir"),
             parameters=build_tool_parameters([
                 ("ligand_paths", "array", "List of paths to ligand files (SDF, MOL, MOL2, or an already-prepared PDBQT, used as-is). A single SDF path may contain multiple molecules, each of which is prepared separately.", True),
                 ("output_dir", "string", "Directory to save prepared ligands (absolute, in the same work folder as the ligand files)", True),
@@ -137,7 +142,6 @@ class LigandPreparerServer(MCPServer):
                 "converting each format independently, if that fails)."
             ),
             handler=convert_docked_poses_handler,
-            path_arguments=("pose_results[].output_path", "output_dir"),
             parameters=build_tool_parameters([
                 ("pose_results", "array", "Per-ligand docking result dicts (ligand_id, output_path, modes) as produced by run_docking", True),
                 ("output_dir", "string", "Directory to write <ligand_id>_poses.<format> files to", True),

@@ -19,6 +19,9 @@ from services.rcsb_downloader import RCSBDownloader
 
 class RCSBDownloaderServer(MCPServer):
     """MCP Server for RCSB PDB downloads."""
+
+    #: What the envelope confines to one work folder (common/path_confinement.py).
+    TOOL_PATH_ARGUMENTS = {"download_structures": ("save_dir",)}
     
     def __init__(self, port: int = 8001, host: str = "0.0.0.0", cache_dir: str = "./cache",
                  *, settings: ServerSettings, shared_secret: str,
@@ -74,7 +77,6 @@ class RCSBDownloaderServer(MCPServer):
             name="download_structures",
             description="Download protein structures and ligands from RCSB PDB",
             handler=download_structures_handler,
-            path_arguments=("save_dir",),
             parameters=build_tool_parameters([
                 ("protein_id", "string", "PDB identifier (4 characters, e.g., '1ABC'). Omit to skip protein download (e.g. when supplying a local protein file)."),
                 ("ligand_ids", "array", "List of ligand identifiers or names (e.g., ['ATP', 'HEM', 'aspirin'])"),

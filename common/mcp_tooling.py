@@ -55,10 +55,9 @@ def register_mcp_tool(
     parameters: Sequence[MCPToolParameter],
     returns: dict[str, Any] | None = None,
     on_timeout: Callable[[dict[str, Any]], bool | None] | None = None,
-    path_arguments: Sequence[str] = (),
 ) -> MCPTool:
-    """Create and register an MCP tool on the provided server; *path_arguments* name the
-    arguments the server confines to one work folder (`MCPTool.path_arguments`)."""
+    """Create and register an MCP tool on the provided server (its path arguments come from the
+    server's ``TOOL_PATH_ARGUMENTS``, see `MCPServer.register_tool`)."""
     tool = MCPTool(
         name=name,
         description=description,
@@ -66,7 +65,6 @@ def register_mcp_tool(
         handler=handler,
         returns=returns,
         on_timeout=on_timeout,
-        path_arguments=tuple(path_arguments),
     )
     server.register_tool(tool)
     return tool

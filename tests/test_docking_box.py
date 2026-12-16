@@ -63,13 +63,15 @@ def test_the_reasons_name_the_problem():
 
 
 SECRET = "unit-test-secret-" + "1" * 20
+JOB = "/app/orchestrator_output/job_box"  # a work folder under the default path roots
 
 
 def _tool_call(server, **arguments):
     return server.app.test_client().post("/mcp", headers={"Authorization": f"Bearer {SECRET}"}, json={
         "jsonrpc": "2.0", "id": "t", "method": "tool_call",
         "params": {"name": "run_docking", "arguments": {
-            "receptor_path": "/r.pdbqt", "ligand_paths": ["/l.pdbqt"], "output_dir": "/out", **arguments,
+            "receptor_path": f"{JOB}/r.pdbqt", "ligand_paths": [f"{JOB}/l.pdbqt"], "output_dir": f"{JOB}/out",
+            **arguments,
         }},
     }).get_json()
 

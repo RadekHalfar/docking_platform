@@ -14,7 +14,7 @@ import secrets
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
-from typing import Any, Dict, List, Optional, Callable, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 from flask import Flask, request, jsonify
 from common.config import ALLOWED_HOSTS_ENV, ServerSettings, host_allowed
 from common.path_confinement import PathRefused, confine
@@ -329,8 +329,14 @@ class MCPServer(ABC):
             }
         }
     
+    #: Each Tool's path arguments, by Tool name: a service's table of what it confines to one
+    #: work folder (common/path_confinement.py), given to a Tool registered without its own.
+    TOOL_PATH_ARGUMENTS: Mapping[str, Tuple[str, ...]] = {}
+
     def register_tool(self, tool: MCPTool):
         """Register a tool with this server."""
+        if not tool.path_arguments:
+            tool.path_arguments = tuple(self.TOOL_PATH_ARGUMENTS.get(tool.name, ()))
         self.tools[tool.name] = tool
         self.logger.info(f"Registered tool: {tool.name}")
     

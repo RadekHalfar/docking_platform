@@ -28,7 +28,7 @@ def test_scan_ligand_folder_finds_sdf_files(tmp_path):
     (tmp_path / "HEM.sdf").write_text("$$$$\n")
     (tmp_path / "ADP.mol2").write_text("@<TRIPOS>MOLECULE\n")
 
-    found = scan_ligand_folder(str(tmp_path))
+    found = scan_ligand_folder(str(tmp_path), roots=[tmp_path], max_files=1000)
 
     assert len(found) == 3
     assert all(Path(p).is_file() for p in found)
@@ -39,7 +39,7 @@ def test_scan_ligand_folder_ignores_non_ligand_files(tmp_path):
     (tmp_path / "notes.txt").write_text("not a ligand")
     (tmp_path / "run.log").write_text("log output")
 
-    found = scan_ligand_folder(str(tmp_path))
+    found = scan_ligand_folder(str(tmp_path), roots=[tmp_path], max_files=1000)
 
     assert len(found) == 1
     assert Path(found[0]).name == "ATP.sdf"
@@ -51,7 +51,7 @@ def test_scan_ligand_folder_recursive_finds_nested(tmp_path):
     nested.mkdir()
     (nested / "HEM.sdf").write_text("$$$$\n")
 
-    found = scan_ligand_folder(str(tmp_path))
+    found = scan_ligand_folder(str(tmp_path), roots=[tmp_path], max_files=1000)
 
     assert len(found) == 2
     names = {Path(p).name for p in found}
@@ -59,14 +59,14 @@ def test_scan_ligand_folder_recursive_finds_nested(tmp_path):
 
 
 def test_scan_ligand_folder_empty_raises(tmp_path):
-    found = scan_ligand_folder(str(tmp_path))
+    found = scan_ligand_folder(str(tmp_path), roots=[tmp_path], max_files=1000)
     assert found == []
 
 
 def test_scan_ligand_folder_nonexistent_raises(tmp_path):
     missing = tmp_path / "does_not_exist"
     with pytest.raises(ValueError):
-        scan_ligand_folder(str(missing))
+        scan_ligand_folder(str(missing), roots=[tmp_path], max_files=1000)
 
 
 # ---------------------------------------------------------------------------
@@ -126,7 +126,8 @@ def test_execute_workflow_with_ligand_folder_uses_scan(tmp_path):
     (ligand_dir / "HEM.sdf").write_text("$$$$\n")
 
     tools = mock_tools()
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools,
+                                        ligand_folder_roots=[tmp_path])
     calls = []
 
     def fake_call(service, tool_name, arguments, timeout=300):
@@ -168,7 +169,8 @@ def test_ligand_folder_beside_ligand_files_and_ids_is_refused(tmp_path):
     other_ligand.write_text("$$$$\n")
 
     tools = mock_tools()
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools,
+                                        ligand_folder_roots=[tmp_path])
 
     tools.call = Mock()
 
@@ -194,7 +196,8 @@ def test_empty_ligand_folder_raises_runtime_error(tmp_path):
     ligand_dir.mkdir()
 
     tools = mock_tools()
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools,
+                                        ligand_folder_roots=[tmp_path])
     tools.call = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
 
     workflow = {
@@ -225,7 +228,8 @@ def test_ligand_folder_same_basename_in_different_subdirs_keeps_both(tmp_path):
 
     output_base = tmp_path / "out"
     tools = mock_tools()
-    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools)
+    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools,
+                                        ligand_folder_roots=[tmp_path])
     tools.call = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
 
     workflow = {

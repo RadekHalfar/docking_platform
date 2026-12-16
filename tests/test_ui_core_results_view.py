@@ -125,13 +125,13 @@ def test_dock_results_by_ligand_skips_entries_without_an_id(job):
 
 
 def test_pose_records_reads_each_ligands_poses_in_order(tmp_path, job):
-    records = results_view.pose_records(job, tmp_path)
+    records = results_view.pose_records(job, tmp_path, JOB_ID)
     assert list(records) == ["ATP", "HEM"]  # ADP's SDF is missing, XYZ has none
     assert [len(r) for r in records.values()] == [3, 1]
 
 
 def test_viewer_ligand_picks_the_pose_and_its_affinity(tmp_path, job):
-    records = results_view.pose_records(job, tmp_path)["ATP"]
+    records = results_view.pose_records(job, tmp_path, JOB_ID)["ATP"]
     entry = results_view.dock_results_by_ligand(job)["ATP"]
 
     assert results_view.viewer_ligand(records, entry, 2) == {"sdf": records[1], "affinity": -7.5}
@@ -155,7 +155,7 @@ def test_pose_label():
 
 def test_pose_download_paths_per_format(tmp_path, job):
     def names(fmt):
-        return [(lig, p.name) for lig, p in results_view.pose_download_paths(job, tmp_path, fmt)]
+        return [(lig, p.name) for lig, p in results_view.pose_download_paths(job, tmp_path, fmt, JOB_ID)]
 
     assert names("pdbqt") == [("ATP", "ATP_out.pdbqt"), ("HEM", "HEM_out.pdbqt")]
     assert names("pdb") == [("ATP", "ATP.pdb")]

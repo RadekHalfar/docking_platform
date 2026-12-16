@@ -32,14 +32,18 @@ def _call(server, tool, arguments):
     return reply.get_json()["result"]
 
 
+#: A work folder under the default path roots.
+JOB = "/app/orchestrator_output/job_collaborators"
+
+
 @pytest.mark.parametrize("server_class, keyword, tool, arguments, method", [
-    (RCSBDownloaderServer, "downloader", "download_structures", {"protein_id": "1ABC"}, "download_structures"),
+    (RCSBDownloaderServer, "downloader", "download_structures", {"protein_id": "1ABC", "save_dir": f"{JOB}/d"}, "download_structures"),
     (RCSBDownloaderServer, "downloader", "search_ligands", {"name": "x"}, None),
-    (LigandPreparerServer, "preparer", "prepare_ligands", {"ligand_paths": []}, "prepare_ligands"),
-    (ProteinPreparerServer, "preparer", "prepare_proteins", {"protein_paths": [], "output_dir": "o"},
+    (LigandPreparerServer, "preparer", "prepare_ligands", {"ligand_paths": [], "output_dir": f"{JOB}/l"}, "prepare_ligands"),
+    (ProteinPreparerServer, "preparer", "prepare_proteins", {"protein_paths": [], "output_dir": f"{JOB}/p"},
      "prepare_proteins"),
     (MoldinaRunnerServer, "runner", "run_docking",
-     {"receptor_path": "r", "ligand_paths": [], "output_dir": "o", "center": [0, 0, 0],
+     {"receptor_path": f"{JOB}/r", "ligand_paths": [], "output_dir": f"{JOB}/o", "center": [0, 0, 0],
       "box_size": [1, 1, 1]}, "run_moldina_docking"),
 ])
 def test_a_given_collaborator_serves_the_tool(tmp_path, server_class, keyword, tool, arguments, method):
@@ -61,7 +65,8 @@ def test_the_runner_the_server_builds_keeps_the_servers_co_dock_cap(tmp_path, mo
 
     monkeypatch.setenv("MAX_CO_DOCK_LIGANDS", "8")
     server = MoldinaRunnerServer(port=0, host="127.0.0.1", cache_dir=str(tmp_path),
-                                 settings=ServerSettings(co_dock_ligands=2), shared_secret=SECRET)
+                                 settings=ServerSettings(co_dock_ligands=2, path_roots=(str(tmp_path.parent),)),
+                                 shared_secret=SECRET)
     ligands = []
     for stem in ("a", "b", "c"):
         (tmp_path / f"{stem}.pdbqt").write_text("ROOT\nENDROOT\n", encoding="utf-8")

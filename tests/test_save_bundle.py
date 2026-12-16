@@ -561,17 +561,17 @@ def test_a_bundle_holds_only_the_last_runs_own_run_files(tmp_path):
 
 
 def test_a_ligand_whose_id_is_not_a_safe_file_name_keeps_its_files_under_the_sanitised_name(tmp_path):
-    # The runner names a ligand's files after sanitize_filename(id), so "A/B" docks into A_B_*.
+    # The runner names a ligand's files after sanitize_filename(id), so "A/B" docks into A%2FB_*.
     job = _job_with_an_older_runs_poses(tmp_path, {
         "status": "completed",
         "results": {"dock": {"results": [{"ligand_id": "A/B"}]}},
     })
-    (job / "docking_results" / "A_B_out.pdbqt").write_text("x")
+    (job / "docking_results" / "A%2FB_out.pdbqt").write_text("x")
 
     result = save_results_bundle(job, "sanitised", "docking", 3, {**PARAMS, "ligand_ids": ["A/B"]})
 
     names = sorted(p.name for p in (Path(result["bundle_path"]) / "docking_results").iterdir())
-    assert names == ["A_B_out.pdbqt", "parameters.txt"]
+    assert names == ["A%2FB_out.pdbqt", "parameters.txt"]
 
 
 def test_malformed_dock_entries_are_skipped_and_the_listed_ligand_still_counts(tmp_path):

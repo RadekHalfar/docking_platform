@@ -105,9 +105,9 @@ def test_validate_pdb_id():
 def test_sanitize_filename():
     """Test filename sanitization."""
     assert sanitize_filename("normal_file.txt") == "normal_file.txt"
-    assert sanitize_filename("../../../etc/passwd") == "______etc_passwd"
-    assert sanitize_filename("file|with&special<chars>") == "file_with_special_chars_"
-    assert sanitize_filename("file;rm -rf /") == "file_rm -rf _"
+    assert sanitize_filename("../../../etc/passwd") == "..%2F..%2F..%2Fetc%2Fpasswd"
+    assert sanitize_filename("file|with&special<chars>") == "file%7Cwith%26special%3Cchars%3E"
+    assert sanitize_filename("file;rm -rf /") == "file%3Brm%20-rf%20%2F"
 
 
 @pytest.mark.parametrize("value, expected", [

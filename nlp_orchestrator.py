@@ -96,12 +96,15 @@ CLARIFICATION_MODE_HYBRID = "hybrid"
 NO_LLM_MESSAGE = (
     "No LLM provider is configured, and natural-language commands need one.\n"
     "Pick one of:\n"
-    "  - a cloud provider, e.g.: --llm-provider openai|anthropic|metacentrum --llm-model <model> --llm-api-key <key>\n"
-    "    (or set LLM_PROVIDER, LLM_MODEL and LLM_API_KEY in .env)\n"
+    "  - a cloud provider, e.g.: --llm-provider openai|anthropic|metacentrum --llm-model <model>,\n"
+    "    with its API key in LLM_API_KEY (or set LLM_PROVIDER, LLM_MODEL and LLM_API_KEY in .env)\n"
     "  - a local Ollama: docker compose --profile local-llm up -d ollama\n"
     "    then --llm-provider ollama --llm-model gemma3:4b (the model downloads on first use)\n"
     "The GUI (http://localhost:3000) runs docking from its forms without an LLM."
 )
+# How a key reaches the CLI: the deprecated flag's help and warning say so.
+LLM_KEY_HINT = "Export the key as LLM_API_KEY instead (.env sets it under Docker Compose)."
+
 # Printed when a provider is set but no model (LLM_MODEL defaults to
 # empty); the GUI's Apply refuses the same.
 NO_MODEL_MESSAGE = (
@@ -1144,6 +1147,10 @@ Examples:
 
   # List old jobs older than 30 days (dry run -- add --yes to actually delete)
   python nlp_orchestrator.py cleanup-jobs --older-than-days 30
+
+An LLM provider's API key goes in the LLM_API_KEY environment variable (.env sets it
+under Docker Compose), not on the command line, where other users can read it in the
+process list.
 """
     )
     
@@ -1174,8 +1181,8 @@ Examples:
     )
     parser.add_argument(
         "--llm-api-key",
-        default=os.getenv("LLM_API_KEY"),
-        help="Optional API key for LLM providers that require authentication"
+        default=None,
+        help=f"Deprecated: other users can read it in the process list. {LLM_KEY_HINT}"
     )
     parser.add_argument(
         "--llm-base-url",
@@ -1234,6 +1241,10 @@ Examples:
     )
     
     args = parser.parse_args()
+    if args.llm_api_key is None:
+        args.llm_api_key = os.getenv("LLM_API_KEY")
+    else:
+        print(f"Warning: --llm-api-key is deprecated. {LLM_KEY_HINT}", file=sys.stderr)
 
     # argparse checks --clarification-mode, but not a default taken from
     # the environment: an unknown value would silently become hybrid.

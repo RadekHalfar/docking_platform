@@ -195,7 +195,9 @@ All five images share one ~2 GB base layer, so together they take about
 
 These need an LLM (see [Choose an LLM](#choose-an-llm-optional)): add
 `--llm-provider`/`--llm-model`, or export `LLM_PROVIDER`/`LLM_MODEL` in your
-shell. `.env` is read only by Docker Compose, so it covers the
+shell. A provider's API key goes in `LLM_API_KEY` (exported, or in `.env`), never
+on the command line: other users can read a command line in the process list.
+`.env` is read only by Docker Compose, so it covers the
 `script-runner` commands above, not a `python` run on the host, which needs
 `MCP_SHARED_SECRET` exported as well.
 

@@ -90,7 +90,7 @@ up and exits; `--check-health` reports the LLM as "not configured".
 **A cloud provider** (no download; see [Supported LLM Providers](#supported-llm-providers)):
 
 ```bash
-python nlp_orchestrator.py --llm-provider openai --llm-model gpt-4o-mini --llm-api-key sk-... "Download 6lu7 and ATP"
+LLM_API_KEY=sk-... python nlp_orchestrator.py --llm-provider openai --llm-model gpt-4o-mini "Download 6lu7 and ATP"
 ```
 
 **A local Ollama** (opt-in container, ~4.8 GB image plus a model):
@@ -596,7 +596,7 @@ Options:
   --llm-provider NAME       LLM provider name (default: LLM_PROVIDER, else none)
   --llm-endpoint URL        LLM API endpoint URL (default: LLM_ENDPOINT, else http://localhost:11434)
   --llm-model MODEL         LLM model name (default: LLM_MODEL)
-  --llm-api-key KEY         Optional API key for providers that require auth
+  --llm-api-key KEY         Deprecated (visible in the process list): set LLM_API_KEY instead
   --llm-base-url URL        Base URL for openai_compatible servers (e.g. http://localhost:1234/v1 for LM Studio)
   --output-dir DIR          Output directory (default: ./orchestrator_output)
   --protein-file PATH       Local protein .pdb/.cif/.mmcif file instead of downloading from RCSB
@@ -1368,7 +1368,7 @@ LLM_API_KEY=sk-...
 LLM_MODEL=gpt-4o-mini
 ```
 
-CLI: `--llm-provider openai --llm-api-key sk-... --llm-model gpt-4o-mini`
+CLI: `--llm-provider openai --llm-model gpt-4o-mini`, with the key in `LLM_API_KEY`
 
 ### Anthropic
 
@@ -1380,7 +1380,7 @@ LLM_API_KEY=sk-ant-...
 LLM_MODEL=claude-haiku-4-5-20251001
 ```
 
-CLI: `--llm-provider anthropic --llm-api-key sk-ant-... --llm-model claude-haiku-4-5-20251001`
+CLI: `--llm-provider anthropic --llm-model claude-haiku-4-5-20251001`, with the key in `LLM_API_KEY`
 
 ### MetaCentrum (e-INFRA CZ hosted LLM gateway)
 
@@ -1396,7 +1396,7 @@ LLM_MODEL=<verify via GET https://llm.ai.e-infra.cz/v1/models>
 # LLM_BASE_URL=https://llm.ai.e-infra.cz/v1   # only needed to override the default
 ```
 
-CLI: `--llm-provider metacentrum --llm-api-key <token> --llm-model <model>`
+CLI: `--llm-provider metacentrum --llm-model <model>`, with the token in `LLM_API_KEY`
 
 **Before using a model name from documentation or a colleague, verify it actually exists**
 on the gateway: `curl -H "Authorization: Bearer <token>" https://llm.ai.e-infra.cz/v1/models`.
@@ -1428,7 +1428,7 @@ LLM_API_KEY=gsk_...
 LLM_MODEL=llama3-8b-8192
 ```
 
-CLI: `--llm-provider openai_compatible --llm-base-url <url> --llm-api-key <key> --llm-model <model>`
+CLI: `--llm-provider openai_compatible --llm-base-url <url> --llm-model <model>`, with the key in `LLM_API_KEY`
 
 ### Privacy summary
 

@@ -13,6 +13,7 @@ import logging
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from common.config import ConfigError
 from services.llm_orchestrator.interactive_session import start_job
 from services.llm_orchestrator.rerun_planner import describe_rerun_plan  # noqa: F401 -- re-exported for ui_nice
 from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
@@ -67,11 +68,20 @@ def blocked_reason(state) -> Optional[str]:
     return None
 
 
-def _start(bridge_factory: BridgeFactory, workflow: dict, job_id: str, output_base: Path, **kwargs):
-    """A started bridge, or None when the start failed (logged with its
+def _new_bridge(bridge_factory: BridgeFactory):
+    """``(bridge, None)``, or ``(None, error)`` when the GUI cannot reach the tool services: its
+    configuration is refused (``MCP_SHARED_SECRET`` unset, say). Built before anything is
+    written, so a refused click leaves no Job folder behind."""
+    try:
+        return bridge_factory(), None
+    except ConfigError as exc:
+        return None, f"Cannot start: {exc}"
+
+
+def _start(bridge, workflow: dict, job_id: str, output_base: Path, **kwargs):
+    """*bridge*, started, or None when the start failed (logged with its
     traceback). Only a failed thread start (RuntimeError) or I/O (OSError)
     is caught; anything else is a programming error and propagates."""
-    bridge = bridge_factory()
     try:
         bridge.start_workflow(workflow, job_id, str(output_base), **kwargs)
     except (RuntimeError, OSError):
@@ -125,10 +135,13 @@ def run_docking(state, output_base: Path, bridge_factory: BridgeFactory) -> Outc
 
     job_name = state.form.get("param_job_name", "").strip()[:JOB_NAME_MAX_CHARS]
 
+    bridge, error = _new_bridge(bridge_factory)
+    if error is not None:
+        return Outcome(error=error)
     new_job = start_job(output_base, validated["parameters"])
     job_id = new_job.job_id
     bridge = _start(
-        bridge_factory, validated, job_id, output_base, job_name=job_name, state_manager=new_job.state_manager
+        bridge, validated, job_id, output_base, job_name=job_name, state_manager=new_job.state_manager
     )
     if bridge is None:
         # Nothing ran in the new Job folder: remove it rather than leave a
@@ -211,8 +224,12 @@ def confirm_redock(state, output_base: Path, bridge_factory: BridgeFactory) -> O
 
     rerun_workflow = {"services": pending["steps"], "parameters": pending["params"]}
 
+    bridge, error = _new_bridge(bridge_factory)
+    if error is not None:
+        # As a failed start: the plan is gone, its checkpoint keeps it plannable.
+        return Outcome(error=error)
     bridge = _start(
-        bridge_factory, rerun_workflow, session.job_id, output_base,
+        bridge, rerun_workflow, session.job_id, output_base,
         job_name=state.job_name, state_manager=session.state_manager,
     )
     if bridge is None:

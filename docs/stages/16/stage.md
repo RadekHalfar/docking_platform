@@ -243,7 +243,21 @@ sides of the changed rule as X1 did.
   environment" text) and `settings_from_form(..., *, current, forget_api_key)`. An empty field keeps
   `current`'s key even when the provider changes, as the design says and as the old pre-filled field
   did.
-- Current slice: 4 (dialog, GUI Host check, EC8).
+- Slice 4 done.
+  - The dialog's key field opens empty, with no reveal toggle.
+  - `settings-api-key-state` reads `API key: configured` or `not configured`, plus "(from the
+    LLM_API_KEY environment variable)" when the key is the environment's.
+  - `settings-api-key-forget` is a checkbox that Apply honours. Forget also unticks Remember.
+    `llm_settings.with_environment_key` gives a forgotten key the environment's, as
+    `load_settings` does.
+  - The GUI Host check is Starlette's `TrustedHostMiddleware`, listing `[::1]` bracketed.
+  - EC8: `run_control._new_bridge` builds the bridge (so reads the secret) before the Job folder.
+    The box picker's Load had the same gap and got the same refusal (unit test).
+  - Harness (`tests/nicegui_harness.py`): `nice_env` allows Host `test`, and
+    `Page.use_app_tools()` gives the page the app's tool factory.
+  - `test_stage16_gui.py` is now in the CI `gui-tier` job (`tests.yml`) and in CLAUDE.md.
+  - GUI tier on s15 with the working tree: 277 passed.
+- Current slice: 5 (mounts and installer).
 
 ## Close report
 

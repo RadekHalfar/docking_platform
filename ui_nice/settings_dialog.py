@@ -20,6 +20,11 @@ doesn't stop it; closing the page does.
 Apply builds the client and saves the settings file off the event loop
 (``ui.core.llm_settings.persist_settings``); the API key is saved only when
 "Remember API key" is ticked.
+
+The browser never receives the API key: the field always opens empty, a label says whether a
+key is configured (and when it is ``LLM_API_KEY``'s), Apply with the field empty keeps the key,
+a typed one replaces it, and "Forget the stored key" drops it. The key stays in the session's
+settings on the server.
 """
 from __future__ import annotations
 
@@ -47,7 +52,12 @@ OLLAMA_APP_URL = "https://ollama.com/download"
 OLLAMA_APP_HELP = "on this computer instead (uses the GPU or Apple Metal)."
 DOWNLOADED = "Downloaded {name}. Pick it and press Apply."
 CANCELLED = "Download cancelled."
-REMEMBER_HELP = "Saved in plain text in the platform's cache folder, readable only by the GUI's user."
+REMEMBER_HELP = "Saved in plain text in the platform's ui_settings folder, readable only by the GUI's user."
+KEY_STATE = "API key: {state}"
+KEY_FROM_ENVIRONMENT = " (from the LLM_API_KEY environment variable)"
+FORGET_KEY = "Forget the stored key"
+SHARED_NOTICE = ("The provider, model and remembered API key apply to every browser that opens this GUI, "
+                 "not just this one.")
 # How often the download's progress is drawn.
 PROGRESS_INTERVAL_S = 0.5
 
@@ -118,12 +128,16 @@ class SettingsView:
                 self.download_status = ui.label().classes("text-caption text-grey-7").mark(
                     "settings-download-status"
                 )
-            self.api_key = ui.input("API Key", password=True, password_toggle_button=True).classes(
+            self.key_state = ui.label().classes("text-caption").mark("settings-api-key-state")
+            # Opens empty: typing replaces the key, leaving it empty keeps it.
+            self.api_key = ui.input("New API key (leave empty to keep the current one)", password=True).classes(
                 "w-full"
             ).mark("settings-api-key")
             self.remember_key = ui.checkbox("Remember API key on this computer").tooltip(REMEMBER_HELP).mark(
                 "settings-remember-key"
             )
+            self.forget_key = ui.checkbox(FORGET_KEY).mark("settings-api-key-forget")
+            ui.label(SHARED_NOTICE).classes("text-caption text-grey-7").mark("settings-shared-notice")
             self.message = ui.label().mark("settings-message")
             with ui.row().classes("w-full justify-end"):
                 ui.button("Close", on_click=self.dialog.close).props("flat").mark("settings-close")
@@ -169,7 +183,8 @@ class SettingsView:
             # A model picked but not applied is dropped; _sync selects the
             # session's, so an unapplied pick doesn't survive a reopen.
             self.model_select.value = None
-            self.api_key.value = settings.get("api_key", "")
+            self.api_key.value = ""
+            self.forget_key.value = False
             self.remember_key.value = bool(settings.get("remember_api_key"))
         finally:
             self._filling = False
@@ -189,6 +204,11 @@ class SettingsView:
         takes_key = provider in llm_settings.API_KEY_PROVIDERS
         self.api_key.set_visibility(takes_key)
         self.remember_key.set_visibility(takes_key)
+        self.forget_key.set_visibility(takes_key)
+        self.key_state.set_visibility(takes_key)
+        settings = self.state.settings
+        source = KEY_FROM_ENVIRONMENT if llm_settings.key_from_environment(settings) else ""
+        self.key_state.set_text(KEY_STATE.format(state=llm_settings.api_key_state(settings)) + source)
 
         current_result = (
             ollama and self.searched and not self.fetching and self._models_endpoint == self._endpoint_value()
@@ -355,11 +375,12 @@ class SettingsView:
         await self._fetch_models(force=True)
 
     async def _on_apply(self) -> None:
-        new_settings = llm_settings.settings_from_form(
+        new_settings = llm_settings.with_environment_key(llm_settings.settings_from_form(
             self.provider.value, self._model_value(), self._endpoint_value(),
             self.api_key.value or "", self.base_url.value or "",
             remember_api_key=bool(self.remember_key.value),
-        )
+            current=self.state.settings, forget_api_key=bool(self.forget_key.value),
+        ))
         self.applying = True
         self._sync()
         try:
@@ -371,6 +392,9 @@ class SettingsView:
         else:
             llm_settings.use_settings(self.state, new_settings, client)
             self.model_input.value = new_settings["model"]
+            self.api_key.value = ""
+            self.forget_key.value = False
+            self.remember_key.value = new_settings["remember_api_key"]
             self._show(APPLIED, "text-positive")
             # Other views follow the client (the chat's setup hint).
             self.controller.sync()

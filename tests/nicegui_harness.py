@@ -6,6 +6,8 @@ threads, nothing written outside tmp_path.
 
 - ``OUTPUT_BASE`` points to a fresh dir in tmp_path. NiceGUI's user_plugin
   runs ui_nice/app.py anew for every test, so the env var is picked up.
+- ``DOCKING_ALLOWED_HOSTS`` allows ``test``, the host the simulated user
+  reaches the app as.
 - The LLM settings come from fixed env vars: Ollama at a dead local port,
   a fixed model, and no API key or base URL (``docker compose run`` passes
   the ``.env`` ones, real key included). Ollama's model list is stubbed.
@@ -75,6 +77,8 @@ def nice_env(tmp_path, output_base, monkeypatch):
     monkeypatch.setenv("LLM_MODEL", "test-model")
     monkeypatch.setenv("LLM_API_KEY", "")
     monkeypatch.setenv("LLM_BASE_URL", "")
+    # The simulated user reaches the app as http://test; the GUI refuses any Host it does not allow.
+    monkeypatch.setenv("DOCKING_ALLOWED_HOSTS", "test")
     monkeypatch.setattr("ui.settings.SETTINGS_FILE", tmp_path / "settings.json")
     # No Ollama answers, and nothing is downloaded, unless a test says so.
     monkeypatch.setattr("ui.ollama_models.list_ollama_models", lambda *a, **k: None)
@@ -91,6 +95,13 @@ class Page:
         self.seeds: list[Callable] = []
         self.states: list = []
         self.parts: list = []
+        # The tool-call port the page's runs get: the offline fake unless use_app_tools().
+        self.tools: Callable | None = FakeToolServices
+
+    def use_app_tools(self) -> None:
+        """Give the page the app's own tool-call factory (``ui_nice/app.tool_services``), which
+        reads ``MCP_SHARED_SECRET`` when a run starts; the bridge stays the harness's fake."""
+        self.tools = None
 
     def seed(self, seed: Callable) -> Callable:
         """Run ``seed(state)`` on each new client's GuiSession before its
@@ -135,12 +146,12 @@ def page(monkeypatch) -> Page:
     recorder = Page()
     real_build_page = layout.build_page
 
-    def build_page(state, output_base, _tools):
+    def build_page(state, output_base, app_tools):
         # The page's runs get an offline tool-call port, so no test needs the shared secret.
         for seed in recorder.seeds:
             seed(state)
         recorder.states.append(state)
-        parts = real_build_page(state, output_base, FakeToolServices)
+        parts = real_build_page(state, output_base, recorder.tools or app_tools)
         recorder.parts.append(parts)
         return parts
 

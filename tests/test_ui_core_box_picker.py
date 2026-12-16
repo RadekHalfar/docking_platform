@@ -344,3 +344,17 @@ def test_prep_uses_the_ph_field_when_it_is_a_number(state, tmp_path):
     box_picker.start_box_picker_prep(state, tmp_path, FakeBridge)
 
     assert state.box_picker_bridge.started_with[0][0]["parameters"]["ph"] == 6.5
+
+
+def test_prep_without_tool_configuration_starts_nothing_and_says_why(state, tmp_path):
+    from common.config import load_tool_service_settings
+
+    state.form.update(input_mode="rcsb", param_protein_id="6lu7")
+    state.box_picker_receptor_pdb = "/old/receptor.pdb"
+
+    started, message, severity = box_picker.start_box_picker_prep(
+        state, tmp_path, lambda: load_tool_service_settings({}))
+
+    assert started is False and severity == "error"
+    assert "MCP_SHARED_SECRET" in message
+    assert state.box_picker_bridge is None and state.box_picker_receptor_pdb == "/old/receptor.pdb"

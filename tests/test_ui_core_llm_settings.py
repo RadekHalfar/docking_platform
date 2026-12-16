@@ -127,3 +127,23 @@ def test_an_empty_field_keeps_the_current_key_and_a_typed_one_replaces_it():
     replaced = llm_settings.settings_from_form("openai", "m", "", "new", "", True, current=current)
 
     assert (kept["api_key"], replaced["api_key"]) == ("old", "new")
+
+
+def test_forget_also_stops_remembering():
+    settings = llm_settings.settings_from_form("openai", "m", "", "", "", True,
+                                               current={"api_key": "old"}, forget_api_key=True)
+
+    assert settings["remember_api_key"] is False
+
+
+@pytest.mark.parametrize("provider, key, environ, expected", [
+    ("openai", "", {"LLM_API_KEY": "env-k"}, "env-k"),
+    ("openai", "typed", {"LLM_API_KEY": "env-k"}, "typed"),
+    ("openai", "", {}, ""),
+    ("ollama", "", {"LLM_API_KEY": "env-k"}, ""),
+], ids=["falls-back", "own-key-wins", "no-environment-key", "provider-takes-no-key"])
+def test_with_environment_key_fills_an_empty_key_as_loading_does(provider, key, environ, expected):
+    settings = {"provider": provider, "api_key": key, "remember_api_key": False}
+
+    assert llm_settings.with_environment_key(settings, environ)["api_key"] == expected
+    assert settings["api_key"] == key  # a copy

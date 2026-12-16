@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable, Optional
 
+from common.config import ConfigError
 from common.path_utils import from_container_path
 from common.pdb_geometry import read_protein_geometry
 from common.utils import generate_job_id
@@ -115,10 +116,15 @@ def start_box_picker_prep(state, output_base: Path, bridge_factory: Callable) ->
     if missing:
         return False, f"Provide a protein source first — missing: {', '.join(missing)}", "warning"
 
+    try:
+        bridge = bridge_factory()
+    except ConfigError as exc:
+        # The tool services cannot be reached (MCP_SHARED_SECRET unset, say): refused before
+        # the old picker state goes.
+        return False, f"Cannot start: {exc}", "error"
     job_id = generate_job_id()
     clear_box_picker_state(state)
 
-    bridge = bridge_factory()
     bridge.start_workflow(validated, job_id, str(output_base), services=list(PREP_SERVICES))
     state.box_picker_bridge = bridge
     return True, None, ""

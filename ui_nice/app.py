@@ -4,7 +4,11 @@ the repo root on ``PYTHONPATH`` (the container sets ``/workspace``).
 Serves the page at ``/``, a ``/health`` route for the compose
 healthcheck, and the Results tab's downloads at ``/files/<job_id>/<path>``
 streamed from disk, and only files inside that
-session's directory (``ui.core.results_view.resolve_job_file``). Each
+session's directory (``ui.core.results_view.resolve_job_file``). A request
+whose ``Host`` header names no allowed host (``localhost``, ``127.0.0.1``,
+``::1`` and ``DOCKING_ALLOWED_HOSTS``; port and case ignored) is refused with
+HTTP 400 on every route, so a page on another site cannot reach the GUI
+through a rebound DNS name. Each
 browser client gets its own :class:`GuiSession` when its page is built;
 nothing per-user lives at module level.
 """
@@ -17,8 +21,9 @@ from pathlib import Path
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
 from nicegui import app, ui
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from common.config import load_tool_service_settings
+from common.config import load_allowed_hosts, load_tool_service_settings
 from common.mcp_client import HttpToolServices
 from ui.core.results_view import DOWNLOAD_ROUTE, resolve_job_file
 from ui.core.state import GuiSession
@@ -35,6 +40,9 @@ WORKER_CAP = detect_moldina_worker_cap()
 OUTPUT_BASE = Path(os.getenv("OUTPUT_BASE", "/workspace/orchestrator_output"))
 
 serve_vendor_files()
+
+# Starlette compares the host as the header spells it, so IPv6 loopback is listed bracketed.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=sorted(load_allowed_hosts(None) | {"[::1]"}))
 
 
 @functools.lru_cache(maxsize=1)

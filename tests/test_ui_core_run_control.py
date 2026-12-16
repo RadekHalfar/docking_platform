@@ -506,3 +506,34 @@ def test_a_redock_runs_in_the_sessions_output_base(state, tmp_path, factory):
 
     args, _kwargs = factory.made[-1].started_with
     assert args[1] == JOB_ID and args[2] == str(tmp_path)
+
+
+# ---------------------------------------------------------------------------
+# No tool-call configuration
+# ---------------------------------------------------------------------------
+
+def _unconfigured():
+    from common.config import load_tool_service_settings
+
+    load_tool_service_settings({})  # raises ConfigError naming MCP_SHARED_SECRET
+
+
+def test_run_without_tool_configuration_makes_no_job_and_says_why(state, tmp_path):
+    _fill_form(state)
+
+    outcome = run_control.run_docking(state, tmp_path, _unconfigured)
+
+    assert "MCP_SHARED_SECRET" in (outcome.error or "")
+    assert list(tmp_path.iterdir()) == []
+    assert state.job_id is None and state.bridge is None
+
+
+def test_confirm_without_tool_configuration_starts_nothing_and_says_why(state, tmp_path, factory):
+    _active_completed_session(state, tmp_path)
+    state.form["param_center_x"] = "9.0"
+    run_control.run_docking(state, tmp_path, factory)
+
+    outcome = run_control.confirm_redock(state, tmp_path, _unconfigured)
+
+    assert "MCP_SHARED_SECRET" in (outcome.error or "")
+    assert state.bridge is None

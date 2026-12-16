@@ -64,7 +64,7 @@ def settings_from_form(
 
     The API key field starts empty, because the browser never receives a stored key: an empty
     (or blank) field keeps *current*'s key, a typed one replaces it, and *forget_api_key* drops
-    it either way.
+    it either way and stops remembering one.
 
     A hidden field's value is dropped instead of silently carried into the
     new client (or the settings file):
@@ -86,8 +86,18 @@ def settings_from_form(
         "endpoint": endpoint.strip(),
         "api_key": key if takes_key else "",
         "base_url": base_url.strip() if provider == "openai_compatible" else "",
-        "remember_api_key": bool(remember_api_key) and takes_key,
+        "remember_api_key": bool(remember_api_key) and takes_key and not forget_api_key,
     }
+
+
+def with_environment_key(settings: Mapping[str, Any], environ: Optional[Mapping[str, str]] = None) -> dict:
+    """A copy of *settings* whose empty key is ``LLM_API_KEY``'s, for a provider that takes a key:
+    what loading the settings file gives (``ui.settings.load_settings``), so a forgotten key falls
+    back to the environment's."""
+    filled = dict(settings)
+    if settings.get("provider") in API_KEY_PROVIDERS and not settings.get("api_key"):
+        filled["api_key"] = (os.environ if environ is None else environ).get("LLM_API_KEY", "")
+    return filled
 
 
 def persist_settings(new_settings: dict):

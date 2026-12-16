@@ -108,3 +108,22 @@ def test_download_options_are_the_recommended_models_not_yet_downloaded():
     assert list(options) == names[1:]
     _, size, note = llm_settings.RECOMMENDED_OLLAMA_MODELS[1]
     assert options[names[1]] == f"{names[1]} — {size}, {note}"
+
+
+@pytest.mark.parametrize("environ, key, expected", [
+    ({"LLM_API_KEY": "env-k"}, "env-k", True),
+    ({"LLM_API_KEY": "env-k"}, "typed-k", False),
+    ({}, "typed-k", False),
+    ({"LLM_API_KEY": ""}, "", False),
+], ids=["the-environments-key", "another-key", "no-environment-key", "both-empty"])
+def test_key_from_environment_says_whether_the_key_in_use_is_llm_api_keys(environ, key, expected):
+    assert llm_settings.key_from_environment({"api_key": key}, environ) is expected
+
+
+def test_an_empty_field_keeps_the_current_key_and_a_typed_one_replaces_it():
+    current = {"provider": "openai", "api_key": "old"}
+
+    kept = llm_settings.settings_from_form("openai", "m", "", "", "", True, current=current)
+    replaced = llm_settings.settings_from_form("openai", "m", "", "new", "", True, current=current)
+
+    assert (kept["api_key"], replaced["api_key"]) == ("old", "new")

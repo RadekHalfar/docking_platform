@@ -239,7 +239,11 @@ sides of the changed rule as X1 did.
   dumps each parameter again (`model_validate` of dicts): the mypy fix in Stage 15 had dropped the
   call, and A18 builds its failing `tools/list` through it. `test_mcp_base`'s caller-id test raises
   an `MCPToolError`, since a plain `RuntimeError` no longer keeps its text.
-- Current slice: 3 (settings logic).
+- Slice 3 done: `api_key_state`, `key_from_environment` (the dialog's "comes from the
+  environment" text) and `settings_from_form(..., *, current, forget_api_key)`. An empty field keeps
+  `current`'s key even when the provider changes, as the design says and as the old pre-filled field
+  did.
+- Current slice: 4 (dialog, GUI Host check, EC8).
 
 ## Close report
 

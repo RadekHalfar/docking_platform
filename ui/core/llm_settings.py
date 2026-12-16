@@ -4,6 +4,9 @@ Loading and saving the settings file is ``ui.settings``' job.
 """
 from __future__ import annotations
 
+import os
+from typing import Any, Mapping, Optional
+
 from services.llm_orchestrator import NO_LLM_PROVIDER, is_llm_configured
 from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
 from ui.settings import DEFAULT_ENDPOINT, build_llm_client, save_settings
@@ -39,10 +42,29 @@ def download_options(downloaded) -> dict:
     }
 
 
+def api_key_state(settings: Mapping[str, Any]) -> str:
+    """``"configured"`` when *settings* hold the API key the GUI would use, else ``"not configured"``.
+
+    The dialog shows this instead of the key, which never leaves the server."""
+    return "configured" if settings.get("api_key") else "not configured"
+
+
+def key_from_environment(settings: Mapping[str, Any], environ: Optional[Mapping[str, str]] = None) -> bool:
+    """Whether the key in *settings* is the one ``LLM_API_KEY`` supplies (so forgetting the
+    remembered key leaves it configured)."""
+    env_key = (os.environ if environ is None else environ).get("LLM_API_KEY", "")
+    return bool(env_key) and settings.get("api_key") == env_key
+
+
 def settings_from_form(
     provider: str, model: str, endpoint: str, api_key: str, base_url: str, remember_api_key: bool = False,
+    *, current: Optional[Mapping[str, Any]] = None, forget_api_key: bool = False,
 ) -> dict:
     """The settings the form's fields describe, stripped.
+
+    The API key field starts empty, because the browser never receives a stored key: an empty
+    (or blank) field keeps *current*'s key, a typed one replaces it, and *forget_api_key* drops
+    it either way.
 
     A hidden field's value is dropped instead of silently carried into the
     new client (or the settings file):
@@ -50,14 +72,19 @@ def settings_from_form(
       provider (including metacentrum, which has no override field yet) a
       stale value left over from an earlier openai_compatible session goes;
     - only :data:`API_KEY_PROVIDERS` have the API key and "Remember" fields,
-      so for the others a remembered key is not saved again.
+      so for the others no key is kept or remembered.
     """
     takes_key = provider in API_KEY_PROVIDERS
+    key = api_key.strip()
+    if forget_api_key:
+        key = ""
+    elif not key and current is not None:
+        key = current.get("api_key") or ""
     return {
         "provider": provider,
         "model": model.strip(),
         "endpoint": endpoint.strip(),
-        "api_key": api_key.strip() if takes_key else "",
+        "api_key": key if takes_key else "",
         "base_url": base_url.strip() if provider == "openai_compatible" else "",
         "remember_api_key": bool(remember_api_key) and takes_key,
     }

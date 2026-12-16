@@ -214,8 +214,12 @@ EC3 is a new exception from an in-process call, not a file or wire change.
 - Eval set: not needed
 
 ## Working notes
-- 2026-12-16: approved with the batch; detailed design written. Current slice: 1
-  (`check_services_list`). Next action: unit tests for the rule in `tests/test_step_table.py`.
+- 2026-12-16: approved with the batch; detailed design written.
+- Slice 1 done: `check_services_list` takes the table explicitly; the download's exemption is a
+  row flag, `Step.rerun_keeps_dependents` (the preparation rows still list `get_input_files`
+  upstream, because they do consume it). `DEFAULT_STEPS`, `StepContext` and the default `steps`
+  argument come with slice 3.
+- Current slice: 2 (`ligand_inputs.py`). Next action: move the allocation helpers.
 
 ## Close report
 

@@ -233,7 +233,13 @@ sides of the changed rule as X1 did.
   two). `tool_server` now builds a preparer around its `service_stubs` chemistry where RDKit is not
   installed (`# harness-ok`); the envelope under test is the same class. Decided here, not an
   amendment: no spec test changed.
-- Current slice: 2 (errors and logs).
+- Slice 2 done. Design adjusted: `MCPToolError` lives in `common/tool_errors.py`, re-exported by
+  `common/mcp_base` (the public name stays). The `tool-logic-is-transport-free` contract forbids a
+  service's Tool logic from importing `common.mcp_base` (it pulls in Flask). `MCPTool.to_definition`
+  dumps each parameter again (`model_validate` of dicts): the mypy fix in Stage 15 had dropped the
+  call, and A18 builds its failing `tools/list` through it. `test_mcp_base`'s caller-id test raises
+  an `MCPToolError`, since a plain `RuntimeError` no longer keeps its text.
+- Current slice: 3 (settings logic).
 
 ## Close report
 

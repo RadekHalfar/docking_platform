@@ -55,8 +55,8 @@ there and every argument name is one the Tool declares.
 | -32600 | Invalid Request | 400 | The body is a JSON array or value rather than an object, `jsonrpc` isn't `"2.0"`, or `method` is missing or not a string |
 | -32601 | Method not found / Tool not found | 404, 200 | An unknown method (404), or an unknown Tool name (200) |
 | -32602 | Invalid params | 200 | `params` or `arguments` not an object, no Tool `name`, a missing required argument, or unknown argument names (all named in the message) |
-| -32603 | Internal error | 500 | An unexpected server error |
-| -32000 | Tool execution failed | 200 | The Tool raised (for example an invalid PDB ID); the message carries the reason |
+| -32603 | Internal error | 500 | An unexpected server error; the message is `Internal error (ref <8 hex>)` and the detail stays in the service log under that ref |
+| -32000 | Tool execution failed | 200 | The Tool refused (a `ValueError` or `MCPToolError`, for example an invalid PDB ID): the message carries the reason. Any other exception: `Tool execution failed: internal error (ref <8 hex>)`, with the exception and its traceback in the service log under that ref |
 | -32003 | Timeout | 200 | The Tool ran past `MAX_JOB_RUNTIME_SECONDS`; a Tool with a stop hook (`run_docking`) is asked to stop |
 
 A consumer should: on -32004, stop and report the secret as wrong (retrying cannot help); on

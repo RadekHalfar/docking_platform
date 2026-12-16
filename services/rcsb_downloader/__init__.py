@@ -21,17 +21,18 @@ from common.utils import (
 )
 from common.batch_status import batch_status
 from common.file_io import atomic_write_bytes, atomic_write_json
+from common.tool_errors import MCPToolError
 
 logger = logging.getLogger(__name__)
 
 NAME_RESOLUTION_OFF_HINT = "; name resolution is off (enable_name_resolution or search_ligands)"
 
 
-class InvalidStructureBody(RuntimeError):
+class InvalidStructureBody(MCPToolError):
     """A downloaded or cached body is not a whole structure file."""
 
 
-class LigandNotFound(RuntimeError):
+class LigandNotFound(MCPToolError):
     """RCSB has no ideal-coordinates file for this component id (HTTP 404)."""
 
 
@@ -195,7 +196,7 @@ class RCSBDownloader:
                 last_error = str(e)
 
         if data is None:
-            raise RuntimeError(f"Failed to search ligands for '{query}': {last_error or 'unknown error'}")
+            raise MCPToolError(f"Failed to search ligands for '{query}': {last_error or 'unknown error'}")
 
         candidates: List[Dict[str, Any]] = []
         for entry in data.get("result_set", []):
@@ -305,7 +306,7 @@ class RCSBDownloader:
             status = getattr(getattr(e, "response", None), "status_code", None)
             if status == 404 and not_found is not None:
                 raise LigandNotFound(not_found) from e
-            raise RuntimeError(f"Failed to download {what}: {str(e)}") from e
+            raise MCPToolError(f"Failed to download {what}: {str(e)}") from e
         content = response.content
         try:
             validate_structure_body(content, file_format)

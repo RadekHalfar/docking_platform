@@ -10,6 +10,7 @@ Provides common functionality for all MCP services:
 import hmac
 import json
 import logging
+import secrets
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
@@ -17,6 +18,7 @@ from typing import Any, Dict, List, Optional, Callable, Tuple
 from flask import Flask, request, jsonify
 from common.config import ALLOWED_HOSTS_ENV, ServerSettings, host_allowed
 from common.schemas import MCPToolDefinition, MCPToolParameter
+from common.tool_errors import MCPToolError
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +41,10 @@ class JSONRPCErrorCodes:
 
 
 Codes = JSONRPCErrorCodes
+
+
+#: The exceptions whose message a Tool-call reply keeps.
+REFUSALS = (MCPToolError, ValueError)
 
 # Pool sizes come from ServerSettings (common/config.py), read when a server is
 # built. waitress's own thread pool (see MCPServer.run()) must be sized *larger*
@@ -77,12 +83,12 @@ class MCPTool:
     
     def to_definition(self) -> MCPToolDefinition:
         """Convert to MCP tool definition for tools/list."""
-        return MCPToolDefinition(
-            name=self.name,
-            description=self.description,
-            parameters=list(self.parameters),
-            returns=self.returns
-        )
+        return MCPToolDefinition.model_validate({
+            "name": self.name,
+            "description": self.description,
+            "parameters": [p.model_dump() for p in self.parameters],
+            "returns": self.returns,
+        })
     
     def validate_arguments(self, arguments: Dict[str, Any]) -> tuple[bool, Optional[str]]:
         """Validate tool arguments against parameter definitions."""
@@ -163,10 +169,11 @@ class MCPServer(ABC):
             """Main MCP JSON-RPC endpoint: the request rules in docs/API.md, in order."""
             try:
                 body, status = self._answer(request)
-            except Exception as e:
-                self.logger.error(f"Error handling request: {e}", exc_info=True)
+            except Exception:
+                ref = secrets.token_hex(4)
+                self.logger.error("Error handling request (ref %s)", ref, exc_info=True)
                 body, status = self._error_response(
-                    None, Codes.INTERNAL_ERROR, f"Internal error: {str(e)}"
+                    None, Codes.INTERNAL_ERROR, f"Internal error (ref {ref})"
                 ), 500
             return jsonify(body), status
 
@@ -256,7 +263,8 @@ class MCPServer(ABC):
         # Execute tool off-thread so a call that hangs past tool_timeout_seconds
         # can be answered instead of leaving the client waiting indefinitely.
         try:
-            self.logger.info(f"Executing tool: {tool_name} with args: {arguments}")
+            # Argument names only: values can carry paths, ligand data or tokens.
+            self.logger.info("Executing tool: %s with arguments: %s", tool_name, sorted(arguments))
             future = self._tool_executor.submit(tool.handler, **arguments)
             try:
                 result = future.result(timeout=self.tool_timeout_seconds)
@@ -275,10 +283,16 @@ class MCPServer(ABC):
                 "id": request_id,
                 "result": result
             }
-        except Exception as e:
-            self.logger.error(f"Tool execution error: {e}", exc_info=True)
+        except REFUSALS as e:
+            self.logger.warning("Tool '%s' refused: %s", tool_name, e)
             return self._error_response(
-                request_id, Codes.TOOL_EXECUTION_ERROR, f"Tool execution failed: {str(e)}"
+                request_id, Codes.TOOL_EXECUTION_ERROR, f"Tool execution failed: {e}"
+            )
+        except Exception:
+            ref = secrets.token_hex(4)
+            self.logger.error("Tool '%s' failed (ref %s)", tool_name, ref, exc_info=True)
+            return self._error_response(
+                request_id, Codes.TOOL_EXECUTION_ERROR, f"Tool execution failed: internal error (ref {ref})"
             )
     
     def _run_timeout_hook(self, tool: "MCPTool", arguments: Dict[str, Any]) -> bool:

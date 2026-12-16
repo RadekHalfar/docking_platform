@@ -26,6 +26,8 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
+from common.tool_errors import MCPToolError
+
 logger = logging.getLogger(__name__)
 
 #: Force field for pdb2pqr. AMBER is the AutoDock-family standard, so its per-atom charges
@@ -44,7 +46,7 @@ PDB2PQR_TIMEOUT_SECONDS = 600
 WATER_RESIDUES = ("HOH", "WAT", "H2O", "DOD")
 
 
-class ReceptorPreparationError(RuntimeError):
+class ReceptorPreparationError(MCPToolError):
     """A step of the trustworthy receptor path failed, with the reason it failed."""
 
 

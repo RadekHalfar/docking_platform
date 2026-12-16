@@ -5,7 +5,7 @@ import pytest
 import json
 import time
 from common.config import ServerSettings
-from common.mcp_base import MCPServer, MCPTool, MCPToolParameter, JSONRPCErrorCodes
+from common.mcp_base import MCPServer, MCPTool, MCPToolError, MCPToolParameter, JSONRPCErrorCodes
 from common.mcp_tooling import build_tool_parameters, register_mcp_tool
 
 
@@ -457,7 +457,7 @@ def test_each_envelope_error_has_its_status_code_id_and_message(test_server, bod
 
 def test_a_failing_tool_answers_with_the_callers_id(test_server, test_client):
     def broken(message: str) -> dict:
-        raise RuntimeError("boom")
+        raise MCPToolError("boom")
 
     test_server.tools["echo"].handler = broken
 

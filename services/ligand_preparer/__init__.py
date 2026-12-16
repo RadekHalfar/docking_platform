@@ -42,6 +42,7 @@ from common.utils import (
     sanitize_filename
 )
 from common.file_io import atomic_write_json
+from common.tool_errors import MCPToolError
 from services.ligand_preparer.status import (
     batch_status,
     empty_request_error,
@@ -712,7 +713,7 @@ class LigandPreparer:
         cmd = ["obabel", sdf_path, "-O", mol2_path]
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         if result.returncode != 0 or not os.path.exists(mol2_path):
-            raise RuntimeError(
+            raise MCPToolError(
                 f"OpenBabel SDF->MOL2 conversion failed (exit {result.returncode}): {result.stderr}"
             )
 
@@ -729,7 +730,7 @@ class LigandPreparer:
             cmd = ["obabel", pose_pdbqt_path, "-O", path]
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
             if result.returncode != 0 or not os.path.exists(path):
-                raise RuntimeError(
+                raise MCPToolError(
                     f"OpenBabel pose conversion to {fmt} failed (exit {result.returncode}): {result.stderr}"
                 )
         return "openbabel"

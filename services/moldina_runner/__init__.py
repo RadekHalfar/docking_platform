@@ -53,6 +53,7 @@ from common.config import ServerSettings, load_server_settings
 from common.docking_budget import co_dock_seconds
 from common.docking_box import require_docking_box
 from common.file_io import atomic_write_json
+from common.tool_errors import MCPToolError
 from common.utils import ensure_directory, compute_file_checksum, sanitize_filename
 
 logger = logging.getLogger(__name__)
@@ -271,7 +272,7 @@ class _DockSettings:
     co_dock: bool
 
 
-class DockingRunInProgressError(RuntimeError):
+class DockingRunInProgressError(MCPToolError):
     """A docking run is already live in the requested output folder."""
 
 
@@ -1077,7 +1078,7 @@ size_z = {box_size[2]}
         elif not results:
             message = "Moldina execution failed for all ligands: " + "; ".join(errors)
             progress.failed(message)
-            raise RuntimeError(message)
+            raise MCPToolError(message)
         else:
             progress.completed()
 

@@ -177,8 +177,8 @@ def load_server_settings(environ: Optional[Mapping[str, str]] = None, service: O
     startup. Raises :class:`ConfigError` for the first bad value.
     """
     env = os.environ if environ is None else environ
-    for service, variable in SERVICE_PORT_ENV_VARS.items():
-        _bounded_int(env, variable, SERVICE_DEFAULT_PORTS[service], PORT_BOUNDS)
+    for port_service, variable in SERVICE_PORT_ENV_VARS.items():
+        _bounded_int(env, variable, SERVICE_DEFAULT_PORTS[port_service], PORT_BOUNDS)
     return ServerSettings(
         tool_runtime_seconds=_bounded_int(
             env, MAX_TOOL_RUNTIME_ENV, MAX_TOOL_RUNTIME_DEFAULT, MAX_TOOL_RUNTIME_BOUNDS

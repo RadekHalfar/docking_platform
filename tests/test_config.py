@@ -156,3 +156,16 @@ def test_a_missing_malformed_or_foreign_host_is_refused(header):
     from common.config import host_allowed
 
     assert not host_allowed(header, frozenset({"localhost", "::1"}))
+
+
+@pytest.mark.parametrize("service, name", [("rcsb_downloader", "rcsb-downloader"),
+                                           ("ligand_preparer", "ligand-preparer"),
+                                           ("protein_preparer", "protein-preparer"),
+                                           ("moldina_runner", "moldina-runner")])
+def test_server_settings_allow_the_named_services_compose_name_only(service, name):
+    from common.config import SERVICE_HOST_NAMES, load_server_settings
+
+    allowed = load_server_settings({}, service=service).allowed_hosts
+
+    assert name in allowed
+    assert not (set(SERVICE_HOST_NAMES.values()) - {name}) & allowed

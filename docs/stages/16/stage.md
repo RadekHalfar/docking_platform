@@ -129,6 +129,67 @@ against the code Stage 15 leaves (`/approve-stage` step 4).
 - The new GUI-tier file `tests/acceptance/16/test_stage16_gui.py` joins the CI `gui-tier` job's list
   and CLAUDE.md's GUI-tier command.
 
+### Detailed design (2026-12-16, against the code Stage 15 left)
+
+**Seams and files.**
+- *Allowed hosts* (`common/config.py`): `DEFAULT_ALLOWED_HOSTS`, `SERVICE_HOST_NAMES`,
+  `load_allowed_hosts(service, environ=None)` (empty items dropped, names lower-cased);
+  `ServerSettings.allowed_hosts` defaults to `frozenset(DEFAULT_ALLOWED_HOSTS)`, so a server built
+  with default settings (every earlier spec test, Flask's test client sends `localhost`) still
+  answers loopback and refuses the rest. `load_server_config(service)` takes the service name
+  and fills it; the four `main()`s pass theirs.
+- *The Host rule* (`common/mcp_base.py`): one `before_request` hook on the Flask app reads the raw
+  `HTTP_HOST` from the WSGI environ (not `request.host`, which Werkzeug fills from `SERVER_NAME`
+  when the header is missing), strips the port (`[::1]:8001` → `::1`), lower-cases it and answers
+  400/-32600 `Host not allowed: …` before any route, the secret check included.
+- *Errors* (`common/mcp_base.py`): `MCPToolError(RuntimeError)`; `_handle_tool_call` keeps the
+  message of a `ValueError` or `MCPToolError`, and answers anything else with
+  `internal error (ref <8 hex>)`, logging the ref with the traceback; the envelope's -32603 reply
+  drops `str(e)` the same way. The tool-call log line names the Tool and `sorted(arguments)`.
+  The named refusals in the four services become `MCPToolError` subclasses or raises.
+- *Startup* (R5-10): `mcp_bootstrap.load_server_config` stays the one reader; each service's
+  `main()` catches `ConfigError` around it, prints `str(exc)` as one stderr line and exits 2.
+- *Settings* (`ui/core/llm_settings.py`): `api_key_state`, `settings_from_form(..., *, current,
+  forget_api_key)`; `ui/settings.py` keeps its file shape. A `key_source(settings)` helper (or the
+  dialog's own check of `LLM_API_KEY`) feeds the "comes from the environment" text.
+- *Dialog* (`ui_nice/settings_dialog.py`): the key input starts empty, no `password_toggle_button`;
+  `settings-api-key-state`, `settings-api-key-forget` (a toggle Apply honours),
+  `settings-shared-notice`. The key lives in `state.settings` on the server only.
+- *GUI Host check* (`ui_nice/app.py`): `TrustedHostMiddleware` with `load_allowed_hosts(None)` plus
+  the bracketed `[::1]` (Starlette compares the bracketed form).
+- *EC8* (`ui/core/run_control.py`): the tools factory is called before the Job folder is made; a
+  `ConfigError` becomes `Outcome(error=…)` naming `MCP_SHARED_SECRET`, shown in `action-error`.
+- *Mounts* (`docker-compose.yml`): `ui` binds `./common`, `./services`, `./ui`, `./ui_nice` and
+  `./docker-compose.yml` read-only under `/workspace`, `./orchestrator_output` and `./ui_settings`
+  read-write; `DOCKING_PLATFORM_SETTINGS_FILE=/workspace/ui_settings/.docking_platform_settings.json`.
+  `docker/compose.harness.yml`'s `ui` gets the same code binds and a project volume for
+  `ui_settings`. `.gitignore` gains `ui_settings/`.
+- *Installer* (`installer/install.py`): `move_settings_file(install_dir)`; `harness.prepare_install_env`
+  runs it after `ensure_env_secret`.
+- *CLI* (`nlp_orchestrator.py`): `--llm-api-key` help says deprecated; one stderr warning naming
+  `LLM_API_KEY`; `NO_LLM_MESSAGE` and the epilog name `LLM_API_KEY`; README and docs likewise.
+- *Harness*: `nicegui_harness.Page.use_app_tools()`, `nice_env` sets `DOCKING_ALLOWED_HOSTS=test`.
+
+**Build order** (one commit each, `Stage: 16`).
+1. Allowed hosts and the services' Host rule (A7–A9); `load_server_config(service)`; R5-10 (A20).
+2. Errors and logs (A15–A18): `MCPToolError`, the generic message, the named refusals.
+3. Settings logic (A3, A4, A4a): `api_key_state`, `settings_from_form`'s new arguments.
+4. The dialog and the GUI's Host check (A1, A2, A5, A6, A10) and EC8 (A19), with the GUI-tier
+   harness changes; `test_stage16_gui.py` joins the CI `gui-tier` job and CLAUDE.md.
+5. Mounts and the installer (A12, A13).
+6. The CLI flag and the docs (A14, A21, A22); `docs/security.md`, `mcp-envelope.md`, `API.md`.
+7. Docker tier (A11) on a stage tag.
+
+**Risks.**
+- Every earlier spec test that builds a server must keep passing: the default allowed set holds
+  `localhost`, and Flask's test client sends it.
+- Turning a plain `RuntimeError` generic changes messages callers saw; the named refusals keep
+  theirs. A refusal raised as a plain `RuntimeError` that no check names would go generic: the
+  raise sites in the four services are read at slice 2.
+- The narrowed `ui` mounts must still hold everything the GUI imports at runtime (`services/`
+  pulls in the orchestrator package); the docker check A12 and the GUI tier on a stage image
+  prove it.
+
 ### Level check
 No A0 trigger.
 

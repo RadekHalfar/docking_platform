@@ -112,6 +112,76 @@ against the code as it then is (`/approve-stage` step 4).
   real-data check.
 - Config files read by EC6: `pyproject.toml`, `.pre-commit-config.yaml`, `.github/workflows/ci.yml`.
 
+### Detailed design (2026-12-16, against `ce20a8a`)
+
+**Modules.**
+- `services/llm_orchestrator/step_table.py` (new): `Step`, `StepContext`, `StepIncomplete`,
+  `ServicesListError`, `check_services_list`, the five rows' work functions and `DEFAULT_STEPS`.
+- `services/llm_orchestrator/ligand_inputs.py` (new): `LigandAllocation`, `allocate_ligand_inputs`,
+  `distinct_ligand_ids`, `downloaded_per_copy`, and `input_renames(allocations) -> list[dict]` (the
+  only place `renamed_from` is spelled as a key, EC5). `orchestrator.py` re-imports the names the
+  frozen tests import from it (6b, 12b, 13), so no rewire is needed; if ruff's F401 objects, the
+  re-imports go in `__all__`.
+- `services/llm_orchestrator/workflow_results.py`: gains `merge_results(job_dir, results, services,
+  step_names) -> dict` (the locked read-merge-write that is now inline at the end of
+  `execute_workflow`; `services_executed` ordered by the table, not `WORKFLOW_STEPS`) and
+  `earlier_steps(job_dir) -> set[str]` (a missing, corrupt or unreadable file → empty; Stage 9's
+  folder case included).
+- `orchestrator.py`: keeps `docking_timeout_seconds`, `_after_failed_dock_call`, `prepared_per_copy`,
+  `dock_summary`, `call_tool` (timeout `float`), `normalize_path`, `_copy_local_input`,
+  `_copy_allocated`, `_step_print`, `current_job_id`, `workflow_state`. `execute_workflow` becomes:
+  check the list (EC3) → make the Job folder → begin the run record → the loop → the end line →
+  `merge_results` → end the run record. The loop and the per-Step duties (Stop guard, reload,
+  header, report, job-log line, checkpoint, recording) are one private method `_run_steps`; the run
+  start and end lines one `_announce_end`.
+
+**Seams.**
+- `Step(name, run, upstream=frozenset(), title=None, before_guard=None)`: `title` is the header
+  line (`"\n📥 STEP 1: Getting input files..."`), `before_guard(context)` runs when the row is listed
+  and the run is not yet cancelled, before the Stop check (the dock row mints the run id and writes
+  `current_docking_run.json` there, as today: pinned by A2).
+- `StepContext`: `job_dir`, `parameters`, `results`, `tools` (public interface), plus `state` (the
+  run's `workflow_state`, mutable), `call_tool`, `normalize_path`, `copy_local_input`,
+  `copy_allocated`, `say` (a step-level message), `scratch` (per-run dict for `before_guard` →
+  `run`), and `summarise(summary, log_detail=None)` (the ✅/⚠️ line's text; default `"<name>
+  completed"`).
+- `StepIncomplete(Exception)`: `result`, `stopped: bool`, `message`. A stopped dock raises it with
+  `stopped=True` (result kept, not executed, no checkpoint, run cancelled); a preparation naming no
+  receptor raises it with `stopped=False` (result kept, run failed with the message). Pinned by A3
+  and A4.
+- The loop reports each Step from `interpret_step(name, result)` (moved from `_report_step`, EC5);
+  the RCSB-skip failure is built from `interpret_step("get_input_files", …).notes` minus the
+  `" -- not docked"` suffix, restricted to `failed_ligands` notes, so it reads as A5 pins.
+
+**Build order** (one commit each, `Stage: 15`).
+1. `check_services_list` and `ServicesListError`, pure (A10, A11's pure half, A12's pure half,
+   A13's pure half), with `Step`/`DEFAULT_STEPS` as placeholders whose work is the current inline
+   code's shape. Files: `step_table.py`, `tests/test_step_table.py`. Depends on: nothing.
+2. `ligand_inputs.py`: move the allocation helpers and derive `input_renames`; retire
+   `_copy_local_inputs` and `_skipped_ligand_lines`. Characterisation 15, 6b, 12b, 13 green.
+   Depends on: nothing.
+3. The loop and the five rows: `execute_workflow` rewritten over `self.steps`; the merge moved to
+   `merge_results`. Characterisation 15 green unchanged; A7–A9, A15, A16. Files: `orchestrator.py`,
+   `step_table.py`, `workflow_results.py`, `tests/test_step_table.py`. Depends on: 1, 2.
+4. EC3 in `execute_workflow`: `check_services_list(services, earlier_steps(job_dir), self.steps)`
+   before anything is made; the merge's NOTE replaced by the check (A11, A13a, A14). Depends on: 3.
+5. Types (EC6): fix the 18 mypy errors, `timeout: float`, mypy in pre-commit, CI `types` job
+   blocking, baseline 0. Files: as mypy names them, `pyproject.toml`, `.pre-commit-config.yaml`,
+   `.github/workflows/ci.yml`. Depends on: 3 (so the new code is typed once).
+6. Harness `real_workflow_runs` and its script under `tests/` (A19); `docs/architecture.md`
+   names `step_table` and `ligand_inputs`. Depends on: 3.
+
+**Risks.**
+- Characterisation pins oddities the loop must reproduce, not tidy: the pointer written before
+  the dock's Stop check; a failed protein preparation's result kept but not executed; Step 1's
+  status copied from the download (R5-22, left). `before_guard` and `StepIncomplete` carry them.
+- The `prepared/` folder is made today whenever either preparation Step is listed, even after a
+  Stop. The rows make it themselves, so a run stopped before Step 2 leaves no empty `prepared/`;
+  no check pins the folder, and nothing reads an empty one. Recorded as a difference, not hidden.
+- `tests/acceptance/6b/test_stage6b_throughout.py` caps broad `except` in `orchestrator.py` at 4;
+  the dock row's clean-up `except Exception: …; raise` moves to `step_table.py`, outside that check.
+- mypy's 18 errors may include ones outside the orchestrator (`common/`): all are in scope (EC6).
+
 ### Level check
 No A0 trigger: a restructuring inside M2.
 
@@ -142,6 +212,10 @@ EC3 is a new exception from an in-process call, not a file or wire change.
   tool-call fake
 - Port contract suite: not needed (Stage 13's suite applies)
 - Eval set: not needed
+
+## Working notes
+- 2026-12-16: approved with the batch; detailed design written. Current slice: 1
+  (`check_services_list`). Next action: unit tests for the rule in `tests/test_step_table.py`.
 
 ## Close report
 

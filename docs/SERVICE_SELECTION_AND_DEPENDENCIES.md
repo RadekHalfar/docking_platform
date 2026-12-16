@@ -427,7 +427,10 @@ These are **CRITICAL** and determine if docking can proceed:
 
 ### Orchestration
 - **File:** [orchestrator.py](../services/llm_orchestrator/orchestrator.py)
-- **Key:** `execute_workflow()` - Runs services in order
+- **Key:** `execute_workflow()` - Runs the listed Steps in table order, through one loop
+- **File:** [step_table.py](../services/llm_orchestrator/step_table.py)
+- **Key:** `DEFAULT_STEPS` - the five Steps' rows (name, the Steps whose results each consumes, its
+  work); `check_services_list()` - refuses a services list that would leave an earlier result stale
 - **Function:** `call_tool()` - Calls individual services through the injected `ToolServices` port
 
 ### Workflow definition

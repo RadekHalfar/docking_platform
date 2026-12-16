@@ -1,6 +1,6 @@
 # Stage 15 — D2: step-table Workflow runner
 
-Status: IN PROGRESS
+Status: CLOSED
 Batch: 15 16 17 → review R6
 Design approved 2026-12-16 (`/approve-stage 15 16 17`; the planning decisions in "Open defects and triggers" as proposed)
 
@@ -127,13 +127,15 @@ against the code as it then is (`/approve-stage` step 4).
   `execute_workflow`; `services_executed` ordered by the table, not `WORKFLOW_STEPS`) and
   `earlier_steps(job_dir) -> set[str]` (a missing, corrupt or unreadable file → empty; Stage 9's
   folder case included).
-- `orchestrator.py`: keeps `docking_timeout_seconds`, `_after_failed_dock_call`, `prepared_per_copy`,
-  `dock_summary`, `call_tool` (timeout `float`), `normalize_path`, `_copy_local_input`,
-  `_copy_allocated`, `_step_print`, `current_job_id`, `workflow_state`. `execute_workflow` becomes:
+- `orchestrator.py`: keeps `call_tool` (timeout `float`), `normalize_path`, `_copy_local_input`,
+  `_copy_allocated`, `_step_print`, `current_job_id`, `workflow_state`, and re-imports the helpers
+  the rows moved to `step_table.py` (`docking_timeout_seconds`, `prepared_per_copy`,
+  `dock_summary`) for the frozen tests that import them from it. `execute_workflow` becomes:
   check the list (EC3) → make the Job folder → begin the run record → the loop → the end line →
   `merge_results` → end the run record. The loop and the per-Step duties (Stop guard, reload,
-  header, report, job-log line, checkpoint, recording) are one private method `_run_steps`; the run
-  start and end lines one `_announce_end`.
+  header, report, job-log line, checkpoint, recording) are one private method `_run_steps`; the
+  run's end line `_announce_end`. (Updated at slice 3: the helpers had to move with the rows to
+  avoid an import cycle.)
 
 **Seams.**
 - `Step(name, run, upstream=frozenset(), title=None, before_guard=None)`: `title` is the header
@@ -244,11 +246,126 @@ EC3 is a new exception from an in-process call, not a file or wire change.
   `root/real_workflow_runs_input.json` and runs `tests/real_workflow_runs_job.py` in the stack's
   `script-runner`; the script's loop (`run_all`) is host-tested through the fake.
   `docs/architecture.md` names `step_table` and `ligand_inputs`.
-- All six slices built. Next action: /close-stage 15 (full host suite, the docker-tier spec
-  checks with a stage image tag, the real-data run A19, mutation testing on `step_table.py`).
+- All six slices built; closed 2026-12-16 (close report below). Next: Stage 16.
 
-## Close report
+## Close report (2026-12-16)
+
+**Delivered:** `execute_workflow` became a runner of a step table: `step_table.DEFAULT_STEPS` holds
+the five Steps as rows (name, the Steps whose results each consumes, its work), and one loop in
+`orchestrator.py` applies the Stop check, reload, header, report, job-log line, checkpoint and
+recording to every row, so a sixth row needs no other code. Before anything runs,
+`check_services_list` refuses a name the table does not hold and a list that would leave an earlier
+result stale (`ServicesListError`); the merge moved to `workflow_results.merge_results` and no
+longer relies on every caller using `compute_rerun_steps`. The ligand-allocation helpers and the
+renames moved to `ligand_inputs.py`; `_report_step`, `_skipped_ligand_lines` and
+`_copy_local_inputs` are gone. mypy is blocking (0 errors, a pre-commit hook, a failing CI job).
+`execute_workflow` is 87 lines (was 636), `orchestrator.py` 399 (was 1017).
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `6418 passed, 784 skipped, 184 deselected in 930.09s` (Stage 15's spec tests ran in it: the start tag exists).
+- Spec tests: host tier (characterisation 23, acceptance 64) green in the full run; docker and
+  integration (`DOCKING_IMAGE_TAG=s15 python3 -m pytest tests/acceptance/15 -m "docker or
+  integration"`) → `7 passed, 64 deselected in 283.99s` (mypy in a container: `Success: no issues
+  found`; `lint-imports`: 0 broken; the real-data example, 5 checks).
+- Image tiers on `s15` images: GUI 246 passed · chemistry 231 passed · receptor 108 passed · real
+  dock 2 passed.
+- Lint, types, architecture: pre-commit (gitleaks, ruff, import-linter, and from slice 5 the new
+  mypy hook) passed on every commit; mypy 2.4.1 with `requirements.txt` → 0 errors (baseline 0).
+
+**Spec files unchanged since approval:** `git diff --stat stage-15-start..HEAD -- tests/acceptance/15 tests/characterization/15 docs/stages/15/acceptance.md` → empty.
+
+**Rewires:** none (the moved helpers are re-imported in `orchestrator.py`, so the frozen imports
+still resolve).
+
+**Harness:** `tests/harness/__init__.py` (+23): `real_workflow_runs`; its script
+`tests/real_workflow_runs_job.py` (new, host-tested through the fake in
+`tests/test_real_workflow_runs_job.py`). No `harness-ok` line added (the file keeps its 5).
+
+**Build mode:** in this session; 6 slices in 5 commits (slice 4, the refusal in `execute_workflow`,
+landed with slice 3) · main-session compactions: not measured.
+
+**Mutation testing:** `tools/mutate.sh --tag s15 services/llm_orchestrator/step_table.py services/llm_orchestrator/ligand_inputs.py services/llm_orchestrator/workflow_results.py` (no time limit; a `_dependents` loop mutant ran into mutmut's timeout).
+- First run: 1003/1149 killed or timed out (87.3%); 146 survived. Triage in the code this stage
+  wrote: `earlier_steps` (8: the host tier never saw a Job with results refused, only the
+  acceptance tests, which mutmut leaves out), `merge_results` (13), `_dependents` (4),
+  `check_services_list` (2), `ServicesListError` (3), `StepContext.summarise` (1).
+- Killed by new tests (`86d6d84`): `tests/test_workflow_results.py` (`earlier_steps` on a missing,
+  corrupt, folder and malformed file; `merge_results`' job name, an earlier file without
+  `results`, an unfinished Step with no earlier result), `tests/test_step_table.py` (the exact
+  messages, an upstream name outside the table, `summarise`),
+  `tests/test_orchestrator_services_list.py` (the refusal through `execute_workflow` in the host
+  tier). Removed rather than tested: the defaults in `_dependents` and `merge_results` that no input
+  reaches. The results lock got one home, `results_lock_path`, which `ui/job_history.py` now uses.
+- Re-run on `step_table.py` and `workflow_results.py`: 946/1051 killed (90.0%), 105 survived.
+  Equivalent: 2 (`read_results(..., strict=None)` in `earlier_steps` and `merge_results`; `None` is
+  falsy like `False`). `ligand_inputs.input_renames`: 0 survivors.
+- Moved code (the five rows and the helpers moved verbatim from `orchestrator.py`; this stage did
+  not change their logic): 103 survivors, counts only: `dock` 45, `get_input_files` 26,
+  `visualize` 14, `prepare_protein` 6, `prepare_ligands` 4, `dock_summary` 4,
+  `docking_timeout_seconds` 3, `_after_failed_dock_call` 1; and in `ligand_inputs.py` 12
+  (`allocate_ligand_inputs` 7, `downloaded_per_copy` 4, `distinct_ligand_ids` 1). They are logger
+  text, NORMAL-only log lines and defaults for keys the Tool contracts always return, with a few
+  older logic lines (`docking_timeout_seconds`' `> 1`, the pose-conversion timeout, the
+  `allocate_ligand_inputs` key for a downloaded source). Recorded as a Known issues row for R6's
+  mutation pass.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| A run stopped before Step 2 no longer leaves an empty `prepared/` folder; at `VERBOSITY_NORMAL` the logger's per-Step "✅" line is the Step's summary (it was a wording per Step) | `services/llm_orchestrator/step_table.py` rows, `orchestrator.py` `_run_steps` | design review of the rewrite; no check pins either | leave: nothing reads an empty `prepared/`, and the logger lines are not user output | this report |
+| The new helper code (`_after_failed_dock_call`'s broad catch in the dock row) sits in `step_table.py`, outside Stage 6b's cap of broad `except` in `orchestrator.py` | `step_table.py` `dock` | acceptance.md's constraint list | leave; it logs nothing away (clean-up, then re-raise); R6 reviews it | this report |
+| R5-20, R5-22, R5-23 and R4-13 fired and were left as the design decided | plan Known issues / Future Work | design | rows updated with the new locations and triggers | plan rows R5-20, R5-22, R5-23, R4-13 |
+| The GUI acceptance row (6LU7, eight ligands, Redock in the live GUI) was not run by the agent: the live stack is the owner's, its `latest` images predate Stage 12b and its `.env` has no `MCP_SHARED_SECRET` | live stack | `.scratch/stage16-planning/issues/03`, plan "Next step" | owner check after rebuilding `latest` | `.scratch/stage16-planning/issues/03` |
+
+**3. Docs updated:** `docs/LLM_ORCHESTRATION.md` (the merge, and the refusal before a run),
+`docs/SERVICE_SELECTION_AND_DEPENDENCIES.md` (orchestration files), `docs/architecture.md` (M2's
+step table), `docs/DOCKER_DEPLOYMENT.md` (types blocking), `CLAUDE.md` (mypy blocking),
+`docs/plan.md` (rows R5-8, R5-20, R5-22, R5-23, R5-26, R4-13). Pre-existing drift fixed:
+`LLM_ORCHESTRATION.md` said `services_executed` is "every step that now has a result" (it is the
+steps executed now plus the earlier ones not asked for). GLOSSARY: **Step table**.
+
+**4. Acceptance run sheet:** every row of `acceptance.md` is executable except the GUI part of
+"Real-data run (performed by the owner)".
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| Real-data run, pytest part | both pytest runs pass (7 checks) | 7 passed (`s15` images) |
+| Real-data run, GUI part | in the GUI, the redock plan lists exactly the dock and visualization Steps, the Redock completes, the Results tab shows the eight ligands with the Redock's affinities (they need not match the first run's), and Load of the Job from the Sessions tab shows it completed | not run: needs the live stack (see 2). A19 ran the same two runs through the real adapter in a throwaway stack |
+
+Executable acceptance tests: host tier in the full run above; docker tier `7 passed` · acceptance files unchanged since approval: yes.
+
+**5. Real-data example:** `DOCKING_IMAGE_TAG=s15 python3 -m pytest tests/acceptance/15/test_stage15_real_data.py -m "docker or integration"` (6LU7, eight RCSB ligands, Vina exhaustiveness 1; then a Redock after a ~1 Å box move); the script's log and the returned results:
+```
+workflow 1 completed []
+workflow 2 completed []
+completed ['get_input_files', 'prepare_ligands', 'prepare_protein', 'dock', 'visualize'] dock run 8bd6ad65b758 docked 8 ligands 8
+completed ['get_input_files', 'prepare_ligands', 'prepare_protein', 'dock', 'visualize'] dock run 5ffad7a31a71 docked 8 ligands 8
+```
+Every JSON file of the Job folder validated against `job-folder`.
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-15-start..HEAD"` → 7 commits scanned, no leaks found; the diff grep matched only `key` variables and `dict.fromkeys`. `.gitignore` covers `.env` and `.env.*`; `.mypy_cache` carries its own `.gitignore`.
+
+**7. Commits in this stage:**
+```
+86d6d84 test(orchestrator): kill the step table's and merge's mutation survivors
+10de2e3 test(harness): several Workflow runs on one Job in a throwaway stack
+2e93f74 build(types): mypy is blocking
+52954be refactor(orchestrator): run the Workflow from a step table
+adff5fe refactor(orchestrator): ligand inputs beside their allocation
+0bdfc82 feat(orchestrator): services-list rule of the step table
+5f45fb7 docs(15): detailed design
+ce20a8a docs(issues): record three issues found planning the batch
+```
+plus this close commit.
+
+Status: CLOSED (a stage of batch 15 16 17 → R6)
 
 ## Acceptance findings
 
 ## Delivered
+Stage 15 replaced the 636-line `execute_workflow` with a step table (`step_table.DEFAULT_STEPS`)
+run by one loop that owns the Stop check, reload, report, checkpoint and recording; refused a
+services list that would leave an earlier result stale before anything runs
+(`ServicesListError`); moved the ligand-allocation helpers to `ligand_inputs.py` and retired
+`_report_step`, `_skipped_ligand_lines` and `_copy_local_inputs`; and made mypy blocking with 0
+errors. Closed 2026-12-16 (batch 15 16 17; acceptance at review R6).

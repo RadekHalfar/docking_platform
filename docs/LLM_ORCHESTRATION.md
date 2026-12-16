@@ -860,12 +860,23 @@ actually finished before cancellation, exactly as a partial run's would.
 `execute_workflow()` **merges** into any
 `workflow_results.json` already on disk for that `job_dir` instead of
 overwriting it: `results` dicts are merged per-step (the new call's step
-results win on a repeat), `services_executed` is recomputed from every step
-that now has a result, and an existing non-empty `job_name` survives a call
-that didn't supply one. This means a session that runs `get_input_files`,
-then later reruns only `dock` after a parameter change, still has both
-steps' results on disk — a fresh `job_dir` with nothing to merge with
-simply gets the new call's results.
+results win on a repeat), `services_executed` lists the steps this call
+executed plus the earlier ones it was not asked to run, and an existing
+non-empty `job_name` survives a call that didn't supply one. This means a
+session that runs every step, then later redocks (`dock` and `visualize`)
+after a box change, still has its inputs and preparations on disk next to
+the new dock — a fresh `job_dir` with nothing to merge with simply gets the
+new call's results.
+
+Before anything runs, `execute_workflow()` checks the services list against
+the step table (`step_table.check_services_list`) and raises
+`ServicesListError` for a name the table does not hold, or for a list that
+reruns a step but leaves out a later one that consumes its result and has
+an earlier result in the job (`dock` alone over a job with a `visualize`
+result, for example): merged, that later result would describe inputs that
+are gone. Rerunning `get_input_files` is exempt, because a re-download keeps
+the files of the input kind that did not change. Every list
+`rerun_planner.compute_rerun_steps` returns passes.
 
 **job.log** is a plain-text, append-only narration of a
 session's whole timeline in one file — the one place a multi-redock session

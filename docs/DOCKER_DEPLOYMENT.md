@@ -710,7 +710,7 @@ run, since the commit a tag points at has already been tested on its branch):
 - **`real-docking`**: builds the base and `ligand-preparer` images and runs
   [`tests/test_real_docking.py`](#real-docking-tests) there.
 
-`.github/workflows/ci.yml` runs the architecture contracts, lint, types (reporting),
+`.github/workflows/ci.yml` runs the architecture contracts, lint, types (blocking),
 the lint ratchet, the contract checker, the CI guard and the secrets scan. No job
 starts a stack, so the `docker` tier (the live-service tests in a throwaway stack)
 runs only locally. It triggers on the same branch pushes and pull requests as

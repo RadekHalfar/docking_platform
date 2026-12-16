@@ -142,6 +142,11 @@ ligands, prepare protein, dock, visualize.
 One stage of the **Workflow**, carried out by one **Tool**. A Step runs only after the Steps
 it depends on.
 
+**Step table**:
+The **Workflow**'s **Steps** as rows (name, the Steps whose results it consumes, its work), run
+in order by one loop that applies the Stop check, the reload and the checkpoint to every row.
+A services list that would leave an earlier result of a later Step stale is refused against it.
+
 **Step outcome**:
 What a **Step**'s result means for the user: its status as the **Tool** reported it, plus one
 note per problem the result names (a refused **Ligand**, a **Fallback** reason, a ligand that did

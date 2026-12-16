@@ -5,3 +5,10 @@ main_branches=main master
 independent_dirs=tests/acceptance tests/characterization tests/contract evals
 # Paths that can be committed without an open work item (design and docs); extended regex:
 design_paths=^(docs/|\.playbook/|GLOSSARY\.md$|CLAUDE\.md$|AGENTS\.md$|CODING_STANDARDS\.md$|README\.md$|CHANGELOG\.md$)
+
+# Mutation testing (rule P-3a.7, .playbook/mutation_run.py): packages where a missed bug costs
+# most, space-separated path prefixes, mutated first at close and the only files mutated at
+# reviews; the time limit of one run in seconds; the source root mutmut mutates. Defaults:
+# mutation_targets=
+# mutation_budget_seconds=900
+# mutation_src=src

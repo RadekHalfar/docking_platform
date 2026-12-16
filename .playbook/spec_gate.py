@@ -21,6 +21,7 @@ and the reviewer judges each reason. PLAYBOOK_RUN_ALL_SPECS does not turn the li
 
 This file belongs to the playbook template; change it there, not per project.
 """
+
 import ast
 import os
 import subprocess
@@ -73,7 +74,9 @@ def _harness_findings(path, rel):
         _, marked, reason = line.partition("# harness-ok:")
         if marked and reason.strip():
             return
-        found.append(f"{rel}:{node.lineno}: {what}" + (" (harness-ok needs a reason)" if marked else ""))
+        found.append(
+            f"{rel}:{node.lineno}: {what}" + (" (harness-ok needs a reason)" if marked else "")
+        )
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Assert):
@@ -94,11 +97,16 @@ def _harness_findings(path, rel):
             flag(node, _PATCHERS[node.id])
         elif isinstance(node, ast.arg) and node.arg in _PATCHERS:
             flag(node, _PATCHERS[node.arg])
-        elif isinstance(node, ast.Attribute) and node.attr == "patch" and \
-                isinstance(node.value, ast.Name) and node.value.id == "mock":
-            flag(node, "mock.patch")
-        elif isinstance(node, ast.ImportFrom) and (node.module or "").endswith("mock") and \
-                any(a.name == "patch" for a in node.names):
+        elif (
+            isinstance(node, ast.Attribute)
+            and node.attr == "patch"
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "mock"
+        ) or (
+            isinstance(node, ast.ImportFrom)
+            and (node.module or "").endswith("mock")
+            and any(a.name == "patch" for a in node.names)
+        ):
             flag(node, "mock.patch")
     return sorted(set(found), key=lambda f: (f.split(":")[0], int(f.split(":")[1])))
 
@@ -116,12 +124,15 @@ def _lint_harness():
             "playbook harness lint: the spec-test harness holds construction and fixtures only "
             "(rule P-1.10): no assertions, no branching, no patching. Move the logic into the code "
             "or into the test, or keep a line with a trailing '# harness-ok: <reason>' (listed in "
-            "the close report):\n  " + "\n  ".join(found))
+            "the close report):\n  " + "\n  ".join(found)
+        )
 
 
 def _git(*args):
     try:
-        done = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True)
+        done = subprocess.run(
+            ["git", "-C", str(ROOT), *args], check=False, capture_output=True, text=True
+        )
     except OSError:
         return None
     return done.stdout.strip() if done.returncode == 0 else None
@@ -140,9 +151,11 @@ def _started_stages():
         )
     tags = _git("tag", "-l", "stage-*-start")
     if tags is None:
-        raise pytest.UsageError("playbook spec gate: `git tag` failed, so it cannot tell which stages "
-                                "have started. Set PLAYBOOK_RUN_ALL_SPECS=1 to run every spec test.")
-    return {t[len("stage-"):-len("-start")] for t in tags.split()}
+        raise pytest.UsageError(
+            "playbook spec gate: `git tag` failed, so it cannot tell which stages "
+            "have started. Set PLAYBOOK_RUN_ALL_SPECS=1 to run every spec test."
+        )
+    return {t[len("stage-") : -len("-start")] for t in tags.split()}
 
 
 def _built_stages():
@@ -178,12 +191,18 @@ def pytest_collection_modifyitems(config, items):
     if untagged:
         raise pytest.UsageError(
             "playbook spec gate: stage tags missing: commits carry `Stage: "
-            + "`, `Stage: ".join(untagged) + "` but there is no "
-            + ", ".join(f"stage-{s}-start" for s in untagged) + " tag, so those stages' spec tests "
+            + "`, `Stage: ".join(untagged)
+            + "` but there is no "
+            + ", ".join(f"stage-{s}-start" for s in untagged)
+            + " tag, so those stages' spec tests "
             "would be skipped silently. Fetch the tags (git fetch --tags; in CI, actions/checkout "
-            "with fetch-depth: 0), or set PLAYBOOK_RUN_ALL_SPECS=1.")
+            "with fetch-depth: 0), or set PLAYBOOK_RUN_ALL_SPECS=1."
+        )
     for item, stage in gated:
         if stage not in started:
-            item.add_marker(pytest.mark.skip(
-                reason=f"stage {stage} has not started (no stage-{stage}-start tag); "
-                       "PLAYBOOK_RUN_ALL_SPECS=1 runs it"))
+            item.add_marker(
+                pytest.mark.skip(
+                    reason=f"stage {stage} has not started (no stage-{stage}-start tag); "
+                    "PLAYBOOK_RUN_ALL_SPECS=1 runs it"
+                )
+            )

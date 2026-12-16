@@ -1,0 +1,15 @@
+# download_structures with `formats` given as a list raises AttributeError
+
+Status: open (needs triage)
+Severity: low
+Found in: `/plan-stage 15 16 17`, Stage 16's acceptance-author, 2026-12-16.
+
+## Evidence
+`download_structures` with `formats` as a list (not an object) fails with
+`'list' object has no attribute 'get'`, answered as -32000. The envelope checks argument names, not
+types (`common/mcp_base.py` `validate_arguments`). After Stage 16's EC7 the caller will see the
+generic internal-error message instead of that text.
+
+## Recommendation
+Check `formats`' type in the handler and refuse it with a `ValueError` (-32000 with a message), or
+add type checks to the envelope's -32602 rule.

@@ -1,6 +1,7 @@
 # Stage 6b — B1b: orchestrator inputs, config bounds and tolerant readers
 
 Status: DONE (2026-12-05)
+Acceptance amended 2026-12-16: the three `_copy_local_inputs` characterisation checks are dropped (Stage 15 retires it) and the `waitress.serve` stand-ins accept further keyword arguments, for Stage 17's body limit (`/amend-acceptance 1 6 6b 12b 13`)
 
 Kind: **defect** · Module: M2 · Closes: R0-22, R0-53, R0-55, R0-60, R0-63, R0-65, R0-67
 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`)

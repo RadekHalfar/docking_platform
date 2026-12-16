@@ -62,7 +62,7 @@ def _start_service(monkeypatch, tmp_path, served: list) -> None:
     for name, value in harness.service_env().items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr("sys.argv", ["server.py", "--cache-dir", str(tmp_path / "cache")])
-    monkeypatch.setattr("waitress.serve", lambda app, host, port, threads: served.append(threads))
+    monkeypatch.setattr("waitress.serve", lambda app, host, port, threads, **kwargs: served.append(threads))
     main()
 
 
@@ -175,7 +175,7 @@ def test_a_valid_environment_sizes_the_server_from_its_settings(clean_env, tmp_p
 
     environ = {"MCP_SERVER_THREADS": "3", "MCP_HEALTH_RESERVE_THREADS": "2", "MAX_JOB_RUNTIME_SECONDS": "90"}
     calls: list = []
-    clean_env.setattr("waitress.serve", lambda app, host, port, threads: calls.append(threads))
+    clean_env.setattr("waitress.serve", lambda app, host, port, threads, **kwargs: calls.append(threads))
 
     settings = load_server_settings(environ)
     server = harness.probe_server([], tool_runtime_seconds=settings.tool_runtime_seconds,

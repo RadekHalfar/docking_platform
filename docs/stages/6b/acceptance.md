@@ -13,8 +13,17 @@ the checks survive Stage 13 with only the harness changed (see "Harness needed")
 bad or valid `MAX_JOB_RUNTIME_SECONDS` stays checked through `load_server_settings` and a
 service's startup.
 
+Amended 2026-12-16 (`/amend-acceptance 1 6 6b 12b 13`, owner) so the checks hold both before and
+after Stages 15-17: the three characterisation checks of `_copy_local_inputs` are removed, because
+Stage 15 retires that method (its EC5); the `_copy_local_input` (singular) checks stay. The
+characterisation waitress pin's stand-in `waitress.serve` accepts further keyword arguments
+(`**kwargs`), because Stage 17 passes `max_request_body_size` (its EC3); it still asserts
+`("127.0.0.1", 9999, 12)`. The two stand-ins in `test_stage6b_config.py` (in `_start_service` and
+in `test_a_valid_environment_sizes_the_server_from_its_settings`, A14 and A18) accept `**kwargs`
+the same way; their assertions (`[5]`, `[5, 5]`) are unchanged. Nothing else changed.
+
 Spec-test folders: `tests/acceptance/6b/` (203 host checks, one of which runs only on Linux, and
-3 GUI-tier checks) and `tests/characterization/6b/` (56 checks over input copying, `common.config`,
+3 GUI-tier checks) and `tests/characterization/6b/` (53 checks over input copying, `common.config`,
 `job_comparator`, `ui/job_history`, `ui/settings.load_settings` and the four status producers;
 all pass on today's code, on Windows and in the UI image on Linux). No port contract suite (no new
 port) and no eval set (no prompt, ranking or agent behaviour changes).
@@ -137,7 +146,7 @@ The GUI file belongs in the CI `gui-tier` job's file list and in the GUI-tier co
 | A47 | EC14 — the import contract holds | Manual: `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/w:ro" -w /w python:3.12-slim sh -c "pip install -q import-linter==2.15 && lint-imports --no-cache"` | every contract "KEPT", exit 0 |
 | A48 | EC15 — no new `except Exception`; the `docking_box.json` catch gone | `tests/acceptance/6b/test_stage6b_throughout.py::test_no_new_broad_catch_in_a_file_this_stage_changes` (×21) | each changed file at or below today's count; `interactive_session.py`, `batch_status.py`, `step_outcome.py` at 0 |
 | A49 | EC15 — each narrowed catch logs what it swallows | A34, A35 (the two catches the design names); any other catch narrowed during the build: Manual review at close (`git diff stage-6b-start..HEAD` for `except` lines) | each narrowed handler logs at WARNING or above |
-| A50 | EC16 — characterisation stays green | `python3 -m pytest tests/characterization/6b -p no:cacheprovider` (56) | all pass |
+| A50 | EC16 — characterisation stays green | `python3 -m pytest tests/characterization/6b -p no:cacheprovider` (53) | all pass |
 | A51 | EC16 nlp import by hand (design) — `nlp_orchestrator.py` imports `outcome_notes` from `services.llm_orchestrator.step_outcome` only | Manual: `grep -n "step_outcome\|skipped_ligand_notes" nlp_orchestrator.py` | one import from `services.llm_orchestrator.step_outcome`; no `skipped_ligand_notes` |
 
 ## Harness needed
@@ -163,7 +172,7 @@ constructor or subclass, no port class, no `get_max_tool_runtime_seconds`,
     order, at the point the old `call_mcp_tool` was called, and its return value is the Tool's
     result (the checks split Step messages by the `on_message` count at each call); the harness
     sends no `on_message` line of its own at `VERBOSITY_LOW`.
-  - in characterisation (`_copy_local_input(s)`, `normalize_path`), with `root = <tmp_path>/out`
+  - in characterisation (`_copy_local_input`, `normalize_path`), with `root = <tmp_path>/out`
     (created first) and `harness.fake_tools()`, which is never called.
 - `harness.fake_tools(handlers=None, *, healthy=True)`: with no handlers (characterisation;
   never called).
@@ -199,7 +208,9 @@ characterisation pins that set `MAX_JOB_RUNTIME_SECONDS` in the environment now 
 `load_server_settings` and build the probe server from the result. The health pin compares the
 reply with the server's own name instead of the test's former `"svc"`. The waitress pin sets
 `server.port = 9999` as it already set `server.host`, so its expected `("127.0.0.1", 9999, 12)`
-is unchanged.
+is unchanged. Its stand-in `waitress.serve` takes `app, host, port, threads` and any further keyword
+arguments (2026-12-16), so a `run()` that also passes a request-body limit still records
+`(host, port, threads)`.
 
 ## Real-data run (performed by the owner)
 
@@ -270,3 +281,8 @@ Expected:
   (A49).
 - **`lint-imports` itself** runs only in a container (A47); the host checks read `.importlinter`
   and the results tab's imports.
+- **Copying several local inputs in one call** (2026-12-16): the characterisation no longer pins
+  `_copy_local_inputs` (retired by Stage 15). One destination for a file listed twice stays
+  checked (A5, A8); content and order through a Workflow are checked only where stems clash
+  (A3, A7b), and kept basenames without a clash only for one ligand and one protein (A2). The
+  order of several clash-free local ligands and an empty list of local files are not pinned.

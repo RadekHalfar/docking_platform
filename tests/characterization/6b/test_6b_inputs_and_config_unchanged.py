@@ -36,7 +36,7 @@ def _write(path: Path, text: str) -> Path:
 
 
 # ---------------------------------------------------------------------------
-# _copy_local_input(s), no clash
+# _copy_local_input, no clash
 # ---------------------------------------------------------------------------
 
 def test_copy_local_input_copies_under_the_same_basename_and_returns_the_normalized_path(tmp_path):
@@ -59,40 +59,6 @@ def test_copy_local_input_of_a_missing_file_raises_runtime_error(tmp_path):
 
     with pytest.raises(RuntimeError, match="Local input file not found"):
         orchestrator._copy_local_input(str(tmp_path / "nope.sdf"), dest)
-
-
-def test_copy_local_inputs_without_a_clash_keeps_order_names_and_content(tmp_path):
-    orchestrator = _orchestrator(tmp_path)
-    sources = [_write(tmp_path / "a" / "ATP.sdf", "A\n"), _write(tmp_path / "b" / "HEM.mol2", "B\n"),
-               _write(tmp_path / "c" / "NAD.pdb", "C\n")]
-    dest = tmp_path / "dest"
-    dest.mkdir()
-
-    returned = orchestrator._copy_local_inputs([str(s) for s in sources], dest)
-
-    assert [Path(p).name for p in returned] == ["ATP.sdf", "HEM.mol2", "NAD.pdb"]
-    assert returned == [orchestrator.normalize_path(str(dest / s.name)) for s in sources]
-    assert [(dest / s.name).read_text(encoding="utf-8") for s in sources] == ["A\n", "B\n", "C\n"]
-
-
-def test_copy_local_inputs_of_one_file_listed_twice_copies_it_to_one_destination(tmp_path):
-    orchestrator = _orchestrator(tmp_path)
-    source = _write(tmp_path / "a" / "ATP.sdf", "A\n")
-    dest = tmp_path / "dest"
-    dest.mkdir()
-
-    returned = orchestrator._copy_local_inputs([str(source), str(source)], dest)
-
-    assert len(returned) == 2 and returned[0] == returned[1]
-    assert sorted(p.name for p in dest.iterdir()) == ["ATP.sdf"]
-
-
-def test_copy_local_inputs_of_nothing_returns_nothing(tmp_path):
-    orchestrator = _orchestrator(tmp_path)
-    dest = tmp_path / "dest"
-    dest.mkdir()
-
-    assert orchestrator._copy_local_inputs([], dest) == []
 
 
 # ---------------------------------------------------------------------------
@@ -178,7 +144,9 @@ def test_a_valid_runtime_bounds_each_tool_call():
 
 def test_the_server_with_default_settings_serves_with_twelve_waitress_threads(monkeypatch):
     calls = []
-    monkeypatch.setattr("waitress.serve", lambda app, host, port, threads: calls.append((host, port, threads)))
+    # Further keyword arguments (such as a request-body cap) are accepted and not pinned here.
+    monkeypatch.setattr("waitress.serve",
+                        lambda app, host, port, threads, **kwargs: calls.append((host, port, threads)))
 
     server = _server({})
     server.host = "127.0.0.1"

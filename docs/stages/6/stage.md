@@ -2,6 +2,7 @@
 
 Status: DONE (2026-12-04)
 Acceptance amended 2026-12-16: the docking-box tool call puts every path in one work folder, for Stage 17's path confinement (`/amend-acceptance 1 6 6b 12b 13`)
+Acceptance re-frozen 2026-12-16 (`/approve-stage 1 6 6b 12b 13`)
 
 Design approved 2026-12-04 (owner, no changes requested). Accepted 2026-12-04 (owner).
 Acceptance amended 2026-12-05: the Sessions listing check (A38) accepts a corrupt results file listed among the failed, marked `damaged`, as Stage 6b's EC7 requires (owner decision during Stage 6b's build).

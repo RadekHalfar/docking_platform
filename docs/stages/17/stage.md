@@ -156,6 +156,43 @@ X1 did. R5-19 (the codes' two homes) does not fire: no code changes.
   **leave**. Its trigger (name resolution on in the Workflow) has not fired; EC5 changes no name for
   an alphanumeric id.
 
+### Detailed design (written at start, 2026-12-16)
+
+#### Build order
+| # | Slice | Files | Depends on | Checks |
+|---|---|---|---|---|
+| 1 | The rule: `PathRefused`, `confine` (absolute; `os.path.realpath` of path and roots; inside a first-level folder of a root, by path parts not string prefix; one work folder per call; a string, a list of strings, or `name[].field` over a list of objects; a missing argument or field is skipped, anything not a string refused) | `common/path_confinement.py` (new) | — | A1 |
+| 2 | The envelope: `MCPTool.path_arguments`; `ServerSettings.path_roots` and `MCP_PATH_ROOTS` (`os.pathsep`); `_handle_tool_call` confines after `validate_arguments` and answers `PathRefused` as -32602 `Invalid params: …`; the harness gives `tool_server`/`stubbed_tool_server` `path_roots=(root.parent,)` | `common/mcp_base.py`, `common/config.py`, `tests/harness/__init__.py` | 1 | A2, A3, A6, A7 |
+| 3 | The services declare their path arguments; `download_structures.save_dir` and `prepare_ligands.output_dir` become required (their relative defaults go) | the four `services/*/server.py` (or where each registers its Tools) | 2 | A4, A5, A26 |
+| 4 | Body limit: `ServerSettings.max_request_body_bytes`, `MCP_MAX_REQUEST_BODY_BYTES` (bounded like the other numbers), `run()` passes `max_request_body_size` | `common/config.py`, `common/mcp_base.py` | — | A8 (A9 at the docker tier) |
+| 5 | `from_container_path` → `Path | None` (container root by `posixpath.normpath`, local root by `os.path.normpath`); the viewer keeps to `<output base>/<job_id>`; every caller handles `None` | `common/path_utils.py`, `ui/core/results_view.py`, `ui/core/box_picker.py`, `ui_nice/box_picker_panel.py`, `nlp_orchestrator.py` | — | A10–A12 |
+| 6 | Names: `sanitize_filename` percent-encodes outside `[A-Za-z0-9._-]` and refuses NUL, `""`, `.`, `..`; `validate_pdb_id` by an ASCII pattern; component ids of 1–5 ASCII alphanumerics; the stand-in world gains `A1I98` and `taxol` | `common/utils.py`, `services/rcsb_downloader/__init__.py`, `tests/service_stubs.py` | — | A13–A15 |
+| 7 | Ligand folder: `scan_ligand_folder(..., *, roots, max_files)` with `LigandFolderError`; `load_ligand_folder_roots`; `WorkflowOrchestrator(ligand_folder_roots, max_ligand_files)` reaching the Step through the Workflow context; the CLI adds its working directory | `common/file_utils.py`, `common/config.py`, `services/llm_orchestrator/step_table.py` and the orchestrator, `nlp_orchestrator.py` | — | A16–A18 |
+| 8 | Markdown: the sinks (chat summary, uploads, Sessions lines and `failed_session_detail`, the form summary, the Results tab's failed line) go through `escape_markdown` / `plain_text`; `test_stage17_gui.py` joins the GUI tier (CI and CLAUDE.md) | `ui/core/chat.py`, `ui/core/uploads.py`, `ui/core/sessions.py`, `ui/core/form.py`, the Results tab, `.github/workflows/tests.yml`, `CLAUDE.md` | — | A19, A20 |
+| 9 | Scripts: the two examples write under one work folder in `/app/demo_output`, the benchmark inside the source Job's folder | `benchmark_docking.py`, `example_complete_workflow.py`, `example_prepare_ligand.py` | 3 | A24 |
+| 10 | Docs and contracts: `docs/security.md` (rule, limits, closed rows), the four Tool contracts and `mcp-envelope.md` (Security, changelog 1.x), relative defaults out of the docs and schemas, `GLOSSARY.md` (work folder, path root), `.env.example`, compose | docs, `contracts/`, `tests/fixtures/contracts/` | 1–9 | A21–A23 |
+| 11 | Close: stage images, the docker tier, redocking validation, mutation | — | 1–10 | A9, A25, A27 |
+
+#### Seams
+- `common.path_confinement.confine`: the rule, as a pure function over arguments, names and roots
+  (unit tests in `tests/test_path_confinement.py`).
+- `MCPServer` through Flask's test client (`harness.probe_server`, `stubbed_tool_server`).
+- `common.config.load_server_settings` / `load_ligand_folder_roots` over a given environment.
+- `from_container_path` and `ui.core.results_view` over temp folders.
+- `common.utils` names; `scan_ligand_folder`; the orchestrator on fake Tools (`harness.orchestrator`).
+- GUI sinks through `tests/nicegui_harness.py` (GUI tier).
+
+#### Risks
+- Earlier stages' service tests that send paths outside their `root`: the harness default makes
+  `root` the work folder; a test whose paths span folders shows up in the full suite and is
+  either a frozen spec test (listed under "Conflicts", all resolved) or my own unit test to move.
+- Windows: container paths (`/app/…`) are not absolute there; the rule runs in Linux containers,
+  and the host tests use real temp paths. `os.path.realpath` on Windows resolves junctions and
+  links alike.
+- Percent-encoded names change file names for non-alphanumeric ligand ids (the 12b assembly id
+  was amended to `ATP-1`); co-dock and the GUI's name matching (`interactive_session`,
+  `ligand_inputs`) call `sanitize_filename` on both sides, so they stay consistent.
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/17/`
 - Characterisation: needed — `tests/characterization/17/` over `path_utils`, `utils`,

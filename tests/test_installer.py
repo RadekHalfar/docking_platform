@@ -419,6 +419,59 @@ def test_an_env_file_that_already_exists_keeps_its_own_permissions(tmp_path):
     assert "LLM_PROVIDER=none" in env_file.read_text(encoding="utf-8")
 
 
+class TestSharedEnvFileWarning:
+    """An existing .env keeps its owner's mode, so the installer says when other users can read it."""
+
+    def _env(self, tmp_path, mode):
+        env_file = tmp_path / ".env"
+        env_file.write_text("MCP_SHARED_SECRET=x\n", encoding="utf-8")
+        env_file.chmod(mode)
+        return env_file
+
+    @pytest.mark.skipif(os.name != "posix", reason="mode bits are POSIX")
+    @pytest.mark.parametrize("mode", [0o644, 0o640, 0o604, 0o620, 0o602])
+    def test_a_group_or_world_bit_is_reported(self, tmp_path, mode):
+        self._env(tmp_path, mode)
+        assert install.env_file_readable_by_others(tmp_path) is True
+
+    @pytest.mark.skipif(os.name != "posix", reason="mode bits are POSIX")
+    @pytest.mark.parametrize("mode", [0o600, 0o400, 0o700])
+    def test_an_owner_only_file_is_not(self, tmp_path, mode):
+        self._env(tmp_path, mode)
+        assert install.env_file_readable_by_others(tmp_path) is False
+
+    def test_a_missing_file_is_not(self, tmp_path):
+        assert install.env_file_readable_by_others(tmp_path, posix=True) is False
+
+    def test_off_posix_nothing_is_reported(self, tmp_path):
+        (tmp_path / ".env").write_text("x\n", encoding="utf-8")
+        assert install.env_file_readable_by_others(tmp_path, posix=False) is False
+
+    def test_main_prints_the_warning_after_the_secret_step(self, tmp_path, monkeypatch, capsys):
+        compose = tmp_path / "docker-compose.yml"
+        compose.write_text("services: {}\n", encoding="utf-8")
+        monkeypatch.setattr(install, "env_file_readable_by_others", lambda install_dir: True)
+        monkeypatch.setattr(install, "docker_problem", lambda os_name: "stop here")
+        assert install.main(["--compose-file", str(compose)]) == 1
+        out = capsys.readouterr().out
+        assert f"  Warning: {install.ENV_SHARED_MESSAGE}\n" in out
+        assert out.index("Warning:") < out.index("[1/5]")
+
+    def test_main_is_silent_when_the_file_is_private(self, tmp_path, monkeypatch, capsys):
+        compose = tmp_path / "docker-compose.yml"
+        compose.write_text("services: {}\n", encoding="utf-8")
+        monkeypatch.setattr(install, "env_file_readable_by_others", lambda install_dir: False)
+        monkeypatch.setattr(install, "docker_problem", lambda os_name: "stop here")
+        install.main(["--compose-file", str(compose)])
+        assert "Warning:" not in capsys.readouterr().out
+
+    def test_the_message_says_how_to_fix_it(self):
+        assert install.ENV_SHARED_MESSAGE == (
+            ".env is readable by other users on this machine, and it holds the shared secret. "
+            "Make it private: chmod 600 .env"
+        )
+
+
 SETTINGS = ".docking_platform_settings.json"
 
 

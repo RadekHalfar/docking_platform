@@ -318,7 +318,8 @@ docker compose down -v  # Removes volumes too
 
 ### Environment Variables
 
-Create a `.env` file in the project root (`cp .env.example .env`). Compose
+Create a `.env` file in the project root, readable by you only (`install -m 600 .env.example .env`;
+the installer warns when an existing `.env` is readable by other users). Compose
 substitutes these into `docker-compose.yml`:
 
 ```bash

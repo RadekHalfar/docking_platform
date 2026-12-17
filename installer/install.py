@@ -370,6 +370,25 @@ def ensure_env_secret(install_dir: Path) -> bool:
     return True
 
 
+ENV_SHARED_MESSAGE = (
+    ".env is readable by other users on this machine, and it holds the shared secret. "
+    "Make it private: chmod 600 .env"
+)
+
+
+def env_file_readable_by_others(install_dir: Path, *, posix: bool = os.name == "posix") -> bool:
+    """True when ``<install_dir>/.env`` has a group or world permission bit. An existing file keeps
+    its owner's mode (``ensure_env_secret``), so the installer says so instead of changing it. Only
+    POSIX mode bits are read; a missing file is not reported."""
+    if not posix:
+        return False
+    try:
+        mode = (Path(install_dir) / ".env").stat().st_mode
+    except OSError:
+        return False
+    return bool(mode & 0o077)
+
+
 SETTINGS_NAME = ".docking_platform_settings.json"
 
 
@@ -430,6 +449,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if ensure_env_secret(install_dir):
         print(f"  Wrote a new {SECRET_VARIABLE} into {install_dir / '.env'}.")
+    if env_file_readable_by_others(install_dir):
+        print(f"  Warning: {ENV_SHARED_MESSAGE}")
     move_settings_file(install_dir)
 
     os_name = detect_os()

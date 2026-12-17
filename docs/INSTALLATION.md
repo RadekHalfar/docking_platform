@@ -340,8 +340,8 @@ pip install --require-hashes -r requirements.txt
 Create a `.env` file in the project root:
 
 ```bash
-# Copy example file
-cp .env.example .env
+# Copy the example file, readable by you only (it will hold the shared secret)
+install -m 600 .env.example .env    # Windows: Copy-Item .env.example .env
 
 # Edit as needed
 nano .env  # or your preferred editor

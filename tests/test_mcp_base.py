@@ -601,3 +601,16 @@ def test_a_path_table_naming_registered_tools_and_parameters_passes(tmp_path):
 def test_a_path_table_naming_an_unknown_tool_or_parameter_stops_the_service(tmp_path, table, named):
     with pytest.raises(ValueError, match=f"TOOL_PATH_ARGUMENTS.*{re.escape(named)}"):
         _table_server(tmp_path, table).check_path_arguments()
+
+
+def test_a_path_refusal_echoes_the_callers_request_id(tmp_path):
+    reply = _post_call(_path_server(tmp_path, []), name="write", arguments={"save_dir": "/elsewhere/x"})
+
+    assert reply["error"]["code"] == -32602
+    assert reply["id"] == _call(name="write", arguments={})["id"]
+
+
+def test_a_tool_registered_without_path_arguments_takes_them_from_the_services_table(tmp_path):
+    server = _table_server(tmp_path, {"write": ("save_dir",)})
+
+    assert server.tools["write"].path_arguments == ("save_dir",)

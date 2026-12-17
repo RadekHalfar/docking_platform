@@ -31,9 +31,8 @@ def scan_ligand_folder(
 
     Matches files whose suffix is in LIGAND_EXTENSIONS (case-insensitive). The folder must
     resolve (symbolic links followed, ``..`` collapsed) inside one of *roots*, and so must each
-    file found; more than *max_files* ligand files is refused, the walk stopping at the first
-    file past the cap. Both refusals are a :class:`LigandFolderError` naming the folder, raised
-    before anything is read or copied.
+    file found; more than *max_files* ligand files is refused. Both refusals are a
+    :class:`LigandFolderError` naming the folder, raised before anything is read or copied.
     """
     resolved_roots = [Path(os.path.realpath(root)) for root in roots]
     if not _inside(Path(os.path.realpath(folder_path)), resolved_roots):
@@ -47,18 +46,18 @@ def scan_ligand_folder(
         raise ValueError(f"Not a directory: {folder_path}")
 
     pattern = "**/*" if recursive else "*"
-    found: List[Path] = []
-    for path in root.glob(pattern):
-        if not (path.is_file() and path.suffix.lower() in LIGAND_EXTENSIONS):
-            continue
+    found = [
+        p for p in root.glob(pattern)
+        if p.is_file() and p.suffix.lower() in LIGAND_EXTENSIONS
+    ]
+    for path in found:
         if not _inside(Path(os.path.realpath(path)), resolved_roots):
             raise LigandFolderError(
                 f"Ligand folder {folder_path} holds {path}, which links outside the allowed roots"
             )
-        found.append(path)
-        if len(found) > max_files:
-            raise LigandFolderError(
-                f"Ligand folder {folder_path} holds at least {len(found)} ligand files, more "
-                f"than the cap of {max_files}"
-            )
+    if len(found) > max_files:
+        raise LigandFolderError(
+            f"Ligand folder {folder_path} holds {len(found)} ligand files, more than the cap of "
+            f"{max_files}"
+        )
     return sorted(str(p) for p in found)

@@ -70,7 +70,8 @@ OS (Windows 10/11, macOS, or Linux).
 **Building a standalone binary:** if you'd rather double-click an `.exe` than
 run a Python script, freeze it with PyInstaller via `installer/build.sh` (or
 the `Build Installer` GitHub Actions workflow, which builds it for Windows,
-Mac, and Linux). This produces `dist/docking-platform-installer[.exe]`. Copy
+Mac, and Linux, and uploads each as a workflow artifact). `installer/build.sh`
+leaves the binary at `installer/dist/docking-platform-installer[.exe]`. Copy
 it into the repo root (or always pass `--compose-file`) before running it —
 double-clicking it from an arbitrary folder with no `docker-compose.yml`
 nearby will fail with a clear "not found, run this from inside a clone"

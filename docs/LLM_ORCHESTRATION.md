@@ -692,8 +692,10 @@ The LLM can identify these workflow stages:
 - `energy_range` - Max energy difference from the best pose, kcal/mol (default: 100.0)
 - `parallel` / `max_workers` - Dock several ligands at once (default: off / 1)
 
-**Visualization:**
-- `formats` - Which pose formats to generate for the GUI's 3Dmol.js viewer/downloads: any of `sdf`, `pdb`, `mol2` (default: all three; PDBQT is always available natively)
+**Download:**
+- `formats` - The file formats the RCSB download asks for, as a dict: `protein` (default `pdb`) and `ligand` (default `sdf`). The download reads it, so changing it re-runs every Step.
+
+**Visualization:** the `visualize` Step converts the docked poses into all three of `sdf`, `pdb` and `mol2` for the GUI's 3Dmol.js viewer and downloads (PDBQT is the docked poses' own format); no parameter chooses them.
 
 ---
 

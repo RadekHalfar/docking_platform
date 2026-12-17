@@ -288,9 +288,9 @@ if ($failCount -eq 0) {
     Write-Host ""
     Write-Host "Next steps:" -ForegroundColor Cyan
     Write-Host "  1. View images: docker images | grep mcp" -ForegroundColor White
-    Write-Host "  2. Start services: docker-compose up -d" -ForegroundColor White
-    Write-Host "  3. Check status: docker-compose ps" -ForegroundColor White
-    Write-Host "  4. View logs: docker-compose logs -f" -ForegroundColor White
+    Write-Host "  2. Start services: docker compose up -d" -ForegroundColor White
+    Write-Host "  3. Check status: docker compose ps" -ForegroundColor White
+    Write-Host "  4. View logs: docker compose logs -f" -ForegroundColor White
 } else {
     Write-Host "Build failed. Check errors above." -ForegroundColor Red
     exit 1

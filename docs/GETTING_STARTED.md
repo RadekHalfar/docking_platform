@@ -431,7 +431,7 @@ To free space, delete old runs from the **Sessions** tab, or delete their
 
 *(With git: `git pull` in the project folder, then Steps 4 and 5.)*
 
-Check `CHANGELOG.md` for what changed.
+Check [docs/archive/CHANGELOG.md](archive/CHANGELOG.md) for what changed.
 
 ---
 

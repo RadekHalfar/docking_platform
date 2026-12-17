@@ -159,7 +159,13 @@ change is a help string.
   `installer/build.sh` installs PyInstaller from `requirements/installer.txt`, the binary still at
   `installer/dist/`; the 3Dmol licence files under `ui/components/mol_viewer/vendor/`. Baseline:
   17 of 27 spec checks fail, none from a moved interface.
-- Current slice: 1 (literals and links).
+- Slice 1 done: `docker compose` everywhere a command is shown; the last `CHANGELOG.md` link;
+  the `formats` bullet (checked: `workflow_definition.py` defaults `{"protein": "pdb", "ligand":
+  "sdf"}`, visualize sends `convert_docked_poses` no formats, so the service writes all three);
+  `installer/dist/` (`build.sh`'s `--distpath`; CI keeps PyInstaller's default on its runner);
+  `docs/agents/triage-labels.md` with the eight values in use (open, ready-for-human, claimed,
+  fixed, partly fixed, resolved, superseded, closed).
+- Current slice: 2 (environment variables and CLI options).
 
 ## Close report
 

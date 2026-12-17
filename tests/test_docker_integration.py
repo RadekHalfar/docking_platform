@@ -102,7 +102,7 @@ def wait_for_services():
         time.sleep(2)
 
     if not all_healthy:
-        pytest.skip("Services not healthy after 60s - ensure docker-compose is running")
+        pytest.skip("Services not healthy after 60s - ensure the compose stack is running")
 
     return True
 

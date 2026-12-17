@@ -180,9 +180,9 @@ if [ $fail_count -eq 0 ]; then
     echo ""
     echo -e "${CYAN}Next steps:${NC}"
     echo "  1. View images: docker images | grep mcp"
-    echo "  2. Start services: docker-compose up -d"
-    echo "  3. Check status: docker-compose ps"
-    echo "  4. View logs: docker-compose logs -f"
+    echo "  2. Start services: docker compose up -d"
+    echo "  3. Check status: docker compose ps"
+    echo "  4. View logs: docker compose logs -f"
     exit 0
 else
     echo -e "${RED}❌ Build failed. Check errors above.${NC}"

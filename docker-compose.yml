@@ -5,11 +5,11 @@
 # (./docker_build.sh --tag <tag>) never replace the ones a running stack uses.
 #
 # Usage:
-#   docker-compose up -d          # Start all services in background
-#   docker-compose ps             # Check service status
-#   docker-compose logs -f        # View logs
-#   docker-compose down           # Stop all services
-#   docker-compose restart        # Restart services
+#   docker compose up -d          # Start all services in background
+#   docker compose ps             # Check service status
+#   docker compose logs -f        # View logs
+#   docker compose down           # Stop all services
+#   docker compose restart        # Restart services
 
 # Base service configuration template
 x-service-common: &service-common

@@ -200,7 +200,9 @@ Drift since the design commit (all absorbed, none breaks a spec check):
   there) and again after an install (a fresh Linux install leaves the user outside the docker
   group). The three `main` unit tests in `tests/test_installer.py` now stub `docker_problem`, which
   would otherwise start a real `docker info` on the host.
-- Current slice: 3 (`docker_build.sh`). Next action: base first for `--service ui`.
+- Slice 3 done: `docker_build.sh` orders base first and once, as the `.ps1` does; `set -e` is gone,
+  so every path that built something prints the summary.
+- Current slice: 4 (`docker_build.ps1`). Next action: `Build-DockerImage` output to `Out-Host`.
 
 ## Close report
 

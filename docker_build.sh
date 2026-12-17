@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Build all Docker images for MCP Docking System
 # Linux/macOS version of docker_build.ps1
-
-set -e
+#
+# No `set -e`: every build's result is counted, and the summary is printed on every path that
+# built something, before the exit (0 when every build succeeded, 1 otherwise).
 
 # Colors for output
 RED='\033[0;31m'
@@ -57,6 +58,22 @@ done
 if [ ${#SERVICES[@]} -eq 0 ]; then
     SERVICES=("base" "rcsb-downloader" "ligand-preparer" "protein-preparer" "moldina-runner" "ui")
 fi
+
+# Every service builds FROM mcp-docking-base:<tag>, so the base is built first, once, whenever a
+# service is built (named or not); the rest keep their order, each once.
+ordered=()
+for service in "${SERVICES[@]}"; do
+    if [ "$service" != "base" ]; then
+        ordered=("base")
+    fi
+done
+for service in "${SERVICES[@]}"; do
+    case " ${ordered[*]} " in
+        *" $service "*) ;;
+        *) ordered+=("$service") ;;
+    esac
+done
+SERVICES=("${ordered[@]}")
 
 echo -e "${GREEN}Building services: ${SERVICES[*]}${NC}"
 echo ""

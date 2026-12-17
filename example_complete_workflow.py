@@ -66,6 +66,13 @@ def require_success(step, result):
     raise WorkflowFailed(f"{step}: status {status!r}" + (f" ({errors})" if errors else ""))
 
 
+def convert_poses(call, url, pose_results, output_dir, secret):
+    """Step 5: convert the docked poses into viewer formats (what the CLI's visualize step does);
+    WorkflowFailed when the conversion fails, like every other step."""
+    result = call(url, "convert_docked_poses", {"pose_results": pose_results, "output_dir": output_dir}, secret)
+    return require_success("convert docked poses", result)
+
+
 def main():
     """Run complete docking workflow"""
     
@@ -238,26 +245,12 @@ def main():
     if pose_results:
         print(f"\n📊 Converting {len(pose_results)} docked pose file(s)...")
 
-        try:
-            conversion = call_mcp_tool(
-                LIGAND_PREP_URL,
-                "convert_docked_poses",
-                {
-                    "pose_results": pose_results,
-                    "output_dir": viz_dir,
-                },
-                secret,
-            )
-
-            print(f"\n✅ Converted {len(conversion['converted'])} ligand(s):")
-            for entry in conversion["converted"]:
-                print(f"   {entry['ligand_id']}: {entry.get('sdf_path', 'no SDF written')}")
-            for error in conversion["errors"]:
-                print(f"   ⚠️  {error['ligand_id']}: {error['error']}")
-
-        except Exception as e:
-            print(f"\n⚠️  Pose conversion failed: {e}")
-            print(f"   Continuing with workflow...")
+        conversion = convert_poses(call_mcp_tool, LIGAND_PREP_URL, pose_results, viz_dir, secret)
+        print(f"\n✅ Converted {len(conversion['converted'])} ligand(s):")
+        for entry in conversion["converted"]:
+            print(f"   {entry['ligand_id']}: {entry.get('sdf_path', 'no SDF written')}")
+        for error in conversion["errors"]:
+            print(f"   ⚠️  {error['ligand_id']}: {error['error']}")
     else:
         print(f"\n⚠️  No valid docked poses to convert")
 

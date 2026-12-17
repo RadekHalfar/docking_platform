@@ -73,3 +73,27 @@ def test_run_says_why_it_failed(raised, printed, monkeypatch, capsys):
     workflow.run()
 
     assert capsys.readouterr().out == printed
+
+
+def test_convert_poses_sends_the_poses_and_returns_a_usable_result():
+    calls = []
+
+    def call(url, tool, arguments, secret):
+        calls.append((url, tool, arguments, secret))
+        return {"status": "partial", "converted": [], "errors": []}
+
+    result = workflow.convert_poses(call, "http://lp", [{"ligand_id": "ATP"}], "/app/x/visualization", "s")
+
+    assert result["status"] == "partial"
+    assert calls == [("http://lp", "convert_docked_poses",
+                      {"pose_results": [{"ligand_id": "ATP"}], "output_dir": "/app/x/visualization"}, "s")]
+
+
+def test_a_failed_conversion_stops_the_workflow():
+    def call(url, tool, arguments, secret):
+        return {"status": "failed", "errors": [{"ligand_id": "ATP", "error": "no poses"}]}
+
+    with pytest.raises(workflow.WorkflowFailed) as caught:
+        workflow.convert_poses(call, "http://lp", [], "/out", "s")
+
+    assert str(caught.value) == "convert docked poses: status 'failed' ({'ligand_id': 'ATP', 'error': 'no poses'})"

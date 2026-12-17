@@ -211,3 +211,16 @@ def test_no_throwaway_service_inherits_an_llm_provider_or_key_from_the_env_file(
         for name, svc in services.items()
     }
     assert {name: found for name, found in leaks.items() if found} == {}
+
+
+def test_a_containers_output_is_read_as_utf8_whatever_the_hosts_code_page():
+    """A one-off container's output (an example script's emoji) is UTF-8; on Windows `text=True`
+    alone decodes it with the ANSI code page and loses it."""
+    seen = {}
+
+    def capture(argv, **kwargs):
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+    harness.ThrowawayStack(project=PROJECT, runner=capture).run("script-runner", "python", "-V")
+    assert (seen.get("encoding"), seen.get("errors")) == ("utf-8", "replace")

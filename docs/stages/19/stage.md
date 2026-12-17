@@ -213,8 +213,13 @@ Drift since the design commit (all absorbed, none breaks a spec check):
   `load_tool_service_settings`, checks each result with `require_success` (ok or partial goes on),
   and `run()` turns every failure into exit 1; `main()` stays callable for Stage 17's check.
   `example_prepare_ligand.py` reads `MCP_*_URL` over `common.config`'s defaults.
-- Current slice: 6 (stack wiring and docker tier). Next action: `compose.harness.yml`'s
-  `script-runner` mounts `demo_output`; build `s19 --test`.
+- Slice 6 done: the harness `script-runner` mounts `harness-demo` at `/workspace/demo_output`. In a
+  named volume the example's work folder, made by root in `script-runner`, was 755 and the
+  services (appuser) could not write in it: the example now makes it with
+  `ensure_shared_directory`. `ThrowawayStack._compose` decodes output as UTF-8 (on Windows it used
+  cp1250 and lost the example's output to a `UnicodeDecodeError` in the reader thread). Docker tier
+  at `s19` (`./docker_build.sh --tag s19 --test`, 12/12 built): 3 passed.
+- Next action: /close-stage 19.
 
 ## Close report
 

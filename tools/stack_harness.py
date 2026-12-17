@@ -82,7 +82,9 @@ class ThrowawayStack:
         argv += list(args)
         self.commands.append(argv)
         env = {**os.environ, "DOCKING_IMAGE_TAG": self.tag, "MCP_SHARED_SECRET": self.secret}
-        result = self._runner(argv, cwd=str(REPO), env=env, capture_output=True, text=True, timeout=timeout)
+        # UTF-8 whatever the host's code page: containers print UTF-8 (Windows would read it as ANSI).
+        result = self._runner(argv, cwd=str(REPO), env=env, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout)
         if check and result.returncode != 0:
             raise RuntimeError(f"`{' '.join(args)}` failed for {self.project}: {result.stderr or result.stdout}")
         return result

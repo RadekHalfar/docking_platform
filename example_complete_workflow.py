@@ -31,6 +31,7 @@ import requests
 from common.config import load_tool_service_settings
 from common.mcp_client import call_mcp_tool as _call_mcp_tool
 from common.path_utils import from_container_path, normalize_path_for_docker
+from common.utils import ensure_shared_directory
 
 # The services keep each call inside one work folder under their path roots (docs/security.md):
 # this example writes everything into one folder of demo_output/, which the services see at
@@ -85,8 +86,8 @@ def main():
     PROTEIN_PREP_URL = settings.urls["protein_preparer"]
     MOLDINA_URL = settings.urls["moldina_runner"]
     
-    # Create output directory
-    os.makedirs(OUTPUT_BASE, exist_ok=True)
+    # Create the work folder, writable by the services too (they run as another user)
+    ensure_shared_directory(OUTPUT_BASE)
     
     # Step 1: Download structures from RCSB
     print("\n" + "=" * 80)

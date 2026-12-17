@@ -63,9 +63,11 @@ services:
 
   script-runner:
     container_name: !reset null
+    # demo_output: the services' /app/demo_output, where the example scripts work.
     volumes: !override
       - ./:/workspace:ro
       - harness-cache:/workspace/cache
+      - harness-demo:/workspace/demo_output
       - harness-output:/workspace/orchestrator_output
     environment:
       LLM_PROVIDER: none

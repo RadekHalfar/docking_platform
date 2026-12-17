@@ -84,11 +84,11 @@ service (`docker-compose.yml`, `deploy.resources`).
 | Finding | Severity | Surface | Closed by |
 |---|---|---|---|
 | SEC-04 | medium | The Linux installer writes its Docker install script to a fixed `/tmp` path, re-opens it and runs it with sudo; no hash pin | Stage 19 |
-| SEC-11 | low | Base images and `ollama/ollama:latest` not pinned by digest; actions pinned by tag with no `permissions:`; 3Dmol without version or checksum (Python requirements are hashed locks since Stage 1) | Stage 18 |
 
 ## Closed
 | Finding | Severity | Surface | Closed by |
 |---|---|---|---|
+| SEC-11 | low | Base images and `ollama/ollama:latest` not pinned by digest; actions pinned by tag with no `permissions:`; 3Dmol without version or checksum | Stage 18: `python:3.12-slim` and `ollama/ollama:0.40.23` by digest, every action by SHA, `permissions: contents: read` in every workflow (`8efad8c`); 3Dmol.js 2.5.5 recorded with its sha256 and licence (`cd68640`) |
 | SEC-01 | medium | The GUI loaded the stored LLM API key into the Settings field for every browser client | Stage 16: the key stays on the server, the dialog shows "configured" and can replace or forget it, and a notice says the settings are shared (`8ea06f4`, `1764480`) |
 | SEC-03 | medium | No Host-header check, so a web page could reach the 127.0.0.1 ports by DNS rebinding | Stage 16: the four services (`96461d7`) and the GUI (`1764480`) refuse a foreign `Host` |
 | SEC-07 | low | The UI container mounted the whole repository (including `.env`), and the remembered key in `cache/` was mounted into all four tool services | Stage 16: the GUI mounts its code and `ui_settings/` only (`5010e1f`) |

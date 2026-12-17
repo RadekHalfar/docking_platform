@@ -1,6 +1,6 @@
 # Stage 18 — F3: supply chain and image slimming
 
-Status: IN PROGRESS
+Status: CLOSED
 Batch: 18 19 19b → review R7
 Design approved 2026-12-17 (`/approve-stage 18 19 19b`; no owner notes: each fork in "Forks (owner, at approval)" as recommended)
 
@@ -255,10 +255,83 @@ Drift since the design commit: none in the build inputs. The Stage 2/3 amendment
   by design. Stage 1's `test_pip_freeze_is_a_subset_of_base_plus_the_image_lock` (6 cases) reads
   the fixed `:stage1` images against today's locks: a frozen-check conflict acceptance.md did not
   list; filed `.scratch/stage18-findings/issues/01`, needs `/amend-acceptance 1` (owner, at the stop).
-- Current slice: 7 (verify). Next action: real-data run in a clean worktree, close report.
+- Slice 7 done: real-data run and close (see Close report). Stage CLOSED 2026-12-17.
 
 ## Close report
+Closed 2026-12-17.
+
+
+**Delivered:** Every build input is pinned (base and ollama images by digest, actions by SHA with
+read-only permissions, PyInstaller from a hashed lock), and the runtime images carry only what they
+run: no pytest, no compiler, no git. Tests run in `mcp-<image>-test` images built from one overlay.
+`tools/image_inputs.py` names each image's inputs for attribution, the copied files stay at LF on
+any checkout, and the vendored 3Dmol.js is identified (2.5.5) with its hash and licence. Runtime
+images are 0.9–1.4 GB smaller each.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `5 failed, 7310 passed, 240 skipped, 232 deselected in 1075.15s` (the 5 are A17's close-report rows, which this report satisfies; re-run below) · spec tests: host `python3 -m pytest tests/acceptance/18` (see 4), docker `DOCKING_IMAGE_TAG=s18 … -m docker` → `45 passed, 87 deselected` · lint / types / architecture: `pre-commit run --all-files` all Passed (ruff, mypy, import-linter); `lint-imports` in a container → `Contracts: 8 kept, 0 broken`; ratchet `ruff_baseline: 106 -> 106`; `check_contracts.py` all valid · spec files unchanged since approval (`git diff stage-18-start..HEAD -- tests/acceptance/18 docs/stages/18/acceptance.md` empty)
+**Rewires:** none · **Harness:** `git diff --stat stage-18-start..HEAD -- tests/harness` → `tests/harness/images.py` (new, 62 lines) · `harness-ok` lines: none
+**Build mode:** in this session · main-session compactions: not measured
+**Mutation testing:** `tools/mutate.sh --tag s18 tools/image_inputs.py` (the stage's one changed source module; `tests/harness/images.py` is harness) → first run 109/133 killed (82%); 17 survivors showed unreachable code, removed in `2ec1418`, and 5 tests added → 108/115 killed (93.9%) · not covered: none · triage: 7 survivors, all equivalent: `parent = ""` vs `None` (both falsy); `read_text(encoding=None | "UTF-8")` (same codec in the runner's UTF-8 locale); `main`'s description text (2); `--root`'s `type=Path` (2: `image_inputs` wraps `root` in `Path`) · elsewhere: none
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| Stage 1's `test_pip_freeze_is_a_subset_of_base_plus_the_image_lock` (6 cases) reads the fixed `:stage1` images against today's locks; fails since pytest left the locks | `tests/acceptance/1/test_stage1_images_and_locks.py:198` | `DOCKING_IMAGE_TAG=s18 pytest tests/acceptance/1 -m docker` → 6 failed | `/amend-acceptance 1` (owner): compare with the locks at `stage-1-done`, or check `DOCKING_IMAGE_TAG` | `.scratch/stage18-findings/issues/01` |
+| Stage 3's own-layer growth check fails for rcsb-downloader (+9 053 B, service code since Stage 2) and ui (its layer now installs pygments/packaging the base no longer has) | `tests/acceptance/3/test_stage3_images.py` | same run, `-m docker` over `tests/acceptance/3` | leave: R1-35, left by this stage's design | Future Work R1-35 |
+| A23 reads `requirements/test.txt` pins without environment markers; worked around by pinning `colorama` on every platform | `tests/acceptance/18/stage18_support.py:153` | first docker run at `s18`: 6 failed | amend at the next `/amend-acceptance 18`, or R7's spec axis | `.scratch/stage18-findings/issues/02` |
+| `docker_build.ps1`'s `Build-DockerImage` returns docker's stdout with its boolean, so a failed build may count as built (unverified) | `docker_build.ps1` (`Build-DockerImage`) | reading the code while adding `-Test` | fix in Stage 19 (owns the script's failure counting) | `.scratch/stage18-findings/issues/03` |
+| A9 (installer workflow on three OSes) and A25 (the four CI image jobs) need CI on a pushed commit | `.github/workflows/` | not run: nothing is pushed before `/accept-stage` | run at the batch's acceptance push; locally: the Windows leg built and `--dry-run` passed, and all four tiers passed in the `s18` test images | this report (run sheet) |
+
+Closed by this stage: SEC-11 (`docs/security.md`), R1-31 (Future Work row removed; `8898bad`),
+`.scratch/image-reproducibility/issues/01` (`02314dd`), R0-93 (`8efad8c`), R1-32 and R1-34 (`8898bad`, `5ab0cc3`).
+
+**3. Docs updated:** `CLAUDE.md` (tier commands, images, mutation), `README.md`, `docs/DOCKER_DEPLOYMENT.md` (hierarchy, test images, `image_inputs`), `docs/install.md`, `docs/GUI_GUIDE.md` (3Dmol record), `Moldina/README.md`, `docs/security.md` · pre-existing drift fixed: `docs/PROTEIN_PREPARATION.md` (claimed Open Babel code in the receptor path; there is none) · GLOSSARY: **Test image**
+
+**4. Acceptance run sheet:**
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A1–A8, A10, A18–A22, A24, A26, A27, A29, A31–A38 (host) | as each row states | `python3 -m pytest tests/acceptance/18 -p no:cacheprovider` → all pass (82 host checks; A17 after this report) |
+| A9 | All three legs (ubuntu, windows, macos) green: the hashed lock installs on each platform and the `--dry-run` step passes | Not run in CI yet (needs a push). Windows leg reproduced locally: `pip install --require-hashes -r requirements/installer.txt` → PyInstaller 6.22.3; built binary `--dry-run` printed its three `[DRY RUN]` lines, exit 0 |
+| A11–A16, A23, A28, A30, A13 (docker) | as each row states | `DOCKING_IMAGE_TAG=s18 python3 -m pytest tests/acceptance/18 -m docker` → `45 passed` (throwaway stack with `ui`: all five `healthy`; mutate.sh on the test base exit 0) |
+| A17 | The stage file's `## Close report` names `s17` and, on a line naming each runtime image, two sizes | see 5 below |
+| A25 | `gui-tier`, `chemistry`, `receptor-chemistry`, `real-docking` all green on the stage's last commit, none skipped | Not run in CI yet (needs a push). Locally in the `s18` test images: GUI 289 passed, chemistry 233 passed, receptor 108 passed (all `--fail-on-skip`), real dock 2 passed |
+| A39, A40 | as A1–A6; host tier passes with the suite guards active | pass (host run above) |
+
+Executable acceptance tests: host and docker as above · acceptance files unchanged since approval: yes
+
+**5. Real-data example:** in a clean `git worktree` of `0393a30`: `./docker_build.sh --tag s18` →
+`Successful: 6, Failed: 0`; `--test` → `Successful: 12, Failed: 0`; every `COPY`/`RUN` step (27/27)
+was a cache hit on the main tree's build, i.e. the clean checkout's inputs are byte-identical.
+`tools/stack_harness.py up --tag s18` → `dockingtest-5158e1cb`; `health` → ligand-preparer,
+moldina-runner, protein-preparer, rcsb-downloader `healthy`; `down` exit 0.
+`DOCKING_IMAGE_TAG=s18 python3 -m pytest tests/validation -m validation` → `15 passed in 132.17s`
+(1HSG and the other two complexes within their gates). Chemistry tier and real dock in the
+`-test` images: see 4. Sizes against `:s17` (bytes, `docker image inspect`):
+
+| Image | s17 | s18 |
+|---|---|---|
+| mcp-docking-base | 1 484 482 091 | 154 616 379 |
+| mcp-rcsb-downloader | 1 484 511 269 | 154 644 994 |
+| mcp-ligand-preparer | 1 946 218 421 | 621 041 242 |
+| mcp-protein-preparer | 1 948 208 756 | 574 753 602 |
+| mcp-moldina-runner | 1 503 520 030 | 158 402 104 |
+| mcp-docking-ui | 1 759 058 933 | 438 680 962 |
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-18-start..HEAD"` → no leaks found; the diff grep (`key|token|secret|…`) matches only the `secrets` job's name and the word `keyword` in `tools/image_inputs.py`, no values · `.gitignore` covers `.env`
+
+**7. Commits in this stage:** see `git log --oneline stage-18-start..HEAD` (listed in the batch's review).
+Status: CLOSED (a stage of a batch)
 
 ## Acceptance findings
 
 ## Delivered
+Pinned every build input: `python:3.12-slim` and `ollama/ollama:0.40.23` by digest, every action
+by SHA with `permissions: contents: read`, PyInstaller 6.22.3 from `requirements/installer.txt`.
+Moved pytest and its plugins into `requirements/test.txt` and the `-test` images
+(`docker/test.Dockerfile`, `docker_build.sh --test`, `docker_build.ps1 -Test`), used by CI's image
+jobs, CLAUDE.md, `script-runner` and `tools/mutate.sh`. Took compilers, build tools and git out
+of every runtime image (the preparers gained the four X/expat libraries their wheels link), moved
+Open Babel to the ligand preparer only, added `tools/image_inputs.py` for image attribution, kept
+copied files at LF, and recorded the vendored 3Dmol.js 2.5.5. Runtime images shrank by 0.9–1.4 GB.

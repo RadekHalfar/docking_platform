@@ -1,7 +1,6 @@
 # Image contents depend on who checked the repo out: no eol policy on the paths images copy
 
-Status: ready-for-human (owner: take it as a small fix after `/accept-stage 3`, or fold it into a
-stage that touches the images)
+Status: resolved (Stage 18, `02314dd`)
 Found in: Stage 3 build, 2026-12-03, while diagnosing why EC12's four image baselines failed by
 exactly 161 bytes (see `docs/stages/3/stage.md`, the 2026-12-03 acceptance amendment)
 Severity: medium — the shipped images are not byte-reproducible across clones, and the working tree
@@ -111,3 +110,7 @@ Stage 3:**
   `common/`), already corrected by the stage's second acceptance amendment. This issue is the latent
   problem that diagnosis uncovered, and it is not blocking Stage 3: the own-layer check added by
   that amendment holds the stage's image budget without depending on line endings.
+- 2026-12-17 (Stage 18): `.gitattributes` keeps `common/`, `services/` and `requirements/` at
+  `text eol=lf`; the CRLF working-tree copies were re-checked out. A clean worktree's build hit
+  the cache on every `COPY` step of the main tree's build (byte-identical inputs). Checked by
+  `tests/acceptance/18` (A36, A37).

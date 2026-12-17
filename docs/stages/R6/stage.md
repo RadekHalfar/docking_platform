@@ -1,6 +1,6 @@
 # Stage R6 - Review: Stages 15-17 (Tier 2)
 
-Status: IN PROGRESS
+Status: AWAITING ACCEPTANCE
 
 Tier: 2 - Covers: Stages 15, 16, 17 - Target range: R5's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.
@@ -48,8 +48,53 @@ Planned with the batch (2026-12-16); the method is section 4, plus:
 ## Spec tests
 None: a review stage has no acceptance folder.
 
-## Close report
+## Close report (2026-12-17)
+
+**Delivered:** R6 reviewed Stages 15, 16 and 17 over `3fe7082..ac495a7` in full mode, with fixes
+through `26b1a5b`. Six passes ran: stage-reviewer, code-review's Spec and Standards axes, the
+architecture pass (R5-25's candidates), a whole-repo security pass, docs-auditor, and the mechanical
+runs. They produced 32 findings: 4 high, 7 medium and 21 low. Sixteen were fixed here, two of them
+in part (R6-3, R6-8); thirteen are deferred or accepted, each with its one home; three are left for
+the owner. The report is [R6-2026-12-17.md](../../reviews/R6-2026-12-17.md).
+
+**1. Full suite and checks** (the review report's "Mechanical runs" has the detail):
+- Host tier at `4f42212`: 7211 passed, 157 skipped, 184 deselected. The one failure was this
+  review's own assertion-free test, fixed in `26b1a5b`, after which the guard passed.
+- GUI tier: 289 passed. Chemistry tier on `r6`: 233 passed.
+- Docker tier on images rebuilt as `r6`: 30 passed. This includes the real Workflow plus a Redock.
+- pre-commit (ruff, gitleaks, import-linter, blocking mypy), contracts, CI guard: all passed.
+- Ratchet: ruff 106 → 106; import-linter ignores 3 → 3.
+- Spec files of the covered stages: unchanged since approval except the recorded 6b amendment
+  (`1b53060`, re-frozen `07cd5be`). No rewires.
+- Mutation over the plan's R6 targets:
+  - `step_table`, `orchestrator`, `mcp_base`, `llm_settings`: 1687/1989 killed (84.8%).
+  - `ligand_inputs`: 80/86 killed (93.0%) before its two new kills.
+  - Stage 17's four files: 870/914 at its close.
+  - Triaged in the report; the runner survivors left are in `.scratch/r6-findings/issues/04`.
+
+**2. Unfixed:** defects in `.scratch/r6-findings/issues/01`–`08`. Improvements are Future Work
+rows R6-A1, A2, A3, A4, A6, R6-5, R6-9, R6-D9 and R6-S. `.scratch/stage17-findings/issues/01`
+stays open, with an R6 comment.
+
+**3. Docs sweep:** the docs audit's fifteen items: thirteen fixed in `e52d57e` and `ce879ba`, D8
+is an owner decision, and D9 is Future Work. The plan's Future Work, stage table and Next step
+are updated.
+
+**4. Run sheet:** none (a review has no acceptance rows).
+
+**5. Real-data example:** none (review stage). The real Workflow plus Redock ran in a throwaway
+stack on `r6`.
+
+**6. Secrets:** `gitleaks detect --log-opts="stage-R6-start..HEAD"`: no leaks. `.gitignore` still
+covers `.env` and `ui_settings/`.
+
+**7. Planned ahead:** Stages 18, 19 and 19b, as batch `18 19 19b → review R7`. Their contracts
+and spec tests are committed, AWAITING APPROVAL.
 
 ## Acceptance findings
 
 ## Delivered
+R6 reviewed Stages 15–17 and fixed sixteen of its 32 findings in the review. Fixes: the API key going to a
+destination it was not entered for, exception text reaching markdown, NUL and null path arguments, the allowed-hosts
+semantics, a startup check of each service's path table, the RCSB id strip, thirteen docs items, and the
+mutation-triage tests. The rest has its one home, and the next batch (18 19 19b → R7) was planned with its spec tests.

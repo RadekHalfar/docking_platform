@@ -9,7 +9,7 @@ from typing import Any, Mapping, Optional
 
 from services.llm_orchestrator import NO_LLM_PROVIDER, is_llm_configured
 from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
-from ui.settings import DEFAULT_ENDPOINT, build_llm_client, save_settings
+from ui.settings import DEFAULT_ENDPOINT, build_llm_client, chosen_url, environment_key_allowed, save_settings
 
 PROVIDER_LABELS = {
     NO_LLM_PROVIDER: "None (forms only)",
@@ -63,8 +63,10 @@ def settings_from_form(
     """The settings the form's fields describe, stripped.
 
     The API key field starts empty, because the browser never receives a stored key: an empty
-    (or blank) field keeps *current*'s key, a typed one replaces it, and *forget_api_key* drops
-    it either way and stops remembering one.
+    (or blank) field keeps *current*'s key while the key's destination stays the same (the
+    provider, and the URL it is sent to, :func:`ui.settings.chosen_url`), a typed one replaces it,
+    and *forget_api_key* drops it either way and stops remembering one. So the form cannot send a
+    stored key to a URL it names.
 
     A hidden field's value is dropped instead of silently carried into the
     new client (or the settings file):
@@ -75,28 +77,38 @@ def settings_from_form(
       so for the others no key is kept or remembered.
     """
     takes_key = provider in API_KEY_PROVIDERS
-    key = api_key.strip()
-    if forget_api_key:
-        key = ""
-    elif not key and current is not None:
-        key = current.get("api_key") or ""
-    return {
+    settings = {
         "provider": provider,
         "model": model.strip(),
         "endpoint": endpoint.strip(),
-        "api_key": key if takes_key else "",
+        "api_key": "",
         "base_url": base_url.strip() if provider == "openai_compatible" else "",
         "remember_api_key": bool(remember_api_key) and takes_key and not forget_api_key,
     }
+    key = api_key.strip()
+    if forget_api_key:
+        key = ""
+    elif not key and current is not None and _same_destination(settings, current):
+        key = current.get("api_key") or ""
+    settings["api_key"] = key if takes_key else ""
+    return settings
+
+
+def _same_destination(settings: Mapping[str, Any], current: Mapping[str, Any]) -> bool:
+    """Whether a key for *current* would go to the same place under *settings*."""
+    return settings.get("provider") == current.get("provider") and chosen_url(settings) == chosen_url(current)
 
 
 def with_environment_key(settings: Mapping[str, Any], environ: Optional[Mapping[str, str]] = None) -> dict:
     """A copy of *settings* whose empty key is ``LLM_API_KEY``'s, for a provider that takes a key:
     what loading the settings file gives (``ui.settings.load_settings``), so a forgotten key falls
-    back to the environment's."""
+    back to the environment's. Not for a URL the settings chose that the environment does not
+    name (:func:`ui.settings.environment_key_allowed`)."""
+    env = os.environ if environ is None else environ
     filled = dict(settings)
-    if settings.get("provider") in API_KEY_PROVIDERS and not settings.get("api_key"):
-        filled["api_key"] = (os.environ if environ is None else environ).get("LLM_API_KEY", "")
+    if (settings.get("provider") in API_KEY_PROVIDERS and not settings.get("api_key")
+            and environment_key_allowed(settings, env)):
+        filled["api_key"] = env.get("LLM_API_KEY", "")
     return filled
 
 

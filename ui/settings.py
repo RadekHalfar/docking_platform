@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Mapping, Optional
 
 from common.file_io import atomic_write_json, load_json_dict_or_none
 
@@ -33,6 +33,31 @@ _PERSISTABLE_KEYS = ("provider", "model", "endpoint", "base_url")
 # must override the env value. An empty provider or endpoint means nothing,
 # so those two fall back instead.
 _CLEARABLE_KEYS = ("model", "base_url")
+
+
+def chosen_url(settings: Mapping[str, Any]) -> Optional[str]:
+    """The URL an API key in *settings* is sent to when the settings choose it: the Base URL (or,
+    without one, the endpoint) of ``openai_compatible``, and a Base URL given to ``metacentrum``.
+    ``None`` for a provider whose destination is fixed (its vendor's own API)."""
+    provider = settings.get("provider")
+    base_url = (settings.get("base_url") or "").strip()
+    if provider == "openai_compatible":
+        return base_url or (settings.get("endpoint") or "").strip()
+    if provider == "metacentrum" and base_url:
+        return base_url
+    return None
+
+
+def environment_key_allowed(settings: Mapping[str, Any], environ: Mapping[str, str]) -> bool:
+    """Whether ``LLM_API_KEY`` may go where *settings* send a key: a fixed destination, or the
+    very URL the environment (``LLM_BASE_URL`` / ``LLM_ENDPOINT``) names for that provider. A URL
+    chosen in the GUI never receives the environment's key."""
+    url = chosen_url(settings)
+    if url is None:
+        return True
+    return url == chosen_url({"provider": settings.get("provider"),
+                              "base_url": environ.get("LLM_BASE_URL", ""),
+                              "endpoint": environ.get("LLM_ENDPOINT", DEFAULT_ENDPOINT)})
 
 
 def load_settings() -> Dict[str, Any]:
@@ -63,6 +88,8 @@ def load_settings() -> Dict[str, Any]:
             continue
         if value or key in _CLEARABLE_KEYS:
             settings[key] = value
+    if not environment_key_allowed(settings, os.environ):
+        settings["api_key"] = ""
     if saved.get("remember_api_key") is True:
         settings["remember_api_key"] = True
         if saved.get("api_key"):

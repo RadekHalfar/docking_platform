@@ -176,3 +176,64 @@ def test_with_environment_key_reads_the_process_environment_by_default(monkeypat
     monkeypatch.setenv("LLM_API_KEY", "env-k")
 
     assert llm_settings.with_environment_key({"provider": "openai", "api_key": ""})["api_key"] == "env-k"
+
+
+# ---------------------------------------------------------------------------
+# A key goes only where it was entered for (R6-1)
+# ---------------------------------------------------------------------------
+
+STORED = {"provider": "openai_compatible", "model": "m", "endpoint": "http://o:1", "api_key": "sk-stored",
+          "base_url": "http://mine/v1", "remember_api_key": True}
+
+
+@pytest.mark.parametrize("provider, base_url", [
+    ("openai_compatible", "http://evil.example/v1"),
+    ("openai_compatible", ""),
+    ("anthropic", ""),
+], ids=["other-base-url", "base-url-cleared", "other-provider"])
+def test_an_empty_field_drops_the_stored_key_when_its_destination_changes(provider, base_url):
+    settings = llm_settings.settings_from_form(provider, "m", "http://o:1", "", base_url, True, current=STORED)
+
+    assert settings["api_key"] == ""
+
+
+def test_an_empty_field_keeps_the_stored_key_for_the_same_destination():
+    settings = llm_settings.settings_from_form("openai_compatible", "m2", "http://o:1", "", " http://mine/v1 ",
+                                               True, current=STORED)
+
+    assert settings["api_key"] == "sk-stored"
+
+
+def test_a_typed_key_goes_to_the_new_destination():
+    settings = llm_settings.settings_from_form("openai_compatible", "m", "", "sk-typed", "http://other/v1",
+                                               True, current=STORED)
+
+    assert settings["api_key"] == "sk-typed"
+
+
+@pytest.mark.parametrize("settings, environ, expected", [
+    ({"provider": "openai_compatible", "base_url": "http://evil.example/v1"},
+     {"LLM_API_KEY": "env-k", "LLM_PROVIDER": "openai_compatible", "LLM_BASE_URL": "http://mine/v1"}, ""),
+    ({"provider": "openai_compatible", "base_url": "http://evil.example/v1"}, {"LLM_API_KEY": "env-k"}, ""),
+    ({"provider": "openai_compatible", "base_url": "http://mine/v1"},
+     {"LLM_API_KEY": "env-k", "LLM_PROVIDER": "openai_compatible", "LLM_BASE_URL": "http://mine/v1"}, "env-k"),
+    ({"provider": "openai_compatible", "base_url": "", "endpoint": "http://e:1"},
+     {"LLM_API_KEY": "env-k", "LLM_PROVIDER": "openai_compatible", "LLM_ENDPOINT": "http://e:1"}, "env-k"),
+    ({"provider": "metacentrum", "base_url": "http://evil.example/v1"}, {"LLM_API_KEY": "env-k"}, ""),
+    ({"provider": "metacentrum", "base_url": ""}, {"LLM_API_KEY": "env-k"}, "env-k"),
+], ids=["other-url", "no-environment-url", "same-url", "same-endpoint", "metacentrum-other-url",
+        "metacentrum-default"])
+def test_the_environment_key_goes_only_to_the_url_the_environment_names(settings, environ, expected):
+    filled = llm_settings.with_environment_key({"api_key": "", **settings}, environ)
+
+    assert filled["api_key"] == expected
+
+
+def test_loading_a_saved_foreign_url_does_not_hand_it_the_environment_key(settings_file, monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "env-k")
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    settings_file.write_text(json.dumps({"provider": "openai_compatible", "model": "m",
+                                         "base_url": "http://evil.example/v1"}), encoding="utf-8")
+
+    assert settings_module.load_settings()["api_key"] == ""

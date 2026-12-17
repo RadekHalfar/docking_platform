@@ -2,3 +2,4 @@
 -c base.txt
 -r chemistry.in
 dimorphite-dl==2.1.0      # ligand protonation at pH (Stage 3)
+openbabel-wheel==3.1.1.23 # `obabel` fallback conversion in services/ligand_preparer

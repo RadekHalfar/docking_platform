@@ -62,7 +62,7 @@ records what could be recovered from the binary and git history.
    Then run the real-docking test, which docks with both searches and
    parses the output; it needs RDKit too, so it runs in the ligand-preparer image with the
    repository's binary (see [docs/DOCKER_DEPLOYMENT.md](../docs/DOCKER_DEPLOYMENT.md#real-docking-tests)):
-   `docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace -e MOLDINA_PATH=/workspace/Moldina/moldina mcp-ligand-preparer:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider`
+   `docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace -e MOLDINA_PATH=/workspace/Moldina/moldina mcp-ligand-preparer-test:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider`
 5. Update the SHA-256, version, and (ideally) the exact source commit in the table above, and note it in your commit message, so the provenance stays recoverable.
 
 ## Why not Git LFS or a from-source Docker build

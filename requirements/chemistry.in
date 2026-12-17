@@ -4,4 +4,3 @@ meeko==0.8.0
 gemmi==0.7.5
 scipy==1.18.1
 numpy==2.5.4
-openbabel-wheel==3.1.1.23 # `obabel` fallback conversion in services/ligand_preparer

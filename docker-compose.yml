@@ -202,10 +202,14 @@ services:
   #   docker compose --profile dev run --rm script-runner python nlp_orchestrator.py "Download 6lu7 and ATP, prepare and dock"
   script-runner:
     profiles: ["dev"]
-    image: mcp-docking-base:${DOCKING_IMAGE_TAG:-latest}
+    # The base plus the test runner (docker/test.Dockerfile; ./docker_build.sh --test builds it).
+    image: mcp-docking-base-test:${DOCKING_IMAGE_TAG:-latest}
     build:
       context: .
-      dockerfile: docker/base.Dockerfile
+      dockerfile: docker/test.Dockerfile
+      args:
+        IMAGE: mcp-docking-base:${DOCKING_IMAGE_TAG:-latest}
+        RUN_AS: root
     container_name: mcp-script-runner
     working_dir: /workspace
     command: ["python", "--version"]

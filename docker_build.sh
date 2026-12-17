@@ -21,8 +21,11 @@ echo ""
 #                    tag, so another tag never replaces the images a running stack uses
 #   --service <s>    build one service (repeatable)
 #   --no-cache
+#   --test           after each image, its test image mcp-<image>-test:<tag>: the image plus
+#                    the test runner (docker/test.Dockerfile, requirements/test.txt)
 NO_CACHE=""
 TAG="latest"
+TEST=""
 SERVICES=()
 
 while [[ $# -gt 0 ]]; do
@@ -39,6 +42,10 @@ while [[ $# -gt 0 ]]; do
             TAG="$2"
             shift 2
             ;;
+        --test)
+            TEST=1
+            shift
+            ;;
         *)
             echo -e "${RED}Unknown option: $1${NC}"
             exit 1
@@ -54,12 +61,13 @@ fi
 echo -e "${GREEN}Building services: ${SERVICES[*]}${NC}"
 echo ""
 
-# Build function
+# Build function: build_image <service> <dockerfile> <image ref> <description> [docker build args]
 build_image() {
     local service=$1
     local dockerfile=$2
     local tag=$3
     local description=$4
+    shift 4
     
     echo "────────────────────────────────────────────────────────────────────────────"
     echo -e "${CYAN}📦 Building: $service${NC}"
@@ -70,7 +78,7 @@ build_image() {
     
     start_time=$(date +%s)
     
-    if docker build -f "$dockerfile" -t "$tag" --build-arg "BASE_TAG=$TAG" $NO_CACHE .; then
+    if docker build -f "$dockerfile" -t "$tag" --build-arg "BASE_TAG=$TAG" "$@" $NO_CACHE .; then
         end_time=$(date +%s)
         duration=$((end_time - start_time))
         echo -e "${GREEN}✅ Successfully built $service in ${duration}s${NC}"
@@ -89,38 +97,52 @@ fail_count=0
 total_start_time=$(date +%s)
 
 for service in "${SERVICES[@]}"; do
+    # A test image runs as its runtime image does: the base as root (script-runner and
+    # tools/mutate.sh install into it), the services as appuser.
+    run_as=appuser
     case $service in
         base)
-            build_image "base" "docker/base.Dockerfile" "mcp-docking-base:$TAG" "Base image with Python and scientific libraries"
-            ;;
+            dockerfile="docker/base.Dockerfile"; image="mcp-docking-base"; run_as=root
+            description="Base image with Python and the shared core" ;;
         rcsb-downloader)
-            build_image "rcsb-downloader" "docker/rcsb_downloader.Dockerfile" "mcp-rcsb-downloader:$TAG" "RCSB PDB structure downloader"
-            ;;
+            dockerfile="docker/rcsb_downloader.Dockerfile"; image="mcp-rcsb-downloader"
+            description="RCSB PDB structure downloader" ;;
         ligand-preparer)
-            build_image "ligand-preparer" "docker/ligand_preparer.Dockerfile" "mcp-ligand-preparer:$TAG" "Ligand preparation service"
-            ;;
+            dockerfile="docker/ligand_preparer.Dockerfile"; image="mcp-ligand-preparer"
+            description="Ligand preparation service" ;;
         protein-preparer)
-            build_image "protein-preparer" "docker/protein_preparer.Dockerfile" "mcp-protein-preparer:$TAG" "Protein preparation service"
-            ;;
+            dockerfile="docker/protein_preparer.Dockerfile"; image="mcp-protein-preparer"
+            description="Protein preparation service" ;;
         moldina-runner)
-            build_image "moldina-runner" "docker/moldina_runner.Dockerfile" "mcp-moldina-runner:$TAG" "Moldina molecular docking service"
-            ;;
+            dockerfile="docker/moldina_runner.Dockerfile"; image="mcp-moldina-runner"
+            description="Moldina molecular docking service" ;;
         ui)
-            build_image "ui" "Dockerfile.ui" "mcp-docking-ui:$TAG" "NiceGUI web UI"
-            ;;
+            dockerfile="Dockerfile.ui"; image="mcp-docking-ui"
+            description="NiceGUI web UI" ;;
         *)
             echo -e "${RED}Unknown service: $service${NC}"
             fail_count=$((fail_count + 1))
             continue
             ;;
     esac
-    
-    if [ $? -eq 0 ]; then
+
+    if build_image "$service" "$dockerfile" "$image:$TAG" "$description"; then
         success_count=$((success_count + 1))
     else
         fail_count=$((fail_count + 1))
         echo -e "${YELLOW}⚠️  Stopping build due to failure${NC}"
         break
+    fi
+    if [ -n "$TEST" ]; then
+        if build_image "$service-test" "docker/test.Dockerfile" "$image-test:$TAG" \
+                "$description, with the test runner" \
+                --build-arg "IMAGE=$image:$TAG" --build-arg "RUN_AS=$run_as"; then
+            success_count=$((success_count + 1))
+        else
+            fail_count=$((fail_count + 1))
+            echo -e "${YELLOW}⚠️  Stopping build due to failure${NC}"
+            break
+        fi
     fi
 done
 

@@ -9,12 +9,16 @@
 #   -Tag <tag>                         Image tag (default: latest); services build FROM the
 #                                      base with the same tag, so another tag never replaces
 #                                      the images a running stack uses
+#   -Test                              After each image, its test image mcp-<image>-test:<tag>:
+#                                      the image plus the test runner (docker/test.Dockerfile,
+#                                      requirements/test.txt)
 
 param(
     [string[]]$Services = @(),
     [string]$Tag = "latest",
     [switch]$NoCache,
-    [switch]$Parallel
+    [switch]$Parallel,
+    [switch]$Test
 )
 
 Write-Host "=" * 80 -ForegroundColor Cyan
@@ -27,37 +31,45 @@ $allServices = @{
     "base" = @{
         dockerfile = "docker/base.Dockerfile"
         tag = "mcp-docking-base:$Tag"
-        description = "Base image with Python and scientific libraries"
+        description = "Base image with Python and the shared core"
+        # A test image runs as its runtime image does: the base as root (script-runner and
+        # tools/mutate.sh install into it), the services as appuser.
+        runAs = "root"
     }
     "rcsb-downloader" = @{
         dockerfile = "docker/rcsb_downloader.Dockerfile"
         tag = "mcp-rcsb-downloader:$Tag"
         description = "RCSB PDB structure downloader"
         depends = @("base")
+        runAs = "appuser"
     }
     "ligand-preparer" = @{
         dockerfile = "docker/ligand_preparer.Dockerfile"
         tag = "mcp-ligand-preparer:$Tag"
         description = "Ligand preparation service"
         depends = @("base")
+        runAs = "appuser"
     }
     "protein-preparer" = @{
         dockerfile = "docker/protein_preparer.Dockerfile"
         tag = "mcp-protein-preparer:$Tag"
         description = "Protein preparation service"
         depends = @("base")
+        runAs = "appuser"
     }
     "moldina-runner" = @{
         dockerfile = "docker/moldina_runner.Dockerfile"
         tag = "mcp-moldina-runner:$Tag"
         description = "Moldina molecular docking service"
         depends = @("base")
+        runAs = "appuser"
     }
     "ui" = @{
         dockerfile = "Dockerfile.ui"
         tag = "mcp-docking-ui:$Tag"
         description = "NiceGUI web UI"
         depends = @("base")
+        runAs = "appuser"
     }
 }
 
@@ -98,7 +110,8 @@ function Build-DockerImage {
     param(
         [string]$ServiceName,
         [hashtable]$Config,
-        [bool]$UseCache
+        [bool]$UseCache,
+        [string[]]$ExtraArgs = @()
     )
     
     Write-Host "─" * 80 -ForegroundColor DarkGray
@@ -113,7 +126,7 @@ function Build-DockerImage {
         "-f", $Config.dockerfile,
         "-t", $Config.tag,
         "--build-arg", "BASE_TAG=$Tag"
-    )
+    ) + $ExtraArgs
     
     if (-not $UseCache) {
         $buildArgs += "--no-cache"
@@ -141,6 +154,22 @@ function Build-DockerImage {
         Write-Host ""
         return $false
     }
+}
+
+# The test image of a runtime image: docker/test.Dockerfile on top of it.
+function Build-TestImage {
+    param(
+        [string]$ServiceName,
+        [hashtable]$Config,
+        [bool]$UseCache
+    )
+    $testConfig = @{
+        dockerfile = "docker/test.Dockerfile"
+        tag = $Config.tag -replace ':', '-test:'
+        description = "$($Config.description), with the test runner"
+    }
+    return Build-DockerImage -ServiceName "$ServiceName-test" -Config $testConfig -UseCache $UseCache `
+        -ExtraArgs @("--build-arg", "IMAGE=$($Config.tag)", "--build-arg", "RUN_AS=$($Config.runAs)")
 }
 
 # Build images
@@ -176,6 +205,18 @@ if ($Parallel -and $servicesToBuild.Count -gt 1) {
     }
     
     $jobs | Remove-Job
+
+    # Test images after the parallel builds, one at a time.
+    if ($Test -and $failCount -eq 0) {
+        foreach ($service in @("base") + $servicesToBuild) {
+            if (Build-TestImage -ServiceName $service -Config $allServices[$service] -UseCache (-not $NoCache)) {
+                $successCount++
+            } else {
+                $failCount++
+                break
+            }
+        }
+    }
 } else {
     # Sequential build
     foreach ($service in $servicesToBuild) {
@@ -188,6 +229,15 @@ if ($Parallel -and $servicesToBuild.Count -gt 1) {
             $failCount++
             Write-Host "⚠️  Stopping build due to failure" -ForegroundColor Yellow
             break
+        }
+        if ($Test) {
+            if (Build-TestImage -ServiceName $service -Config $config -UseCache (-not $NoCache)) {
+                $successCount++
+            } else {
+                $failCount++
+                Write-Host "⚠️  Stopping build due to failure" -ForegroundColor Yellow
+                break
+            }
         }
     }
 }

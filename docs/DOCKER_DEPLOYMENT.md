@@ -174,7 +174,7 @@ If you prefer local execution, core APIs remain available at localhost ports 800
 ```
 mcp-docking-base:latest          docker/base.Dockerfile, requirements/base.txt
     ├─ Python 3.12 (python:3.12-slim)
-    └─ shared core: flask, waitress, pydantic, requests, pyyaml, pytest
+    └─ shared core: flask, waitress, pydantic, requests, pyyaml
         │
         ├── mcp-rcsb-downloader:latest     no extras
         │
@@ -182,13 +182,24 @@ mcp-docking-base:latest          docker/base.Dockerfile, requirements/base.txt
         │   └─ RDKit, Meeko, gemmi, SciPy, NumPy, Open Babel, dimorphite-dl
         │
         ├── mcp-protein-preparer:latest    requirements/protein-preparer.txt
-        │   └─ RDKit, Meeko, gemmi, SciPy, NumPy, Open Babel, pdb2pqr, PROPKA
+        │   └─ RDKit, Meeko, gemmi, SciPy, NumPy, pdb2pqr, PROPKA
         │
         ├── mcp-moldina-runner:latest      no extras
         │   └─ Moldina binary
         │
         └── mcp-docking-ui:latest          Dockerfile.ui, requirements/ui.txt
             └─ NiceGUI, plotly, pandas + 3Dmol.js viewer
+```
+
+No runtime image carries pytest or a compiler. Each has a **test image**,
+`mcp-<image>-test:<tag>`: the image plus the test runner (`docker/test.Dockerfile`
+installs `requirements/test.txt`), built by `./docker_build.sh --test`
+(`.\docker_build.ps1 -Test`). The image test tiers, compose's `script-runner` and
+`tools/mutate.sh` run in test images. To see which repository paths an image is made
+of, and so which commits changed it:
+
+```bash
+git log --oneline -- $(python3 tools/image_inputs.py mcp-ligand-preparer)
 ```
 
 ---
@@ -213,6 +224,12 @@ mcp-docking-base:latest          docker/base.Dockerfile, requirements/base.txt
 .\docker_build.ps1 -NoCache
 ```
 
+### Build the Test Images Too
+
+```powershell
+.\docker_build.ps1 -Test          # or: ./docker_build.sh --test
+```
+
 ### Build in Parallel (Faster)
 
 ```powershell
@@ -231,6 +248,10 @@ docker build -f docker/ligand_preparer.Dockerfile -t mcp-ligand-preparer:latest 
 docker build -f docker/protein_preparer.Dockerfile -t mcp-protein-preparer:latest .
 docker build -f docker/moldina_runner.Dockerfile -t mcp-moldina-runner:latest .
 docker build -f Dockerfile.ui -t mcp-docking-ui:latest .
+
+# A test image: the runtime image plus the test runner (RUN_AS=root for the base)
+docker build -f docker/test.Dockerfile --build-arg IMAGE=mcp-docking-ui:latest \
+  --build-arg RUN_AS=appuser -t mcp-docking-ui-test:latest .
 ```
 
 ---
@@ -400,7 +421,7 @@ package fail the run instead of skipping it:
 
 ```bash
 MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
-  mcp-docking-ui:latest python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider --fail-on-skip \
+  mcp-docking-ui-test:latest python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider --fail-on-skip \
   tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py \
   tests/acceptance/2/test_stage2_comparison_warning.py tests/acceptance/3/test_stage3_comparison_warning.py \
   tests/acceptance/6/test_stage6_gui_load.py tests/acceptance/6b/test_stage6b_gui.py \
@@ -412,7 +433,7 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTH
 
 This is a test tier of its own, selected by file rather than by marker. CI runs it in its own `gui-tier` job
 (`.github/workflows/tests.yml`), which builds the base and `ui` images and
-runs the same files in them. The
+their test images, and runs the same files in the `ui` test image. The
 framework-free GUI logic in `ui/core/` is tested by `tests/test_ui_core_*.py`,
 and `OrchestratorBridge` by `tests/test_ui_orchestrator_bridge.py`; both run
 in the default hermetic suite (and CI).
@@ -605,7 +626,7 @@ RDKit together, which no single service image has since the images were split,
 so it runs in the `ligand-preparer` image with the repository's binary:
 
 ```bash
-docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace   -e MOLDINA_PATH=/workspace/Moldina/moldina   mcp-ligand-preparer:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider
+docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace   -e MOLDINA_PATH=/workspace/Moldina/moldina   mcp-ligand-preparer-test:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider
 ```
 
 (`-p no:cacheprovider` because the repo is mounted read-only.) It carries
@@ -706,16 +727,16 @@ run, since the commit a tag points at has already been tested on its branch):
 
 - **`test`**: the host tier, plain `python -m pytest`, on Linux and Windows with
   Python 3.12 and the hashed `requirements.txt`;
-- **`gui-tier`**: builds the base and `ui` images and runs the
+- **`gui-tier`**: builds the base and `ui` images and their test images and runs the
   [GUI tests](#gui-tests) in the `ui` image with `--fail-on-skip`;
-- **`chemistry`**: builds the base and `ligand-preparer` images and runs the
+- **`chemistry`**: builds the base and `ligand-preparer` images and their test images and runs the
   preparer, ligand-chemistry, contract and redocking-chemistry tests there, with the
   chemistry and RMSD acceptance tests, with `--fail-on-skip`;
-- **`receptor-chemistry`**: builds the base and `protein-preparer` images (the only image
+- **`receptor-chemistry`**: builds the base and `protein-preparer` images and their test images (the only image
   with pdb2pqr and PROPKA) and runs the receptor tests and the receptor acceptance tests
   there with `--fail-on-skip`. Locally:
-  `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace mcp-protein-preparer:latest python -m pytest tests/acceptance/2/test_stage2_receptor_chemistry.py tests/characterization/2 tests/test_protein_preparer.py -p no:cacheprovider --fail-on-skip`;
-- **`real-docking`**: builds the base and `ligand-preparer` images and runs
+  `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace mcp-protein-preparer-test:latest python -m pytest tests/acceptance/2/test_stage2_receptor_chemistry.py tests/characterization/2 tests/test_protein_preparer.py -p no:cacheprovider --fail-on-skip`;
+- **`real-docking`**: builds the base and `ligand-preparer` images and their test images and runs
   [`tests/test_real_docking.py`](#real-docking-tests) there.
 
 `.github/workflows/ci.yml` runs the architecture contracts, lint, types (blocking),

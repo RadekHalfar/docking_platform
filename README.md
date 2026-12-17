@@ -74,7 +74,7 @@ docker compose ps
 docker compose --profile dev run --rm --no-deps script-runner python -m pytest -p no:cacheprovider
 # GUI (NiceGUI) tests need the ui image instead (full file list: docs/DOCKER_DEPLOYMENT.md#gui-tests):
 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
-  mcp-docking-ui:latest python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider \
+  mcp-docking-ui-test:latest python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider \
   tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
 ```
 
@@ -473,13 +473,13 @@ python3 -m pytest
 
 # The GUI tier (nicegui/pandas/plotly live only in the ui image; full file list in docs/DOCKER_DEPLOYMENT.md)
 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
-  mcp-docking-ui:latest python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider \
+  mcp-docking-ui-test:latest python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider \
   tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
 
 # A real dock with the real Moldina binary, poses converted with RDKit (no network or services needed)
 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
   -e MOLDINA_PATH=/workspace/Moldina/moldina \
-  mcp-ligand-preparer:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider
+  mcp-ligand-preparer-test:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider
 
 # The live-service tests, in a throwaway stack of their own (never a running one)
 DOCKING_IMAGE_TAG=latest python3 -m pytest -m docker

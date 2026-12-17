@@ -10,8 +10,9 @@ set -euo pipefail
 UV_VERSION=0.13.10
 cd "$(dirname "$0")/.."
 locks=("$@")
-[ ${#locks[@]} -gt 0 ] || locks=(base ligand-preparer protein-preparer ui dev installer)
-# base first: the others are constrained by it (-c base.txt).
+[ ${#locks[@]} -gt 0 ] || locks=(base ligand-preparer protein-preparer ui dev test installer)
+# base first: the others are constrained by it (-c base.txt); test after every lock it is
+# constrained by.
 script="pip install -q --root-user-action=ignore uv==${UV_VERSION} && cd /repo/requirements"
 for lock in "${locks[@]}"; do
   script+=" && uv pip compile --quiet --universal --python-version 3.12 --generate-hashes"

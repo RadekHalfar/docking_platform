@@ -224,7 +224,17 @@ Drift since the design commit: none in the build inputs. The Stage 2/3 amendment
   (a leak still fails the job; no write scope). The action installs gitleaks 8.24.3 by default
   (pinned in its code, not `latest`). PyInstaller 6.22.3 from `requirements/installer.txt`;
   checked on this Windows host: the lock installs, the build and `--dry-run` pass.
-- Current slice: 5 (test tooling out). Next action: `requirements/test.in`, relock.
+- Slice 5 done: relocked with the old locks in place; per image only removals (pytest's set;
+  Open Babel from protein-preparer), no addition and no version move. `test.in` is constrained
+  by base, dev and the three image locks. Decided: the overlay takes `RUN_AS` (root for the
+  base, whose script-runner and mutate.sh install into it; appuser for the services, so the
+  tiers run as the runtime user and root-only skips do not appear). `script-runner`'s compose
+  `build:` now builds the overlay. `docker_build.sh`'s loop counts a failed build inside an `if`
+  (no `set -e` exit at the bare call): Stage 19's EC8 drift check should note it.
+  `tools/mutate.sh` passes the paths as container argv (R1-31). Host acceptance tiers: 4573
+  passed (Stage 6's lock flake passed alone).
+- Current slice: 6 (slim layers). Next action: probe `ldd` of the preparers' native wheels on a
+  curl-only base.
 
 ## Close report
 

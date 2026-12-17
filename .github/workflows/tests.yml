@@ -1,7 +1,7 @@
 name: Tests
 
-# The host tier on Linux and Windows, and the image tiers (GUI, chemistry, real dock) in images
-# built here. Plain `pytest` selects no opt-in tier (integration, validation, docker, image) and
+# The host tier on Linux and Windows, and the image tiers (GUI, chemistry, real dock) in the test
+# images built here (each runtime image plus the test runner, docker/test.Dockerfile). Plain `pytest` selects no opt-in tier (integration, validation, docker, image) and
 # fails on any socket connect, docker process or new file in the repository.
 #
 # Branch pushes and pull requests only: a tag points at a commit this workflow has already run
@@ -47,13 +47,13 @@ jobs:
         with:
           fetch-depth: 0              # the spec gate needs the stage-<id>-start tags
 
-      - name: Build the base and ui images
-        run: ./docker_build.sh --service base --service ui
+      - name: Build the base and ui images and their test images
+        run: ./docker_build.sh --service base --service ui --test
 
       - name: Run the GUI tier
         run: >
           docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace
-          mcp-docking-ui:latest
+          mcp-docking-ui-test:latest
           python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider --fail-on-skip
           tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
           tests/acceptance/2/test_stage2_comparison_warning.py
@@ -73,13 +73,13 @@ jobs:
         with:
           fetch-depth: 0              # the spec gate needs the stage-<id>-start tags
 
-      - name: Build the base and ligand-preparer images
-        run: ./docker_build.sh --service base --service ligand-preparer
+      - name: Build the base and ligand-preparer images and their test images
+        run: ./docker_build.sh --service base --service ligand-preparer --test
 
       - name: Run the chemistry tier
         run: >
           docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace
-          mcp-ligand-preparer:latest
+          mcp-ligand-preparer-test:latest
           python -m pytest -p no:cacheprovider --fail-on-skip
           tests/test_ligand_preparer.py tests/test_protein_preparer.py tests/test_mcp_contract.py
           tests/test_integration.py tests/test_ligand_chemistry.py
@@ -100,13 +100,13 @@ jobs:
         with:
           fetch-depth: 0              # the spec gate needs the stage-<id>-start tags
 
-      - name: Build the base and protein-preparer images
-        run: ./docker_build.sh --service base --service protein-preparer
+      - name: Build the base and protein-preparer images and their test images
+        run: ./docker_build.sh --service base --service protein-preparer --test
 
       - name: Run the receptor and characterisation checks
         run: >
           docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace
-          mcp-protein-preparer:latest
+          mcp-protein-preparer-test:latest
           python -m pytest -p no:cacheprovider --fail-on-skip
           tests/acceptance/2/test_stage2_receptor_chemistry.py
           tests/characterization/2
@@ -123,12 +123,12 @@ jobs:
         with:
           fetch-depth: 0              # the spec gate needs the stage-<id>-start tags
 
-      - name: Build the base and ligand-preparer images
-        run: ./docker_build.sh --service base --service ligand-preparer
+      - name: Build the base and ligand-preparer images and their test images
+        run: ./docker_build.sh --service base --service ligand-preparer --test
 
       - name: Run a real dock
         run: >
           docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace
           -e MOLDINA_PATH=/workspace/Moldina/moldina
-          mcp-ligand-preparer:latest
+          mcp-ligand-preparer-test:latest
           python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider

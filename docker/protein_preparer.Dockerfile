@@ -7,8 +7,8 @@
 ARG BASE_TAG=latest
 FROM mcp-docking-base:${BASE_TAG}
 
-# The system libraries this image's wheels link and do not bundle (RDKit's drawing code and
-# Open Babel: X11, Xext, Xrender; expat). `ldd` over site-packages lists them.
+# The system libraries this image's wheels link and do not bundle (RDKit's drawing code:
+# X11, Xext, Xrender; expat). `ldd` over site-packages lists them.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libx11-6 \
     libxext6 \

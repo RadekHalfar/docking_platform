@@ -15,8 +15,8 @@ LABEL port="8004"
 COPY Moldina/moldina /usr/local/bin/moldina
 RUN chmod +x /usr/local/bin/moldina
 
-# Fail the build when a library the binary links is missing
-RUN ! ldd /usr/local/bin/moldina | grep -q "not found" && moldina --help 2>&1 | head -20
+# Fail the build when a library the binary links is missing, or when the binary does not run
+RUN ! ldd /usr/local/bin/moldina | grep -q "not found" && moldina --help > /dev/null
 
 # Copy service code
 WORKDIR /app

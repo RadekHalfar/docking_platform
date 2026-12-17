@@ -17,3 +17,9 @@ Make the CLI use the service's rule (one shared helper in `common/`, so the two 
 update the page. EC5 named only the service, so this stage left the CLI as it was. Check the
 frozen CLI checks (Stages 9, 10, 12) for a five-letter answer that is meant to read as a name
 before changing it.
+
+## Comments
+- 2026-12-17 (review R6, docs audit D6): `docs/LLM_ORCHESTRATION.md` told the user to type a
+  five-character id at the prompt; it now says to choose it by its number. Left open: widening the
+  CLI rule to 1-5 also makes auto-resolution read a five-letter name as an id, which the frozen CLI
+  checks (Stages 8, 9, 10, 12, 13) should be read against first. The spec axis of R6 lists it too.

@@ -176,10 +176,10 @@ def docker_download_url(os_name: str, machine: str) -> str:
     return _DOCKER_DESKTOP[os_name].format(arch=arch)
 
 
-def _fetch(url: str, dest: Path, **checks: object) -> None:
+def _fetch(url: str, dest: Path, *, min_size: int = 1024, expect_shebang: bool = False) -> None:
     """`_download_and_verify`, its failures as `InstallStepError` naming the download or the check."""
     try:
-        _download_and_verify(url, dest, **checks)  # type: ignore[arg-type]
+        _download_and_verify(url, dest, min_size=min_size, expect_shebang=expect_shebang)
     except (ValueError, RuntimeError) as exc:
         raise InstallStepError("check the Docker download", str(exc)) from exc
     except OSError as exc:  # urllib.error.URLError is an OSError

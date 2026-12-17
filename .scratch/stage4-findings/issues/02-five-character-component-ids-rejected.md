@@ -1,6 +1,6 @@
 # Five-character RCSB component ids are rejected as invalid
 
-Status: open (needs triage)
+Status: closed 2026-12-17 by Stage 17 (`4f1bc06`: `rcsb-downloader` takes 1–5 ASCII letters or digits; the CLI chooser's own copy is `.scratch/stage17-findings/issues/01`)
 Found in: `/plan-stage 4` research, 2026-12-03.
 Severity: medium. A real ligand cannot be downloaded by its id, and name resolution can pick an
 id that the download step then refuses.

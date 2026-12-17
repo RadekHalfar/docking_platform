@@ -24,3 +24,7 @@ Source: `docs/reviews/R0-baseline-2026-12-01.md` · 12 findings (9 low, 3 medium
   (`5010e1f`), SEC-09 (`a479f9f`) and SEC-10 (`2a73330`) are closed; `docs/security.md` lists
   them under Closed. Still open here: SEC-02, SEC-05, SEC-06, SEC-08 and SEC-12 (Stage 17),
   SEC-11 and R0-93 (Stage 18), SEC-04 (Stage 19).
+- 2026-12-17, Stage 17: SEC-02's confinement half (`0a4cc50`, `25f0ca6`, `9bd4b30`, `519fa3c`),
+  SEC-05 (`0d9b4fa`, `cb839c9`), SEC-06 / R0-57 (`63af2e7`), SEC-08 (`d378fc2`) and SEC-12 / R0-56
+  (`4f1bc06`) are closed, with R5-24's body limit (`39e743a`). Still open here: SEC-11 and R0-93
+  (Stage 18), SEC-04 (Stage 19).

@@ -1,6 +1,6 @@
 # Stage 17 — F2: path confinement and input bounds
 
-Status: IN PROGRESS
+Status: CLOSED (2026-12-17)
 Batch: 15 16 17 → review R6
 Design approved 2026-12-16 (`/approve-stage 15 16 17`; the planning decisions in "Open defects and triggers" as proposed)
 
@@ -242,11 +242,137 @@ X1 did. R5-19 (the codes' two homes) does not fire: no code changes.
     need a sibling of the output base refused through the same harness orchestrator, so no harness
     default passes both. Owner decision needed: `/amend-acceptance 6b` (recommended: the folder
     under the output base, `tmp_path / "out" / "ligands"`, as 12b's front-ends check did).
-- Next: owner decision on the 6b check; then the full host suite again, GUI, chemistry, receptor
-  and docker tiers on `s17`, redocking validation, mutation, close.
+- 2026-12-17 owner: `/amend-acceptance 6b` (the folder moved under the output base, `1b53060`),
+  re-frozen with `/approve-stage 6b` (`07cd5be`).
+- 2026-12-17 close: my own tests that the earlier run had not reached were updated
+  (`tests/test_mcp_contract.py` in the chemistry tier, `6122563`; `tests/test_docker_integration.py`
+  in the docker tier, `c25bfe0`). The headless browser check found the user's own chat message
+  drawn as markdown (a link typed into the chat became a link); fixed in `cb839c9`.
+- Next: close report written; stage CLOSED; then review R6.
 
-## Close report
+## Close report (2026-12-17)
+
+**Delivered:** every Tool's path arguments now have to stay inside one work folder under the
+service's path roots, and a call that leaves it is answered -32602 before the Tool runs. The
+services refuse request bodies over 8 MiB (413). Result paths are mapped only inside their own Job
+folder. File names are percent-encoded, PDB ids are ASCII-only, and component ids may have five
+characters. A Ligand folder must lie under its roots and holds at most 1000 files. Outside text,
+and the user's own chat messages, reach the GUI's markdown as text.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `7171 passed, 157 skipped, 184 deselected in 1534.64s` (an earlier run on the same tree stopped at 11 % without a summary line; it was re-run, not counted) · spec tests: host
+`tests/acceptance/17 tests/characterization/17 tests/contract/17` → `420 passed, 25 skipped, 13
+deselected` (24 of the skips are symbolic-link checks Windows refuses to create links for, one is
+the GUI file); the same on Linux (`mcp-docking-base:s17`) → `444 passed, 1 skipped, 13 deselected`
+(the GUI file); docker `-m docker` → `13 passed, 1 skipped`; GUI tier on `s17` → `288 passed` ·
+chemistry tier → `232 passed` · receptor tier → `108 passed` · real dock → `2 passed` · lint /
+types / architecture: `pre-commit run --all-files` all Passed (ruff, mypy, import-linter);
+`check_contracts.py` all valid; `ci_guard.py` clean; ratchet `importlinter_ignores: 3 -> 3`.
+Repo-wide `-m docker` on `s17`: `9 failed, 103 passed, 28 skipped`. The 9 failures: the launcher of my
+`test_docker_integration.py` (three of its checks sent paths outside every root; fixed in
+`c25bfe0`, then passed), the 7 Stage 3 image-byte checks that fail on every image built after
+Stage 3 (R1-35, already in Future Work; the same 7 failed on `s16`), and the Stage 14 save-bundle
+`WinError 5` (the known Windows rename flake `.scratch/stage12b-findings/issues/02`; it passed on
+the re-run).
+**Rewires:** none · **Spec amendments:** Stage 6b, `1b53060` (the ligand-folder check's folder
+moved under the output base; owner `/amend-acceptance 6b`, re-frozen `07cd5be`) · **Harness:**
+`tests/harness/__init__.py` (+13 −4: `tool_server` / `stubbed_tool_server` get path roots
+`(root.parent,)`, so *root* is the calls' work folder) · `harness-ok` lines: none added.
+**Build mode:** in this session · main-session compactions: not measured.
+**Mutation testing:** `DOCKING_REPO_WRITE_GUARD=off tools/mutate.sh --tag s17
+common/path_confinement.py common/path_utils.py common/utils.py common/file_utils.py
+common/config.py ui/core/results_view.py` (the runner leaves out `tests/acceptance`) → first run
+803/914 killed (87.9 %); after the new unit tests (`5a13ef7`) 870/914 (95.2 %), confirmed by a
+re-run on the two files with the last three tests. Not covered: none. Triage of the survivors in
+the functions the stage changed: 70 killed by new tests; 13 equivalent:
+- `_values`' `split("[].", 1)` → `split("[].")`, `rsplit`, `split(…, 2)` (×3): a declared name
+  holds one `[].`.
+- `sanitize_filename`, `pose_records`, `read_results_data`: `encode`/`decode` without the codec
+  or with `"UTF-8"` (×6): UTF-8 is the default and codec names ignore case.
+- `job_file`: `"."` → `"XX.XX"` (`Path(".").name` is `""`, so the earlier clause refuses `"."`);
+  `… or resolved == job_dir or …` → `and` (the Job folder is never a file, so `is_file()` refuses it).
+- `from_container_path`: `rstrip("/")` → `rstrip(None)` / `rstrip("XX/XX")` (×2): the root is
+  `posixpath.normpath`-ed first, so it has no trailing slash unless it is `/`, which no
+  configuration uses.
+Elsewhere (code the stage did not change): 29 survivors (`ensure_shared_directory`,
+`to_container_path`, `load_tool_service_settings`, `job_log_if_changed`, `compute_file_checksum`,
+`resolve_job_file`, `load_server_settings`' port default, and four single ones).
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| The CLI's ligand chooser still takes component ids of 1–4 characters | `nlp_orchestrator.py` `_is_probable_chem_comp_id` | docs sweep for EC5 | one shared rule in `common/`, at a small fix | `.scratch/stage17-findings/issues/01` |
+| A redocking validation run stopped after 1HSG without recording why (the re-run passed) | `tools/redocking_run.py`, `tests/validation/test_redocking.py::measured` | first A25 run: 12 failed, report without `errors` | record any exception per complex; show the container output on a partial report | `.scratch/stage17-findings/issues/02` |
+| Stage 3's image-byte checks fail on every image built after Stage 3 | `tests/acceptance/3/test_stage3_images.py` | repo-wide `-m docker` | amend when an all-folders docker run must be green | Future Work (R1-35) |
+| The Windows save-bundle rename flake hit the Stage 14 real-data check once | `ui/core` save bundle | repo-wide `-m docker` | as the issue says | `.scratch/stage12b-findings/issues/02` |
+
+Closed by this stage: `.scratch/stage4-findings/issues/02` (five-character component ids,
+`4f1bc06`); SEC-02's confinement half, SEC-05, SEC-06, SEC-08 and SEC-12 (`docs/security.md`
+Closed table; comment on `.scratch/r0-baseline/issues/06`); R0-39's half for
+`example_prepare_ligand.py` (`e6976bb`; comment on `.scratch/r0-baseline/issues/07`).
+
+**3. Docs updated:** `docs/security.md` (Untrusted input, Path confinement, the closed rows),
+`docs/contracts/*` (four Tool pages and `mcp-envelope.md`, 1.x changelog rows), `docs/API.md`,
+`DOCKING_PARAMETERS.md`, `DOCKER_DEPLOYMENT.md`, `INSTALLATION.md`, `docs/install.md`,
+`docs/LLM_ORCHESTRATION.md`, `.env.example`, `docker-compose.yml`, the contract schemas
+(`a1f7f51`) · pre-existing drift fixed: the `./data` relative defaults in the API pages and
+examples · GLOSSARY: Path root, Work folder; Ligand folder extended.
+
+**4. Acceptance run sheet** (the manual rows of `acceptance.md`):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A23 | they say what confinement guarantees (one work folder per call, -32602 before the handler, nothing written), what it does not (a caller with the secret writes inside any one work folder; reads are confined only where a Tool reads), the body limit, the ligand-folder roots and cap, and the markdown escaping | `docs/security.md` "Path confinement" and "Untrusted input" say each: one work folder, -32602 before the handler, the "does not do" paragraph (any one work folder, another Job's included), 413 before the secret, the roots and the 1000-file cap, `plain_text`/`code_span` and `sanitize=True`; each Tool page's Security section names -32602 and the work folder |
+| A25 | passes inside the budget of `docs/benchmarks/redocking.md` (its paths are `/app/cache/validation/<pdb>/…`, a default root) | first run on `s17`: 12 failed, the report stopped after 1HSG (issue 02); 6W63 alone measured normally; the re-run: `15 passed in 158.08s` (1HSG Moldina 0.694/0.69/0.774 Å, 6W63 1.379/1.423/1.31 Å, 1STP 2.8/0.702/0.54 Å) |
+| Real-data run, curl | the 9 MiB `curl` prints `413` | throwaway `dockingtest-554d2666` on `s17`: `413`; a 1 MiB body without the secret → `401` with -32004 |
+| Real-data run, browser | the chat summary shows the brackets, the URL and the asterisks as typed, with no link | headless Chromium (Playwright, sharing the `ui` container's network), Ollama `gemma3:4b`: before `cb839c9` the user's own message was drawn as a link (`dock x with ATP`, one `<a href="http://e.t">`); after it: 0 links, 0 images or scripts, the message shown as `dock [x](http://e.t) with **ATP**`. gemma3:4b extracted plain `ATP`, so the LLM-id escaping was not reached here; the GUI-tier checks (A19) cover it. The 8-file Batch Processing run in the owner's GUI is still theirs; A27's docker check ran an 8-file Workflow (`completed`, 8 docked) |
+
+Executable acceptance tests: as in item 1 · acceptance files unchanged since approval: yes
+(Stage 17's own); Stage 6b's amended on 2026-12-17.
+
+**5. Real-data example:** `DOCKING_IMAGE_TAG=s17 python3 -m pytest
+tests/acceptance/17/test_stage17_docker.py tests/contract/17 -m docker -p no:cacheprovider` →
+`13 passed` (a cross-Job `output_dir` → -32602 naming it with the other Job's listing unchanged;
+the same call inside its own Job prepares one ligand; an 8-file Workflow in `script-runner`
+completes with 8 docked; `/tmp/…` → `ToolRefusedError` -32602), plus the curl and browser rows above.
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-17-start..HEAD"` → 17 commits scanned,
+no leaks found (re-run at close: no leaks); the keyword grep over the diff shows prose and the
+existing `shared_secret` plumbing only; `.gitignore` covers `.env`.
+
+**7. Commits in this stage:**
+```
+5a13ef7 test(security): unit tests for the refusals the mutation run showed unpinned
+cb839c9 fix(security): the chat shows the user's own message as typed
+c25bfe0 test(docker): the integration calls write under a default path root
+6122563 test(contract): the Tools' paths lie in the Job's work folder
+07cd5be docs(6b): re-freeze acceptance
+1b53060 test(acceptance): amend stage 6b
+f376c05 docs(plan): stage 17 waits on the stage 6b check
+d44f4cb docs(17): working notes, the suite run and the stage 6b conflict
+519fa3c fix(security): each service lists its path arguments in one table
+a1f7f51 docs(security): path confinement, the body limit and the closed SEC rows
+e6976bb fix(scripts): the scripts keep each call inside one work folder
+0d9b4fa fix(security): outside text reaches the GUI's markdown as text
+d378fc2 fix(security): a Ligand folder lies under its roots and holds at most 1000 files
+4f1bc06 fix(security): injective file names, ASCII PDB ids, five-character components
+63af2e7 fix(security): result paths stay inside their own Job folder
+39e743a feat(security): a request body limit for the services
+9bd4b30 feat(security): every Tool declares its path arguments
+25f0ca6 feat(security): the envelope confines declared path arguments
+0a4cc50 feat(security): the path-confinement rule
+805ee88 docs(17): detailed design
+(and the close commit `docs(17): close stage 17`)
+```
+Status: CLOSED
 
 ## Acceptance findings
 
 ## Delivered
+Stage 17 confined every Tool call to one work folder under the services' path roots (-32602
+before the Tool runs, `MCP_PATH_ROOTS`), capped request bodies at 8 MiB (`MCP_MAX_REQUEST_BODY_BYTES`,
+413), kept result paths inside their own Job folder in the CLI and the GUI, made file names
+injective and PDB ids ASCII-only, accepted five-character component ids, bounded the Ligand
+folder to its roots (`DOCKING_LIGAND_FOLDER_ROOTS`) and 1000 files, and showed outside text and
+the user's own chat messages as text. The scripts write inside one work folder each, and the
+security page, the contracts and the API docs describe the rule.

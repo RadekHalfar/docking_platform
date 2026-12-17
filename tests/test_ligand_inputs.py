@@ -42,7 +42,7 @@ def test_a_downloaded_ligand_stays_where_it_is_and_its_copies_share_one_allocati
 def test_a_local_file_named_two_ways_is_one_allocation_copied_into_the_destination(tmp_path):
     (tmp_path / "in").mkdir()
     local = tmp_path / "in" / "HEM.sdf"
-    allocations = allocate_ligand_inputs([], [str(local), str(tmp_path / "in" / "." / "HEM.sdf")], tmp_path / "out")
+    allocations = allocate_ligand_inputs([], [str(local), str(tmp_path / "in" / ".." / "in" / "HEM.sdf")], tmp_path / "out")
 
     assert allocations[0] is allocations[1]
     assert allocations[0].destination == tmp_path / "out" / "HEM.sdf"
@@ -61,3 +61,9 @@ def test_each_downloaded_file_comes_once_per_copy_of_its_id_case_ignored():
     paths = ["/d/ATP.sdf", "/d/HEM.sdf", "/d/URE.sdf"]
 
     assert downloaded_per_copy(paths, ["ATP", "atp", "HEM"]) == ["/d/ATP.sdf", "/d/ATP.sdf", "/d/HEM.sdf", "/d/URE.sdf"]
+
+
+def test_each_ligand_id_comes_once_as_first_written_with_its_whitespace_collapsed():
+    from services.llm_orchestrator.ligand_inputs import distinct_ligand_ids
+
+    assert distinct_ligand_ids([" ATP ", "atp", "Mg  ion", "MG ION"]) == ["ATP", "Mg ion"]

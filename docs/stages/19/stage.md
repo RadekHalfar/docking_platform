@@ -1,6 +1,6 @@
 # Stage 19 — D: installer, build and example scripts
 
-Status: APPROVED
+Status: IN PROGRESS
 Batch: 18 19 19b → review R7
 Design approved 2026-12-17 (`/approve-stage 18 19 19b`; no owner notes: each fork in "Forks (owner, at approval)" as recommended)
 
@@ -130,6 +130,54 @@ None.
 3. Windows on ARM and Rosetta: pick by `platform.machine()` only, no Rosetta detection
    (recommended; the macOS installer binary is arm64-only anyway).
 
+### Detailed design (2026-12-17, against `8133444`)
+Drift since the design commit (all absorbed, none breaks a spec check):
+- Stage 18 changed `docker_build.sh`: `--test` (additive), and each build now runs inside an `if`
+  that counts a failure and breaks to the summary (EC8's summary on failure is partly there;
+  `--service ui` alone still does not build base first).
+- Stage 18 changed `docker_build.ps1`: `-Test` (additive); `.scratch/stage18-findings/issues/03`
+  (`Build-DockerImage` returns docker's stdout with its boolean) is folded in here, since EC9 is
+  about the same counting.
+- compose's `script-runner` now runs `mcp-docking-base-test:<tag>`: A13's throwaway-stack run
+  needs `./docker_build.sh --tag <t> --test`.
+
+#### Build order
+1. **Harness**: `stub_docker`, `run_build_script`, `run_example`, `installer_world`,
+   `run_installer_in_container` in `tests/harness/`. The fakes with logic (fake clock, URL table,
+   process router, the stub's JSON logging) live in a test-support module
+   (`tests/installer_fakes.py`, `tests/docker_stub.py`); the harness only wires them, with
+   `# harness-ok` on each `monkeypatch` line. Unit tests for the support modules. Depends on: none.
+2. **Installer**: `InstallStepError(step, reason)`, `docker_download_url(os_name, machine)`,
+   `docker_problem(os_name, *, run, which)`, `install_docker` downloading into `mkdtemp()` and
+   running the checked bytes (Linux: `sh -s` fed the verified bytes, or the verified file inside
+   the private folder), the boundary catch in `main`, `write_launcher(os_name, target_dir,
+   compose_name)` writing bytes (CRLF for `.bat`, LF otherwise) with `-f "<name>"`; the
+   troubleshooting text in `docs/install.md` and `docs/INSTALLATION.md`. Files:
+   `installer/install.py`, docs, `tests/test_installer*.py`. Depends on: 1.
+3. **docker_build.sh**: base first when a service needs it and not named; base once; summary on
+   every exit path. Depends on: 1.
+4. **docker_build.ps1**: `Build-DockerImage` returns only its boolean (output to `Out-Host`);
+   `-Parallel` jobs `Set-Location` to `$PSScriptRoot`, a job's failure read from its own result
+   (not `Completed`), no service job when base failed. Depends on: 1.
+5. **Examples**: `example_complete_workflow.py` reads `MCP_*_URL` (defaults `localhost:800x`),
+   checks each Tool result's `status`, exits 1 on a refused connection, a missing secret or a
+   `failed` result; `main()` stays callable (Stage 17). Depends on: 1.
+6. **Stack wiring and docker tier**: `docker/compose.harness.yml`'s `script-runner` mounts the
+   services' `demo_output` volume; run A13 and A14 at `s19` (`--test` images). Depends on: 2, 5.
+
+#### Seams
+- `docker_problem` takes `run` and `which`; the rest of the installer is reached through
+  `installer_world` (process, URL, clock and temp-folder fakes), as the acceptance-author asked.
+- The build scripts are driven through the stub `docker` first on `PATH`.
+
+#### Risks
+- Windows PowerShell 5.1 `Start-Job` semantics (job state, working folder): the stub's `cwd` log
+  shows what each job did.
+- `sh -s` from stdin vs. a file in the private folder: the second keeps `get-docker.sh`'s own
+  argument handling; A6 accepts either as long as the bytes run are the verified ones.
+- The installer container (A14) needs an image with the docker CLI and Python 3: `docker:cli`
+  plus `apk add python3`, pinned by digest (Stage 18's rule for literal `FROM`/image use).
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/19/`
 - Characterisation: not needed (the scripts have no tests at their public interface today, but every
@@ -138,6 +186,8 @@ None.
 - Eval set: not needed
 
 ## Working notes
+- 2026-12-17: started after Stage 18 closed; drift absorbed (see Detailed design).
+- Current slice: 1 (harness). Next action: `tests/docker_stub.py` and `stub_docker` test-first.
 
 ## Close report
 

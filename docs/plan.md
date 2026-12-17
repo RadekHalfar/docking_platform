@@ -314,7 +314,7 @@ adds mutation testing on each stage's changed files.
 | 17 | F2 — path confinement and input bounds (defect) | DONE (2026-12-17) | [stage](stages/17/stage.md) |
 | R6 | Review: Stages 15–17 (Tier 2) | DONE (2026-12-17) | [stage](stages/R6/stage.md) |
 | 18 | F3 — supply chain and image slimming (defect) | CLOSED | [stage](stages/18/stage.md) |
-| 19 | D — installer, build and example scripts (defect) | APPROVED | [stage](stages/19/stage.md) |
+| 19 | D — installer, build and example scripts (defect) | IN PROGRESS | [stage](stages/19/stage.md) |
 | 19b | D — docs pass: every docs-auditor item, no open item left in a code comment (defect) | APPROVED | [stage](stages/19b/stage.md) |
 | R7 | Review: Stages 18–19b (Tier 2) | NOT STARTED | [stage](stages/R7/stage.md) |
 | 20 | D5 — one Intent recognition module; ratchet to 0 (structural) | NOT STARTED | [stage](stages/20/stage.md) |

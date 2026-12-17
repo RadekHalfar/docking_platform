@@ -28,7 +28,7 @@ def test_collect_missing_parameters_manual_defaults(monkeypatch, tmp_path):
     )
 
     # No centre is offered (one that ignores the protein docks into empty
-    # space, R0-48): it is typed. The box size offer is the checked-in default.
+    # space): it is typed. The box size offer is the checked-in default.
     answers = iter(["1,2,3", "y"])
     monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
 
@@ -2163,7 +2163,7 @@ def test_process_workflow_exits_1_when_the_job_reports_errors(monkeypatch, tmp_p
     assert "Status: failed" in out
     assert "❌ No prepared protein available for docking" in out
     assert "Workflow completed successfully" not in out
-    # The run started, so the session is on the failed Job (R0-33), not on none.
+    # The run started, so the session is on the failed Job, not on none.
     assert session.has_active_job() and session.last_results["status"] == "failed"
 
 

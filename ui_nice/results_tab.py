@@ -398,11 +398,9 @@ class ResultsView:
         self.pose_caption.set_text(f"Poses of {results_view.dock_entry_label(entry)}")
 
     def _redraw_poses(self) -> None:
-        # NOTE (known limitation): a pose or ligand click re-sends every ligand's shown pose
-        # (set_ligands), a few KB each, so ~1 MB per click on a 300-ligand
-        # batch. Fix if a click on a large batch is noticeably slow: a
-        # MolViewer.set_ligand(ligand, entry) that sends only the ligand
-        # whose pose changed.
+        # Revisit (docs/plan.md, Future Work "A pose click re-sends every ligand's pose"): ~1 MB per
+        # click on a 300-ligand batch. Trigger: a click on a large batch is noticeably
+        # slow (fix: a MolViewer.set_ligand that sends only the changed ligand).
         for grid, rows in ((self.ligand_grid, self._ligand_rows()), (self.pose_grid, self._pose_rows())):
             if grid is not None and grid.options["rowData"] != rows:
                 grid.options["rowData"] = rows

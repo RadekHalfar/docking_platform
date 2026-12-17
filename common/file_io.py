@@ -168,8 +168,9 @@ class FileLock:
     there. (A bare rename would move whatever lock sits at the path, so a
     second waiter that judged the *old* lock stale could move the *new*
     holder's lock away.) ``release()`` removes the lock only while it holds
-    its own token. The remaining gap: a holder that outlives stale_after and
-    releases inside the breaker's re-read-to-rename window.
+    its own token. Revisit (.scratch/stage19b-findings/issues/01-filelock-stale-break-window.md):
+    the remaining gap, a holder that outlives stale_after and releases inside
+    the breaker's re-read-to-rename window.
 
     On Windows, opening or removing a lock file that another thread has open
     or is deleting raises PermissionError; that counts as "busy".

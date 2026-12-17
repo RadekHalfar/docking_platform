@@ -382,12 +382,9 @@ def pull_ollama_model(
             finished = finished or data.get("status") == "success"
             if on_progress is not None:
                 on_progress(data.get("status", ""), data.get("completed") or 0, data.get("total") or 0)
-            # NOTE (known limitation): checked per line only, so while Ollama sends
-            # none (verifying a multi-GB layer, a stalled connection) a
-            # Cancel waits for the next line, up to *timeout*, and the
-            # GUI's pull lock stays held. Fix: let the canceller close
-            # the response from its own thread. Trigger: a Cancel seen
-            # to hang in real use.
+            # Revisit (docs/plan.md, Future Work "A model download's Cancel waits"): checked per line
+            # only, so while Ollama sends none a Cancel waits for the next line,
+            # up to *timeout*. Trigger: a Cancel seen to hang in real use.
             if should_cancel is not None and should_cancel():
                 return False
     except requests.RequestException as e:

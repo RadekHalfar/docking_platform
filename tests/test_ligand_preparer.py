@@ -262,7 +262,7 @@ def test_prepare_ligands_with_failure(preparer, tmp_path):
     assert result["successful"] == 1
     assert result["failed"] == 1
     assert len(result["errors"]) == 1
-    # Was "ok" (R0-76): a batch that lost a ligand cannot report plain success.
+    # A batch that lost a ligand cannot report plain success.
     assert result["status"] == "partial"
 
 
@@ -454,10 +454,9 @@ def _make_mock_meeko(rotatable_bonds=None):
     else:
         mock_setup.rotatable_bonds = []
     mock_meeko.MoleculePreparation.return_value.prepare.return_value = [mock_setup]
-    # The real `write_string` returns `(text, success, error)`. The old fake returned a
-    # bare string, which is why R0-2 -- a refused ligand written as a 0-byte 'success'
-    # -- survived its own tests. TORSDOF is in the text because that is where the
-    # torsion count is now read from.
+    # The real `write_string` returns `(text, success, error)`; a fake returning a bare
+    # string would hide a refused ligand written as a 0-byte 'success'. TORSDOF is in
+    # the text because that is where the torsion count is read from.
     mock_meeko.PDBQTWriterLegacy.write_string.return_value = (
         f"REMARK MEEKO OUTPUT\nATOM...\nTORSDOF {len(mock_setup.rotatable_bonds)}\n",
         True,

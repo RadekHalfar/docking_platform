@@ -739,16 +739,10 @@ def _deterministic_intent(text: str) -> Optional[Dict[str, Any]]:
     # "set up box center as protein center" and "use protein center" both
     # start with a word that prefix matches on.
     #
-    # NOTE (known limitation): unlike every other intent here,
-    # set_protein_geometry has no LLM-classifier fallback -- a paraphrase
-    # outside these two regexes (e.g. "put the box in the middle of the
-    # receptor") falls through to update_parameters, which correctly
-    # refuses to invent center/box_size but gives no hint this feature
-    # exists. An LLM-based recognition tier is a possible extension. The numeric
-    # computation would stay fully deterministic either way -- only intent
-    # *recognition* would gain an LLM tier, like the other intents'
-    # two-tier setup. Revisit if real usage shows a common
-    # phrasing the regexes below miss.
+    # Revisit (docs/plan.md, Future Work "Box-centring commands"): unlike every other intent
+    # here, set_protein_geometry has no LLM-classifier fallback, so a paraphrase
+    # outside these two regexes falls through to update_parameters. Trigger: real
+    # use shows a common phrasing the regexes miss.
     geometry_target = detect_protein_geometry_command(text)
     if geometry_target is not None:
         return {"intent": "set_protein_geometry", "name": geometry_target}

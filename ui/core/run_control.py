@@ -99,7 +99,8 @@ def run_docking(state, output_base: Path, bridge_factory: BridgeFactory) -> Outc
     blocked = blocked_reason(state)
     if blocked is not None:
         return Outcome(error=f"{blocked} before docking again.")
-    # NOTE (known limitation): this, confirm_redock() and save_session() do their file work
+    # Revisit (docs/plan.md, Future Work "Run Docking / Confirm redock / Save Session do file work"):
+    # this, confirm_redock() and save_session() do their file work
     # (validation's file checks, WorkflowStateManager init, checkpoint,
     # job.log) inline: 150-600 ms per click on a Docker Desktop bind mount,
     # which NiceGUI runs on the event loop every client shares. Fix if the

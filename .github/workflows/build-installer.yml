@@ -32,7 +32,7 @@ jobs:
       - name: Build installer
         run: pyinstaller --onefile --name docking-platform-installer installer/install.py
 
-      # Smoke-run the built binary before publishing it (R0-84).
+      # Smoke-run the built binary before publishing it.
       - name: Run the installer binary with --dry-run
         shell: bash
         run: ./dist/docking-platform-installer${{ runner.os == 'Windows' && '.exe' || '' }} --dry-run

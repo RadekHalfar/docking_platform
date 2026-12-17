@@ -192,15 +192,10 @@ def _handle_update_parameters(
     # The LLM's value is never trusted as-is: an unrecognised algorithm
     # would only fail later inside moldina-runner.
     #
-    # NOTE (known design debt): this
-    # per-key clause exists because this write path (and
-    # _change_parameters) bypasses WorkflowParser's validation gate,
-    # which already normalises and rejects algorithms; the other
-    # LLM-extracted fields here go unvalidated. Fix: a parser-level
-    # normalize_parameter_updates(updates) -> (clean, issues) built on
-    # get_parameter_issue, called from _change_parameters, replacing
-    # this clause. Trigger: the next enum- or alias-valued parameter, or
-    # the next LLM-extracted field that needs validation on this path.
+    # Revisit (docs/plan.md, Future Work "The CLI's parameter-change path"): this per-key
+    # clause exists because this write path (and _change_parameters) bypasses
+    # WorkflowParser's validation gate; a parser-level normalize_parameter_updates
+    # would replace it. Trigger: the next enum- or alias-valued parameter.
     if "docking_algorithm" in updates:
         raw_algorithm = updates.pop("docking_algorithm")
         algorithm = normalize_docking_algorithm(raw_algorithm)

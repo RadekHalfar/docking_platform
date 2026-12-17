@@ -179,7 +179,7 @@ def test_with_environment_key_reads_the_process_environment_by_default(monkeypat
 
 
 # ---------------------------------------------------------------------------
-# A key goes only where it was entered for (R6-1)
+# A key goes only where it was entered for
 # ---------------------------------------------------------------------------
 
 STORED = {"provider": "openai_compatible", "model": "m", "endpoint": "http://o:1", "api_key": "sk-stored",

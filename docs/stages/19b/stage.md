@@ -169,7 +169,12 @@ change is a help string.
   `common/config.py`, `ui/settings.py`, `ui/core/llm_settings.py`, `nlp_orchestrator.py`,
   `services/rcsb_downloader/__init__.py`) and a service-options table; `--llm-endpoint`'s help
   names `LLM_ENDPOINT` (it is the default, `os.getenv("LLM_ENDPOINT", …)`).
-- Current slice: 3 (comment hygiene).
+- Slice 3 done: seven "NOTE (known …)" comments became `Revisit (docs/plan.md, Future Work
+  "<row's opening words>")` pointers; five rows existed, two were added (the CLI's parameter-change
+  validation, the geometry intent's LLM fallback). `FileLock`'s remaining gap is a defect, so a
+  tracker issue (`.scratch/stage19b-findings/issues/01`). Review and stage ids left eight comments
+  in workflows, the harness and non-spec tests. All 27 spec checks pass.
+- Current slice: 4 (manual pass: error strings, README tree, docs-auditor, D-number map).
 
 ## Close report
 

@@ -39,7 +39,7 @@ jobs:
         run: python -m pytest -p no:cacheprovider
 
   # The GUI tier: NiceGUI, pandas and plotly exist only in the ui image. --fail-on-skip: a broken
-  # image cannot turn the tier green by skipping it (R0-82).
+  # image cannot turn the tier green by skipping it.
   gui-tier:
     runs-on: ubuntu-latest
     steps:

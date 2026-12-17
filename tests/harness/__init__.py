@@ -277,7 +277,7 @@ def prepare_install_env(install_dir: Path) -> None:
     move_settings_file(Path(install_dir))
 
 
-# --- Build scripts, the installer and the example scripts (Stage 19) ---
+# --- Build scripts, the installer and the example scripts ---
 
 
 def stub_docker(bin_dir: Path, fail_on: Sequence[str] = ()) -> Path:

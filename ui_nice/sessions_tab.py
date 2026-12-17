@@ -179,13 +179,10 @@ class SessionsView:
                 )
 
     def _draw_rows(self, listing: _Listing) -> None:
-        # NOTE (known limitation): a changed listing (a delete, a run finishing or another session
-        # appearing while the tab is shown) rebuilds every row, ~13 elements
-        # each, rename editor included -- ~2,500 elements for 190 sessions, an
-        # estimated 0.1-0.3 s on the event loop -- and a click landing during
-        # the rebuild is lost (a rename doesn't rebuild).
-        # Fix if such a lost click or a stall is noticed: keep rows by job_id,
-        # add/remove only the changed rows, build the rename editor on demand.
+        # Revisit (docs/plan.md, Future Work "Every Sessions row is rebuilt"): a changed listing
+        # rebuilds every row (~2,500 elements for 190 sessions) and a click during
+        # the rebuild is lost. Trigger: a lost click or a stall is noticed (fix: keep
+        # rows by job_id, add/remove only the changed rows).
         # A name being typed survives the redraw (a run finishing re-lists).
         typed = self._rows[self._renaming].name_input.value if self._renaming in self._rows else None
         self._rows = {}

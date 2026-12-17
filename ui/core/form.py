@@ -548,10 +548,9 @@ def params_summary(state) -> Optional[str]:
     elif source.get("ligand_folder"):
         ligands = f"every file in folder {code_span(str(source['ligand_folder']))}"
     else:
-        # NOTE (known limitation): every file is listed, and the summary is redrawn on each Docking Box
-        # keystroke -- about 30 KB of markdown per keystroke with 1000 files.
-        # Fix if a large Batch Processing drop makes typing in the box fields
-        # lag: list the first few and "(+N more)".
+        # Revisit (docs/plan.md, Future Work "The parameters summary lists every ligand file"): about
+        # 30 KB of markdown per Docking Box keystroke with 1000 files. Trigger: typing
+        # lags after a large Batch Processing drop (fix: the first few and "(+N more)").
         names = list(source.get("ligand_ids") or []) + [Path(p).name for p in source.get("ligand_files") or []]
         ligands = ", ".join(plain_text(str(name)) for name in names) or "—"
 

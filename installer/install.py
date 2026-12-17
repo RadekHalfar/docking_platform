@@ -18,6 +18,7 @@ import hashlib
 import os
 import platform
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,12 +27,35 @@ import urllib.error
 import urllib.request
 import webbrowser
 from pathlib import Path
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 HEALTH_URL = "http://localhost:3000/health"
-DOCKER_WINDOWS_URL = "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe"
-DOCKER_MAC_URL = "https://desktop.docker.com/mac/main/arm64/Docker.dmg"
 DOCKER_LINUX_SCRIPT_URL = "https://get.docker.com"
+#: Docker Desktop's download per system and CPU (`platform.machine()`, lower-cased).
+_DOCKER_DESKTOP = {
+    "windows": "https://desktop.docker.com/win/main/{arch}/Docker%20Desktop%20Installer.exe",
+    "mac": "https://desktop.docker.com/mac/main/{arch}/Docker.dmg",
+}
+_ARCH = {"amd64": "amd64", "x86_64": "amd64", "arm64": "arm64", "aarch64": "arm64"}
+
+DOCKER_GROUP_MESSAGE = (
+    "Docker is installed, but your user may not use it. Add your user to the docker group:\n"
+    "    sudo usermod -aG docker $USER\n"
+    "then log out and back in (or run `newgrp docker`) and re-run the installer."
+)
+RESTART_SHELL_MESSAGE = (
+    "Docker Desktop is installed, but `docker` is not on this shell's PATH yet. Restart your shell "
+    "so docker is on PATH (close this terminal and open a new one), then re-run the installer."
+)
+
+
+class InstallStepError(RuntimeError):
+    """Installing Docker failed at *step* (what the installer was doing) for *reason*."""
+
+    def __init__(self, step: str, reason: str) -> None:
+        super().__init__(f"{step}: {reason}")
+        self.step = step
+        self.reason = reason
 
 
 def detect_os() -> str:
@@ -51,6 +75,42 @@ def is_docker_installed() -> bool:
         return result.returncode == 0
     except (FileNotFoundError, OSError):
         return False
+
+
+def _desktop_docker_exe() -> Path:
+    """Where Docker Desktop's installer puts its CLI on Windows."""
+    program_files = os.environ.get("ProgramFiles", "C:/Program Files")
+    return Path(program_files) / "Docker" / "Docker" / "resources" / "bin" / "docker.exe"
+
+
+def docker_problem(
+    os_name: str,
+    *,
+    run: Optional[Callable[..., subprocess.CompletedProcess]] = None,
+    which: Optional[Callable[[str], Optional[str]]] = None,
+) -> Optional[str]:
+    """What stops this user from using an installed Docker, as the message to print, or None.
+
+    None also covers what the installer handles itself: no Docker at all (it installs it) and a
+    daemon that is down (it starts it and waits). Two conditions are reported at once instead:
+    on Linux, a socket that refuses the user (not in the docker group); on Windows, Docker
+    Desktop installed but `docker` not on this shell's PATH (the shell predates the install).
+    *run* and *which* default to `subprocess.run` and `shutil.which`."""
+    run = run or subprocess.run
+    which = which or shutil.which
+    if which("docker") is None:
+        if os_name == "windows" and _desktop_docker_exe().is_file():
+            return RESTART_SHELL_MESSAGE
+        return None
+    if os_name != "linux":
+        return None
+    try:
+        result = run(["docker", "info"], capture_output=True, text=True, check=False)
+    except OSError:
+        return None
+    if result.returncode != 0 and "permission denied" in (result.stderr or "").lower():
+        return DOCKER_GROUP_MESSAGE
+    return None
 
 
 def is_docker_running() -> bool:
@@ -103,30 +163,78 @@ def _download_and_verify(
     print(f"  -> {dest} ({size:,} bytes, sha256={checksum})")
 
 
+def docker_download_url(os_name: str, machine: str) -> str:
+    """The Docker installer to download on *os_name* with CPU *machine* (`platform.machine()`):
+    Docker Desktop for the CPU on Windows and macOS, the convenience script on Linux. A CPU with
+    no Docker Desktop build raises `InstallStepError`."""
+    if os_name not in _DOCKER_DESKTOP:
+        return DOCKER_LINUX_SCRIPT_URL
+    arch = _ARCH.get(machine.lower())
+    if arch is None:
+        raise InstallStepError("choose the Docker download",
+                               f"no Docker Desktop build for the CPU {machine!r} on {os_name}")
+    return _DOCKER_DESKTOP[os_name].format(arch=arch)
+
+
+def _fetch(url: str, dest: Path, **checks: object) -> None:
+    """`_download_and_verify`, its failures as `InstallStepError` naming the download or the check."""
+    try:
+        _download_and_verify(url, dest, **checks)  # type: ignore[arg-type]
+    except (ValueError, RuntimeError) as exc:
+        raise InstallStepError("check the Docker download", str(exc)) from exc
+    except OSError as exc:  # urllib.error.URLError is an OSError
+        reason = getattr(exc, "reason", exc)
+        raise InstallStepError("download the Docker installer", f"could not download {url}: {reason}") from exc
+
+
+def _run_step(step: str, argv: List[str]) -> None:
+    """Run *argv* as *step*; a failure is an `InstallStepError` naming the step."""
+    try:
+        subprocess.run(argv, check=True)
+    except subprocess.CalledProcessError as exc:
+        raise InstallStepError(step, f"{Path(argv[0]).name} exited with status {exc.returncode}") from exc
+    except OSError as exc:
+        raise InstallStepError(step, f"could not start {Path(argv[0]).name}: {exc.strerror or exc}") from exc
+
+
 def install_docker(os_name: str) -> None:
     """Download and run the Docker Desktop / Engine installer for os_name.
 
     Windows/Mac use Docker Desktop's own installer (may prompt for admin
     rights). Linux uses Docker's official convenience script, which needs
     root — the user will be prompted for their sudo password in the terminal.
+
+    Each download goes into a fresh folder only this user can open (`mkdtemp`, mode 0700 on
+    POSIX), and the file run is the one that passed the check, so nothing another local user
+    leaves in the shared temp folder is ever run. The download is deleted afterwards; its empty
+    folder stays. Any failure raises `InstallStepError` naming the step.
     """
-    if os_name == "windows":
-        installer_path = Path(tempfile.gettempdir()) / "DockerDesktopInstaller.exe"
-        _download_and_verify(DOCKER_WINDOWS_URL, installer_path, min_size=1_000_000)
-        subprocess.run([str(installer_path), "install", "--quiet", "--accept-license"], check=True)
-    elif os_name == "mac":
-        dmg_path = Path(tempfile.gettempdir()) / "Docker.dmg"
-        _download_and_verify(DOCKER_MAC_URL, dmg_path, min_size=1_000_000)
-        mount_point = "/Volumes/Docker"
-        subprocess.run(["hdiutil", "attach", str(dmg_path), "-mountpoint", mount_point], check=True)
-        try:
-            subprocess.run(["cp", "-R", f"{mount_point}/Docker.app", "/Applications/"], check=True)
-        finally:
-            subprocess.run(["hdiutil", "detach", mount_point], check=False)
-    else:
-        script_path = Path(tempfile.gettempdir()) / "get-docker.sh"
-        _download_and_verify(DOCKER_LINUX_SCRIPT_URL, script_path, min_size=1024, expect_shebang=True)
-        subprocess.run(["sh", str(script_path)], check=True)
+    url = docker_download_url(os_name, platform.machine())
+    folder = Path(tempfile.mkdtemp(prefix="docking-docker-"))
+    try:
+        if os_name == "windows":
+            installer_path = folder / "DockerDesktopInstaller.exe"
+            _fetch(url, installer_path, min_size=1_000_000)
+            _run_step("run the Docker Desktop installer",
+                      [str(installer_path), "install", "--quiet", "--accept-license"])
+        elif os_name == "mac":
+            dmg_path = folder / "Docker.dmg"
+            _fetch(url, dmg_path, min_size=1_000_000)
+            mount_point = "/Volumes/Docker"
+            _run_step("open the Docker Desktop disk image",
+                      ["hdiutil", "attach", str(dmg_path), "-mountpoint", mount_point])
+            try:
+                _run_step("copy Docker.app to /Applications",
+                          ["cp", "-R", f"{mount_point}/Docker.app", "/Applications/"])
+            finally:
+                subprocess.run(["hdiutil", "detach", mount_point], check=False)
+        else:
+            script_path = folder / "get-docker.sh"
+            _fetch(url, script_path, min_size=1024, expect_shebang=True)
+            _run_step("run the Docker install script", ["sh", str(script_path)])
+    finally:
+        for download in folder.iterdir():
+            download.unlink(missing_ok=True)
 
 
 def start_docker_daemon(os_name: str) -> None:
@@ -192,27 +300,42 @@ def open_browser(url: str) -> None:
     webbrowser.open(url)
 
 
+#: Each launcher's name, line end and lines; `{compose}` is the compose file's name, which the
+#: launcher finds in its own folder.
 _LAUNCHER_CONTENT = {
-    "windows": (
-        "docking-platform.bat",
-        '@echo off\r\ncd /d "%~dp0"\r\ndocker compose up -d --remove-orphans\r\nstart "" http://localhost:3000\r\n',
-    ),
-    "mac": (
-        "docking-platform.command",
-        '#!/bin/bash\ncd "$(dirname "$0")"\ndocker compose up -d --remove-orphans\nopen http://localhost:3000\n',
-    ),
-    "linux": (
-        "docking-platform.sh",
-        '#!/bin/bash\ncd "$(dirname "$0")"\ndocker compose up -d --remove-orphans\nxdg-open http://localhost:3000 2>/dev/null || true\n',
-    ),
+    "windows": ("docking-platform.bat", "\r\n", [
+        "@echo off",
+        'cd /d "%~dp0"',
+        'docker compose -f "{compose}" up -d --remove-orphans',
+        'start "" http://localhost:3000',
+    ]),
+    "mac": ("docking-platform.command", "\n", [
+        "#!/bin/bash",
+        'cd "$(dirname "$0")"',
+        'docker compose -f "{compose}" up -d --remove-orphans',
+        "open http://localhost:3000",
+    ]),
+    "linux": ("docking-platform.sh", "\n", [
+        "#!/bin/bash",
+        'cd "$(dirname "$0")"',
+        'docker compose -f "{compose}" up -d --remove-orphans',
+        "xdg-open http://localhost:3000 2>/dev/null || true",
+    ]),
 }
+#: Characters a double-quoted name cannot carry safely in a .bat or bash launcher.
+_UNSAFE_IN_LAUNCHER = set('"$`%\r\n')
 
 
-def write_launcher(os_name: str, target_dir: str = ".") -> Path:
-    """Write a one-click launcher script for os_name into target_dir."""
-    filename, content = _LAUNCHER_CONTENT[os_name]
+def write_launcher(os_name: str, target_dir: str = ".", compose_name: str = "docker-compose.yml") -> Path:
+    """Write a one-click launcher for os_name into target_dir: it starts the stack from the compose
+    file *compose_name* in the launcher's own folder. Written as bytes, so the Windows launcher has
+    exactly CRLF line ends and the others LF. A name a launcher cannot quote raises ValueError."""
+    if _UNSAFE_IN_LAUNCHER & set(compose_name):
+        raise ValueError(f"a launcher cannot name the compose file {compose_name!r}")
+    filename, line_end, lines = _LAUNCHER_CONTENT[os_name]
     path = Path(target_dir) / filename
-    path.write_text(content)
+    text = line_end.join(line.format(compose=compose_name) for line in lines) + line_end
+    path.write_bytes(text.encode("utf-8"))
     if os_name in ("mac", "linux"):
         path.chmod(path.stat().st_mode | 0o111)
     return path
@@ -312,9 +435,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     os_name = detect_os()
 
     print("[1/5] Checking Docker...")
-    if not is_docker_installed():
+    problem = docker_problem(os_name)
+    if problem is None and not is_docker_installed():
         print("  Docker not found. Installing...")
-        install_docker(os_name)
+        try:
+            install_docker(os_name)
+        except InstallStepError as exc:
+            print(f"  Installing Docker failed: {exc.step}: {exc.reason}")
+            return 1
+        problem = docker_problem(os_name)
+    if problem is not None:
+        print(f"  {problem}")
+        return 1
 
     print("[2/5] Checking Docker is running...")
     if not is_docker_running():
@@ -348,7 +480,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     print("[5/5] Waiting for UI to be ready...")
     if wait_for_health(HEALTH_URL):
         open_browser("http://localhost:3000")
-        write_launcher(os_name, target_dir=str(install_dir))
+        try:
+            write_launcher(os_name, target_dir=str(install_dir), compose_name=compose_path.name)
+        except ValueError as exc:
+            print(f"  No launcher written: {exc}.")
         print("Done! Platform is running at http://localhost:3000")
         return 0
 

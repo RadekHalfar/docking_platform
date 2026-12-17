@@ -35,8 +35,10 @@ docker compose --profile dev run --rm script-runner python nlp_orchestrator.py -
 have this repo cloned**: it checks for Docker (installing it if missing),
 builds the platform's images (`docker compose build`), starts the stack,
 waits for the GUI to become healthy, opens your browser to it, and writes a
-launcher script (`docking-platform.bat` / `.command` / `.sh`) into the repo
-so you can double-click that next time instead of re-running the installer.
+launcher script (`docking-platform.bat` / `.command` / `.sh`) next to the
+compose file, so you can double-click that next time instead of re-running the
+installer. Docker's own installer is downloaded into a fresh private temporary
+folder and only the downloaded, checked file is run.
 
 **It is not a zero-dependency, no-clone download.** The platform's own images
 (`rcsb-downloader`, `ligand-preparer`, `protein-preparer`, `moldina-runner`,
@@ -77,6 +79,16 @@ message rather than doing anything unexpected.
 **Troubleshooting:**
 - *"docker-compose.yml not found"*: you're not running the installer from
   inside a clone of this repo. `cd` into it, or pass `--compose-file`.
+- *"Add your user to the docker group"* at step [1/5] (Linux): Docker is
+  installed but your user may not use its socket. Run
+  `sudo usermod -aG docker $USER`, log out and back in (or run
+  `newgrp docker`), and re-run the installer.
+- *"Restart your shell so docker is on PATH"* at step [1/5] (Windows): Docker
+  Desktop is installed, but the terminal you ran the installer from was opened
+  before it was. Close it, open a new one, and re-run the installer.
+- *"Installing Docker failed: <step>: <reason>"*: the step names what failed
+  (downloading Docker's installer, checking the download, or running it).
+  Install Docker yourself from docs.docker.com and re-run the installer.
 - *Docker Desktop won't start / installer hangs at step [2/5]*: start Docker
   Desktop manually and re-run the installer — it will skip straight to
   building images once the daemon is reachable.

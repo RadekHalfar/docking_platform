@@ -14,9 +14,10 @@ longer guides are [INSTALLATION.md](INSTALLATION.md) (native setup, troubleshoot
 
 ### With the installer (Windows, macOS, Linux)
 The installer is a single Python script that needs a clone of this repository: it checks for
-Docker (installing it on Linux), builds the images with `docker compose build`, starts the stack,
-waits for the GUI and writes a launcher script (`docking-platform.bat` on Windows,
-`.command` on macOS, `.sh` on Linux).
+Docker (installing Docker Desktop on Windows and macOS, Docker Engine through get.docker.com on
+Linux), builds the images with `docker compose build`, starts the stack, waits for the GUI and
+writes a launcher script next to the compose file (`docking-platform.bat` on Windows,
+`.command` on macOS, `.sh` on Linux) that runs `docker compose -f "<compose file>" up -d`.
 
 ```
 git clone <this repository> && cd docking_platform
@@ -27,6 +28,17 @@ python installer/install.py                # do them
 The same script is published as a single-file binary per platform
 (`docking-platform-installer` for Windows, macOS and Linux) by the `Build Installer` workflow on a
 version tag; each binary is smoke-run with `--dry-run` before upload.
+
+When the installer stops at once with one of these messages, fix the cause and run it again:
+- *"Add your user to the docker group"* (Linux): Docker runs, but your user may not open its
+  socket. Run `sudo usermod -aG docker $USER`, log out and back in (or `newgrp docker`).
+- *"Restart your shell so docker is on PATH"* (Windows): Docker Desktop is installed, but this
+  terminal was opened before it put `docker` on PATH. Close the terminal and open a new one.
+- *"Installing Docker failed: <step>: <reason>"*: the step says which part failed (the download,
+  its check, or running Docker's installer); install Docker yourself from docs.docker.com and
+  run the installer again.
+- *"Docker daemon did not start within 60s"*: start Docker Desktop (or `sudo systemctl start
+  docker` on Linux) and run it again.
 
 ### With docker compose
 ```

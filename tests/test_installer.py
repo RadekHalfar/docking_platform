@@ -145,7 +145,13 @@ class TestWriteLauncher:
         path = install.write_launcher("windows", target_dir=str(tmp_path))
         assert path.exists()
         assert path.name == "docking-platform.bat"
-        assert "docker compose up -d --remove-orphans" in path.read_text()
+        assert 'docker compose -f "docker-compose.yml" up -d --remove-orphans' in path.read_text()
+
+    @pytest.mark.parametrize("name", ['a"b.yml', "a$b.yml", "a`b.yml", "a%b.yml", "a\nb.yml"])
+    def test_refuses_a_compose_name_it_cannot_quote(self, tmp_path, name):
+        with pytest.raises(ValueError, match="cannot name"):
+            install.write_launcher("linux", target_dir=str(tmp_path), compose_name=name)
+        assert list(tmp_path.iterdir()) == []
 
     def test_writes_mac_launcher_executable(self, tmp_path):
         path = install.write_launcher("mac", target_dir=str(tmp_path))
@@ -172,8 +178,9 @@ class TestMainBuildAndStartFailures:
     @patch("installer.install.build_images")
     @patch("installer.install.is_docker_running", return_value=True)
     @patch("installer.install.is_docker_installed", return_value=True)
+    @patch("installer.install.docker_problem", return_value=None)
     def test_build_failure_prints_clean_message_and_exits_nonzero(
-        self, mock_installed, mock_running, mock_build, tmp_path, capsys
+        self, mock_problem, mock_installed, mock_running, mock_build, tmp_path, capsys
     ):
         compose_file = tmp_path / "docker-compose.yml"
         compose_file.write_text("services: {}")
@@ -190,8 +197,9 @@ class TestMainBuildAndStartFailures:
     @patch("installer.install.build_images")
     @patch("installer.install.is_docker_running", return_value=True)
     @patch("installer.install.is_docker_installed", return_value=True)
+    @patch("installer.install.docker_problem", return_value=None)
     def test_start_services_failure_prints_clean_message_and_exits_nonzero(
-        self, mock_installed, mock_running, mock_build, mock_start, tmp_path, capsys
+        self, mock_problem, mock_installed, mock_running, mock_build, mock_start, tmp_path, capsys
     ):
         compose_file = tmp_path / "docker-compose.yml"
         compose_file.write_text("services: {}")
@@ -211,8 +219,10 @@ class TestMainBuildAndStartFailures:
     @patch("installer.install.build_images")
     @patch("installer.install.is_docker_running", return_value=True)
     @patch("installer.install.is_docker_installed", return_value=True)
+    @patch("installer.install.docker_problem", return_value=None)
     def test_success_path_calls_steps_in_order_and_returns_zero(
         self,
+        mock_problem,
         mock_installed,
         mock_running,
         mock_build,
@@ -231,7 +241,28 @@ class TestMainBuildAndStartFailures:
         mock_build.assert_called_once_with(str(compose_file))
         mock_start.assert_called_once_with(str(compose_file))
         mock_open_browser.assert_called_once_with("http://localhost:3000")
-        mock_write_launcher.assert_called_once_with(install.detect_os(), target_dir=str(tmp_path))
+        mock_write_launcher.assert_called_once_with(
+            install.detect_os(), target_dir=str(tmp_path), compose_name="docker-compose.yml")
+
+    @patch("installer.install.open_browser")
+    @patch("installer.install.wait_for_health", return_value=True)
+    @patch("installer.install.start_services")
+    @patch("installer.install.build_images")
+    @patch("installer.install.is_docker_running", return_value=True)
+    @patch("installer.install.is_docker_installed", return_value=True)
+    @patch("installer.install.docker_problem", return_value=None)
+    def test_a_compose_name_no_launcher_can_quote_still_succeeds_without_one(
+        self, mock_problem, mock_installed, mock_running, mock_build, mock_start, mock_wait,
+        mock_open_browser, tmp_path, capsys,
+    ):
+        compose_file = tmp_path / "my$compose.yml"
+        compose_file.write_text("services: {}")
+
+        rc = install.main(["--compose-file", str(compose_file)])
+
+        assert rc == 0
+        assert "No launcher written" in capsys.readouterr().out
+        assert not any(p.name.startswith("docking-platform") for p in tmp_path.iterdir())
 
 
 class TestDryRun:
@@ -333,6 +364,35 @@ class TestInstallDockerRefusesGarbageDownload:
             install.install_docker("linux")
 
         mock_run.assert_not_called()
+
+
+class TestInstallSteps:
+    """A program that cannot start is the step's failure, not a traceback."""
+
+    @patch("installer.install.subprocess.run", side_effect=FileNotFoundError(2, "No such file or directory"))
+    def test_a_missing_program_names_the_step(self, mock_run):
+        with pytest.raises(install.InstallStepError) as caught:
+            install._run_step("open the Docker Desktop disk image", ["hdiutil", "attach", "x.dmg"])
+
+        assert caught.value.step == "open the Docker Desktop disk image"
+        assert caught.value.reason == "could not start hdiutil: No such file or directory"
+
+    @patch("installer.install.subprocess.run",
+           side_effect=subprocess.CalledProcessError(3, ["/private/tmp/x/get-docker.sh"]))
+    def test_a_failed_program_names_its_status_not_its_path(self, mock_run):
+        with pytest.raises(install.InstallStepError) as caught:
+            install._run_step("run the Docker install script", ["/private/tmp/x/get-docker.sh"])
+
+        assert caught.value.reason == "get-docker.sh exited with status 3"
+
+    def test_windows_on_arm_gets_the_arm64_installer(self):
+        assert "/win/main/arm64/" in install.docker_download_url("windows", "ARM64")
+
+    def test_linux_gets_the_convenience_script_on_any_cpu(self):
+        assert install.docker_download_url("linux", "riscv64") == "https://get.docker.com"
+
+    def test_the_error_reads_as_step_and_reason(self):
+        assert str(install.InstallStepError("a step", "a reason")) == "a step: a reason"
 
 
 def test_the_env_file_the_installer_writes_is_readable_by_its_owner_only(tmp_path):

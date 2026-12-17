@@ -192,7 +192,15 @@ Drift since the design commit (all absorbed, none breaks a spec check):
   harness wires them. The installer is reached through its module attributes (`install.subprocess`,
   `install.shutil`, `install.time`, `install.urllib`, `install.platform`, `install.webbrowser`), so
   it must call them that way and resolve `docker_problem`'s defaults at call time.
-- Current slice: 2 (installer). Next action: `docker_download_url` and `InstallStepError`.
+- Slice 2 done: the installer. `InstallStepError` subclasses `RuntimeError`, so the older unit tests
+  that expect `RuntimeError` from a garbage download still hold; `_download_and_verify` keeps its
+  own errors and `_fetch` turns them into the download or the check step. The private download
+  folder stays after `install_docker` (only the download is deleted): A5's check reads the folder's
+  mode after the call. `main` diagnoses before installing (EC3: no download when Docker Desktop is
+  there) and again after an install (a fresh Linux install leaves the user outside the docker
+  group). The three `main` unit tests in `tests/test_installer.py` now stub `docker_problem`, which
+  would otherwise start a real `docker info` on the host.
+- Current slice: 3 (`docker_build.sh`). Next action: base first for `--service ui`.
 
 ## Close report
 

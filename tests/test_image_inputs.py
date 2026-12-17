@@ -44,12 +44,14 @@ def _names(paths):
 
 def test_the_base_is_its_dockerfile_its_lock_and_its_code(repo):
     assert _names(ii.image_inputs("mcp-docking-base", root=repo)) == [
-        "common", "docker/base.Dockerfile", "requirements/base.txt",
+        ".dockerignore", ".gitattributes", "common", "docker/base.Dockerfile", "requirements/base.txt",
     ]
 
 
 def test_a_service_image_follows_from_into_the_base(repo):
     assert _names(ii.image_inputs("mcp-ligand-preparer", root=repo)) == [
+        ".dockerignore",
+        ".gitattributes",
         "common",
         "docker/base.Dockerfile",
         "docker/ligand_preparer.Dockerfile",
@@ -58,6 +60,15 @@ def test_a_service_image_follows_from_into_the_base(repo):
         "services/__init__.py",
         "services/ligand_preparer",
     ]
+
+
+@pytest.mark.parametrize("image", ["mcp-docking-base", "mcp-moldina-runner", "mcp-ligand-preparer-test"])
+def test_what_decides_a_copy_is_an_input_of_every_image(repo, image):
+    """.dockerignore decides which files a `COPY common/` brings in, and .gitattributes the bytes
+    of the copied files, so a commit to either can change every image."""
+    inputs = _names(ii.image_inputs(image, root=repo))
+    assert ".dockerignore" in inputs
+    assert ".gitattributes" in inputs
 
 
 def test_a_copied_binary_is_an_input(repo):
@@ -89,7 +100,7 @@ def test_a_remote_source_is_not_a_repository_path(repo):
            "ADD https://example.org/x.tar.gz /tmp/\n")
 
     assert _names(ii.image_inputs("mcp-rcsb-downloader", root=repo)) == [
-        "common", "docker/base.Dockerfile", "docker/rcsb_downloader.Dockerfile", "requirements/base.txt",
+        ".dockerignore", ".gitattributes", "common", "docker/base.Dockerfile", "docker/rcsb_downloader.Dockerfile", "requirements/base.txt",
     ]
 
 
@@ -129,7 +140,7 @@ def test_the_cli_prints_one_path_per_line_from_the_root_it_is_given(repo, capsys
 
     assert ii.main(["mcp-docking-base", "--root", str(repo)]) == 0
 
-    assert capsys.readouterr().out.split() == ["docker/base.Dockerfile", "only/this"]
+    assert capsys.readouterr().out.split() == [".dockerignore", ".gitattributes", "docker/base.Dockerfile", "only/this"]
 
 
 def test_the_cli_reads_this_repository_by_default(capsys):

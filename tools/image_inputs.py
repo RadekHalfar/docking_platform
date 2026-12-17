@@ -1,5 +1,6 @@
 """Which repository paths make up an image: its Dockerfile chain, the lock files it installs
-and every path it copies, read from the build files themselves.
+and every path it copies, read from the build files themselves, plus the two files that decide
+what a copy brings in: `.dockerignore` (which files) and `.gitattributes` (their bytes).
 
 A commit that changes none of them cannot change the image, so
 
@@ -29,6 +30,9 @@ IMAGE_DOCKERFILES = {
     "mcp-moldina-runner": "docker/moldina_runner.Dockerfile",
     "mcp-docking-ui": "Dockerfile.ui",
 }
+#: What decides the contents of any COPY: the build context's ignore list and the checkout's
+#: line endings. Inputs of every image.
+BUILD_CONTEXT_FILES = (".dockerignore", ".gitattributes")
 TEST_DOCKERFILE = "docker/test.Dockerfile"
 TEST_SUFFIX = "-test"
 
@@ -71,7 +75,7 @@ def image_inputs(image: str, root: Path = REPO) -> list[Path]:
     if runtime not in IMAGE_DOCKERFILES:
         raise ValueError(f"unknown image {image!r}; known: {sorted(IMAGE_DOCKERFILES)} and their -test images")
     root = Path(root)
-    paths: list[str] = []
+    paths: list[str] = list(BUILD_CONTEXT_FILES)
     current: str | None = runtime
     while current:  # the FROM chain: a service image, then mcp-docking-base
         current = _read_dockerfile(IMAGE_DOCKERFILES[current], root, paths)

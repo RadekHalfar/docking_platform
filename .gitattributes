@@ -17,6 +17,9 @@ tests/fixtures/sodium_acetate.sdf text eol=lf
 common/**       text eol=lf
 services/**     text eol=lf
 requirements/** text eol=lf
+# and the two files that decide what those copies hold (tools/image_inputs.py names them too)
+.dockerignore   text eol=lf
+.gitattributes  text eol=lf
 
 # Vendored files are kept byte for byte: VENDOR.json records the sha256 of the published file.
 ui/components/mol_viewer/vendor/** -text

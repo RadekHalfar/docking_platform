@@ -751,3 +751,13 @@ class TestDownloadStatus:
         assert result["status"] == expected, result
         meta = json.loads(next((tmp_path / "d").glob("*_download_meta.json")).read_text())
         assert meta["status"] == expected
+
+
+def test_a_padded_ligand_id_reaches_the_url_without_its_spaces(downloader, tmp_path):
+    save_dir = tmp_path / "ligands"
+    with patch("services.rcsb_downloader.requests.get",
+               return_value=_http_error_response(404)) as mock_get:
+        with pytest.raises(RuntimeError):
+            downloader.download_ligand(" atp ", str(save_dir), "sdf")
+
+    assert mock_get.call_args.args[0].endswith("/ATP_ideal.sdf")

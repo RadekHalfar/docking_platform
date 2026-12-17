@@ -404,6 +404,8 @@ class RCSBDownloader:
         # filename*, not what gets requested from files.rcsb.org).
         if not self._is_probable_chem_comp_id(ligand_id):
             raise ValueError(f"Invalid ligand ID: {ligand_id!r}")
+        # The check allows surrounding spaces; the URL and file name use the id it checked.
+        ligand_id = ligand_id.strip()
 
         # Sanitize ligand ID
         ligand_id_clean = sanitize_filename(ligand_id)

@@ -1,6 +1,6 @@
 # Stage 19b — D: docs pass
 
-Status: APPROVED
+Status: IN PROGRESS
 Batch: 18 19 19b → review R7
 Design approved 2026-12-17 (`/approve-stage 18 19 19b`; no owner notes: each fork in "Forks (owner, at approval)" as recommended)
 
@@ -116,6 +116,11 @@ None.
 - Eval set: not needed
 
 ## Working notes
+- 2026-12-17: started after Stage 19 closed. Drift since the design commit (`99583ef`), all
+  absorbed: `installer/install.py` now reads `ProgramFiles` (EC2's allow-list names it);
+  `installer/build.sh` installs PyInstaller from `requirements/installer.txt`, the binary still at
+  `installer/dist/`; the 3Dmol licence files under `ui/components/mol_viewer/vendor/`. Baseline:
+  17 of 27 spec checks fail, none from a moved interface.
 
 ## Close report
 

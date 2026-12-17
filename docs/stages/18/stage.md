@@ -206,7 +206,10 @@ Drift since the design commit: none in the build inputs. The Stage 2/3 amendment
 ## Working notes
 - 2026-12-17: batch approved with no owner notes; every fork as recommended (overlay
   `docker/test.Dockerfile`; X libraries in the two preparer images; Fork 3 checked in slice 4).
-- Current slice: 1 (image harness). Next action: write `tests/harness/images.py` test-first.
+- Slice 1 done: the Dockerfile parsing lives in `tools/image_inputs.py` (a CLI usable as
+  `git log -- $(python3 tools/image_inputs.py <image>)`), because the harness may not branch
+  (spec gate); `tests/harness/images.py` wraps it and Docker with an injectable `runner`.
+- Current slice: 2 (line endings). Next action: `.gitattributes` rules for every copied path.
 
 ## Close report
 

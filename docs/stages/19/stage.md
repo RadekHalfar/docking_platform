@@ -202,7 +202,14 @@ Drift since the design commit (all absorbed, none breaks a spec check):
   would otherwise start a real `docker info` on the host.
 - Slice 3 done: `docker_build.sh` orders base first and once, as the `.ps1` does; `set -e` is gone,
   so every path that built something prints the summary.
-- Current slice: 4 (`docker_build.ps1`). Next action: `Build-DockerImage` output to `Out-Host`.
+- Slice 4 done: `docker_build.ps1`. Confirmed `.scratch/stage18-findings/issues/03`: under the stub,
+  a failed `-Parallel` job counted as built (job `State` is `Completed` whatever docker returned).
+  Each job now `Set-Location`s to `$PSScriptRoot` and ends with docker's exit code; a failed base
+  starts no job; the whole build runs inside `Push-Location $PSScriptRoot`. The output is ASCII
+  (Windows PowerShell 5.1 read the BOM-less UTF-8 emoji as ANSI garbage), and `Write-Host ("=" *
+  80)` prints the rule instead of `= * 80`. The `-Test` paths were run against the stub (12 and 4
+  builds, in order).
+- Current slice: 5 (examples). Next action: `example_complete_workflow.py` reads `MCP_*_URL`.
 
 ## Close report
 

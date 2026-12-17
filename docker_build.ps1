@@ -12,6 +12,10 @@
 #   -Test                              After each image, its test image mcp-<image>-test:<tag>:
 #                                      the image plus the test runner (docker/test.Dockerfile,
 #                                      requirements/test.txt)
+#
+# Every build runs in this script's folder (the repository root), wherever it is started from.
+# Exit 0 when every build succeeded, 1 otherwise, after the BUILD SUMMARY.
+# ASCII only: Windows PowerShell 5.1 reads a script without a byte-order mark in the ANSI code page.
 
 param(
     [string[]]$Services = @(),
@@ -21,9 +25,9 @@ param(
     [switch]$Test
 )
 
-Write-Host "=" * 80 -ForegroundColor Cyan
+Write-Host ("=" * 80) -ForegroundColor Cyan
 Write-Host "MCP Docking System - Docker Image Builder" -ForegroundColor Cyan
-Write-Host "=" * 80 -ForegroundColor Cyan
+Write-Host ("=" * 80) -ForegroundColor Cyan
 Write-Host ""
 
 # Define all services and their build configurations
@@ -83,7 +87,7 @@ if ($Services.Count -eq 0) {
 # Validate service names
 foreach ($service in $servicesToBuild) {
     if (-not $allServices.ContainsKey($service)) {
-        Write-Host "❌ Unknown service: $service" -ForegroundColor Red
+        Write-Host "Unknown service: $service" -ForegroundColor Red
         Write-Host "Available services: $($allServices.Keys -join ', ')" -ForegroundColor Yellow
         exit 1
     }
@@ -114,8 +118,8 @@ function Build-DockerImage {
         [string[]]$ExtraArgs = @()
     )
     
-    Write-Host "─" * 80 -ForegroundColor DarkGray
-    Write-Host "📦 Building: $ServiceName" -ForegroundColor Cyan
+    Write-Host ("-" * 80) -ForegroundColor DarkGray
+    Write-Host "Building: $ServiceName" -ForegroundColor Cyan
     Write-Host "   Description: $($Config.description)" -ForegroundColor Gray
     Write-Host "   Dockerfile: $($Config.dockerfile)" -ForegroundColor Gray
     Write-Host "   Tag: $($Config.tag)" -ForegroundColor Gray
@@ -137,20 +141,21 @@ function Build-DockerImage {
     $startTime = Get-Date
     
     try {
-        & docker $buildArgs
-        
+        # To the host, not the function's output: the caller reads only the boolean.
+        & docker @buildArgs | Out-Host
+
         if ($LASTEXITCODE -eq 0) {
             $duration = (Get-Date) - $startTime
-            Write-Host "✅ Successfully built $ServiceName in $($duration.TotalSeconds.ToString('F1'))s" -ForegroundColor Green
+            Write-Host "Successfully built $ServiceName in $($duration.TotalSeconds.ToString('F1'))s" -ForegroundColor Green
             Write-Host ""
             return $true
         } else {
-            Write-Host "❌ Failed to build $ServiceName" -ForegroundColor Red
+            Write-Host "FAILED to build $ServiceName" -ForegroundColor Red
             Write-Host ""
             return $false
         }
     } catch {
-        Write-Host "❌ Error building $ServiceName : $_" -ForegroundColor Red
+        Write-Host "ERROR building $ServiceName : $_" -ForegroundColor Red
         Write-Host ""
         return $false
     }
@@ -176,85 +181,110 @@ function Build-TestImage {
 $successCount = 0
 $failCount = 0
 $totalStartTime = Get-Date
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    if ($Parallel -and $servicesToBuild.Count -gt 1) {
+        Write-Host "Building images in parallel..." -ForegroundColor Yellow
+        Write-Host ""
+    
+        # Build base first (if needed); every service builds FROM it, so none starts without it.
+        $baseFailed = $false
+        if ($servicesToBuild -contains "base") {
+            $result = Build-DockerImage -ServiceName "base" -Config $allServices["base"] -UseCache (-not $NoCache)
+            if ($result) { $successCount++ } else { $failCount++; $baseFailed = $true }
+            $servicesToBuild = @($servicesToBuild | Where-Object { $_ -ne "base" })
+        }
+        if ($baseFailed) {
+            Write-Host "Base failed: no service build started" -ForegroundColor Yellow
+            $servicesToBuild = @()
+        }
 
-if ($Parallel -and $servicesToBuild.Count -gt 1) {
-    Write-Host "Building images in parallel..." -ForegroundColor Yellow
-    Write-Host ""
-    
-    # Build base first (if needed)
-    if ($servicesToBuild -contains "base") {
-        $result = Build-DockerImage -ServiceName "base" -Config $allServices["base"] -UseCache (-not $NoCache)
-        if ($result) { $successCount++ } else { $failCount++ }
-        $servicesToBuild = $servicesToBuild | Where-Object { $_ -ne "base" }
-    }
-    
-    # Build remaining services in parallel
-    $jobs = @()
-    foreach ($service in $servicesToBuild) {
-        $config = $allServices[$service]
-        $jobs += Start-Job -ScriptBlock {
-            param($svc, $cfg, $cache, $baseTag)
-            & docker build -f $cfg.dockerfile -t $cfg.tag --build-arg "BASE_TAG=$baseTag" $(if (-not $cache) { "--no-cache" }) .
-        } -ArgumentList $service, $config, (-not $NoCache), $Tag
-    }
-    
-    # Wait for all jobs
-    $jobs | ForEach-Object {
-        $_ | Wait-Job | Receive-Job
-        if ($_.State -eq "Completed") { $successCount++ } else { $failCount++ }
-    }
-    
-    $jobs | Remove-Job
+        # Build remaining services in parallel. Each job starts in this script's folder (Windows
+        # PowerShell 5.1 starts a job in the user's Documents folder), prints docker's output and
+        # ends with docker's exit code, which decides the job's result (its State is Completed
+        # either way).
+        $jobs = @()
+        foreach ($service in $servicesToBuild) {
+            $config = $allServices[$service]
+            $jobs += Start-Job -Name $service -ScriptBlock {
+                param($dir, $cfg, $cache, $baseTag)
+                Set-Location -LiteralPath $dir
+                $jobArgs = @("build", "-f", $cfg.dockerfile, "-t", $cfg.tag, "--build-arg", "BASE_TAG=$baseTag")
+                if (-not $cache) { $jobArgs += "--no-cache" }
+                $jobArgs += "."
+                & docker @jobArgs 2>&1 | ForEach-Object { "$_" }
+                $LASTEXITCODE
+            } -ArgumentList $PSScriptRoot, $config, (-not $NoCache), $Tag
+        }
 
-    # Test images after the parallel builds, one at a time.
-    if ($Test -and $failCount -eq 0) {
-        foreach ($service in @("base") + $servicesToBuild) {
-            if (Build-TestImage -ServiceName $service -Config $allServices[$service] -UseCache (-not $NoCache)) {
+        # Wait for all jobs
+        foreach ($job in $jobs) {
+            $output = @($job | Wait-Job | Receive-Job)
+            $exitCode = if ($output.Count -gt 0) { $output[-1] } else { $null }
+            if ($output.Count -gt 1) { $output[0..($output.Count - 2)] | Out-Host }
+            if ($job.State -eq "Completed" -and $exitCode -eq 0) {
+                Write-Host "Successfully built $($job.Name)" -ForegroundColor Green
                 $successCount++
             } else {
+                Write-Host "FAILED to build $($job.Name)" -ForegroundColor Red
                 $failCount++
-                break
             }
         }
-    }
-} else {
-    # Sequential build
-    foreach ($service in $servicesToBuild) {
-        $config = $allServices[$service]
-        $result = Build-DockerImage -ServiceName $service -Config $config -UseCache (-not $NoCache)
+
+        $jobs | Remove-Job
+
+        # Test images after the parallel builds, one at a time.
+        if ($Test -and $failCount -eq 0) {
+            foreach ($service in @("base") + $servicesToBuild) {
+                if (Build-TestImage -ServiceName $service -Config $allServices[$service] -UseCache (-not $NoCache)) {
+                    $successCount++
+                } else {
+                    $failCount++
+                    break
+                }
+            }
+        }
+    } else {
+        # Sequential build
+        foreach ($service in $servicesToBuild) {
+            $config = $allServices[$service]
+            $result = Build-DockerImage -ServiceName $service -Config $config -UseCache (-not $NoCache)
         
-        if ($result) {
-            $successCount++
-        } else {
-            $failCount++
-            Write-Host "⚠️  Stopping build due to failure" -ForegroundColor Yellow
-            break
-        }
-        if ($Test) {
-            if (Build-TestImage -ServiceName $service -Config $config -UseCache (-not $NoCache)) {
+            if ($result) {
                 $successCount++
             } else {
                 $failCount++
-                Write-Host "⚠️  Stopping build due to failure" -ForegroundColor Yellow
+                Write-Host "Stopping build due to failure" -ForegroundColor Yellow
                 break
+            }
+            if ($Test) {
+                if (Build-TestImage -ServiceName $service -Config $config -UseCache (-not $NoCache)) {
+                    $successCount++
+                } else {
+                    $failCount++
+                    Write-Host "Stopping build due to failure" -ForegroundColor Yellow
+                    break
+                }
             }
         }
     }
+} finally {
+    Pop-Location
 }
 
 $totalDuration = (Get-Date) - $totalStartTime
 
-Write-Host "=" * 80 -ForegroundColor Cyan
+Write-Host ("=" * 80) -ForegroundColor Cyan
 Write-Host "BUILD SUMMARY" -ForegroundColor Cyan
-Write-Host "=" * 80 -ForegroundColor Cyan
+Write-Host ("=" * 80) -ForegroundColor Cyan
 Write-Host ""
-Write-Host "✅ Successful: $successCount" -ForegroundColor Green
-Write-Host "❌ Failed: $failCount" -ForegroundColor $(if ($failCount -gt 0) { "Red" } else { "Gray" })
-Write-Host "⏱️  Total time: $($totalDuration.TotalSeconds.ToString('F1'))s" -ForegroundColor Cyan
+Write-Host "Successful: $successCount" -ForegroundColor Green
+Write-Host "Failed: $failCount" -ForegroundColor $(if ($failCount -gt 0) { "Red" } else { "Gray" })
+Write-Host "Total time: $($totalDuration.TotalSeconds.ToString('F1'))s" -ForegroundColor Cyan
 Write-Host ""
 
 if ($failCount -eq 0) {
-    Write-Host "🎉 All images built successfully!" -ForegroundColor Green
+    Write-Host "All images built successfully!" -ForegroundColor Green
     Write-Host ""
     Write-Host "Next steps:" -ForegroundColor Cyan
     Write-Host "  1. View images: docker images | grep mcp" -ForegroundColor White
@@ -262,6 +292,6 @@ if ($failCount -eq 0) {
     Write-Host "  3. Check status: docker-compose ps" -ForegroundColor White
     Write-Host "  4. View logs: docker-compose logs -f" -ForegroundColor White
 } else {
-    Write-Host "❌ Build failed. Check errors above." -ForegroundColor Red
+    Write-Host "Build failed. Check errors above." -ForegroundColor Red
     exit 1
 }

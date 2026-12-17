@@ -1,6 +1,6 @@
 # docker_build.ps1 may count a failed build as built (unverified)
 
-Status: open (needs triage; Stage 19 owns docker_build.ps1's failure counting)
+Status: resolved in Stage 19 (`docker_build.ps1`: `Build-DockerImage` sends docker's output to `Out-Host`, so it returns only its boolean; `-Parallel` reads each job's docker exit code)
 Severity: medium if confirmed (a failed build reported as success)
 Found in: Stage 18, 2026-12-17, while adding `-Test`.
 

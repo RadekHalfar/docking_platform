@@ -12,6 +12,7 @@ Acceptance amended 2026-12-17 (owner, /amend-acceptance 2 3): A18's "adds no dep
 read `after[name]` for every `:stage1` package, so a package removed later (Stage 18 drops the
 test tooling and `openbabel-wheel` from this image) failed it with a KeyError. It now refuses an
 added package or a changed version of a package present in both images, and allows removals.
+Acceptance re-frozen 2026-12-17 (owner). The stage stays DONE: no code change was needed.
 
 Kind: **defect** · Module: M1 · Closes: R0-1, R0-3, R0-9, R0-54, R0-76 (protein part)
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`)

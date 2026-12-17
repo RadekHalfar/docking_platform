@@ -49,6 +49,7 @@ read `after[name]` for every `:stage2` package, so a package removed later (Stag
 test tooling from this image) failed it with a KeyError. It now refuses an added package or a
 changed version of a package present in both images, and allows removals. The image-size checks
 are unchanged.
+Acceptance re-frozen 2026-12-17 (owner). The stage stays DONE: no code change was needed.
 
 Kind: **defect** · Module: M1 · Closes: R0-2, R0-27, R0-76 (ligand part), R0-77
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`), the R0 standards item

@@ -88,9 +88,30 @@ The services and the orchestrator read these environment variables:
 | `MOLDINA_PATH` | moldina-runner | none (the image sets `/usr/local/bin/moldina`) | the Moldina binary |
 | `MOLDINA_WSL_DISTRO` | moldina-runner on Windows | `Ubuntu` | WSL distribution that runs the Linux Moldina binary |
 | `OUTPUT_BASE` | GUI | `/workspace/orchestrator_output` | the shared job-folder root |
+| `CACHE_DIR` | rcsb-downloader, ligand-preparer, protein-preparer (`common/config.py`) | `./cache` | each service's cache folder, unless `--cache-dir` names one; moldina-runner does not read it (its cache is `--cache-dir`, else `~/.docking_cache/moldina`) |
+| `DOCKING_ALLOWED_HOSTS` | every tool service, GUI (`common/config.py`) | none | more `Host` names to answer, comma-separated, besides `localhost`, `127.0.0.1`, `::1` and the service's compose name; a wildcard is refused |
+| `RCSB_SEARCH_URL` | rcsb-downloader | `https://search.rcsb.org/rcsbsearch/v2/query` | the RCSB search API (ligand name search) |
+| `LLM_PROVIDER` | GUI, CLI | `none` | the LLM provider (`none` works without one) |
+| `LLM_MODEL` | GUI, CLI | empty | the model name |
+| `LLM_ENDPOINT` | GUI, CLI | `http://localhost:11434` | the Ollama endpoint |
+| `LLM_BASE_URL` | GUI, CLI | empty | base URL for `openai_compatible` servers, or to override `metacentrum`'s gateway |
+| `LLM_API_KEY` | GUI, CLI | empty | the provider's API key (the CLI's `--llm-api-key` is deprecated: argv is visible to other users) |
+| `CLARIFICATION_MODE` | CLI | `hybrid` | how a missing parameter is asked for: `hybrid` (LLM plus deterministic checks) or `legacy` (deterministic only); another value stops the CLI |
+| `DOCKING_PLATFORM_SETTINGS_FILE` | GUI | `~/.docking_platform_settings.json` (Compose: `/workspace/ui_settings/.docking_platform_settings.json`) | where the GUI keeps its settings, including a remembered LLM key |
 
 A tool service checks every numeric variable above when it starts; a value that is not an
 integer within its range stops it with `ConfigError` naming the variable and the value.
+
+Each tool service started natively (`python -m services.<name>.server`) also takes these options;
+an option wins over its variable:
+
+| Option | Services | Default | Meaning |
+|---|---|---|---|
+| `--host` | all four | `0.0.0.0` | the address to listen on |
+| `--port` | all four | the service's `*_PORT` variable, else `8001`–`8004` | the port to listen on |
+| `--cache-dir` | all four | `CACHE_DIR`, else `./cache` (moldina-runner: `~/.docking_cache/moldina`) | the cache folder |
+| `--moldina-path` | moldina-runner | `MOLDINA_PATH`, else found on its own | the Moldina binary |
+| `--wsl-distro` | moldina-runner | `MOLDINA_WSL_DISTRO`, else `Ubuntu` | the WSL distribution on Windows |
 
 A preparer run natively also needs its chemistry lock:
 `pip install --require-hashes -r requirements.txt -r requirements/ligand-preparer.txt` (or

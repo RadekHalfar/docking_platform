@@ -1166,7 +1166,7 @@ An LLM provider's API key goes in LLM_API_KEY (.env under Docker Compose), never
     parser.add_argument(
         "--llm-endpoint",
         default=os.getenv("LLM_ENDPOINT", "http://localhost:11434"),
-        help="LLM API endpoint URL (default: http://localhost:11434)"
+        help="LLM API endpoint URL (default: LLM_ENDPOINT, else http://localhost:11434)"
     )
     parser.add_argument(
         "--llm-model",

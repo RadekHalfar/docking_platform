@@ -165,7 +165,11 @@ change is a help string.
   `installer/dist/` (`build.sh`'s `--distpath`; CI keeps PyInstaller's default on its runner);
   `docs/agents/triage-labels.md` with the eight values in use (open, ready-for-human, claimed,
   fixed, partly fixed, resolved, superseded, closed).
-- Current slice: 2 (environment variables and CLI options).
+- Slice 2 done: `docs/install.md` gains the ten names it lacked (each checked where it is read:
+  `common/config.py`, `ui/settings.py`, `ui/core/llm_settings.py`, `nlp_orchestrator.py`,
+  `services/rcsb_downloader/__init__.py`) and a service-options table; `--llm-endpoint`'s help
+  names `LLM_ENDPOINT` (it is the default, `os.getenv("LLM_ENDPOINT", …)`).
+- Current slice: 3 (comment hygiene).
 
 ## Close report
 

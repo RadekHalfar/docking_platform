@@ -236,6 +236,11 @@ git log --oneline -- $(python3 tools/image_inputs.py mcp-ligand-preparer)
 .\docker_build.ps1 -Parallel
 ```
 
+The base is built first; the services then build at the same time, and none starts when the base
+failed; every build runs in the repository root, wherever the script was started (run
+`docker_build.sh` from the repository root). Both scripts always print the `BUILD SUMMARY` and
+exit 1 when any build failed.
+
 ### Manual Build Commands
 
 ```bash

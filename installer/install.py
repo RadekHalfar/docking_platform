@@ -445,7 +445,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 1
         problem = docker_problem(os_name)
     if problem is not None:
-        print(f"  {problem}")
+        print("\n".join(f"  {line}" for line in problem.splitlines()))
         return 1
 
     print("[2/5] Checking Docker is running...")

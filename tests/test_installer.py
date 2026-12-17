@@ -462,3 +462,12 @@ def test_move_settings_file_makes_the_folder_even_with_nothing_to_move(tmp_path,
     assert (tmp_path / "ui_settings").is_dir()
     assert list((tmp_path / "ui_settings").iterdir()) == []
     assert capsys.readouterr().out == ""
+
+
+@patch("installer.install.docker_problem", return_value="first line\nsecond line")
+def test_a_docker_problem_is_printed_with_every_line_indented(mock_problem, tmp_path, capsys):
+    compose_file = tmp_path / "docker-compose.yml"
+    compose_file.write_text("services: {}")
+
+    assert install.main(["--compose-file", str(compose_file)]) == 1
+    assert "  first line\n  second line\n" in capsys.readouterr().out

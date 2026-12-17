@@ -277,7 +277,10 @@ python nlp_orchestrator.py --interactive
 `example_complete_workflow.py` calls each MCP service directly (bypassing the
 orchestrator) — it's a standalone demo of the raw service APIs. Its last step
 calls `convert_docked_poses`, the same tool behind the workflow's `visualize`
-step (see [docs/GUI_GUIDE.md](docs/GUI_GUIDE.md)).
+step (see [docs/GUI_GUIDE.md](docs/GUI_GUIDE.md)). It needs `MCP_SHARED_SECRET` (from `.env`)
+and reaches the services at `MCP_RCSB_DOWNLOADER_URL`, `MCP_LIGAND_PREPARER_URL`,
+`MCP_PROTEIN_PREPARER_URL` and `MCP_MOLDINA_RUNNER_URL` (default `http://localhost:8001`–`8004`);
+it exits 1 when a service cannot be reached or a step's result is not `ok` or `partial`.
 
 ```bash
 # Using Python 3 (not Python 2.7!)

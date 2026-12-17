@@ -224,3 +224,49 @@ def test_a_containers_output_is_read_as_utf8_whatever_the_hosts_code_page():
 
     harness.ThrowawayStack(project=PROJECT, runner=capture).run("script-runner", "python", "-V")
     assert (seen.get("encoding"), seen.get("errors")) == ("utf-8", "replace")
+
+
+def test_compose_runs_from_the_repository_with_the_projects_tag_and_secret():
+    seen = []
+
+    def capture(argv, **kwargs):
+        seen.append((list(argv), kwargs))
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+    stack = harness.ThrowawayStack(project=PROJECT, tag="s19", runner=capture)
+    stack.run("script-runner", "python", "-V")
+
+    (argv, kwargs), = seen
+    files = [str(harness.REPO / file) for file in harness.COMPOSE_FILES]
+    assert argv[:4 + 2 * len(files)] == ["docker", "compose", "-p", PROJECT,
+                                         *[x for f in files for x in ("-f", f)]]
+    assert stack.commands == [argv]
+    env = kwargs.pop("env")
+    assert (env["DOCKING_IMAGE_TAG"], env["MCP_SHARED_SECRET"]) == ("s19", stack.secret)
+    assert kwargs == {"cwd": str(harness.REPO), "capture_output": True, "text": True,
+                      "encoding": "utf-8", "errors": "replace", "timeout": 3600}
+
+
+def test_a_failed_checked_command_names_itself_and_the_error():
+    runner = Runner({" port ": (1, "")})
+
+    def failing(argv, **kwargs):
+        result = runner(argv, **kwargs)
+        return subprocess.CompletedProcess(argv, result.returncode, stdout="out", stderr="no such service")
+
+    with pytest.raises(RuntimeError) as caught:
+        _stack(failing).url("ui")
+
+    assert str(caught.value) == f"`port ui 3000` failed for {PROJECT}: no such service"
+
+
+def test_other_commands_time_out_after_300_seconds():
+    seen = []
+
+    def capture(argv, **kwargs):
+        seen.append(kwargs["timeout"])
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+    _stack(capture).running_services()
+
+    assert seen == [300]

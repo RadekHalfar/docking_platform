@@ -81,13 +81,12 @@ provider or an LLM key (`tools/ci_guard.py`, plan Q7). Compose sets CPU and memo
 service (`docker-compose.yml`, `deploy.resources`).
 
 ## Open findings
-| Finding | Severity | Surface | Closed by |
-|---|---|---|---|
-| SEC-04 | medium | The Linux installer writes its Docker install script to a fixed `/tmp` path, re-opens it and runs it with sudo; no hash pin | Stage 19 |
+None.
 
 ## Closed
 | Finding | Severity | Surface | Closed by |
 |---|---|---|---|
+| SEC-04 | medium | The Linux installer wrote its Docker install script to a fixed `/tmp` path, re-opened it and ran it with sudo; no hash pin | Stage 19: every download goes into a fresh `mkdtemp()` folder (0700 on POSIX) and the file run is the one that passed the check (`1129019`); Docker's installers are versioned upstream, so there is still no hash pin, and the SHA-256 of what runs is printed |
 | SEC-11 | low | Base images and `ollama/ollama:latest` not pinned by digest; actions pinned by tag with no `permissions:`; 3Dmol without version or checksum | Stage 18: `python:3.12-slim` and `ollama/ollama:0.40.23` by digest, every action by SHA, `permissions: contents: read` in every workflow (`8efad8c`); 3Dmol.js 2.5.5 recorded with its sha256 and licence (`cd68640`) |
 | SEC-01 | medium | The GUI loaded the stored LLM API key into the Settings field for every browser client | Stage 16: the key stays on the server, the dialog shows "configured" and can replace or forget it, and a notice says the settings are shared (`8ea06f4`, `1764480`) |
 | SEC-03 | medium | No Host-header check, so a web page could reach the 127.0.0.1 ports by DNS rebinding | Stage 16: the four services (`96461d7`) and the GUI (`1764480`) refuse a foreign `Host` |

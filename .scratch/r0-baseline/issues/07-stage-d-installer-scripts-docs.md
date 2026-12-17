@@ -23,3 +23,7 @@ Source: `docs/reviews/R0-baseline-2026-12-01.md` · 12 findings (5 low, 7 medium
 - 2026-12-01: R0-95 closed by Stage 1 (`docs/install.md` and `docs/security.md` written); the rest stay with Stages 19 and 19b.
 - 2026-12-17, Stage 17: R0-39's half for `example_prepare_ligand.py` is done (`e6976bb`: v1
   result shapes, exit 1 on a failed example); `example_complete_workflow.py`'s exit code stays open.
+- 2026-12-17, Stage 19 (CLOSED): R0-37, R0-91 and SEC-04 (`1129019`), R0-38 (`d0bde4f`), R0-90
+  (`f6dd028`), R0-39's `example_complete_workflow.py` half (`0858326`), and R0-83's installer and
+  script half (`d13d6e8`, `9380af0`, `035dbed`) are closed. R0-50, R0-51, R0-52, R0-94 and R0-96
+  stay with Stage 19b.

@@ -1,6 +1,6 @@
 # Stage 19 — D: installer, build and example scripts
 
-Status: IN PROGRESS
+Status: CLOSED
 Batch: 18 19 19b → review R7
 Design approved 2026-12-17 (`/approve-stage 18 19 19b`; no owner notes: each fork in "Forks (owner, at approval)" as recommended)
 
@@ -219,10 +219,123 @@ Drift since the design commit (all absorbed, none breaks a spec check):
   `ensure_shared_directory`. `ThrowawayStack._compose` decodes output as UTF-8 (on Windows it used
   cp1250 and lost the example's output to a `UnicodeDecodeError` in the reader thread). Docker tier
   at `s19` (`./docker_build.sh --tag s19 --test`, 12/12 built): 3 passed.
-- Next action: /close-stage 19.
+- Closed 2026-12-17.
 
 ## Close report
+Closed 2026-12-17.
+
+**Delivered:** The installer picks Docker Desktop's build from the CPU, says at once when a Linux
+user is outside the docker group or a Windows shell predates Docker Desktop, downloads into a fresh
+private folder and runs only the file it checked, turns every install failure into one line naming
+the step, and writes byte-exact launchers that name their compose file. `docker_build.sh` builds the
+base first and always prints its summary; `docker_build.ps1 -Parallel` counts a failed job as failed,
+starts nothing after a failed base and builds from its own folder. `example_complete_workflow.py`
+reads `MCP_*_URL`, checks each step's status and exits 1 on any failure; both examples run in a
+throwaway stack.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` (at `8a6e41a`'s parent, `db8d469`) →
+`7401 passed, 184 skipped, 232 deselected in 1141.27s`; after the last fix and the test commits:
+`python3 -m pytest tests/acceptance/19 tests/test_installer.py tests/test_installer_flows.py tests/test_example_complete_workflow.py tests/test_stack_harness.py tests/test_docker_stub.py tests/test_installer_fakes.py`
+→ `200 passed, 2 skipped, 4 deselected` (the 2: POSIX mode bits, run in the mutation container) ·
+spec tests: host `tests/acceptance/19` all pass (A1–A12, A15, A14's host part); docker
+`DOCKING_IMAGE_TAG=s19 python3 -m pytest tests/acceptance/19/test_stage19_docker.py -m docker` →
+`3 passed in 31.10s` · lint / types / architecture: `pre-commit run --all-files` all Passed (ruff,
+mypy, import-linter); ratchet `ruff_baseline: 106 -> 106`, `importlinter_ignores: 3 -> 3`;
+`check_contracts.py` all valid · spec files unchanged since approval
+(`git diff stage-19-start..HEAD -- tests/acceptance/19 docs/stages/19/acceptance.md` empty)
+**Rewires:** none · **Harness:** `git diff --stat stage-19-start..HEAD -- tests/harness` →
+`tests/harness/__init__.py` (+65: `stub_docker`, `run_build_script`, `run_example`,
+`installer_world`, `run_installer_in_container`; the logic lives in `tests/docker_stub.py` and
+`tests/installer_fakes.py`, with their own tests) · `harness-ok` lines: `tests/harness/__init__.py`
+`installer_world`'s `def` (the test's monkeypatch undoes the world at teardown), its module-seam
+`setattr` (the installer's module seams, undone at teardown), `detect_os` (the OS under test),
+`tempfile.tempdir` and `TMP`/`TEMP`/`TMPDIR` (the temp folder under test), `ProgramFiles` (Docker
+Desktop's install root under test)
+**Build mode:** in this session · main-session compactions: 1 (before slice 1's commit)
+**Mutation testing:** `tools/mutate.sh --tag s19 <file>` on the three changed Python files (no
+time limit; acceptance tests are outside the mutation run by `pyproject.toml`).
+`installer/install.py`: first run 274/702 killed, 318 survived, 110 no tests (`docker_problem` had
+no unit test) → `tests/test_installer_flows.py` (`9380af0`) → 624/704 → six more tests → the run
+over all three files: installer 54 survivors, 5 of them in functions this stage changed.
+`example_complete_workflow.py`: 40 killed, 0 survived, 628 no tests (its `main()` is run only by
+A11–A13 and Stage 17's check) after `035dbed`. `tools/stack_harness.py`: 254/405 killed; `_compose`
+(changed: UTF-8 decoding) and `run` 21 survivors → 0 after three call-shape tests ·
+not covered: none · triage (survivors in functions this stage changed or named): 5, all
+equivalent: `docker_problem`'s `stderr or ""` vs `or "XXXX"` (neither holds "permission denied");
+`install_docker`'s `min_size=1024` dropped (the default is 1024); `unlink(missing_ok=None|False)`
+(`iterdir` lists only files that exist); `write_launcher`'s `encode("UTF-8")` (same codec) ·
+elsewhere (unchanged functions, counts only): installer `start_docker_daemon` 21,
+`ensure_env_secret` 16, `wait_for_health` 6, `_download_and_verify` 5, `open_browser` 1;
+stack_harness `health` 18, `running_services` 13, `__init__` 8, `url` 4, `down` 3, `up` 2,
+`owner_containers` 1, `tree_mtimes` 1
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| `docker_build.sh` builds from the folder it is started in (the `.ps1` now from its own) | `docker_build.sh` | reading it while documenting `-Parallel` | defer: one `cd` line, outside this stage's criteria; the docs say to run it from the root | plan Future Work |
+| Installer branches not run on this host (A14): the macOS branch (no Mac here), a real Docker install on any system (it installs system software), the Windows launcher's double-click (it recreates the live stack) | `installer/install.py`, the launcher | — | owner: the Windows launcher row of acceptance.md's real-data run; the rest are run in fakes (A1–A8) and the Linux docker-group branch for real (A14) | this report (run sheet) |
+
+Closed by this stage: R0-37, R0-91, SEC-04 (`1129019`; `docs/security.md` has no open finding
+now), R0-38 and `.scratch/stage18-findings/issues/03` (`d0bde4f`: confirmed under the stub, a failed
+`-Parallel` job counted as built), R0-90 (`f6dd028`), R0-39's second half (`0858326`), R0-83's
+installer and script half. Found and fixed on the way: the examples' work folder in a named volume
+was not writable by the services (`db8d469`); `ThrowawayStack` decoded container output with the
+Windows code page and lost it (`db8d469`); `docker_build.ps1` printed `= * 80` and ANSI-garbled
+emoji under Windows PowerShell 5.1 (`d0bde4f`); the docker-group message's later lines were not
+indented (`8a6e41a`).
+
+**3. Docs updated:** `docs/install.md` (what the installer installs per system, the launcher, the
+troubleshooting list), `docs/INSTALLATION.md` (troubleshooting, the private download folder),
+`docs/DOCKER_DEPLOYMENT.md` (`-Parallel`'s order and counting), `README.md` (the example's
+`MCP_*_URL` and exit codes), `docs/security.md` (SEC-04 closed) · pre-existing drift fixed:
+`docs/install.md` said the installer installs Docker on Linux only · GLOSSARY: none
+
+**4. Acceptance run sheet:**
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A1–A12, A15 | as each row states | `python3 -m pytest tests/acceptance/19 -p no:cacheprovider` → all pass (`.ps1` rows under Windows PowerShell 5.1) |
+| A13 | exit 0 for both scripts | `DOCKING_IMAGE_TAG=s19 … -m docker` → both pass (they reach RCSB through the stack's downloader) |
+| A14 | the container run exits 1 with the docker-group message and the `usermod` command, within the 50-second limit (no wait); the close report names the macOS branch, the real Docker install on each OS and the Windows launcher as not run here, each with its reason | container run: exit 1 in 2.5 s, output in 5 below; the Linux launcher ran for real under bash with the stub (A8); not run here: the macOS branch (no Mac; covered in fakes by A1, A6, A7), a real Docker install on any OS (installs system software on the host; covered in fakes by A6, A7), the Windows launcher's double-click (recreates the live stack; owner, below) |
+
+Executable acceptance tests: as above · acceptance files unchanged since approval: yes
+
+**5. Real-data example:** `./docker_build.sh --tag s19 --service ui` (exit 0):
+```
+📦 Building: base
+✅ Successfully built base in 1s
+📦 Building: ui
+✅ Successfully built ui in 1s
+BUILD SUMMARY
+✅ Successful: 2
+❌ Failed: 0
+```
+The installer as a non-root user in a `docker:29.10.2-cli` container with a root-owned 0600 dummy
+socket (`harness.run_installer_in_container()`): exit 1 in 2.5 s:
+```
+  Wrote a new MCP_SHARED_SECRET into /home/installer/clone/.env.
+[1/5] Checking Docker...
+  Docker is installed, but your user may not use it. Add your user to the docker group:
+    sudo usermod -aG docker $USER
+then log out and back in (or run `newgrp docker`) and re-run the installer.
+```
+(the last line's indent was fixed after this run, `8a6e41a`). The Windows launcher is the owner's
+row: it starts `docker compose up` in the clone, which would recreate the live stack.
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-19-start..HEAD"` → no leaks found; the diff
+grep matches the installer's `import secrets`, the existing `MCP_SHARED_SECRET` handling and test
+names, no values · `.gitignore` covers `.env`
+
+**7. Commits in this stage:** see `git log --oneline stage-19-start..HEAD` (listed in the batch's review).
+Status: CLOSED (a stage of a batch)
 
 ## Acceptance findings
 
 ## Delivered
+The installer diagnoses the docker-group and restart-your-shell cases at once, picks Docker
+Desktop's build from the CPU, downloads into a private folder and runs only what it checked,
+reports a failed install as one line naming the step, and writes launchers that name their compose
+file. Both build scripts count every failed build and always print their summary; the `.ps1` runs
+parallel builds from its own folder after a successful base. The complete-workflow example reads
+`MCP_*_URL`, exits 1 on any failure, and both examples run in a throwaway stack.

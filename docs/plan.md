@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 18 CLOSED 2026-12-17; Stage 19 IN PROGRESS (batch 18 19 19b → review R7): its drift check, detailed design, then build slice by slice; its working notes hold the current slice. At the batch's stop the owner decides `/amend-acceptance 1` (`.scratch/stage18-findings/issues/01`) and rebuilds the local images with `./docker_build.sh --test` (the tier commands now name `-test` images). R6 accepted 2026-12-17 with the batch 15 16 17; the ADR for R6-18 (contract tightening as a minor version) is still to write. Owner items carried: run `python3 installer/install.py` once so the settings file moves to `ui_settings/` (`.scratch/stage16-findings/issues/02`); `.env` needs `MCP_SHARED_SECRET` (≥32 chars) before the next `docker compose up`; the local `latest` images predate Stage 12b (`.scratch/stage16-planning/issues/03`); Stage 15's GUI live-stack row and the 8-file Batch Processing run in the GUI. Open issues: `.scratch/r6-findings/issues/` (eight, low), `.scratch/stage17-findings/issues/` (two, low), and the earlier ones listed in each review report.
+**Next step:** Stages 18 and 19 CLOSED 2026-12-17; Stage 19b IN PROGRESS (batch 18 19 19b → review R7): its drift check, detailed design, then build slice by slice; its working notes hold the current slice. At the batch's stop the owner decides `/amend-acceptance 1` (`.scratch/stage18-findings/issues/01`), rebuilds the local images with `./docker_build.sh --test` (the tier commands now name `-test` images) and runs Stage 19's Windows launcher row (`docs/stages/19/acceptance.md`, real-data run). R6 accepted 2026-12-17 with the batch 15 16 17; the ADR for R6-18 (contract tightening as a minor version) is still to write. Owner items carried: run `python3 installer/install.py` once so the settings file moves to `ui_settings/` (`.scratch/stage16-findings/issues/02`); `.env` needs `MCP_SHARED_SECRET` (≥32 chars) before the next `docker compose up`; the local `latest` images predate Stage 12b (`.scratch/stage16-planning/issues/03`); Stage 15's GUI live-stack row and the 8-file Batch Processing run in the GUI. Open issues: `.scratch/r6-findings/issues/` (eight, low), `.scratch/stage17-findings/issues/` (two, low), and the earlier ones listed in each review report.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -314,8 +314,8 @@ adds mutation testing on each stage's changed files.
 | 17 | F2 — path confinement and input bounds (defect) | DONE (2026-12-17) | [stage](stages/17/stage.md) |
 | R6 | Review: Stages 15–17 (Tier 2) | DONE (2026-12-17) | [stage](stages/R6/stage.md) |
 | 18 | F3 — supply chain and image slimming (defect) | CLOSED | [stage](stages/18/stage.md) |
-| 19 | D — installer, build and example scripts (defect) | IN PROGRESS | [stage](stages/19/stage.md) |
-| 19b | D — docs pass: every docs-auditor item, no open item left in a code comment (defect) | APPROVED | [stage](stages/19b/stage.md) |
+| 19 | D — installer, build and example scripts (defect) | CLOSED | [stage](stages/19/stage.md) |
+| 19b | D — docs pass: every docs-auditor item, no open item left in a code comment (defect) | IN PROGRESS | [stage](stages/19b/stage.md) |
 | R7 | Review: Stages 18–19b (Tier 2) | NOT STARTED | [stage](stages/R7/stage.md) |
 | 20 | D5 — one Intent recognition module; ratchet to 0 (structural) | NOT STARTED | [stage](stages/20/stage.md) |
 | 21 | D7 — one Pose table parser (structural) | NOT STARTED | [stage](stages/21/stage.md) |
@@ -408,6 +408,7 @@ rule for every defect stage rather than owned by one stage.
 | R0-74: cancelled Job labelled "failed" | Cosmetic | Next change to `ui_nice/results_tab.py` | R0 report |
 | R0-75: settings load and LLM client build on the event loop | Unverified whether the build does I/O | A slow page open is observed, or `app.py` changes | R0 report |
 | R0-79: RCSB search candidate `name` equals the component ID | Cosmetic | Stage 22 takes it if the port makes it a one-liner; otherwise the next change to ligand search | R0 report |
+| `docker_build.sh` builds from the folder it is started in (`docker_build.ps1` from its own); the docs say to run it from the repository root | Stage 19 kept to its exit criteria; the `.ps1` needed it for its jobs, the `.sh` has no jobs | Someone runs it from another folder, or the next change to the script | Stage 19 close report |
 | R0-83's remainder: no direct tests for `job_log`, `param_diff`, `mcp_tooling`, `ui/core/form`, `mol_viewer.js` | Covered indirectly (the installer and script gaps close in Stage 19) | When the file is next changed | R0 report |
 | R0-87's remainder: the vendored 3Dmol asset lives in `ui/` although only `ui_nice` uses it | No functional impact (Stage 18 records its version and checksum) | Next 3Dmol upgrade | R0 report |
 | R0-92: benchmark baseline row and probe timeouts | Benchmark-only | Next benchmark run | R0 report |

@@ -1,0 +1,9 @@
+{
+  "name": "3Dmol.js",
+  "version": "2.5.5",
+  "source": "https://cdn.jsdelivr.net/npm/3dmol@2.5.5/build/3Dmol-min.js",
+  "licence": "BSD-3-Clause",
+  "licence_files": ["3Dmol-min.js.LICENSE.txt", "3Dmol.LICENSE"],
+  "sha256": "f7cc78921ae72e7623e89cdd111434f58c2efddd2ffda1cd212644b406fb8016",
+  "identified": "2026-12-17: the file's sha256 equals the npm package 3dmol@2.5.5's build/3Dmol-min.js (jsDelivr file hashes); licence from the package's package.json and LICENSE"
+}

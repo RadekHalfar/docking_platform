@@ -212,7 +212,11 @@ Drift since the design commit: none in the build inputs. The Stage 2/3 amendment
 - Slice 2 done: `common/**`, `services/**`, `requirements/**` at `text eol=lf`; the 30 CRLF
   working-tree files re-checked out (68 copied files now `i/lf w/lf`). A36/A37 also read the
   test images, so they pass once slice 5 adds `docker/test.Dockerfile`.
-- Current slice: 3 (3Dmol record). Next action: identify the bundle's version.
+- Slice 3 done: the bundle's sha256 equals npm `3dmol@2.5.5` `build/3Dmol-min.js` (jsDelivr file
+  hashes; 3.0.0 and 2.5.4 differ). Vendored the header's banner file and the package's
+  `LICENSE` (BSD-3-Clause wants the text); the vendor folder is `-text` so a CRLF checkout
+  keeps the recorded bytes.
+- Current slice: 4 (pins). Next action: resolve the base and ollama digests and the action SHAs.
 
 ## Close report
 

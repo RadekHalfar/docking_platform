@@ -871,7 +871,8 @@ The GUI's logic lives in framework-free `ui/core/`, and `ui_nice/` draws it:
     texture and re-renders, and `removeLabel` re-renders too, so recreating
     them on every step would cost several hundred ms per redraw. The 3Dmol
     bundle (`ui/components/mol_viewer/vendor/`) is served from
-    `/mol-viewer-vendor`.
+    `/mol-viewer-vendor`. Its version, source, licence and sha256 are in
+    `vendor/VENDOR.json` (3Dmol.js 2.5.5, BSD-3-Clause; licence files beside it).
   - `results_tab.py`: the Results tab. Like the box picker,
     its `sync()` reads no file. When what is shown changes (a run
     finishing, a redock, a Load, New Session), one `run.io_bound` trip

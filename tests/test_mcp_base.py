@@ -574,3 +574,30 @@ def test_a_path_holding_a_nul_byte_is_refused_not_an_internal_error(tmp_path):
 
     assert reply["error"]["code"] == -32602 and reply["error"]["message"].startswith("Invalid params: save_dir: ")
     assert calls == []
+
+
+def _table_server(tmp_path, table):
+    class Tabled(MockMCPServer):
+        TOOL_PATH_ARGUMENTS = table
+
+    server = Tabled("paths", port=9999, settings=ServerSettings(path_roots=(str(tmp_path),)),
+                    shared_secret=SECRET)
+    server.register_tool(MCPTool(
+        name="write", description="d", handler=lambda **_: {},
+        parameters=[MCPToolParameter(name="save_dir", type="string", description="where"),
+                    MCPToolParameter(name="results", type="array", description="items")]))
+    return server
+
+
+def test_a_path_table_naming_registered_tools_and_parameters_passes(tmp_path):
+    _table_server(tmp_path, {"write": ("save_dir", "results[].output_path")}).check_path_arguments()
+
+
+@pytest.mark.parametrize("table, named", [
+    ({"wirte": ("save_dir",)}, "wirte"),
+    ({"write": ("save_dri",)}, "save_dri"),
+    ({"write": ("reslts[].output_path",)}, "reslts[].output_path"),
+])
+def test_a_path_table_naming_an_unknown_tool_or_parameter_stops_the_service(tmp_path, table, named):
+    with pytest.raises(ValueError, match=f"TOOL_PATH_ARGUMENTS.*{re.escape(named)}"):
+        _table_server(tmp_path, table).check_path_arguments()

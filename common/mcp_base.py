@@ -343,6 +343,21 @@ class MCPServer(ABC):
             tool.path_arguments = tuple(self.TOOL_PATH_ARGUMENTS.get(tool.name, ()))
         self.tools[tool.name] = tool
         self.logger.info(f"Registered tool: {tool.name}")
+
+    def check_path_arguments(self) -> None:
+        """Raise ``ValueError`` when :attr:`TOOL_PATH_ARGUMENTS` names a Tool this server has not
+        registered, or a parameter (the part before ``[]``) that Tool does not declare: a
+        misspelt entry would otherwise leave that argument unconfined without a word."""
+        for tool_name, names in self.TOOL_PATH_ARGUMENTS.items():
+            tool = self.tools.get(tool_name)
+            if tool is None:
+                raise ValueError(f"{self.name}: TOOL_PATH_ARGUMENTS names {tool_name!r}, "
+                                 "which is not a registered Tool")
+            declared = {param.name for param in tool.parameters}
+            for name in names:
+                if name.split("[]", 1)[0] not in declared:
+                    raise ValueError(f"{self.name}: TOOL_PATH_ARGUMENTS names {name!r}, "
+                                     f"which is not a parameter of {tool_name!r}")
     
     @abstractmethod
     def setup_tools(self):
@@ -355,6 +370,7 @@ class MCPServer(ABC):
     def run(self):
         """Start the MCP server."""
         self.setup_tools()
+        self.check_path_arguments()
         self.logger.info(f"Starting {self.name} on {self.host}:{self.port}")
         self.logger.info(f"Registered tools: {list(self.tools.keys())}")
         # Flask's own app.run() is a development server not meant to serve

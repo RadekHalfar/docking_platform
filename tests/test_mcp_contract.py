@@ -205,6 +205,12 @@ def test_every_registered_tool_is_covered_here(stack):
     assert registered == {(key, tool) for key, tool, _, _ in TOOLS}
 
 
+def test_each_services_path_table_names_its_registered_tools_and_parameters(stack):
+    for server in stack.servers.values():
+        assert server.TOOL_PATH_ARGUMENTS, server.name
+        server.check_path_arguments()
+
+
 @pytest.mark.parametrize("key, tool, attribute, method", TOOLS, ids=[t[1] for t in TOOLS])
 class TestEveryTool:
     def test_declared_parameters_are_the_handlers_parameters(self, stack, key, tool, attribute, method):

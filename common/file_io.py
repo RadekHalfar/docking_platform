@@ -170,7 +170,9 @@ class FileLock:
     holder's lock away.) ``release()`` removes the lock only while it holds
     its own token. Revisit (.scratch/stage19b-findings/issues/01-filelock-stale-break-window.md):
     the remaining gap, a holder that outlives stale_after and releases inside
-    the breaker's re-read-to-rename window.
+    the breaker's re-read-to-rename window. Fix: compare the token after the
+    rename and move the lock back when it is not the stale one. Trigger: a lock
+    seen broken under a live holder.
 
     On Windows, opening or removing a lock file that another thread has open
     or is deleting raises PermissionError; that counts as "busy".

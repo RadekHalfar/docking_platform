@@ -741,8 +741,9 @@ def _deterministic_intent(text: str) -> Optional[Dict[str, Any]]:
     #
     # Revisit (docs/plan.md, Future Work "Box-centring commands"): unlike every other intent
     # here, set_protein_geometry has no LLM-classifier fallback, so a paraphrase
-    # outside these two regexes falls through to update_parameters. Trigger: real
-    # use shows a common phrasing the regexes miss.
+    # outside these two regexes falls through to update_parameters. Fix: add the
+    # LLM-classifier fallback the other intents have. Trigger: real use shows a
+    # common phrasing the regexes miss.
     geometry_target = detect_protein_geometry_command(text)
     if geometry_target is not None:
         return {"intent": "set_protein_geometry", "name": geometry_target}

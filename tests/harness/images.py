@@ -1,4 +1,4 @@
-"""Image helpers for the spec tests (Stage 18): sizes, what an image has installed and on its
+"""Image helpers for the spec tests: sizes, what an image has installed and on its
 PATH, a throwaway container of it, its repository inputs, and a throwaway stack of any services.
 
 Every Docker call takes `runner` (default `subprocess.run`), so its command line is checked on

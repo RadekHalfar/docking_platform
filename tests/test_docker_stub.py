@@ -1,5 +1,5 @@
-"""tests/docker_stub.py: the logging `docker` stand-in and the script runner the Stage 19 checks
-use (no real `docker` is started)."""
+"""tests/docker_stub.py: the logging `docker` stand-in and the script runner the build-script
+and installer checks use (no real `docker` is started)."""
 
 import os
 import shutil

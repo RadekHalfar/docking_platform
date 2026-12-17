@@ -384,7 +384,8 @@ def pull_ollama_model(
                 on_progress(data.get("status", ""), data.get("completed") or 0, data.get("total") or 0)
             # Revisit (docs/plan.md, Future Work "A model download's Cancel waits"): checked per line
             # only, so while Ollama sends none a Cancel waits for the next line,
-            # up to *timeout*. Trigger: a Cancel seen to hang in real use.
+            # up to *timeout*. Fix: let the canceller close the response from its
+            # own thread. Trigger: a Cancel seen to hang in real use.
             if should_cancel is not None and should_cancel():
                 return False
     except requests.RequestException as e:

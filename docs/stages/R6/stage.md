@@ -1,6 +1,6 @@
 # Stage R6 - Review: Stages 15-17 (Tier 2)
 
-Status: NOT STARTED
+Status: IN PROGRESS
 
 Tier: 2 - Covers: Stages 15, 16, 17 - Target range: R5's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.

@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** review R6 (batch 15 16 17): Stages 15, 16 and 17 are CLOSED (close reports in their stage files); the review is running in this work item. After the install, run `python3 installer/install.py` once so the settings file moves to `ui_settings/` (`.scratch/stage16-findings/issues/02`). Live stack: `.env` needs `MCP_SHARED_SECRET` (≥32 chars) before the next `docker compose up`; the local `latest` images predate Stage 12b (`.scratch/stage16-planning/issues/03`). Open items needing action: `.scratch/r2-findings/issues/01-locked-section-test-failed-once-on-linux.md`, `.scratch/stage8-findings/issues/01-atomic-write-temp-file-test-failed-once-in-a-full-run.md`, `.scratch/stage9-findings/issues/01-a-gui-save-failed-once-in-a-test-run.md`, `.scratch/stage9-findings/issues/02-the-gui-page-reloaded-once-after-a-container-restart.md`, `.scratch/r3-findings/issues/02-a-dock-with-no-receptor-contact-reports-success-at-zero.md`, `.scratch/stage12-findings/issues/` (three, low), `.scratch/stage12b-findings/issues/` (two; 02 medium: the Windows save-bundle rename flake), `.scratch/stage13-findings/issues/` (02–04), `.scratch/stage16-planning/issues/` (three, low), `.scratch/stage16-findings/issues/` (two), `.scratch/stage17-findings/issues/` (two, low).
+**Next step:** owner: accept review R6 (batch 15 16 17). Read [docs/reviews/R6-2026-12-17.md](reviews/R6-2026-12-17.md) and the stages' run sheets in their close reports (the rows left for the owner are listed below), then `/accept-stage R6 accepted`, which accepts the batch 15 16 17, or `/accept-stage R6 findings: …`. Owner decisions in the report: R6-18 (contract versioning: an ADR for "a tightening no documented client can notice is minor", recommended), R6-10 + R6-32 (amend Stage 17's cap checks later, recommended), R6-16 (the CLI's 1–4-character ids: widen in a planned stage, recommended). Then the next batch, designed and with spec tests committed: `/approve-stage 18 19 19b` once R6 is accepted. Its open questions are listed in each stage file under "Forks", and two frozen checks conflict with Stage 18: Stage 2's and Stage 3's "adds no dependency" image checks fail when pytest leaves the runtime images (`/amend-acceptance 2 3` before the approval, recommended). Owner items carried: run `python3 installer/install.py` once so the settings file moves to `ui_settings/` (`.scratch/stage16-findings/issues/02`); `.env` needs `MCP_SHARED_SECRET` (≥32 chars) before the next `docker compose up`; the local `latest` images predate Stage 12b (`.scratch/stage16-planning/issues/03`); Stage 15's GUI live-stack row and the 8-file Batch Processing run in the GUI. Open issues: `.scratch/r6-findings/issues/` (eight, low), `.scratch/stage17-findings/issues/` (two, low), and the earlier ones listed in each review report.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -312,10 +312,10 @@ adds mutation testing on each stage's changed files.
 | 15 | D2 — step-table Workflow runner; mypy becomes blocking (structural) | CLOSED (2026-12-16) | [stage](stages/15/stage.md) |
 | 16 | F1 — credential exposure, Host checks and mounts (defect) | CLOSED (2026-12-16) | [stage](stages/16/stage.md) |
 | 17 | F2 — path confinement and input bounds (defect) | CLOSED (2026-12-17) | [stage](stages/17/stage.md) |
-| R6 | Review: Stages 15–17 (Tier 2) | IN PROGRESS | [stage](stages/R6/stage.md) |
-| 18 | F3 — supply chain and image slimming (defect) | NOT STARTED | [stage](stages/18/stage.md) |
-| 19 | D — installer, build and example scripts (defect) | NOT STARTED | [stage](stages/19/stage.md) |
-| 19b | D — docs pass: every docs-auditor item, no open item left in a code comment (defect) | NOT STARTED | [stage](stages/19b/stage.md) |
+| R6 | Review: Stages 15–17 (Tier 2) | AWAITING ACCEPTANCE | [stage](stages/R6/stage.md) |
+| 18 | F3 — supply chain and image slimming (defect) | AWAITING APPROVAL | [stage](stages/18/stage.md) |
+| 19 | D — installer, build and example scripts (defect) | AWAITING APPROVAL | [stage](stages/19/stage.md) |
+| 19b | D — docs pass: every docs-auditor item, no open item left in a code comment (defect) | AWAITING APPROVAL | [stage](stages/19b/stage.md) |
 | R7 | Review: Stages 18–19b (Tier 2) | NOT STARTED | [stage](stages/R7/stage.md) |
 | 20 | D5 — one Intent recognition module; ratchet to 0 (structural) | NOT STARTED | [stage](stages/20/stage.md) |
 | 21 | D7 — one Pose table parser (structural) | NOT STARTED | [stage](stages/21/stage.md) |

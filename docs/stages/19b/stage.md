@@ -1,6 +1,7 @@
 # Stage 19b — D: docs pass
 
-Status: NOT STARTED
+Status: AWAITING APPROVAL
+Batch: 18 19 19b → review R7
 
 Kind: **defect** · Module: M4 · Closes: R0-50, R0-51, R0-52, R0-94, R0-96
 (`.scratch/r0-baseline/issues/07-stage-d-installer-scripts-docs.md`)
@@ -10,55 +11,110 @@ Make every document describe the code as it is after Stages 1–19, and move eve
 code comment into its one proper home (G4).
 
 ## Scope
-- In: the named docs defects and each docs-auditor item individually; the open items currently
-  living only as code comments ("NOTE (known limitation)", "known design debt", the `FileLock`
-  stale-lock remark) moved to the issue tracker or Future Work, and history wording removed from
-  comments; a `docs-auditor` pass over the whole repo as the check.
-- Out: `docs/install.md` and `docs/security.md` (Stage 1); the installer and scripts (Stage 19).
+Planned 2026-12-17 against `98740ab`. Already fixed (named in the close report, guarded by the
+checks below): R0-52's thread and Moldina variables in `docs/install.md`; stale test counts;
+`basicConfig`'s location; script-runner and `SERVICE_HOST`; the "Register the X tool" docstrings;
+`compare` usage; the `config.py` history comment; three of the four `CHANGELOG.md` links. R0 kept
+only a one-line summary per D-number, so the close report maps each D-number to what changed.
+- In:
+  - R0-50: `docs/LLM_ORCHESTRATION.md`'s `formats` bullet describes the RCSB download format dict
+    (`protein`, `ligand`), and visualize's pose formats as they are.
+  - R0-51: the last root-level `CHANGELOG.md` reference (`docs/GETTING_STARTED.md`) points at
+    `docs/archive/CHANGELOG.md`.
+  - R0-52 and the env-var home: `docs/install.md`'s table lists every environment variable the
+    product reads (`CACHE_DIR`, `DOCKING_ALLOWED_HOSTS`, the `LLM_*` set, `CLARIFICATION_MODE`,
+    `DOCKING_PLATFORM_SETTINGS_FILE`, `RCSB_SEARCH_URL` are missing today), including that
+    moldina-runner does not read `CACHE_DIR` (documented as it is; making it honour the variable is
+    a behaviour change, out of scope).
+  - R0-94, item by item: `installer/dist/` (D-05); error strings the docs quote that the code never
+    produces (`LIGAND_PREPARATION.md`, `MOLDINA_DOCKING.md`, `PROTEIN_PREPARATION.md`,
+    `SERVICE_SELECTION_AND_DEPENDENCIES.md`, `INSTALLATION.md`); the README tree; the
+    `--llm-endpoint` help (it reads `LLM_ENDPOINT` first); Moldina "compiled from source"; `docker-compose`
+    v1 commands in `docker-compose.yml`'s comments and the build scripts' echo lines; the missing
+    `docs/agents/triage-labels.md`; the service CLI flags (`--host`, `--port`, `--cache-dir`,
+    `--moldina-path`, `--wsl-distro`) documented.
+  - R0-96: each open item living only in a code comment gets a tracker issue or a Future Work row
+    and the comment becomes a `Revisit (<row>, …)` pointer or goes (`nlp_orchestrator.py`
+    "known design debt", `workflow_llm_parser.py`'s geometry fallback, `common/file_io.py`'s
+    remaining lock gap); the "NOTE (known limitation)" comments whose rows exist become pointers;
+    history wording leaves comments in source, workflow files and non-spec tests (test docstrings
+    are cleaned where met, not checked).
+  - A `docs-auditor` pass over the whole repo; anything new it finds is triaged into the tracker.
+- Out: code behaviour (including moldina-runner and `CACHE_DIR`); the installer's and build
+  scripts' logic (Stage 19, which also owns the installer's troubleshooting text); `docs/security.md`'s
+  register; frozen spec tests.
 
 ## Exit criteria
-Each item below is corrected and named in the close report:
-- R0-50: `docs/LLM_ORCHESTRATION.md:630-631` describes `formats` as the RCSB download format dict,
-  and says visualize always writes all three pose formats.
-- R0-51: the four links to a root `CHANGELOG.md` resolve — either the file is restored at the root
-  (where the no-history rule sends history) or all four links point at `docs/archive/`.
-- R0-52: the suite's documented state matches reality, and `MCP_SERVER_THREADS`,
-  `MCP_HEALTH_RESERVE_THREADS`, `MOLDINA_WSL_DISTRO`, `MOLDINA_PATH` and the native-run `MCP_*_URL`
-  set are documented (cross-checked against Stage 1's `docs/install.md`).
-- R0-94, item by item: D-05 (`installer/dist/` vs `dist/`), D-07 (stale test counts), D-09 to D-14
-  and D-16 to D-18 (error strings that do not exist, `basicConfig` location, the README tree's six
-  missing modules, `script-runner` starting the stack despite "no services", `SERVICE_HOST` ignored
-  by script-runner URLs, stale help and comments — `--llm-endpoint` default, "Register the X tool",
-  Moldina "compiled from source", the `config.py:31` history comment, `docker-compose` v1), D-20
-  (`compare` usage), plus the missing `triage-labels.md`, `CACHE_DIR` ignored by the Moldina runner,
-  and the undocumented service CLI flags. The close report lists each D-number with what changed.
-- R0-96: `grep` for "known limitation", "design debt" and Phase/Stage references in source comments
-  finds nothing outside the issue tracker and the archive; each item found has a row in the issue
-  tracker or Future Work.
-- A `docs-auditor` run over the whole repo reports clean on every item above, and anything new it
-  finds is triaged into the issue tracker rather than fixed silently.
+1. Links: every relative link and every backticked `*.md` path in tracked Markdown outside
+   `.scratch/`, `docs/reviews/`, `docs/archive/` and `docs/stages/` resolves (allow-list: names
+   that are explicitly conditional or relative to a stage folder).
+2. Environment variables: every name the product reads (`os.getenv`, `environ.get`, `environ[…]`,
+   `*_ENV = "…"` constants and the `MCP_*_URL` table in `common/`, `services/`, `ui/`, `ui_nice/`,
+   `nlp_orchestrator.py`, `installer/`) appears in `docs/install.md` (allow-list: `HTTP_HOST`,
+   `USER`, `ProgramFiles`).
+3. Comment hygiene: no "known limitation", "design debt" or "NOTE (known" in source comments
+   (`*.py`, `*.sh`, `*.ps1`, `*.yml`, Dockerfiles, `.importlinter`; tests outside the spec
+   folders included); no `Phase <n>`; `Stage <n>` or `R<n>-<n>` only on a `Revisit (` line or on
+   the named allow-list (`.importlinter`'s ratchet pointer, eval and spec-folder pointers).
+4. Literals: no `docker-compose ` command outside a file name; no `CHANGELOG.md` reference without
+   `docs/archive/`; no "compiled from source" for Moldina; the `formats` bullet names `protein` and
+   `ligand`; `docs/INSTALLATION.md` names `installer/dist`; `docs/agents/triage-labels.md` exists and
+   lists every `Status:` value the tracker's issues use.
+5. The `--llm-endpoint` help names `LLM_ENDPOINT`.
+6. Every option of the service parsers (`common/mcp_bootstrap.py`, moldina-runner's) appears in
+   `docs/INSTALLATION.md` or `docs/install.md`.
+7. Manual, recorded in the close report: the error-string pass (each quoted message found in the
+   code or rewritten), the README tree against the repository, the D-number list with what changed,
+   and the `docs-auditor` run with each new finding triaged.
 
 ## Real-data example
-Follow `docs/install.md` and `README.md` from a clean checkout on this host, doing exactly what they
-say: the stack comes up, the documented commands run, and every documented env var takes effect.
+From a clean checkout on this host, follow `docs/install.md` and `README.md` as written: the
+documented commands run (host tier, a throwaway stack's health, `nlp_orchestrator.py compare`
+with no arguments exiting as documented), one service started natively with
+`MCP_SERVER_THREADS=2 --port <p>` answers `/health`, and `installer/build.sh` leaves the binary at
+the documented path.
 
 ## Design
-### Approach
+Batch contract only (P-2.4): the detailed design (slices, seams, files, risks) is written when the
+stage starts, against the code as it then is.
+
 ### Public interface (used by the acceptance checks)
-### Slices, ports and adapters touched (A4 category for each dependency)
-### Level check (does this stage fire an A0 trigger?)
-### Data shapes and contract changes
-### Files
-### Test seams (unit, contract/integration, live, evals)
-### Dependencies added (with reasons)
-### Risks and open questions
+No product interface changes: the checks read tracked files. The `--llm-endpoint` help is read
+through `nlp_orchestrator`'s argument parser; the service options through
+`common.mcp_bootstrap.build_service_arg_parser` and moldina-runner's parser.
+- Harness needed (a support module in `tests/acceptance/19b/`): `tracked_files(globs) ->
+  list[Path]` (from `git ls-files`), `doc_links() -> list[tuple[Path, str]]`, `env_names_read() ->
+  set[str]`, `comment_lines(path) -> list[tuple[int, str]]`.
+
+### Level check
+No A0 trigger.
+
+### Contract changes
+None.
+
+### Open defects and triggers
+- Fold in: `.scratch/r0-baseline/issues/07`'s docs items (R0-50/51/52/94/96); the three comment-only
+  items above (each gets its row first).
+- Leave: `.scratch/stage17-findings/issues/01` (its doc half was fixed in R6, `e52d57e`; the rest
+  is a behaviour and spec decision); `.scratch/stage16-findings/issues/02` (owner action);
+  `.scratch/stage16-planning/issues/02` (a code defect); Future Work R6-D9 (signature-triggered).
+
+### Forks (owner, at approval)
+1. CHANGELOG: relink the last reference to `docs/archive/CHANGELOG.md` (recommended: the only one
+   left) or restore a root `CHANGELOG.md`.
+2. Moldina-runner and `CACHE_DIR`: document that it does not read it (recommended, in scope) or
+   make it honour the variable (a behaviour change, a fix of its own).
+3. `Revisit (…)` and forward pointers satisfy R0-96 (recommended, as CODING_STANDARDS allows them).
+4. Text vs logic with Stage 19: Stage 19b owns docs text, Stage 19 owns script and installer logic
+   and the installer's troubleshooting text (recommended).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
-- Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/19b/` — the mechanical ones
-  (links resolve, documented env vars exist in code, no history wording in comments) as tests
-- Characterisation: not needed (documentation)
+- Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/19b/`
+- Characterisation: not needed
 - Port contract suite: not needed
 - Eval set: not needed
+
+## Working notes
 
 ## Close report
 

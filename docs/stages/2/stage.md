@@ -8,6 +8,10 @@ synthetic fixture that pdb2pqr refuses on every input route, so it took the labe
 and EC4's rule made the batch `"partial"` — the two frozen sets could not both be satisfied.
 One assertion dropped; the status rule stays the acceptance set's.
 Amended checks re-approved 2026-12-02 (owner).
+Acceptance amended 2026-12-17 (owner, /amend-acceptance 2 3): A18's "adds no dependency" check
+read `after[name]` for every `:stage1` package, so a package removed later (Stage 18 drops the
+test tooling and `openbabel-wheel` from this image) failed it with a KeyError. It now refuses an
+added package or a changed version of a package present in both images, and allows removals.
 
 Kind: **defect** · Module: M1 · Closes: R0-1, R0-3, R0-9, R0-54, R0-76 (protein part)
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`)

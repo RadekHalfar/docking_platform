@@ -69,10 +69,17 @@ def test_the_protein_preparer_stays_under_its_stated_ceiling():
 
 
 def test_the_protein_preparer_adds_no_dependency():
-    """EC8/CF-5: "this stage adds no dependency" — the installed package set and every
-    version are the ones Stage 1 already installed."""
+    """EC8/CF-5: "this stage adds no dependency" — no package is installed that Stage 1
+    did not install, and every package present in both images keeps Stage 1's version.
+    A removed package is allowed: later stages slim the runtime images (e.g. dropping
+    test tooling), and removing a package adds no dependency."""
     before = pip_freeze(f"mcp-protein-preparer:{BASELINE_TAG}")
     after = pip_freeze(f"mcp-protein-preparer:{TAG}")
 
     assert set(after) - set(before) == set(), sorted(set(after) - set(before))
-    assert {name: after[name] for name in before if after.get(name) != before[name]} == {}
+    changed = {
+        name: (before[name], after[name])
+        for name in set(before) & set(after)
+        if after[name] != before[name]
+    }
+    assert changed == {}, changed

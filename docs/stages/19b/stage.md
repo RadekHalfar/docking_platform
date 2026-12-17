@@ -109,6 +109,44 @@ None.
 4. Text vs logic with Stage 19: Stage 19b owns docs text, Stage 19 owns script and installer logic
    and the installer's troubleshooting text (recommended).
 
+### Detailed design (2026-12-17, against `3ff9fa6`)
+Drift: see Working notes (absorbed). Baseline: 17 of 27 spec checks fail.
+
+#### Build order
+1. **Literals and links** (EC1, EC4): `docker compose` in `docker-compose.yml`'s header comment,
+   both build scripts' "Next steps" lines and `tests/test_docker_integration.py`'s skip message;
+   `docs/GETTING_STARTED.md`'s `CHANGELOG.md` → `docs/archive/CHANGELOG.md`;
+   `docs/LLM_ORCHESTRATION.md`'s `formats` bullet (the download format dict, `protein`/`ligand`;
+   visualize writes all pose formats); `docs/INSTALLATION.md` names `installer/dist/`;
+   `docs/agents/triage-labels.md` (every `Status:` value the tracker uses, what each means), which
+   also makes `issue-tracker.md`'s link resolve. Depends on: none.
+2. **Environment variables and CLI options** (EC2, EC5, EC6): `docs/install.md`'s table gains every
+   name the product reads (`CACHE_DIR` with moldina-runner not reading it, `CLARIFICATION_MODE`,
+   `DOCKING_ALLOWED_HOSTS`, `DOCKING_PLATFORM_SETTINGS_FILE`, the `LLM_*` set, `RCSB_SEARCH_URL`, …,
+   each checked in the code that reads it); a "Service options" block for `--host`, `--port`,
+   `--cache-dir`, `--moldina-path`, `--wsl-distro`; `nlp_orchestrator.py`'s `--llm-endpoint` help
+   names `LLM_ENDPOINT` (its real precedence, read from the code). Depends on: none.
+3. **Comment hygiene** (EC3, R0-96): each "NOTE (known limitation)" / "known design debt" comment
+   gets its one home first (a Future Work row when one exists or a deferred improvement, a tracker
+   issue for a defect) and becomes `Revisit (<row or issue>): …`; `common/file_io.py`'s remaining
+   lock gap likewise; `Stage <n>` / `R<n>-<n>` history wording leaves comments in workflows,
+   `tests/harness/__init__.py` (Stage 19's own section heading) and non-spec tests. Depends on: none.
+4. **Manual pass** (EC7, R0-94): the error strings the docs quote (each found in the code or
+   rewritten), the README tree against `git ls-files`, the `docs-auditor` subagent over the repo
+   with each new finding triaged (fixed here when it is docs text; otherwise the tracker), and
+   the D-number map for the close report. Depends on: 1–3.
+
+#### Seams
+None: the checks read tracked files (`tests/acceptance/19b/stage19b_support.py`); the one code
+change is a help string.
+
+#### Risks
+- A comment's open item may have no home yet: it gets one (row or issue) in the same commit, so no
+  item is lost by rewording (G4).
+- The env-var finder is literal; a name it finds that the product does not really read (a test
+  helper inside `common/`) is still documented or the reading code is checked, never the check
+  changed (G2).
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/19b/`
 - Characterisation: not needed
@@ -121,6 +159,7 @@ None.
   `installer/build.sh` installs PyInstaller from `requirements/installer.txt`, the binary still at
   `installer/dist/`; the 3Dmol licence files under `ui/components/mol_viewer/vendor/`. Baseline:
   17 of 27 spec checks fail, none from a moved interface.
+- Current slice: 1 (literals and links).
 
 ## Close report
 

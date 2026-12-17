@@ -303,9 +303,10 @@ def test_a_flat_scan_leaves_subfolders_out(tmp_path):
 
 
 def test_the_cap_is_inclusive_and_the_refusal_names_both_numbers(tmp_path):
-    for i in range(3):
+    for i in range(5):
         (tmp_path / f"l{i}.sdf").write_text("x")
 
-    assert len(scan_ligand_folder(str(tmp_path), roots=[tmp_path], max_files=3)) == 3
-    with pytest.raises(LigandFolderError, match="holds 3 ligand files, more than the cap of 2$"):
+    assert len(scan_ligand_folder(str(tmp_path), roots=[tmp_path], max_files=5)) == 5
+    # The scan stops at the first file past the cap, so the refusal cannot name the full count.
+    with pytest.raises(LigandFolderError, match="holds at least 3 ligand files, more than the cap of 2$"):
         scan_ligand_folder(str(tmp_path), roots=[tmp_path], max_files=2)

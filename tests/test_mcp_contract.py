@@ -41,6 +41,8 @@ TOOLS = [
 ]
 
 SAMPLE_BY_TYPE = {"string": "x", "array": ["sdf"], "number": 1, "boolean": True, "object": {}}
+#: The Workflow's Job id: its folder under the output base is the work folder every path lies in.
+JOB = "contract"
 
 WORKFLOW = {
     "services": ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"],
@@ -71,7 +73,9 @@ URLS = {name: f"http://{name.replace('_', '-')}.test" for name in
 
 @pytest.fixture
 def stack(tmp_path, monkeypatch):
-    built = {"settings": ServerSettings(), "shared_secret": SECRET}
+    output_base = tmp_path / "output"
+    job = output_base / JOB
+    built = {"settings": ServerSettings(path_roots=(str(output_base),)), "shared_secret": SECRET}
     servers = {
         "rcsb_downloader": RCSBDownloaderServer(port=0, cache_dir=str(tmp_path / "cache"), **built),
         "ligand_preparer": LigandPreparerServer(port=0, cache_dir=str(tmp_path / "cache"), **built),
@@ -83,18 +87,19 @@ def stack(tmp_path, monkeypatch):
 
     downloader = create_autospec(RCSBDownloader, instance=True)
     downloader.search_ligands.return_value = []
-    downloader.download_structures.return_value = {"protein_path": "/app/6lu7.pdb", "ligand_paths": ["/app/ATP.sdf"]}
+    downloader.download_structures.return_value = {"protein_path": f"{job}/6lu7.pdb",
+                                                   "ligand_paths": [f"{job}/ATP.sdf"]}
     ligand_preparer = create_autospec(LigandPreparer, instance=True)
-    ligand_preparer.prepare_ligands.return_value = {"prepared_ligands": [{"pdbqt_path": "/app/ATP.pdbqt"}]}
+    ligand_preparer.prepare_ligands.return_value = {"prepared_ligands": [{"pdbqt_path": f"{job}/ATP.pdbqt"}]}
     ligand_preparer.convert_docked_poses.return_value = {"converted": [], "errors": [], "status": "ok"}
     protein_preparer = create_autospec(ProteinPreparer, instance=True)
     protein_preparer.prepare_proteins.return_value = {
-        "prepared_proteins": [{"pdbqt_path": "/app/6lu7.pdbqt", "pdb_path": "/app/6lu7_prepared.pdb"}],
+        "prepared_proteins": [{"pdbqt_path": f"{job}/6lu7.pdbqt", "pdb_path": f"{job}/6lu7_prepared.pdb"}],
         "status": "ok",
     }
     runner = create_autospec(MoldinaRunner, instance=True)
     runner.run_moldina_docking.return_value = {
-        "results": [{"ligand_id": "ATP", "output_path": "/app/ATP_out.pdbqt", "best_affinity": -8.5, "modes": []}],
+        "results": [{"ligand_id": "ATP", "output_path": f"{job}/ATP_out.pdbqt", "best_affinity": -8.5, "modes": []}],
         "successful": 1,
     }
     servers["rcsb_downloader"].downloader = downloader
@@ -105,8 +110,9 @@ def stack(tmp_path, monkeypatch):
     wire = Wire(monkeypatch)
     for name, server in servers.items():
         wire.app(URLS[name], server.app)
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "output"), tools=HttpToolServices(URLS, SECRET))
+    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=HttpToolServices(URLS, SECRET))
     return types.SimpleNamespace(
+        job=job,
         servers=servers,
         orchestrator=orchestrator,
         downloader=downloader,
@@ -122,12 +128,24 @@ def _post_tool_call(server, tool, arguments):
     }).get_json()
 
 
+def _sample(stack, registered, parameter):
+    """A value of *parameter*'s type; a path argument's lies in the Job's work folder."""
+    path = str(stack.job / "x")
+    fields = [a.split("[].", 1)[1] for a in registered.path_arguments if a.startswith(f"{parameter.name}[].")]
+    if fields:  # a list of objects with a path field
+        return [{field: path for field in fields}]
+    if parameter.name not in registered.path_arguments:
+        return SAMPLE_BY_TYPE[parameter.type]
+    return [path] if parameter.type == "array" else path
+
+
 def _service_method(stack, key, attribute, method):
     return getattr(getattr(stack.servers[key], attribute), method)
 
 
 def test_full_workflow_reaches_every_service_method_with_the_workflow_parameters(stack):
-    results = stack.orchestrator.execute_workflow(WORKFLOW, job_id="contract")
+    results = stack.orchestrator.execute_workflow(WORKFLOW, job_id=JOB)
+    job = stack.job
 
     assert results["errors"] == []
     assert results["status"] == "completed"
@@ -138,25 +156,25 @@ def test_full_workflow_reaches_every_service_method_with_the_workflow_parameters
     assert download["formats"] == {"protein": "cif", "ligand": "mol"}
 
     ligands = stack.ligand_preparer.prepare_ligands.call_args.kwargs
-    assert ligands["ligand_paths"] == ["/app/ATP.sdf"]
+    assert ligands["ligand_paths"] == [f"{job}/ATP.sdf"]
     assert (ligands["ph"], ligands["add_hydrogens"], ligands["generate_3d"], ligands["optimize"]) == (
         6.5, False, False, False,
     )
 
     protein = stack.protein_preparer.prepare_proteins.call_args.kwargs
-    assert protein["protein_paths"] == ["/app/6lu7.pdb"]
+    assert protein["protein_paths"] == [f"{job}/6lu7.pdb"]
     assert (protein["ph"], protein["add_hydrogens"], protein["remove_waters"]) == (6.5, False, False)
 
     dock = stack.runner.run_moldina_docking.call_args.kwargs
-    assert dock["receptor_path"] == "/app/6lu7.pdbqt"
-    assert dock["ligand_paths"] == ["/app/ATP.pdbqt"]
+    assert dock["receptor_path"] == f"{job}/6lu7.pdbqt"
+    assert dock["ligand_paths"] == [f"{job}/ATP.pdbqt"]
     assert dock["center"] == (10.0, 20.0, 30.0)
     assert dock["box_size"] == (25.0, 26.0, 27.0)
     assert (dock["population"], dock["exhaustiveness"], dock["num_modes"], dock["energy_range"]) == (100, 16, 5, 3.0)
     assert dock["docking_algorithm"] == "vina"
 
     poses = stack.ligand_preparer.convert_docked_poses.call_args.kwargs
-    assert poses["pose_results"][0]["output_path"] == "/app/ATP_out.pdbqt"
+    assert poses["pose_results"][0]["output_path"] == f"{job}/ATP_out.pdbqt"
 
 
 def test_a_local_protein_sends_no_protein_id_to_the_downloader(stack, tmp_path):
@@ -200,7 +218,7 @@ class TestEveryTool:
 
     def test_every_declared_parameter_reaches_the_service_method(self, stack, key, tool, attribute, method):
         registered = stack.servers[key].tools[tool]
-        arguments = {p.name: SAMPLE_BY_TYPE[p.type] for p in registered.parameters}
+        arguments = {p.name: _sample(stack, registered, p) for p in registered.parameters}
 
         reply = _post_tool_call(stack.servers[key], tool, arguments)
 
@@ -210,7 +228,7 @@ class TestEveryTool:
 
     def test_required_parameters_alone_are_enough(self, stack, key, tool, attribute, method):
         registered = stack.servers[key].tools[tool]
-        arguments = {p.name: SAMPLE_BY_TYPE[p.type] for p in registered.parameters if p.required}
+        arguments = {p.name: _sample(stack, registered, p) for p in registered.parameters if p.required}
 
         reply = _post_tool_call(stack.servers[key], tool, arguments)
 
@@ -220,7 +238,8 @@ class TestEveryTool:
 
 
 # Tools whose parameters are all optional; the missing-parameter check has nothing to omit there.
-NO_REQUIRED_PARAMETERS = {"download_structures"}
+# None: every Tool that writes needs its folder named.
+NO_REQUIRED_PARAMETERS: set[str] = set()
 TOOLS_WITH_REQUIRED = [t for t in TOOLS if t[1] not in NO_REQUIRED_PARAMETERS]
 
 
@@ -237,7 +256,7 @@ def test_exactly_the_listed_tools_have_no_required_parameters(stack):
 def test_a_missing_required_parameter_is_refused(stack, key, tool, attribute, method):
     registered = stack.servers[key].tools[tool]
     required = [p.name for p in registered.parameters if p.required]
-    arguments = {p.name: SAMPLE_BY_TYPE[p.type] for p in registered.parameters if p.name != required[0]}
+    arguments = {p.name: _sample(stack, registered, p) for p in registered.parameters if p.name != required[0]}
 
     reply = _post_tool_call(stack.servers[key], tool, arguments)
 

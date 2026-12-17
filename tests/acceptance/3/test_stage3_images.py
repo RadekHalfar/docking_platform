@@ -152,13 +152,22 @@ def test_the_ligand_preparer_adds_no_dependency():
     """EC12: "its `pip freeze` is unchanged against `:stage2`" — this stage adds no
     dependency, because Stage 1 already pinned dimorphite-dl.
 
+    "Adds no dependency" means no package added and no version changed. A package
+    present at `:stage2` and gone now is allowed: later stages slim the runtime images
+    (Stage 18 drops the test tooling from this one), and a removal adds nothing.
+
     Package sets and versions, not sizes, so the stale `:stage2` build is a sound
     comparison here: `6327331` changed `common/`, not an installed package."""
     before = pip_freeze(f"mcp-ligand-preparer:{BASELINE_TAG}")
     after = pip_freeze(f"mcp-ligand-preparer:{TAG}")
 
     assert set(after) - set(before) == set(), sorted(set(after) - set(before))
-    assert {name: after[name] for name in before if after.get(name) != before[name]} == {}
+    changed = {
+        name: (before[name], after[name])
+        for name in set(before) & set(after)
+        if after[name] != before[name]
+    }
+    assert changed == {}, changed
 
 
 @pytest.mark.docker

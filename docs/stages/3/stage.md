@@ -44,6 +44,11 @@ and `preparation_meta.json`. The docker-tier byte checks are unchanged.
 Third acceptance amendment approved 2026-12-03 (owner, no requested changes); the frozen set is
 the thrice-amended one. The stage stays DONE: the amendment changed only checks, all of which
 pass against the accepted code, so nothing was rebuilt.
+Acceptance amended 2026-12-17 (owner, /amend-acceptance 2 3): A27's "adds no dependency" check
+read `after[name]` for every `:stage2` package, so a package removed later (Stage 18 drops the
+test tooling from this image) failed it with a KeyError. It now refuses an added package or a
+changed version of a package present in both images, and allows removals. The image-size checks
+are unchanged.
 
 Kind: **defect** · Module: M1 · Closes: R0-2, R0-27, R0-76 (ligand part), R0-77
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`), the R0 standards item

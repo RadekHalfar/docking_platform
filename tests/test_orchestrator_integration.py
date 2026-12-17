@@ -415,3 +415,71 @@ def test_outcome_notes_is_empty_without_anything_to_report():
     assert outcome_notes(None) == []
     assert outcome_notes({"results": {"dock": {}}}) == []
     assert outcome_notes({"results": {"get_input_files": {"ligand_paths": []}}}) == []
+
+
+# ---------------------------------------------------------------------------
+# Call timeouts (common/docking_budget): the dock and the pose conversion
+# ---------------------------------------------------------------------------
+
+def _timeouts(tmp_path, parameters, dock_result=None):
+    """Run the full chain with three ligands; return each Tool's call timeout."""
+    ligands = ["ATP", "HEM", "NAD"]
+    results = {
+        **_TOOL_RESULTS,
+        "download_structures": lambda: {"protein_path": "/app/6lu7.pdb",
+                                        "ligand_paths": [f"/app/{name}.sdf" for name in ligands]},
+        "prepare_ligands": lambda: {"prepared_ligands": [
+            {"pdbqt_path": f"/app/prepared/{name}.pdbqt"} for name in ligands]},
+    }
+    if dock_result is not None:
+        results["run_docking"] = lambda: dock_result
+    seen = {}
+
+    def call(service, tool_name, arguments, timeout=300):
+        seen[tool_name] = timeout
+        return results[tool_name]()
+
+    tools = mock_tools()
+    tools.call = Mock(side_effect=call)
+    workflow = {**_FULL_CHAIN_WORKFLOW,
+                "parameters": {**_FULL_CHAIN_WORKFLOW["parameters"], "ligand_ids": ligands, **parameters}}
+    WorkflowOrchestrator(output_base=str(tmp_path), tools=tools).execute_workflow(workflow, job_id="timeouts")
+    return seen
+
+
+def test_a_sequential_dock_gets_one_workers_budget_however_many_workers_are_set(tmp_path):
+    # Vina at the default exhaustiveness 8: 240 s a ligand, three ligands one at a time.
+    seen = _timeouts(tmp_path, {"docking_algorithm": "vina", "parallel": False, "max_workers": 4})
+
+    assert seen["run_docking"] == 720
+
+
+def test_a_parallel_dock_divides_the_budget_by_the_workers(tmp_path):
+    seen = _timeouts(tmp_path, {"docking_algorithm": "vina", "exhaustiveness": 20,
+                                "parallel": True, "max_workers": 2})
+
+    assert seen["run_docking"] == 900  # 600 s a ligand x 3 / 2 workers
+
+
+def test_the_pose_conversion_budget_grows_by_5_seconds_a_pose_past_300(tmp_path):
+    poses = [{"ligand_id": f"L{i}", "output_path": f"/app/docking/L{i}_out.pdbqt", "best_affinity": -5.0}
+             for i in range(100)]
+
+    seen = _timeouts(tmp_path, {}, dock_result={"results": poses, "successful": 100})
+
+    assert seen["convert_docked_poses"] == 500
+
+
+def test_a_co_dock_budget_follows_the_algorithm_and_exhaustiveness():
+    from services.llm_orchestrator.step_table import docking_timeout_seconds
+
+    assert docking_timeout_seconds(2, 1, "vina", 8, co_dock=True) == 1920  # 240 x 2^3
+    assert docking_timeout_seconds(2, 1, "vina", 12, co_dock=True) == 2880  # 360 x 2^3
+    assert docking_timeout_seconds(2, 1, "pso", 8, co_dock=True) == 480  # 120 x 2^2
+
+
+def test_a_co_dock_of_one_ligand_is_budgeted_as_a_screening_call():
+    from services.llm_orchestrator.step_table import docking_timeout_seconds
+
+    # Screening divides by the workers (300 s floor); a co-dock call would get 600 s.
+    assert docking_timeout_seconds(1, 4, "vina", 20, co_dock=True) == 300

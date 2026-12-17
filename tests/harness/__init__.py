@@ -275,3 +275,68 @@ def prepare_install_env(install_dir: Path) -> None:
 
     ensure_env_secret(Path(install_dir))
     move_settings_file(Path(install_dir))
+
+
+# --- Build scripts, the installer and the example scripts (Stage 19) ---
+
+
+def stub_docker(bin_dir: Path, fail_on: Sequence[str] = ()) -> Path:
+    """A logging `docker` stub in *bin_dir* (`docker` for bash, `docker.cmd` for PowerShell and
+    cmd): one JSON line `{"argv": [...], "cwd": "..."}` per call, exit 1 when an argument contains
+    one of *fail_on*. Returns the log's path (`tests/docker_stub.py`)."""
+    from tests import docker_stub
+
+    return docker_stub.write_stub(Path(bin_dir), list(fail_on))
+
+
+def run_build_script(script: str, args: Sequence[str], stub_dir: Path) -> Any:
+    """*script* run from the repository root by bash (Git for Windows' on Windows) or PowerShell
+    (`.ps1`), with `PATH` = *stub_dir* and the shell's own tools only; the exit is returned."""
+    from tests import docker_stub
+
+    return docker_stub.run_script(script, list(args), Path(stub_dir))
+
+
+def run_example(stack: Any, script: str) -> Any:
+    """`python <script>` in *stack*'s `script-runner` (its services, its secret, the services'
+    `demo_output` volume); the exit is returned, not raised."""
+    return stack.run("script-runner", "python", script)
+
+
+def installer_world(monkeypatch: Any, root: Path, *, os_name: str, machine: str, run: Any, which: Any,  # harness-ok: the test's monkeypatch undoes the world at teardown
+                    downloads: Mapping[str, bytes]) -> Any:
+    """`installer.install`'s surroundings for one test (`tests/installer_fakes.py`): its OS and
+    machine, its processes to *run*, its PATH lookups to *which*, a fake clock (`waited`), URL
+    fetches from *downloads* (`fetched`), `temp_dir` as the temp folder and `program_files` as
+    `ProgramFiles`; undone by *monkeypatch* at teardown."""
+    import platform
+    import shutil
+    import subprocess
+    import tempfile
+    import time
+    import urllib.request
+    import webbrowser
+
+    from installer import install
+    from tests.installer_fakes import World
+
+    world = World(Path(root), os_name=os_name, machine=machine, run=run, which=which, downloads=downloads)
+    real = {"subprocess": subprocess, "shutil": shutil, "time": time, "urllib": urllib,
+            "platform": platform, "webbrowser": webbrowser}
+    for name, stand_in in world.modules(real).items():
+        monkeypatch.setattr(install, name, stand_in)  # harness-ok: the installer's module seams, undone at teardown
+    monkeypatch.setattr(install, "detect_os", lambda: os_name)  # harness-ok: the OS under test
+    monkeypatch.setattr(tempfile, "tempdir", str(world.temp_dir))  # harness-ok: the temp folder under test
+    for variable in ("TMP", "TEMP", "TMPDIR"):
+        monkeypatch.setenv(variable, str(world.temp_dir))  # harness-ok: the temp folder under test
+    monkeypatch.setenv("ProgramFiles", str(world.program_files))  # harness-ok: Docker Desktop's install root under test
+    return world
+
+
+def run_installer_in_container(argv: Sequence[str] = ()) -> Any:
+    """`installer/install.py` as a non-root user, not in the docker group, in a throwaway
+    container with the docker CLI and a root-owned dummy socket (never the host's), under
+    `timeout 50`; the exit is returned (`tests/docker_stub.py`)."""
+    from tests import docker_stub
+
+    return docker_stub.run_installer_in_container(list(argv))

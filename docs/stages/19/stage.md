@@ -187,7 +187,12 @@ Drift since the design commit (all absorbed, none breaks a spec check):
 
 ## Working notes
 - 2026-12-17: started after Stage 18 closed; drift absorbed (see Detailed design).
-- Current slice: 1 (harness). Next action: `tests/docker_stub.py` and `stub_docker` test-first.
+- Slice 1 done: `tests/docker_stub.py` (stub, script runner, installer container: `docker:29.10.2-cli`
+  by digest plus python3) and `tests/installer_fakes.py` (clock, URL table, module proxies); the
+  harness wires them. The installer is reached through its module attributes (`install.subprocess`,
+  `install.shutil`, `install.time`, `install.urllib`, `install.platform`, `install.webbrowser`), so
+  it must call them that way and resolve `docker_problem`'s defaults at call time.
+- Current slice: 2 (installer). Next action: `docker_download_url` and `InstallStepError`.
 
 ## Close report
 

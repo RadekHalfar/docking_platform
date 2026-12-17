@@ -4,6 +4,7 @@
 The acceptance checks (tests/acceptance/19) pin the promises; these pin the wording and the
 command lines, so a changed message or argument is a failing test, not a silent drift.
 """
+import http.client
 import os
 import stat
 import subprocess
@@ -547,3 +548,14 @@ def test_the_launcher_goes_to_the_current_folder_by_default(tmp_path, monkeypatc
     path = install.write_launcher("linux")
 
     assert path.resolve() == (tmp_path / "docking-platform.sh").resolve()
+
+
+def test_a_truncated_download_is_a_download_failure(tmp_path):
+    """http.client.HTTPException (an IncompleteRead) is not an OSError, so it needs its own catch."""
+    failure = http.client.IncompleteRead(b"partial", 100)
+    with patch.object(install, "_download_and_verify", side_effect=failure):
+        with pytest.raises(install.InstallStepError) as caught:
+            install._fetch(LINUX_URL, tmp_path / "x")
+
+    assert (caught.value.step, caught.value.reason) == (
+        "download the Docker installer", f"could not download {LINUX_URL}: {failure}")

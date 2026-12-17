@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import os
 import platform
 import secrets
@@ -182,7 +183,7 @@ def _fetch(url: str, dest: Path, *, min_size: int = 1024, expect_shebang: bool =
         _download_and_verify(url, dest, min_size=min_size, expect_shebang=expect_shebang)
     except (ValueError, RuntimeError) as exc:
         raise InstallStepError("check the Docker download", str(exc)) from exc
-    except OSError as exc:  # urllib.error.URLError is an OSError
+    except (OSError, http.client.HTTPException) as exc:  # URLError is an OSError; IncompleteRead is not
         reason = getattr(exc, "reason", exc)
         raise InstallStepError("download the Docker installer", f"could not download {url}: {reason}") from exc
 

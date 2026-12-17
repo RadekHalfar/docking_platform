@@ -337,6 +337,18 @@ async def test_underscores_in_chat_replies_are_not_italics(user: User, page):
     assert "prepare_ligands" in reply and "<em>" not in reply
 
 
+async def test_the_users_own_message_is_shown_as_typed(user: User, page):
+    page.seed(lambda state: state.messages.append(
+        {"role": "user", "content": "dock [x](http://e.t) with **ATP** <b>now</b>"}
+    ))
+    await user.open("/")
+
+    html = [m.props.get("innerHTML", "") for m in user.find(kind=ui.markdown).elements]
+    shown = next(h for h in html if "e.t" in h)
+    assert "<a" not in shown and "<strong>" not in shown and "<b>" not in shown
+    assert "[x](http://e.t)" in shown and "**ATP**" in shown
+
+
 # ---------------------------------------------------------------------------
 # Saving off the event loop
 # ---------------------------------------------------------------------------

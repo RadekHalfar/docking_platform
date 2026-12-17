@@ -19,6 +19,7 @@ from nicegui import run, ui
 
 from services.llm_orchestrator import workflow_llm_parser
 from ui.core import chat, results_view
+from ui.job_history import plain_text
 from ui_nice.controller import PageController
 from ui_nice.widgets import markdown
 
@@ -91,9 +92,11 @@ class ChatView:
             return
         with self.messages:
             for message in messages[self._drawn_message_count:]:
-                # Replies are markdown (bold names, code spans, lists).
-                with ui.chat_message(sent=message["role"] == "user").classes("w-full"):
-                    markdown(message["content"])
+                # Replies are markdown (bold names, code spans, lists); the user's own message is
+                # shown as typed.
+                sent = message["role"] == "user"
+                with ui.chat_message(sent=sent).classes("w-full"):
+                    markdown(plain_text(message["content"]) if sent else message["content"])
         self._drawn_message_count = len(messages)
 
     def _sync_log(self) -> None:

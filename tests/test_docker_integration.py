@@ -43,13 +43,15 @@ def docker_cache_subdir():
     service can actually write to regardless of running as root or the
     non-root `appuser` (see docker/base.Dockerfile) -- and since it's
     bind-mounted to ./cache on the host, results land somewhere real and
-    inspectable too. Yields the container-side path; cleans up its host-side
-    mirror under ./cache afterward so these tests don't leave debris in the
-    real cache/ directory.
+    inspectable too. /app/cache/validation is one of the services' default
+    path roots, so a folder under it is a work folder the Tools accept.
+    Yields the container-side path; cleans up its host-side mirror under
+    ./cache afterward so these tests don't leave debris in the real cache/
+    directory.
     """
     name = f"test_docker_integration_{uuid.uuid4().hex[:8]}"
-    yield f"/app/cache/{name}"
-    shutil.rmtree(_REPO_ROOT / "cache" / name, ignore_errors=True)
+    yield f"/app/cache/validation/{name}"
+    shutil.rmtree(_REPO_ROOT / "cache" / "validation" / name, ignore_errors=True)
 
 # Service endpoints (the script-runner's compose environment names the stack's services)
 SERVICES = {

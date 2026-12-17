@@ -17,7 +17,7 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 from flask import Flask, request, jsonify
 from common.config import ALLOWED_HOSTS_ENV, ServerSettings, host_allowed
-from common.path_confinement import PathRefused, confine
+from common.path_confinement import NOT_A_STRING, PathRefused, confine
 from common.schemas import MCPToolDefinition, MCPToolParameter
 from common.tool_errors import MCPToolError
 
@@ -265,6 +265,10 @@ class MCPServer(ABC):
         if not valid:
             return self._error_response(request_id, Codes.INVALID_PARAMS, error_msg or "Invalid params")
         try:
+            required = {param.name for param in tool.parameters if param.required}
+            for name in tool.path_arguments:
+                if name in required and arguments.get(name) is None:
+                    raise PathRefused(name, NOT_A_STRING)
             confine(arguments, tool.path_arguments, self.settings.path_roots)
         except PathRefused as refused:
             self.logger.warning("Tool '%s' refused a path: %s", tool_name, refused.argument)

@@ -531,3 +531,46 @@ def test_an_unexpected_failure_answers_the_callers_id_with_a_ref_logged_with_its
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert [r.getMessage() for r in errors] == [f"Tool 'echo' failed (ref {match.group(1)})"]
     assert errors[0].exc_info and errors[0].exc_info[0] is KeyError
+
+
+def _path_server(tmp_path, calls, required=True):
+    def write(save_dir=None) -> dict:
+        calls.append(save_dir)
+        return {}
+
+    tool = MCPTool(name="write", description="d", handler=write, path_arguments=("save_dir",),
+                   parameters=[MCPToolParameter(name="save_dir", type="string", description="where",
+                                                  required=required)])
+    server = MockMCPServer("paths", port=9999, settings=ServerSettings(path_roots=(str(tmp_path),)),
+                           shared_secret=SECRET)
+    server.register_tool(tool)
+    client = server.app.test_client()
+    client.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {SECRET}"
+    return client
+
+
+def test_null_for_a_required_path_argument_is_refused_before_the_tool_runs(tmp_path):
+    calls = []
+
+    reply = _post_call(_path_server(tmp_path, calls), name="write", arguments={"save_dir": None})
+
+    assert reply["error"] == {"code": -32602, "message": "Invalid params: save_dir: must be a path (a string)"}
+    assert calls == []
+
+
+def test_null_for_an_optional_path_argument_still_reaches_the_tool(tmp_path):
+    calls = []
+
+    reply = _post_call(_path_server(tmp_path, calls, required=False), name="write", arguments={"save_dir": None})
+
+    assert "error" not in reply and calls == [None]
+
+
+def test_a_path_holding_a_nul_byte_is_refused_not_an_internal_error(tmp_path):
+    calls = []
+
+    reply = _post_call(_path_server(tmp_path, calls), name="write",
+                       arguments={"save_dir": str(tmp_path / "job" / "a\x00b")})
+
+    assert reply["error"]["code"] == -32602 and reply["error"]["message"].startswith("Invalid params: save_dir: ")
+    assert calls == []

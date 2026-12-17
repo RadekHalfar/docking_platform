@@ -18,6 +18,7 @@ from typing import Any, Iterator, List, Mapping, Optional, Sequence, Tuple, Unio
 #: Why a path is refused (the text after the argument's name).
 NOT_A_STRING = "must be a path (a string)"
 NOT_ABSOLUTE = "must be an absolute path"
+HAS_NUL = "must not hold a NUL character"
 OUTSIDE = "must lie inside a work folder (a folder directly under one of the path roots)"
 NOT_ENTRIES = "must be a list of objects"
 SECOND_FOLDER = "must lie in the same work folder as the call's other paths"
@@ -81,6 +82,8 @@ def confine(
         for value in _values(arguments, name):
             if not isinstance(value, str):
                 raise PathRefused(name, NOT_A_STRING)
+            if "\x00" in value:
+                raise PathRefused(name, HAS_NUL)
             if not os.path.isabs(value):
                 raise PathRefused(name, NOT_ABSOLUTE)
             folder = _work_folder(value, resolved_roots)

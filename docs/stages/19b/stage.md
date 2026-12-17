@@ -1,6 +1,6 @@
 # Stage 19b — D: docs pass
 
-Status: IN PROGRESS
+Status: CLOSED
 Batch: 18 19 19b → review R7
 Design approved 2026-12-17 (`/approve-stage 18 19 19b`; no owner notes: each fork in "Forks (owner, at approval)" as recommended)
 
@@ -174,10 +174,149 @@ change is a help string.
   validation, the geometry intent's LLM fallback). `FileLock`'s remaining gap is a defect, so a
   tracker issue (`.scratch/stage19b-findings/issues/01`). Review and stage ids left eight comments
   in workflows, the harness and non-spec tests. All 27 spec checks pass.
-- Current slice: 4 (manual pass: error strings, README tree, docs-auditor, D-number map).
+- Slice 4 done (`f35a60b`, `92da2b3`): the first docs-auditor run (27 findings, during the build)
+  and a second after the last docs commit (13 findings), each fixed in the docs or filed
+  (`.scratch/stage19b-findings/issues/02`, `03`); the error-string pass; the README tree.
+- Stage closed 2026-12-17; next: review R7.
 
-## Close report
+## Close report (2026-12-17)
+
+**Delivered:** see "Delivered" below.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` (at `f35a60b`) → `7493 passed, 159 skipped, 232 deselected in 1012.69s` · after the last docs commit, the spec folders whose frozen checks read the docs (`tests/acceptance/{19b,1,4,12b,16,17,19}`) → `955 passed, 23 skipped, 59 deselected` · spec tests: `python3 -m pytest tests/acceptance/19b` → `27 passed` · lint / types / architecture: pre-commit (ruff, mypy, import-linter, gitleaks) passed on every commit; ratchet `ruff_baseline=106 importlinter_ignores=3` (unchanged); `python3 tools/check_contracts.py` → all valid.
+**Rewires:** none · **Harness:** `git diff --stat stage-19b-start..HEAD -- tests/harness` → `tests/harness/__init__.py` (one section heading lost "(Stage 19)") · `harness-ok` lines: none added (the 12 existing ones unchanged).
+**Build mode:** in this session · main-session compactions: 1 (during slice 4).
+**Mutation testing:** not run: no logic changed. The Python changes are comments, docstrings, a skip message and one help literal (`nlp_orchestrator.py` `--llm-endpoint`), which A18 pins.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| `FileLock`'s stale-break window | `common/file_io.py` `FileLock` | reading the code (was a docstring gap) | leave until a lock is seen broken under a live holder | `.scratch/stage19b-findings/issues/01-filelock-stale-break-window.md` |
+| `tools/build_status_page.py` ignores its arguments; `--help` rebuilds the page | `tools/build_status_page.py` | the first docs-auditor run | add argparse | `.scratch/stage19b-findings/issues/02-build-status-page-ignores-help.md` |
+| A whole Workflow against native services sends `/app/...` paths | `common/path_utils.to_container_path`, `common/config.py` `DEFAULT_PATH_ROOTS` | the second docs-auditor run, by reading (not run) | documented as unsupported; leave unless wanted | `.scratch/stage19b-findings/issues/03-native-workflow-paths.md` |
+| Test docstrings still carrying stage or review ids (A's "Not covered" list) | `tests/golden/*/regenerate.py`, `tests/test_*.py` docstrings | acceptance.md, "Not covered" | EC3 reads comments only; reword when met | not recorded separately (acceptance.md lists them) |
+
+**3. Docs updated:** README.md, QUICK_START.md, CLAUDE.md (requirements line), GLOSSARY.md, `.env.example`, `docs/install.md`, `docs/INSTALLATION.md`, `docs/DOCKER_DEPLOYMENT.md`, `docs/GETTING_STARTED.md`, `docs/LLM_ORCHESTRATION.md`, `docs/VERBOSITY_LEVELS.md`, `docs/LIGAND_PREPARATION.md`, `docs/PROTEIN_PREPARATION.md`, `docs/MOLDINA_DOCKING.md`, `docs/SERVICE_SELECTION_AND_DEPENDENCIES.md`, `docs/STATE_PERSISTENCE_STRATEGY.md`, `docs/GUI_GUIDE.md`, `docs/API.md`, `docs/architecture.md`, `docs/security.md`, `docs/contracts/ligand-preparer.md`, `docs/contracts/mcp-envelope.md`, `docs/agents/triage-labels.md` (new), `docs/plan.md` (two Future Work rows added, R2-48's done row removed) · GLOSSARY: Partial, Opt-in tier.
+
+**4. Acceptance run sheet**
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A1–A19 | the executable checks | `python3 -m pytest tests/acceptance/19b` → 27 passed |
+| A20 | A table with one row per quoted message: the `file:line` that produces it, or "rewritten" with the new text. No quoted message without a row. | Table below. |
+| A21 | Every path in the tree exists; every top-level package and folder in the listing appears in the tree or is named in the close report as deliberately left out. | Scripted both ways against `git ls-files`: every tree path exists except `ui_settings/` (git-ignored, created at first start: deliberate). Every top-level entry is in the tree (`.claude/`, `.scratch/`, `evals/`, `.github/`, `.playbook/` and the root files added in this stage). Left out: second-level files under `docs/agents/` and `.claude/` (summary tree). |
+| A22 | One row per docs-auditor D-number R0-94 names (…) with what changed and where | Table below. R0 kept one summary line for the eleven D-numbers, so the rows follow that line's subjects. |
+| A23 | The close report lists each finding with its triage | Table below (second run, after the last docs commit before it; the first run's 27 findings were all fixed in `ee70c30`–`f35a60b`, the `--help` one filed as issue 02). |
+| A24 | Each of the three has a Future Work row or a tracker issue, and the close report names it | `nlp_orchestrator.py`'s design debt → Future Work "The CLI's parameter-change path …"; `workflow_llm_parser.py`'s geometry fallback → Future Work "Box-centring commands (`set_protein_geometry`) …"; the lock gap → `.scratch/stage19b-findings/issues/01`. Each comment is now a `Revisit (…)` pointer (A10 passes). |
+
+A20, error strings (`git grep -n -F` over `*.py` outside tests):
+
+| Page | Quoted message | Produced by / rewritten |
+|---|---|---|
+| LIGAND_PREPARATION | "RDKit could not generate 3D coordinates for the ligand" | rewritten (was "Failed to embed molecule"); `services/ligand_preparer/__init__.py:325` |
+| LIGAND_PREPARATION | "RDKit cannot sanitize the ligand: …" / "Failed to read molecule from …" | rewritten (was "No rotatable bonds detected"); `__init__.py:278`, `:210` |
+| LIGAND_PREPARATION | "the ligand is N fragments. Must have 1: …" | rewritten (was "Gasteiger charges failed"); `__init__.py:295` |
+| LIGAND_PREPARATION | "Meeko refused the ligand: …" / "Meeko could not write a PDBQT: …" | rewritten (was "PDBQT missing hydrogen atoms"); `__init__.py:443`, `:452` |
+| MOLDINA_DOCKING | "WSL not found" | `services/moldina_runner/__init__.py:541` |
+| MOLDINA_DOCKING | "Moldina not found" | `services/moldina_runner/__init__.py:547` |
+| MOLDINA_DOCKING | "no poses produced (…)" | rewritten (was "No poses found" / "Docking failed with error"); `services/moldina_runner/__init__.py:783` |
+| MOLDINA_DOCKING | "docking timed out (>1 hour)" | added; `services/moldina_runner/__init__.py:741` |
+| PROTEIN_PREPARATION | "Unsupported file format" | `services/protein_preparer/__init__.py:227` |
+| PROTEIN_PREPARATION | "Failed to read mmCIF" | `services/protein_preparer/__init__.py:155` |
+| PROTEIN_PREPARATION | "Failed to read protein from …" | rewritten (was "No molecule found"); `services/protein_preparer/__init__.py:157`, `:231` |
+| PROTEIN_PREPARATION | "Meeko could not build a receptor Polymer: …" | rewritten (was "All atoms removed"); `services/protein_preparer/receptor.py:176` |
+| PROTEIN_PREPARATION | `manual_rigid` | `services/protein_preparer/__init__.py:74` |
+| SERVICE_SELECTION | "Required parameters needing clarification:" and the four per-parameter prompts | rewritten (were "Missing required parameters" and invented questions); `services/llm_orchestrator/workflow_parser.py:201`–`235` |
+| INSTALLATION | "RDKit is required but not installed" | rewritten (was "RDKit not found" or "Meeko not found"); `services/ligand_preparer/__init__.py:154`, `services/protein_preparer/__init__.py:192` |
+| INSTALLATION | "docker-compose.yml not found" / "Add your user to the docker group" / "Restart your shell so docker is on PATH" / "Installing Docker failed: <step>: <reason>" | `installer/install.py:424`, `:42`, `:47`, `main` |
+| INSTALLATION | "ModuleNotFoundError: No module named 'common'", "Address already in use", "pytest: command not found" | Python, the OS and the shell, not this code (kept as environment messages) |
+
+A22, R0-94's subjects:
+
+| R0-94 subject | What changed, where |
+|---|---|
+| stale test counts | fixed before this stage; guarded by Stage 1's `test_readme_module_tree_lists_every_top_level_package_and_tools_and_no_test_count` |
+| `installer/dist/` vs `dist/` (D-05) | `ee70c30`, `docs/INSTALLATION.md`; A16 |
+| error strings that don't exist | `f35a60b`, `92da2b3`; A20 above |
+| `basicConfig` location | fixed before this stage (`docs/VERBOSITY_LEVELS.md` names `common/mcp_bootstrap.py`'s call) |
+| README tree missing modules | `f35a60b`, `92da2b3`; A21 above |
+| `script-runner` starts the stack despite "no services" | fixed before this stage for README and DOCKER_DEPLOYMENT (`--no-deps`); the last two (`QUICK_START.md`, `docs/STATE_PERSISTENCE_STRATEGY.md`) in `92da2b3` |
+| `SERVICE_HOST` ignored by script-runner URLs | fixed before this stage (no `SERVICE_HOST` left; `SERVICE_HOST_NAMES` is the Host check's table) |
+| `--llm-endpoint` default | `7c5fe23`; A18 |
+| "Register the X tool" | fixed before this stage (each server's docstring names its tools) |
+| Moldina "compiled from source" | Stage 18 (`docker/moldina_runner.Dockerfile`); A14 |
+| `config.py:31` history comment | fixed before this stage |
+| `docker-compose` v1 | `ee70c30`; A12 |
+| `compare` usage | fixed before this stage; observed: no arguments → usage line, exit 1; `--help` → exit 0, as `docs/STATE_PERSISTENCE_STRATEGY.md` says |
+| missing `triage-labels.md` | `ee70c30`; A17 |
+| `CACHE_DIR` ignored by the Moldina runner | `7c5fe23`, `docs/install.md`; A5 |
+| undocumented service CLI flags | `7c5fe23`; A19 |
+
+A23, second docs-auditor run (at `f35a60b`):
+
+| # | Finding | Triage |
+|---|---|---|
+| 1 | CLAUDE.md requirements line | already fixed in `f35a60b` (the auditor read the pre-edit line) |
+| 2 | `.env.example` lists `MCP_PATH_ROOTS`, `MCP_MAX_REQUEST_BODY_BYTES`, `DOCKING_LIGAND_FOLDER_ROOTS` as native-only | fixed, `92da2b3` |
+| 3 | ligand-preparer contract: the id of a multi-molecule SDF | fixed, `92da2b3` |
+| 4 | API.md / mcp-envelope.md: the order of the params checks | fixed, `92da2b3` |
+| 5 | architecture.md: tools also import `batch_status`, `config` | fixed, `92da2b3` |
+| 6 | architecture.md: ui_nice uses starlette | fixed, `92da2b3` |
+| 7 | VERBOSITY_LEVELS.md normal sample | fixed, `92da2b3` |
+| 8 | GETTING_STARTED.md quotes the `.sh` build output on the Windows path | fixed, `92da2b3` |
+| 9 | GETTING_STARTED.md generates the secret with `python3` | fixed, `92da2b3`: a PowerShell line writing ASCII, `openssl` for macOS/Linux |
+| 10 | plan Future Work R2-48 done by Stage 14 | row removed, `92da2b3` |
+| 11 | install.md: launchers pass `--remove-orphans` | fixed, `92da2b3` |
+| 12 | native services and `MCP_PATH_ROOTS` | documented, `92da2b3`; filed `.scratch/stage19b-findings/issues/03` |
+| 13 | STATE_PERSISTENCE_STRATEGY.md without `--no-deps` | fixed, `92da2b3` |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/19b -p no:cacheprovider` → `27 passed` · acceptance files unchanged since approval: yes (`git diff stage-19b-start..HEAD -- tests/acceptance/19b docs/stages/19b/acceptance.md` empty).
+
+**5. Real-data example:** the commands of acceptance.md's real-data run, on this host:
+```
+$ python3 -m pytest -q -p no:cacheprovider
+7493 passed, 159 skipped, 232 deselected in 1012.69s (0:16:52)
+$ python3 tools/stack_harness.py up --tag s19      -> dockingtest-51bd6136
+$ python3 tools/stack_harness.py health --project dockingtest-51bd6136
+ligand-preparer: healthy
+moldina-runner: healthy
+protein-preparer: healthy
+rcsb-downloader: healthy
+$ python3 tools/stack_harness.py down --project dockingtest-51bd6136    (0 containers left)
+$ python3 nlp_orchestrator.py compare; echo "exit=$?"
+Usage: python nlp_orchestrator.py compare JOB_DIR [JOB_DIR ...]
+exit=1
+$ MCP_SHARED_SECRET=<random 64 hex> MCP_SERVER_THREADS=2 python3 -m services.rcsb_downloader.server --port 18931
+[rcsb_downloader] ... Serving on http://0.0.0.0:18931
+$ curl http://127.0.0.1:18931/health
+{"service":"rcsb_downloader","status":"ok"}
+$ git archive HEAD | docker run -i python:3.12-slim sh -c '… bash installer/build.sh; ls -la installer/dist/'
+  (a clean tree in a container: build.sh's `pip install` stays off the host Python)
+Built: installer/dist/docking-platform-installer
+-rwxr-xr-x 1 root root 8827024 Dec 17 21:32 docking-platform-installer
+```
+
+**6. Secrets scan:** gitleaks 8.18 `detect --log-opts="stage-19b-start..HEAD"` → no leaks found; the diff grep finds only the words "token"/"secret" in prose (the lock's token, the shared secret's name).
+
+**7. Commits in this stage:**
+```
+<this close commit>
+92da2b3 docs: second audit pass, error-string headings and native path roots
+f35a60b docs: audit fixes for compose settings, mounts, messages and the tree
+23c5708 refactor: open items leave code comments for their homes
+7c5fe23 docs(install): every environment variable and service option
+ee70c30 docs: docker compose v2 commands, the formats bullet, triage labels
+a42d0e6 docs(19b): detailed design
+```
+Status: CLOSED
 
 ## Acceptance findings
 
 ## Delivered
+The docs describe the code as it is after Stage 19. Every environment variable the product reads
+and every service option is in `docs/install.md`. Every quoted error message is one the code
+produces. The README tree matches the repository, and the R0-94 subjects are each closed. Open
+items left code comments for Future Work rows or tracker issues, behind `Revisit (…)` pointers,
+and review and stage ids left non-spec comments. Two docs-auditor runs (27 and 13 findings) were
+fixed or filed. The only code change is `--llm-endpoint`'s help text.

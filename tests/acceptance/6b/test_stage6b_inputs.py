@@ -110,7 +110,8 @@ def test_two_local_ligands_sharing_a_stem_are_both_kept(tmp_path, files):
 def test_a_ligand_folder_with_one_basename_in_two_subfolders_docks_both(tmp_path):
     """EC1 for the folder input: a recursive scan finding `batch_a/ATP.sdf` and `batch_b/ATP.sdf`
     no longer fails the run; both are prepared, as `ATP` and `ATP__2`."""
-    folder = tmp_path / "ligands"
+    # Under the output base: the orchestrator's default ligand-folder roots (stage 17).
+    folder = tmp_path / "out" / "ligands"
     _write(folder / "batch_a" / "ATP.sdf", "FROM_A\n")
     _write(folder / "batch_b" / "ATP.sdf", "FROM_B\n")
     params = {"protein_id": "6lu7", "ligand_folder": str(folder), **BOX}

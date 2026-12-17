@@ -216,7 +216,15 @@ Drift since the design commit: none in the build inputs. The Stage 2/3 amendment
   hashes; 3.0.0 and 2.5.4 differ). Vendored the header's banner file and the package's
   `LICENSE` (BSD-3-Clause wants the text); the vendor folder is `-text` so a CRLF checkout
   keeps the recorded bytes.
-- Current slice: 4 (pins). Next action: resolve the base and ollama digests and the action SHAs.
+- Slice 4 done: `python:3.12-slim@sha256:5b5fe805…`, `ollama/ollama:0.40.23@sha256:fd07cd63…`
+  (index digests, 2026-12-17); checkout v4.4.0, setup-python v5.6.0, upload-artifact v4.6.2,
+  gitleaks-action v2.3.9 by SHA. Fork 3 checked in gitleaks-action v2.3.9's source: on a pull
+  request it lists the PR's commits (`pull-requests: read`) and posts review comments (write);
+  decided: the `secrets` job gets `pull-requests: read` and `GITLEAKS_ENABLE_COMMENTS: "false"`
+  (a leak still fails the job; no write scope). The action installs gitleaks 8.24.3 by default
+  (pinned in its code, not `latest`). PyInstaller 6.22.3 from `requirements/installer.txt`;
+  checked on this Windows host: the lock installs, the build and `--dry-run` pass.
+- Current slice: 5 (test tooling out). Next action: `requirements/test.in`, relock.
 
 ## Close report
 

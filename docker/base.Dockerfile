@@ -3,7 +3,9 @@
 #
 # Build with: docker build -f docker/base.Dockerfile -t mcp-docking-base:latest .
 
-FROM python:3.12-slim
+# python:3.12-slim, pinned by its multi-arch index digest (resolved 2026-12-17). To move it:
+#   docker buildx imagetools inspect python:3.12-slim   (the Digest line)
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 LABEL maintainer="MCP Docking System"
 LABEL description="Base image with Python and scientific computing libraries"

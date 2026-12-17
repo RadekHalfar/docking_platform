@@ -169,7 +169,8 @@ services:
   # model. Models persist in the ollama-data volume.
   ollama:
     profiles: ["local-llm"]
-    image: ollama/ollama:latest
+    # ollama/ollama:0.40.23, pinned by its multi-arch index digest (resolved 2026-12-17)
+    image: ollama/ollama:0.40.23@sha256:fd07cd63f1f4bd2243d7d85d1b1b0ab89404ce29f21ad87128bf5e75426c93d8
     container_name: mcp-llm
     ports:
       - "127.0.0.1:11434:11434"

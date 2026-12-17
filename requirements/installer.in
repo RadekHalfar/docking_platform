@@ -1,0 +1,3 @@
+# Builds the single-file installer (installer/build.sh, .github/workflows/build-installer.yml) in
+# a fresh Python 3.12; not installed in any image. Compile with tools/lock_requirements.sh.
+pyinstaller==6.22.3

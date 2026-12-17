@@ -10,7 +10,7 @@ set -euo pipefail
 UV_VERSION=0.13.10
 cd "$(dirname "$0")/.."
 locks=("$@")
-[ ${#locks[@]} -gt 0 ] || locks=(base ligand-preparer protein-preparer ui dev)
+[ ${#locks[@]} -gt 0 ] || locks=(base ligand-preparer protein-preparer ui dev installer)
 # base first: the others are constrained by it (-c base.txt).
 script="pip install -q --root-user-action=ignore uv==${UV_VERSION} && cd /repo/requirements"
 for lock in "${locks[@]}"; do

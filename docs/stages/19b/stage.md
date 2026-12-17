@@ -1,7 +1,8 @@
 # Stage 19b — D: docs pass
 
-Status: AWAITING APPROVAL
+Status: APPROVED
 Batch: 18 19 19b → review R7
+Design approved 2026-12-17 (`/approve-stage 18 19 19b`; no owner notes: each fork in "Forks (owner, at approval)" as recommended)
 
 Kind: **defect** · Module: M4 · Closes: R0-50, R0-51, R0-52, R0-94, R0-96
 (`.scratch/r0-baseline/issues/07-stage-d-installer-scripts-docs.md`)

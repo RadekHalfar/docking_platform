@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: `/approve-stage 18 19 19b` (batch → review R7; designs and spec tests committed, the forks in each stage file with a recommendation). R6 accepted 2026-12-17 with the batch 15 16 17; the ADR for R6-18 (contract tightening as a minor version) is still to write. Owner items carried: run `python3 installer/install.py` once so the settings file moves to `ui_settings/` (`.scratch/stage16-findings/issues/02`); `.env` needs `MCP_SHARED_SECRET` (≥32 chars) before the next `docker compose up`; the local `latest` images predate Stage 12b (`.scratch/stage16-planning/issues/03`); Stage 15's GUI live-stack row and the 8-file Batch Processing run in the GUI. Open issues: `.scratch/r6-findings/issues/` (eight, low), `.scratch/stage17-findings/issues/` (two, low), and the earlier ones listed in each review report.
+**Next step:** Stage 18 IN PROGRESS (batch 18 19 19b → review R7, approved 2026-12-17 with every fork as recommended): write its detailed design, then build slice by slice; Stage 18's working notes hold the current slice. R6 accepted 2026-12-17 with the batch 15 16 17; the ADR for R6-18 (contract tightening as a minor version) is still to write. Owner items carried: run `python3 installer/install.py` once so the settings file moves to `ui_settings/` (`.scratch/stage16-findings/issues/02`); `.env` needs `MCP_SHARED_SECRET` (≥32 chars) before the next `docker compose up`; the local `latest` images predate Stage 12b (`.scratch/stage16-planning/issues/03`); Stage 15's GUI live-stack row and the 8-file Batch Processing run in the GUI. Open issues: `.scratch/r6-findings/issues/` (eight, low), `.scratch/stage17-findings/issues/` (two, low), and the earlier ones listed in each review report.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -313,9 +313,9 @@ adds mutation testing on each stage's changed files.
 | 16 | F1 — credential exposure, Host checks and mounts (defect) | DONE (2026-12-17) | [stage](stages/16/stage.md) |
 | 17 | F2 — path confinement and input bounds (defect) | DONE (2026-12-17) | [stage](stages/17/stage.md) |
 | R6 | Review: Stages 15–17 (Tier 2) | DONE (2026-12-17) | [stage](stages/R6/stage.md) |
-| 18 | F3 — supply chain and image slimming (defect) | AWAITING APPROVAL | [stage](stages/18/stage.md) |
-| 19 | D — installer, build and example scripts (defect) | AWAITING APPROVAL | [stage](stages/19/stage.md) |
-| 19b | D — docs pass: every docs-auditor item, no open item left in a code comment (defect) | AWAITING APPROVAL | [stage](stages/19b/stage.md) |
+| 18 | F3 — supply chain and image slimming (defect) | IN PROGRESS | [stage](stages/18/stage.md) |
+| 19 | D — installer, build and example scripts (defect) | APPROVED | [stage](stages/19/stage.md) |
+| 19b | D — docs pass: every docs-auditor item, no open item left in a code comment (defect) | APPROVED | [stage](stages/19b/stage.md) |
 | R7 | Review: Stages 18–19b (Tier 2) | NOT STARTED | [stage](stages/R7/stage.md) |
 | 20 | D5 — one Intent recognition module; ratchet to 0 (structural) | NOT STARTED | [stage](stages/20/stage.md) |
 | 21 | D7 — one Pose table parser (structural) | NOT STARTED | [stage](stages/21/stage.md) |

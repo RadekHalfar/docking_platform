@@ -1,7 +1,8 @@
 # Stage 19 — D: installer, build and example scripts
 
-Status: AWAITING APPROVAL
+Status: APPROVED
 Batch: 18 19 19b → review R7
+Design approved 2026-12-17 (`/approve-stage 18 19 19b`; no owner notes: each fork in "Forks (owner, at approval)" as recommended)
 
 Kind: **defect** · Module: M4 · Closes: R0-37, R0-38, R0-39 (its `example_complete_workflow.py`
 half), R0-90, R0-91, SEC-04 and R0-83's installer and script test gaps

@@ -1,7 +1,8 @@
 # Stage 18 — F3: supply chain and image slimming
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 Batch: 18 19 19b → review R7
+Design approved 2026-12-17 (`/approve-stage 18 19 19b`; no owner notes: each fork in "Forks (owner, at approval)" as recommended)
 
 Kind: **defect** · Module: M4 · Closes: SEC-11, R0-93, R1-32, R1-34, `.scratch/image-reproducibility/issues/01`,
 and records the 3Dmol version and checksum (R0-87's remainder stays in Future Work)

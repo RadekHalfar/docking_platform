@@ -14,6 +14,7 @@ pytest.importorskip("nicegui")
 
 import httpx  # noqa: E402
 from nicegui import app as nicegui_app  # noqa: E402
+from nicegui import ui  # noqa: E402
 from nicegui.testing import User  # noqa: E402
 
 from ui.core import save_results  # noqa: E402
@@ -211,6 +212,23 @@ async def test_a_result_that_cannot_be_read_is_said_so(user: User, page, output_
 
     assert "Could not read the results" in _text(user, "results-status")
     assert page.results._loading is None
+
+
+async def test_the_reason_a_result_could_not_be_read_is_shown_as_text(user: User, page, output_base, monkeypatch):
+    completed_job_on_disk(output_base, JOB_ID)
+
+    def hostile(*args):
+        raise ValueError('<img src=http://e.t/i.png> [x](http://e.t)')
+
+    monkeypatch.setattr(results_tab.results_view, "read_results_data", hostile)
+    _view(page)
+    await user.open("/")
+    open_results(user, page)
+    await results_loaded(page)
+
+    html = [m.props.get("innerHTML", "") for m in user.find(kind=ui.markdown).elements]
+    shown = next(h for h in html if "Could not read the results" in h)
+    assert "<img" not in shown and "<a" not in shown and "[x](http://e.t)" in shown
 
 
 async def test_a_rename_of_the_viewed_session_follows_into_its_status(user: User, page, output_base):

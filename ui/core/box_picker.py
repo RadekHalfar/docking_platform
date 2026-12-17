@@ -30,6 +30,7 @@ from ui.core.form import (
     run_source,
 )
 from ui.core.state import reply
+from ui.job_history import plain_text
 
 # Smallest box edge (Å) the box picker's − buttons step down to.
 PICKER_MIN_BOX_SIZE = 1.0
@@ -169,7 +170,7 @@ RECEPTOR_OUTSIDE = "the prepared receptor lies outside the output folder"
 
 
 def geometry_failed(state, exc: Exception) -> None:
-    reply(state, f"Could not compute protein geometry: {exc}")
+    reply(state, f"Could not compute protein geometry: {plain_text(str(exc))}")
 
 
 def apply_protein_geometry(state, receptor_path: Path, target: str) -> None:
@@ -219,7 +220,7 @@ def process_box_picker_bridge(
     failure = None  # chat reply for a pending geometry command
     if error:
         panel_error = f"Could not prepare receptor: {error}"
-        failure = f"Could not fetch the protein: {error}"
+        failure = f"Could not fetch the protein: {plain_text(str(error))}"
     elif result and result.get("status") == "completed":
         pdb_path = resolve_prepared_protein_pdb_path(result)
         if pdb_path:
@@ -236,7 +237,7 @@ def process_box_picker_bridge(
     elif result and result.get("status") == "failed":
         failure_detail = "; ".join(result.get("errors", [])) or "unknown error"
         panel_error = "Could not prepare receptor: " + failure_detail
-        failure = f"Could not fetch the protein: {failure_detail}"
+        failure = f"Could not fetch the protein: {plain_text(failure_detail)}"
     elif result and result.get("status") == "cancelled":
         panel_error = "Receptor preparation was stopped."
         failure = "Receptor preparation was stopped -- could not set this."

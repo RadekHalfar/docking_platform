@@ -31,6 +31,7 @@ from nicegui import background_tasks, run
 from ui import orchestrator_bridge
 from ui.core import box_picker, run_control, save_results
 from ui.core.state import DELETING, SAVING, GuiSession, Outcome, reply
+from ui.job_history import plain_text
 
 __all__ = ["DELETING", "SAVING", "PageController", "View"]
 
@@ -217,7 +218,7 @@ class PageController:
             # errors itself, so this is anything else (e.g. unreadable
             # checkpoints). Without it the user would get no reply at all.
             logger.exception("save results as %r failed", job.name)
-            reply(self.state, f"Save failed: {exc}")
+            reply(self.state, f"Save failed: {plain_text(str(exc))}")
         finally:
             self.busy = None
             self.sync()

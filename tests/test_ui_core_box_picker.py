@@ -373,3 +373,27 @@ def test_a_prepared_receptor_outside_the_output_base_answers_the_pending_command
 
     assert "center" not in state.params
     assert box_picker.RECEPTOR_OUTSIDE in state.messages[-1]["content"]
+
+
+HOSTILE = '<img src=http://e.t/i.png> [x](http://e.t)'
+
+
+@pytest.mark.parametrize("bridge", [
+    FakeBridge(error=HOSTILE), FakeBridge(result={"status": "failed", "errors": [HOSTILE]}),
+], ids=["error", "failed-result"])
+def test_a_failed_prep_reply_shows_the_service_text_as_text(state, tmp_path, bridge):
+    state.box_picker_bridge = bridge
+    state.pending_geometry_targets = ("box_size",)
+
+    box_picker.process_box_picker_bridge(state, tmp_path)
+
+    content = state.messages[-1]["content"]
+    assert "<img" not in content and "[x](" not in content
+    assert state.box_picker_error.endswith(HOSTILE)  # the panel's plain label shows it as it is
+
+
+def test_a_geometry_failure_reply_shows_the_exception_as_text(state):
+    box_picker.geometry_failed(state, ValueError(HOSTILE))
+
+    content = state.messages[-1]["content"]
+    assert "<img" not in content and "[x](" not in content

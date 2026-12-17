@@ -344,6 +344,10 @@ class TestEscapeMarkdown:
     def test_emoji_and_unicode_pass_through(self):
         assert escape_markdown("Run 🧬 ligand ähnlich") == "Run 🧬 ligand ähnlich"
 
+    def test_an_angle_bracket_cannot_open_html_or_an_autolink(self):
+        assert escape_markdown('<a href="http://e.t">x</a> <http://e.t>') == (
+            '&lt;a href="http://e.t">x&lt;/a> &lt;http://e.t>')
+
 
 def _count_reads(monkeypatch):
     reads = []

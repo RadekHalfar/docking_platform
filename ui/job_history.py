@@ -27,15 +27,16 @@ def escape_markdown(text: str) -> str:
 
     Used for user-supplied job names interpolated into markdown-rendered
     labels/captions, so e.g. a name containing "**" can't visually break
-    the surrounding bold/formatting.
+    the surrounding bold/formatting; ``<`` becomes ``&lt;``, so no HTML tag
+    or ``<…>`` autolink opens either.
     """
-    return _MD_SPECIAL_RE.sub(r'\\\1', text)
+    return _MD_SPECIAL_RE.sub(r'\\\1', text).replace("<", "&lt;")
 
 
 def plain_text(text: str) -> str:
     """Text from outside (a provider's or tool service's error), so that a
     chat reply shows it as it is: no Markdown link or image, and no HTML."""
-    return escape_markdown(text).replace("<", "&lt;")
+    return escape_markdown(text)
 
 
 def code_span(text: str) -> str:

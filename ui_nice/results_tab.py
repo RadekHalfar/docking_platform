@@ -29,7 +29,7 @@ from nicegui import background_tasks, run, ui
 from services.llm_orchestrator.interactive_session import SAVED_RESULTS_DIRNAME
 from ui.core import results_view, run_control, save_results
 from ui.core.sessions import load_workflow_results
-from ui.job_history import code_span
+from ui.job_history import code_span, plain_text
 from ui.results import (
     build_comparison_html,
     comparison_preparation_warning,
@@ -480,7 +480,7 @@ class ResultsView:
             if running:
                 shown = _Shown(job_id, "running", live=True)
             elif error:
-                shown = _Shown(job_id, "error", live=True, message=f"Session failed: {error}")
+                shown = _Shown(job_id, "error", live=True, message=f"Session failed: {plain_text(str(error))}")
             elif result and result.get("status") in _RESULT_STATUSES:
                 live_result = result
         try:
@@ -495,7 +495,7 @@ class ResultsView:
             return  # something else is shown meanwhile
         if shown is None:
             if read.error:
-                shown = _Shown(job_id, "error", message=f"Could not read the results: {read.error}")
+                shown = _Shown(job_id, "error", message=f"Could not read the results: {plain_text(str(read.error))}")
             elif read.result and read.result.get("status") in _RESULT_STATUSES:
                 shown = _Shown(job_id, "result", read.result, read.data, live=live_result is not None)
             else:

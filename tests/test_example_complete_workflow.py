@@ -25,3 +25,51 @@ def test_a_result_without_status_fails_without_an_error_list():
         workflow.require_success("run docking", {})
 
     assert str(caught.value) == "run docking: status None"
+
+
+def test_several_errors_are_joined_and_failed_ligands_count_as_errors():
+    with pytest.raises(workflow.WorkflowFailed) as caught:
+        workflow.require_success("run docking", {"status": "failed", "failed_ligands": ["ATP", "HEM"]})
+
+    assert str(caught.value) == "run docking: status 'failed' (ATP; HEM)"
+
+
+@pytest.mark.parametrize("raised, code", [
+    (None, 0),
+    (workflow.requests.exceptions.ConnectionError("refused"), 1),
+    (workflow.WorkflowFailed("prepare ligands: status 'failed'"), 1),
+    (RuntimeError("Tool execution failed"), 1),
+])
+def test_run_exits_0_only_when_main_completes(raised, code, monkeypatch, capsys):
+    def main():
+        if raised is not None:
+            raise raised
+    monkeypatch.setattr(workflow, "main", main)
+
+    assert workflow.run() == code
+
+
+def test_run_names_the_step_that_failed(monkeypatch, capsys):
+    def main():
+        raise workflow.WorkflowFailed("prepare ligands: status 'failed'")
+    monkeypatch.setattr(workflow, "main", main)
+
+    workflow.run()
+
+    assert "Workflow failed at prepare ligands: status 'failed'" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("raised, printed", [
+    (workflow.requests.exceptions.ConnectionError("refused"),
+     "\n❌ Error: Could not connect to MCP server\n"
+     "   Start the stack (docker compose up -d), or set MCP_*_URL to where the services run.\n"),
+    (RuntimeError("Tool execution failed"), "\n❌ Error: Tool execution failed\n"),
+])
+def test_run_says_why_it_failed(raised, printed, monkeypatch, capsys):
+    def main():
+        raise raised
+    monkeypatch.setattr(workflow, "main", main)
+
+    workflow.run()
+
+    assert capsys.readouterr().out == printed

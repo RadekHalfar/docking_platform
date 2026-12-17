@@ -164,14 +164,29 @@ def _bounded_int(
 def load_allowed_hosts(service: Optional[str], environ: Optional[Mapping[str, str]] = None) -> frozenset:
     """The Host names *service* answers (``None``: the GUI): :data:`DEFAULT_ALLOWED_HOSTS`, the
     service's compose name, and the comma-separated names in ``DOCKING_ALLOWED_HOSTS`` of
-    *environ* (default: ``os.environ``). Names are lower-cased; empty items are dropped."""
+    *environ* (default: ``os.environ``). Names are lower-cased, a bracketed IPv6 address loses its
+    brackets, and empty items are dropped. A ``*`` is a :class:`ConfigError`: the services match
+    names exactly, so a wildcard would allow nothing there and everything in the GUI."""
     env = os.environ if environ is None else environ
     names = set(DEFAULT_ALLOWED_HOSTS)
     if service is not None:
         names.add(SERVICE_HOST_NAMES[service])
-    names.update(item.strip().lower() for item in env.get(ALLOWED_HOSTS_ENV, "").split(","))
+    raw = env.get(ALLOWED_HOSTS_ENV, "")
+    for item in raw.split(","):
+        name = item.strip().lower()
+        if "*" in name:
+            raise ConfigError(ALLOWED_HOSTS_ENV, raw, f"{name!r} is a wildcard; list each name")
+        if name.startswith("[") and name.endswith("]"):
+            name = name[1:-1]
+        names.add(name)
     names.discard("")
     return frozenset(names)
+
+
+def gui_host_patterns(allowed: frozenset) -> list:
+    """*allowed* as the GUI's Starlette host check needs it, sorted: Starlette compares the host as
+    the header spells it, so each IPv6 address is listed bracketed as well."""
+    return sorted(allowed | {f"[{name}]" for name in allowed if ":" in name})
 
 
 def host_allowed(header: Optional[str], allowed: frozenset) -> bool:

@@ -201,6 +201,30 @@ def test_a_missing_host_header_is_refused_whatever_the_set_holds():
     assert host_allowed(None, frozenset({"xxxx", ""})) is False
 
 
+@pytest.mark.parametrize("value", ["*", "*.example.org", "gui.example,*"])
+def test_a_wildcard_in_the_allowed_hosts_is_a_config_error(value):
+    from common.config import ConfigError, load_allowed_hosts
+
+    with pytest.raises(ConfigError, match="DOCKING_ALLOWED_HOSTS.*wildcard"):
+        load_allowed_hosts(None, {"DOCKING_ALLOWED_HOSTS": value})
+
+
+def test_a_bracketed_ipv6_name_is_allowed_as_its_address():
+    from common.config import host_allowed, load_allowed_hosts
+
+    allowed = load_allowed_hosts("rcsb_downloader", {"DOCKING_ALLOWED_HOSTS": "[FD00::5]"})
+
+    assert "fd00::5" in allowed
+    assert host_allowed("[fd00::5]:8001", allowed) is True
+
+
+def test_the_gui_patterns_list_each_ipv6_name_bracketed_as_starlette_compares_it():
+    from common.config import gui_host_patterns
+
+    assert gui_host_patterns(frozenset({"localhost", "::1", "fd00::5"})) == [
+        "::1", "[::1]", "[fd00::5]", "fd00::5", "localhost"]
+
+
 def test_without_the_variable_only_the_defaults_are_allowed():
     from common.config import DEFAULT_ALLOWED_HOSTS, load_allowed_hosts
 

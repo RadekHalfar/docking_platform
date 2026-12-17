@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse
 from nicegui import app, ui
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from common.config import load_allowed_hosts, load_tool_service_settings
+from common.config import gui_host_patterns, load_allowed_hosts, load_tool_service_settings
 from common.mcp_client import HttpToolServices
 from ui.core.results_view import DOWNLOAD_ROUTE, resolve_job_file
 from ui.core.state import GuiSession
@@ -41,8 +41,7 @@ OUTPUT_BASE = Path(os.getenv("OUTPUT_BASE", "/workspace/orchestrator_output"))
 
 serve_vendor_files()
 
-# Starlette compares the host as the header spells it, so IPv6 loopback is listed bracketed.
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=sorted(load_allowed_hosts(None) | {"[::1]"}))
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=gui_host_patterns(load_allowed_hosts(None)))
 
 
 @functools.lru_cache(maxsize=1)

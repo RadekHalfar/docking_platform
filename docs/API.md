@@ -23,8 +23,8 @@ Before any other check, on `/mcp` and `/health` alike, a service refuses a reque
 header is missing or names no allowed host: HTTP 400, error -32600 `Invalid Request: Host not
 allowed (add the name to DOCKING_ALLOWED_HOSTS)`, `id` null, nothing run. The allowed hosts are
 `localhost`, `127.0.0.1`, `::1`, the service's Compose name (`rcsb-downloader`, `ligand-preparer`,
-`protein-preparer`, `moldina-runner`) and the comma-separated names in `DOCKING_ALLOWED_HOSTS`;
-the port and case are ignored. A web page that reaches a 127.0.0.1 port through a rebound DNS name
+`protein-preparer`, `moldina-runner`) and the comma-separated names in `DOCKING_ALLOWED_HOSTS`
+(a `*` in it is a configuration error at startup); the port and case are ignored. A web page that reaches a 127.0.0.1 port through a rebound DNS name
 sends its own host name, so it is refused.
 
 ### Request rules

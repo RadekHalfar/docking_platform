@@ -310,6 +310,15 @@ python example_complete_workflow.py
 - `docking_results/` - Docked poses from Moldina
 - `visualization/` - Docked poses as SDF/PDB/MOL2
 
+`example_prepare_ligand.py` is the ligand half alone: it downloads and prepares one ligand, the
+ligand of a protein-ligand complex, and several ligands at once, into a folder of `demo_output/`.
+It needs the stack up and `MCP_SHARED_SECRET`, reaches `MCP_RCSB_DOWNLOADER_URL` and
+`MCP_LIGAND_PREPARER_URL` (default `http://localhost:8001` and `:8002`), and exits 1 when any
+example fails:
+```bash
+python3 example_prepare_ligand.py
+```
+
 ## Development
 
 ### Project Structure
@@ -427,7 +436,7 @@ docking_platform/
 ├── .github/workflows/           # CI: tests, lint, types, architecture, installer builds
 ├── .playbook/                   # Engineering-playbook config and gates (spec gate, hooks)
 ├── .scratch/                    # Issue tracker: one markdown file per issue (docs/agents/issue-tracker.md)
-├── .claude/                     # Claude Code project settings and agents
+├── .claude/                     # Claude Code project settings
 ├── tools/                       # Development tooling
 │   ├── stack_harness.py        # Throwaway compose stack for tests (never the owner's stack)
 │   ├── ratchet.py              # ruff baseline / import-linter exceptions may only shrink
@@ -451,6 +460,9 @@ docking_platform/
 │   ├── VERBOSITY_LEVELS.md     # Verbosity modes guide
 │   ├── benchmarks/             # Redocking validation: how to run and read it, and the baseline
 │   ├── status/                 # Plain-language progress report (status.json and its builder's page)
+│   ├── adr/                    # Architecture decision records
+│   ├── contracts/              # Interchange contract pages (one per Tool service, the envelope, the job folder)
+│   ├── agents/                 # Skill wiring: issue tracker, triage labels, domain docs
 │   └── *.md                    # Additional documentation
 │
 ├── Moldina/                     # Moldina executable

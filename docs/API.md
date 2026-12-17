@@ -771,6 +771,7 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
 - Each ligand's Moldina stdout/stderr is in `<ligand_id>_moldina_output.log`
   in `output_dir`. `log_path` names a `<ligand_id>_out.log` only if one
   exists, and the runner doesn't ask Moldina to write one, so it is `null`
+  (a co-docked assembly's `log_path` is its `<id>_moldina_output.log`)
 - `status` is `"ok"` when every ligand docked, `"partial"` when some ligand
   failed (the rest are in `results`), and `"stopped"` after a stop request.
   When every ligand fails, the call fails with each ligand's error listed.

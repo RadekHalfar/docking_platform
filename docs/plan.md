@@ -329,12 +329,9 @@ adds mutation testing on each stage's changed files.
 Fixes between stages: [devlog](devlog.md). Ids are unique in the repo.
 
 # Known issues
-Open defects live in the issue tracker: `.scratch/r0-baseline/issues/` (one file per R0 stage
-group), plus the per-stage folders `.scratch/stage1-findings/`, `.scratch/stage4-findings/`,
-`.scratch/stage5-findings/`, `.scratch/stage6-findings/`, `.scratch/stage6b-findings/`,
-`.scratch/stage7-findings/`, `.scratch/stage8-findings/`, `.scratch/stage9-findings/`, `.scratch/r2-findings/`,
-`.scratch/r3-findings/`, `.scratch/stage16-planning/`, and the topic
-folders `.scratch/llm-findings/`, `.scratch/ci-hygiene/` and `.scratch/image-reproducibility/`. Each stage header names the issue file and the finding ids it closes; the issue file's
+Open defects live in the issue tracker: every folder under `.scratch/` (`r0-baseline/issues/`
+holds one file per R0 stage group; the `stage<id>-findings/`, `r<n>-findings/` and topic folders
+one file per issue). Each stage header names the issue file and the finding ids it closes; the issue file's
 `Status:` line moves when the stage closes.
 
 Aliases from the R0 report, so no id looks unassigned: SEC-06 is R0-57 and SEC-12 is R0-56 (both

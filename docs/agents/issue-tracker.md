@@ -2,7 +2,7 @@
 
 Issues and specs for this repo live as markdown files in `.scratch/`.
 
-Open defects (playbook G4) are filed here as issue files; the Known issues table in `docs/plan.md` stays empty or points here.
+Open defects (playbook G4) are filed here as issue files; the Known issues table in `docs/plan.md` points here and lists only accepted risks.
 
 ## Conventions
 

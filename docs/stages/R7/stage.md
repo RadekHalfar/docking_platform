@@ -1,6 +1,6 @@
 # Stage R7 - Review: Stages 18-19b (Tier 2)
 
-Status: NOT STARTED
+Status: IN PROGRESS
 
 Tier: 2 - Covers: Stages 18, 19, 19b - Target range: R6's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.

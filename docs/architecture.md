@@ -51,7 +51,7 @@ inside the GUI process or the CLI process.
 | Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common`, `services.llm_orchestrator` (`benchmark_docking.py` reads a Job's results through `workflow_results`); requests, playwright |
 | `tools/` | Development tooling: the **Throwaway stack** harness, lint ratchet, contract checker, CI guard, requirement locks, mutation runner, the redocking validation tools (`redocking.py`, `redocking_run.py`), the status-page builder (not part of any image) | CLI | `common` (`pdb_geometry`, `mcp_client`, `batch_status`, `config`, for the redocking tools); stdlib, jsonschema, pyyaml; rdkit (redocking, in the `chem-runner` container only); docker CLI |
 
-Module-level import graph (from an AST scan of every tracked `.py` file, 2026-12-01, re-checked 2026-12-15; no cycles; `.importlinter` does not cover `tools`):
+Module-level import graph (from an AST scan of every tracked `.py` file outside `tests/` and `evals/`, 2026-12-01, re-checked 2026-12-15 and 2026-12-17; no cycles; `.importlinter` does not cover `tools`). The eval sets (`evals/<id>/`) import `services.llm_orchestrator`, as tests do:
 
 ```mermaid
 flowchart TD

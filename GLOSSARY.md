@@ -99,6 +99,12 @@ The search the **Docking engine** runs: *Moldina* (particle swarm optimisation) 
 **Docking engine**:
 The Moldina program, which runs either **Docking algorithm**.
 
+**Docking budget**:
+How long one `run_docking` call may take, estimated from the algorithm, the ligand count and the
+exhaustiveness (`common/docking_budget.py`). The orchestrator's HTTP timeout for the call and
+moldina-runner's refusal of a co-dock that would outlast `MAX_JOB_RUNTIME_SECONDS`
+(`CoDockBudgetError`) both read it.
+
 **Docking run id**:
 The identifier of one docking run (one `run_docking` call) within a job's docking folder.
 Every per-run file carries it in its name — the **Docking box** file `center_<id>.txt`,

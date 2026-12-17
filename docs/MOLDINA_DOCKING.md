@@ -217,7 +217,7 @@ results = runner.run_moldina_docking(
             "ligand_id": "ligand1",
             "ligand_path": "ligand1.pdbqt",
             "output_path": "docking_results/ligand1_out.pdbqt",
-            "log_path": None,       # no <ligand>_out.log is written; see Output Files
+            "log_path": None,       # None for a ligand, the assembly's _moldina_output.log for a co-dock; see Output Files
             "best_affinity": -8.5,  # kcal/mol
             "num_modes_found": 15,
             "checksum": "a1b2c3...",
@@ -367,7 +367,8 @@ For each ligand:
    ligand, with the affinity table the runner parses
 
 The runner doesn't pass Moldina a `--log` file, so there is no
-`{ligand}_out.log`, and each result's `log_path` is `None`.
+`{ligand}_out.log`, and each ligand's `log_path` is `None`; a co-docked
+assembly's `log_path` is its `{id}_moldina_output.log`.
 
 Once per run, in the output directory:
 

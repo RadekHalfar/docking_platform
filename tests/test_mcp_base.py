@@ -590,7 +590,10 @@ def _table_server(tmp_path, table):
 
 
 def test_a_path_table_naming_registered_tools_and_parameters_passes(tmp_path):
-    _table_server(tmp_path, {"write": ("save_dir", "results[].output_path")}).check_path_arguments()
+    server = _table_server(tmp_path, {"write": ("save_dir", "results[].output_path")})
+
+    assert server.check_path_arguments() is None
+    assert server.tools["write"].path_arguments == ("save_dir", "results[].output_path")
 
 
 @pytest.mark.parametrize("table, named", [

@@ -244,3 +244,26 @@ def test_a_body_limit_outside_its_bounds_stops_the_service(raw):
 @pytest.mark.parametrize("raw, expected", [("1024", 1024), ("1073741824", 1073741824)])
 def test_a_body_limit_at_its_bounds_is_taken(raw, expected):
     assert config.load_server_settings({"MCP_MAX_REQUEST_BODY_BYTES": raw}).max_request_body_bytes == expected
+
+
+def test_a_relative_path_root_keeps_the_raw_value():
+    with pytest.raises(config.ConfigError) as caught:
+        config.load_server_settings({"MCP_PATH_ROOTS": "relative/root"})
+
+    assert caught.value.value == "relative/root"
+
+
+def test_the_ligand_folder_roots_read_only_the_given_environment(monkeypatch, tmp_path):
+    monkeypatch.setenv("DOCKING_LIGAND_FOLDER_ROOTS", str(tmp_path / "from_os"))
+    first, second = tmp_path / "a", tmp_path / "b"
+
+    assert config.load_ligand_folder_roots(tmp_path / "out", {}) == (tmp_path / "out",)
+    assert config.load_ligand_folder_roots(
+        tmp_path / "out", {"DOCKING_LIGAND_FOLDER_ROOTS": f" {first} ,, {second} "}
+    ) == (tmp_path / "out", first, second)
+
+
+def test_a_service_without_settings_variables_uses_the_defaults():
+    settings = config.load_server_settings({})
+
+    assert settings.max_request_body_bytes == 8 * 1024 * 1024

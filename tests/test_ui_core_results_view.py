@@ -289,3 +289,54 @@ def test_job_file_url_quotes_the_path_and_refuses_one_outside(files):
         f"/files/{JOB_ID}/visualization/a%20b.png"
     )
     assert results_view.job_file_url(files, JOB_ID, files / "secret.txt") is None
+
+
+# ---------------------------------------------------------------------------
+# Files a result names stay inside its own Job folder
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("job_id", ["", None, ".", "..", "a/b", "../x"])
+def test_job_file_needs_a_plain_job_id(tmp_path, job, job_id):
+    assert results_view.job_file(tmp_path, job_id, f"{MOUNT}/docking_results/ATP_out.pdbqt") is None
+
+
+def test_job_file_refuses_the_job_folder_itself_and_a_missing_file(tmp_path, job):
+    assert results_view.job_file(tmp_path, JOB_ID, MOUNT) is None
+    assert results_view.job_file(tmp_path, JOB_ID, f"{MOUNT}/docking_results/none.pdbqt") is None
+    assert results_view.job_file(tmp_path, JOB_ID, f"{MOUNT}/docking_results/ATP_out.pdbqt") == (
+        tmp_path / JOB_ID / "docking_results" / "ATP_out.pdbqt")
+
+
+def test_the_result_names_its_job_when_no_job_id_is_given(tmp_path, job):
+    named = {**job, "job_id": JOB_ID}
+
+    assert list(results_view.pose_records(named, tmp_path)) == ["ATP", "HEM"]
+    assert [lig for lig, _ in results_view.pose_download_paths(named, tmp_path, "pdbqt")] == ["ATP", "HEM"]
+
+
+def test_an_entry_without_a_ligand_or_file_is_skipped_not_the_end(tmp_path, job):
+    converted = job["results"]["visualize"]["converted"]
+    converted.insert(0, {"ligand_id": "XYZ"})
+    converted.insert(0, {"sdf_path": f"{MOUNT}/visualization/ATP.sdf"})
+    converted.insert(0, {"ligand_id": "GONE", "sdf_path": f"{MOUNT}/visualization/GONE.sdf"})
+    job["results"]["dock"]["results"].insert(0, {"ligand_id": "NOP"})
+
+    assert list(results_view.pose_records(job, tmp_path, JOB_ID)) == ["ATP", "HEM"]
+    assert [lig for lig, _ in results_view.pose_download_paths(job, tmp_path, "pdb", JOB_ID)] == ["ATP"]
+
+
+def test_a_result_without_results_offers_nothing(tmp_path):
+    assert results_view.pose_records({}, tmp_path, JOB_ID) == {}
+    assert results_view.pose_download_paths({}, tmp_path, "pdb", JOB_ID) == []
+    assert results_view.read_results_data(tmp_path, JOB_ID, {}).receptor_pdb is None
+
+
+def test_bytes_that_are_not_utf8_are_replaced_not_fatal(tmp_path, job):
+    (tmp_path / JOB_ID / "visualization" / "HEM.sdf").write_bytes(_sdf("h\xe9").encode("latin-1"))
+    (tmp_path / JOB_ID / "receptor.pdb").write_bytes(b"ATOM \xff\n")
+    job["results"]["visualize"]["receptor_pdb"] = f"{MOUNT}/receptor.pdb"
+
+    data = results_view.read_results_data(tmp_path, JOB_ID, job)
+
+    assert data.pose_records["HEM"][0].startswith("h�")
+    assert data.receptor_pdb == "ATOM �\n"

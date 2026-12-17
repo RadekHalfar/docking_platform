@@ -116,3 +116,15 @@ def test_sanitize_filename():
 ])
 def test_whole_number(value, expected):
     assert whole_number(value) == expected
+
+
+@pytest.mark.parametrize("name", ["", ".", "..", "a\x00b"])
+def test_sanitize_filename_refuses_names_that_are_no_file_name(name):
+    with pytest.raises(ValueError, match="not a usable file name"):
+        sanitize_filename(name)
+
+
+def test_sanitize_filename_keeps_dotted_names_and_encodes_each_byte():
+    assert sanitize_filename("...") == "..."
+    assert sanitize_filename("é") == "%C3%A9"
+    assert sanitize_filename("\ud800") == "%ED%A0%80"  # a lone surrogate still maps one way

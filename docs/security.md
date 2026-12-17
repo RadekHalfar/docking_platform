@@ -20,9 +20,9 @@ of LLM settings, and the Settings dialog says so.
 - Uploaded ligand and protein files, RCSB downloads and LLM output enter through the GUI, the CLI
   and the orchestrator; RDKit, gemmi, Meeko and dimorphite-dl parse them in process, and
   pdb2pqr/PROPKA and Open Babel as subprocesses, inside the preparer containers.
-- LLM-extracted ids, upload names, Session ids and error text reach the GUI's markdown as text:
-  they go through `plain_text` or `code_span` (`ui/job_history.py`), so a link, an image or HTML
-  in them is shown as typed, and NiceGUI's own sanitising (`sanitize=True`) stays on.
+- LLM-extracted ids, upload names, Session ids, error text and the user's own chat messages reach
+  the GUI's markdown as text: they go through `plain_text` or `code_span` (`ui/job_history.py`), so
+  a link, an image or HTML in them is shown as typed, and NiceGUI's own sanitising (`sanitize=True`) stays on.
 - A file or folder named after outside text (a ligand id) is percent-encoded outside
   `[A-Za-z0-9._-]` (`common.utils.sanitize_filename`), so two names never meet and no name holds a
   path separator, `:` or NUL; a PDB id is exactly four ASCII letters or digits, a component id one
@@ -95,7 +95,7 @@ service (`docker-compose.yml`, `deploy.resources`).
 | SEC-09 | low | `--llm-api-key` put the key in argv and shell history | Stage 16: deprecated with a warning; `LLM_API_KEY` is the documented way (`a479f9f`) |
 | SEC-10 | low | Full tool arguments logged at INFO; `str(e)` returned to callers | Stage 16: argument names only; an unexpected failure answers with a ref (`2a73330`) |
 | SEC-02 | medium | The path arguments of a `/mcp` call were not confined (authentication closed in Stage 13) | Stage 17: one work folder per call, -32602 before the handler runs (`25f0ca6`, `9bd4b30`); a request body limit (`39e743a`) |
-| SEC-05 | low | LLM-extracted ids, upload names and error text went into markdown unescaped | Stage 17: `plain_text` / `code_span` at every sink (`0d9b4fa`) |
+| SEC-05 | low | LLM-extracted ids, upload names and error text went into markdown unescaped | Stage 17: `plain_text` / `code_span` at every sink (`0d9b4fa`, the user's own chat messages `cb839c9`) |
 | SEC-06 | low | `from_container_path` passed `..` and outside-root paths through, and the results viewer read whatever a result JSON named (R0-57) | Stage 17: `None` outside both roots; the viewer keeps to the Job's folder (`63af2e7`) |
 | SEC-08 | low | `ligand_folder` could name any directory, globbed without a bound | Stage 17: allowed roots and a 1000-file cap (`d378fc2`) |
 | SEC-12 | low | `sanitize_filename` was lossy and kept `:` and NUL; `validate_pdb_id` accepted non-ASCII alphanumerics (R0-56) | Stage 17: percent-encoding over an allow-list; an ASCII-only id (`4f1bc06`) |

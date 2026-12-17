@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from common.path_confinement import PathRefused, confine
+from common.path_confinement import NOT_A_STRING, NOT_ENTRIES, SECOND_FOLDER, PathRefused, confine
 
 PATHS = ("output_dir", "inputs", "items[].path")
 
@@ -55,7 +55,15 @@ def test_a_list_of_objects_argument_of_another_shape_is_refused(roots, items):
     with pytest.raises(PathRefused) as caught:
         confine({"items": items}, PATHS, [roots])
 
-    assert caught.value.argument == "items[].path"
+    assert (caught.value.argument, caught.value.reason) == ("items[].path", NOT_ENTRIES)
+
+
+@pytest.mark.parametrize("value", [5, [5, "/fine"], {"path": "/x"}], ids=["number", "list-with-number", "object"])
+def test_a_path_that_is_not_a_string_is_refused_naming_the_argument(roots, value):
+    with pytest.raises(PathRefused) as caught:
+        confine({"inputs": value}, PATHS, [roots])
+
+    assert (caught.value.argument, caught.value.reason) == ("inputs", NOT_A_STRING)
 
 
 def test_the_argument_outside_the_folder_most_paths_share_is_named(roots):
@@ -66,7 +74,7 @@ def test_the_argument_outside_the_folder_most_paths_share_is_named(roots):
     with pytest.raises(PathRefused) as caught:
         confine(arguments, PATHS, [roots])
 
-    assert caught.value.argument == "output_dir"
+    assert (caught.value.argument, caught.value.reason) == ("output_dir", SECOND_FOLDER)
 
 
 def test_on_a_tie_the_later_argument_is_named(roots):

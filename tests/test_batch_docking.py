@@ -14,7 +14,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from common.file_utils import scan_ligand_folder
+from common.file_utils import LigandFolderError, scan_ligand_folder
 from services.llm_orchestrator import WorkflowOrchestrator
 from services.llm_orchestrator.workflow_parser import WorkflowParser
 from tests.tool_doubles import mock_tools
@@ -250,3 +250,62 @@ def test_ligand_folder_same_basename_in_different_subdirs_keeps_both(tmp_path):
     assert [Path(p).name for p in step["ligand_paths"]] == ["ATP.sdf", "ATP__2.sdf"]
     assert [(r["ligand_id"], r["renamed_from"]) for r in step["input_renames"]] == [("ATP__2", "ATP")]
     assert not (output_base / "folder_collision_test" / "downloads" / "ATP.sdf").exists()
+
+
+def test_a_folder_outside_the_roots_is_refused_naming_the_roots_and_the_setting(tmp_path):
+    (tmp_path / "ligs").mkdir()
+    (tmp_path / "root").mkdir()
+
+    with pytest.raises(LigandFolderError) as caught:
+        scan_ligand_folder(str(tmp_path / "ligs"), roots=[tmp_path / "root"], max_files=10)
+    message = str(caught.value)
+    assert str((tmp_path / "root").resolve()) in message and ", " not in message.split("(")[1].split(")")[0]
+    assert message.endswith("add its parent to DOCKING_LIGAND_FOLDER_ROOTS")
+
+    with pytest.raises(LigandFolderError, match=r"roots \(none\)"):
+        scan_ligand_folder(str(tmp_path / "ligs"), roots=[], max_files=10)
+
+    roots = [tmp_path / "root", tmp_path / "other"]
+    with pytest.raises(LigandFolderError) as caught:
+        scan_ligand_folder(str(tmp_path / "ligs"), roots=roots, max_files=10)
+    listed = ", ".join(str(root.resolve()) for root in roots)
+    assert f"roots ({listed}); " in str(caught.value)
+
+
+def test_a_file_linking_out_of_the_roots_is_refused_naming_it(tmp_path):
+    (tmp_path / "outside.sdf").write_text("x")
+    folder = tmp_path / "root" / "ligs"
+    folder.mkdir(parents=True)
+    try:
+        (folder / "link.sdf").symlink_to(tmp_path / "outside.sdf")
+    except OSError as error:
+        pytest.skip(f"cannot create a symbolic link here: {error}")
+
+    with pytest.raises(LigandFolderError, match="holds .*link.sdf, which links outside the allowed roots$"):
+        scan_ligand_folder(str(folder), roots=[tmp_path / "root"], max_files=10)
+
+
+def test_a_file_in_place_of_the_folder_is_named(tmp_path):
+    (tmp_path / "a.sdf").write_text("x")
+
+    with pytest.raises(ValueError, match="Not a directory: .*a.sdf"):
+        scan_ligand_folder(str(tmp_path / "a.sdf"), roots=[tmp_path], max_files=10)
+
+
+def test_a_flat_scan_leaves_subfolders_out(tmp_path):
+    (tmp_path / "top.sdf").write_text("x")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "deep.sdf").write_text("x")
+
+    found = scan_ligand_folder(str(tmp_path), recursive=False, roots=[tmp_path], max_files=10)
+
+    assert [Path(p).name for p in found] == ["top.sdf"]
+
+
+def test_the_cap_is_inclusive_and_the_refusal_names_both_numbers(tmp_path):
+    for i in range(3):
+        (tmp_path / f"l{i}.sdf").write_text("x")
+
+    assert len(scan_ligand_folder(str(tmp_path), roots=[tmp_path], max_files=3)) == 3
+    with pytest.raises(LigandFolderError, match="holds 3 ligand files, more than the cap of 2$"):
+        scan_ligand_folder(str(tmp_path), roots=[tmp_path], max_files=2)

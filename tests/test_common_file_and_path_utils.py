@@ -634,3 +634,7 @@ def test_releasing_twice_is_harmless(tmp_path):
     lock.release()
     lock.release()
     assert not (tmp_path / "twice.lock").exists()
+
+
+def test_from_container_path_takes_a_container_root_written_with_a_trailing_slash(tmp_path):
+    assert from_container_path("/data/x/f.pdb", tmp_path, container_root="/data/x/") == tmp_path / "f.pdb"

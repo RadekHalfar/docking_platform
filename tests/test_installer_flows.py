@@ -80,6 +80,12 @@ def _compose(tmp_path, *args):
     return ["docker", "compose", "-f", compose, *args]
 
 
+def _base_build(tmp_path):
+    folder = str(tmp_path.resolve())
+    return ["docker", "build", "-f", str(Path(folder) / "docker" / "base.Dockerfile"),
+            "-t", "mcp-docking-base:latest", folder]
+
+
 HEALTHY = {install.HEALTH_URL: b"ok"}
 
 
@@ -101,6 +107,7 @@ def test_a_full_run_prints_each_step_and_starts_build_then_up(world, tmp_path, c
         "[5/5] Waiting for UI to be ready...\n"
         "Done! Platform is running at http://localhost:3000\n")
     assert host.argvs() == [["docker", "info"], ["docker", "--version"], ["docker", "info"],
+                            _base_build(tmp_path),
                             _compose(tmp_path, "build"),
                             _compose(tmp_path, "up", "-d", "--remove-orphans")]
     assert (tmp_path / "docking-platform.sh").is_file()
@@ -170,7 +177,7 @@ def test_a_failed_build_says_what_to_check(world, tmp_path, capsys):
 
     assert code == 1
     assert out.endswith(
-        f"  'docker compose build' failed: Command '{_compose(tmp_path, 'build')}' returned non-zero exit status 1.\n"
+        f"  Building the images failed: Command '{_base_build(tmp_path)}' returned non-zero exit status 1.\n"
         "  Make sure you're running this from inside a full clone of the repo "
         "(the Dockerfiles must be present alongside docker-compose.yml).\n")
 

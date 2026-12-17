@@ -15,7 +15,7 @@ longer guides are [INSTALLATION.md](INSTALLATION.md) (native setup, troubleshoot
 ### With the installer (Windows, macOS, Linux)
 The installer is a single Python script that needs a clone of this repository: it checks for
 Docker (installing Docker Desktop on Windows and macOS, Docker Engine through get.docker.com on
-Linux), builds the images with `docker compose build`, starts the stack, waits for the GUI and
+Linux), builds the images (the base image, then `docker compose build`), starts the stack, waits for the GUI and
 writes a launcher script next to the compose file (`docking-platform.bat` on Windows,
 `.command` on macOS, `.sh` on Linux) that runs `docker compose -f "<compose file>" up -d --remove-orphans`.
 

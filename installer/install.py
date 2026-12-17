@@ -270,16 +270,27 @@ def start_docker_daemon(os_name: str) -> None:
 
 def build_images(compose_file: str) -> None:
     """Build the platform's own images from the Dockerfiles alongside
-    compose_file (requires a git clone — there's nothing to pull them from)."""
+    compose_file (requires a git clone — there's nothing to pull them from).
+
+    Every service image starts ``FROM mcp-docking-base:<tag>``, which no compose service builds,
+    so the base is built first, with the tag compose uses (``DOCKING_IMAGE_TAG``, else latest)."""
     # Resolve to an absolute path *before* splitting it into the -f argument
     # and cwd: passing a relative -f path together with a cwd derived from it
     # would make docker re-resolve that same ".." against the new cwd and
     # land two directories up instead of one.
     resolved = str(Path(compose_file).resolve())
+    folder = str(Path(resolved).parent)
+    tag = os.environ.get("DOCKING_IMAGE_TAG") or "latest"
+    subprocess.run(
+        ["docker", "build", "-f", str(Path(folder) / "docker" / "base.Dockerfile"),
+         "-t", f"mcp-docking-base:{tag}", folder],
+        check=True,
+        cwd=folder,
+    )
     subprocess.run(
         ["docker", "compose", "-f", resolved, "build"],
         check=True,
-        cwd=str(Path(resolved).parent),
+        cwd=folder,
     )
 
 
@@ -498,7 +509,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         build_images(compose_file)
     except subprocess.CalledProcessError as exc:
-        print(f"  'docker compose build' failed: {exc}")
+        print(f"  Building the images failed: {exc}")
         print("  Make sure you're running this from inside a full clone of the repo "
               "(the Dockerfiles must be present alongside docker-compose.yml).")
         return 1

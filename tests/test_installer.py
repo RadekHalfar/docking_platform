@@ -11,7 +11,7 @@ import stat
 import subprocess
 import urllib.error
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import pytest
 
@@ -95,18 +95,47 @@ class TestWaitForHealth:
 
 class TestBuildAndStartServices:
     @patch("installer.install.subprocess.run")
-    def test_build_images_calls_compose_build_in_compose_files_dir(self, mock_run, tmp_path):
+    def test_build_images_builds_the_base_then_compose_in_compose_files_dir(self, mock_run, tmp_path, monkeypatch):
+        """Every service image starts FROM mcp-docking-base, which no compose service builds, so a
+        clean machine has to build it first."""
+        monkeypatch.delenv("DOCKING_IMAGE_TAG", raising=False)
         compose_file = tmp_path / "docker-compose.yml"
         compose_file.write_text("services: {}")
         resolved = str(compose_file.resolve())
+        folder = str(Path(resolved).parent)
 
         install.build_images(str(compose_file))
 
-        mock_run.assert_called_once_with(
-            ["docker", "compose", "-f", resolved, "build"],
-            check=True,
-            cwd=str(Path(resolved).parent),
-        )
+        assert mock_run.call_args_list == [
+            call(["docker", "build", "-f", str(Path(folder) / "docker" / "base.Dockerfile"),
+                  "-t", "mcp-docking-base:latest", folder], check=True, cwd=folder),
+            call(["docker", "compose", "-f", resolved, "build"], check=True, cwd=folder),
+        ]
+
+    @patch("installer.install.subprocess.run")
+    def test_the_base_takes_the_tag_compose_builds_with(self, mock_run, tmp_path, monkeypatch):
+        monkeypatch.setenv("DOCKING_IMAGE_TAG", "s19")
+        compose_file = tmp_path / "docker-compose.yml"
+        compose_file.write_text("services: {}")
+
+        install.build_images(str(compose_file))
+
+        assert "mcp-docking-base:s19" in mock_run.call_args_list[0].args[0]
+
+    def test_a_failed_base_build_stops_before_compose(self, tmp_path, monkeypatch):
+        calls = []
+
+        def run(argv, check, cwd):
+            calls.append(argv)
+            raise subprocess.CalledProcessError(1, argv)
+        monkeypatch.setattr(install.subprocess, "run", run)
+        compose_file = tmp_path / "docker-compose.yml"
+        compose_file.write_text("services: {}")
+
+        with pytest.raises(subprocess.CalledProcessError):
+            install.build_images(str(compose_file))
+
+        assert len(calls) == 1 and calls[0][:2] == ["docker", "build"]
 
     @patch("installer.install.subprocess.run")
     def test_start_services_calls_compose_up_in_compose_files_dir(self, mock_run, tmp_path):
@@ -191,7 +220,7 @@ class TestMainBuildAndStartFailures:
         out = capsys.readouterr().out
 
         assert rc == 1
-        assert "'docker compose build' failed" in out
+        assert "  Building the images failed: " in out
         assert "Traceback" not in out
 
     @patch("installer.install.start_services")
@@ -432,7 +461,7 @@ class TestInstallSteps:
         monkeypatch.setattr(install, "_run_step", lambda step, argv: None)
         monkeypatch.setattr(install.Path, "unlink", _raise_locked)
 
-        install.install_docker("linux")
+        assert install.install_docker("linux") is None
 
     def test_a_detach_that_cannot_start_keeps_the_copy_steps_error(self, tmp_path, monkeypatch):
         folder = tmp_path / "dl"

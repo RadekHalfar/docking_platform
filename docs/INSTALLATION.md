@@ -33,7 +33,7 @@ docker compose --profile dev run --rm script-runner python nlp_orchestrator.py -
 
 `installer/install.py` automates the steps above **for people who already
 have this repo cloned**: it checks for Docker (installing it if missing),
-builds the platform's images (`docker compose build`), starts the stack,
+builds the platform's images (the base image, then `docker compose build`), starts the stack,
 waits for the GUI to become healthy, opens your browser to it, and writes a
 launcher script (`docking-platform.bat` / `.command` / `.sh`) next to the
 compose file, so you can double-click that next time instead of re-running the
@@ -94,7 +94,7 @@ rather than doing anything unexpected.
 - *Docker Desktop won't start / installer hangs at step [2/5]*: start Docker
   Desktop manually and re-run the installer — it will skip straight to
   building images once the daemon is reachable.
-- *`docker compose build` fails at step [3/5]*: make sure you have the full
+- *"Building the images failed" at step [3/5]*: make sure you have the full
   repo checked out (the `Dockerfile*` files must be present, not just
   `docker-compose.yml`).
 - *`docker compose up` fails at step [4/5]* with a container-name conflict:

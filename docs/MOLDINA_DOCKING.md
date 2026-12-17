@@ -524,7 +524,7 @@ wsl --list --verbose
 **Problem**: "Moldina not found"
 ```bash
 # In WSL, check Moldina path
-which Moldina
+which moldina
 
 # Or build Moldina
 cd ~/Moldina

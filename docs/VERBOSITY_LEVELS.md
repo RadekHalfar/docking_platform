@@ -85,18 +85,13 @@ python nlp_orchestrator.py --verbose normal "Download 6lu7 and ATP, prepare and 
 ```
 2026-10-29 07:04:38,816 - services.llm_orchestrator.llm_adapters - INFO - Calling Ollama with model: gemma3:4b
 2026-10-29 07:04:50,886 - services.llm_orchestrator.orchestrator - INFO - Starting workflow execution: job_20261029_070450_7a1a17
-
-================================================================================
-STEP 1: Getting input files
-================================================================================
-2026-10-29 07:04:50,887 - services.llm_orchestrator.orchestrator - INFO - Calling download_structures on http://rcsb-downloader:8001
-2026-10-29 07:04:52,123 - services.llm_orchestrator.orchestrator - INFO - ✅ Got protein (RCSB download): /workspace/orchestrator_output/job_20261029_070450_7a1a17/downloads/6LU7.pdb
-2026-10-29 07:04:52,123 - services.llm_orchestrator.orchestrator - INFO - ✅ Got 1 ligand(s) (RCSB download)
-
-================================================================================
-STEP 2: Preparing ligands
-================================================================================
-2026-10-29 07:04:52,124 - services.llm_orchestrator.orchestrator - INFO - Calling prepare_ligands on http://ligand-preparer:8002
+2026-10-29 07:04:50,887 - services.llm_orchestrator.orchestrator - INFO - 
+📥 STEP 1: Getting input files...
+2026-10-29 07:04:50,887 - services.llm_orchestrator.orchestrator - INFO - Calling download_structures on rcsb_downloader
+2026-10-29 07:04:52,123 - services.llm_orchestrator.orchestrator - INFO -    ✅ Got protein (RCSB download) and 1 ligand(s) (RCSB download)
+2026-10-29 07:04:52,124 - services.llm_orchestrator.orchestrator - INFO - 
+🧪 STEP 2: Preparing ligands...
+2026-10-29 07:04:52,124 - services.llm_orchestrator.orchestrator - INFO - Calling prepare_ligands on ligand_preparer
 ...
 ```
 

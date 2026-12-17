@@ -548,7 +548,7 @@ original workflow, so a step the user never requested will not be included.
 
 ## Part 8: Troubleshooting
 
-### "Missing required parameters"
+### "Required parameters needing clarification:"
 
 **Problem:** User didn't provide enough information
 

@@ -127,5 +127,5 @@ their own command; see the README's "Running Tests".
 Targeted tests for this flow:
 
 ```powershell
-docker compose --profile dev run --rm script-runner pytest tests/test_nlp_orchestrator.py tests/test_session_intents.py -q
+docker compose --profile dev run --rm --no-deps script-runner python -m pytest tests/test_nlp_orchestrator.py tests/test_session_intents.py -q -p no:cacheprovider
 ```

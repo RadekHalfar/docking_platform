@@ -516,5 +516,5 @@ handling and ASCII table formatting.
 Run them in the dev container:
 
 ```bash
-docker compose --profile dev run --rm script-runner pytest tests/test_llm_orchestrator.py tests/test_workflow_state_manager.py tests/test_job_comparator.py -q
+docker compose --profile dev run --rm --no-deps script-runner python -m pytest tests/test_llm_orchestrator.py tests/test_workflow_state_manager.py tests/test_job_comparator.py -q -p no:cacheprovider
 ```

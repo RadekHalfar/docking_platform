@@ -31,8 +31,8 @@ sends its own host name, so it is refused.
 A service checks a `/mcp` request in this order and answers the first rule it breaks:
 the Host rule (400, -32600); the secret (401, -32004); the body is JSON (400, -32700); the body is an object (400, -32600);
 `jsonrpc` is `"2.0"` and `method` a string (400, -32600); the method is `tools/list` or
-`tool_call` (404, -32601); `params`, and a `tool_call`'s `arguments`, are objects (-32602); a
-`tool_call` names a Tool and the name is a string (-32602); the Tool exists (-32601); every
+`tool_call` (404, -32601); `params` is an object (-32602); a `tool_call` names a Tool and the
+name is a string (-32602); its `arguments` are an object (-32602); the Tool exists (-32601); every
 required argument is there and every argument name is one the Tool declares (-32602); every path
 argument lies in the call's one work folder (-32602, "Paths" below). Errors from the rules after
 the method answer HTTP 200. A body larger than `MCP_MAX_REQUEST_BODY_BYTES` (default 8 MiB) is

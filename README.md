@@ -174,6 +174,9 @@ python3 -m services.ligand_preparer.server
 python3 -m services.protein_preparer.server
 python3 -m services.moldina_runner.server
 ```
+A native service accepts paths only under `MCP_PATH_ROOTS` (default: the containers' `/app/...`
+folders); a whole Workflow against native services is not supported. See
+[docs/INSTALLATION.md](docs/INSTALLATION.md#starting-services).
 
 ### Docker Deployment Details
 
@@ -423,6 +426,8 @@ docking_platform/
 ├── evals/<id>/                  # LLM eval sets: cases and a score threshold (-m integration)
 ├── .github/workflows/           # CI: tests, lint, types, architecture, installer builds
 ├── .playbook/                   # Engineering-playbook config and gates (spec gate, hooks)
+├── .scratch/                    # Issue tracker: one markdown file per issue (docs/agents/issue-tracker.md)
+├── .claude/                     # Claude Code project settings and agents
 ├── tools/                       # Development tooling
 │   ├── stack_harness.py        # Throwaway compose stack for tests (never the owner's stack)
 │   ├── ratchet.py              # ruff baseline / import-linter exceptions may only shrink

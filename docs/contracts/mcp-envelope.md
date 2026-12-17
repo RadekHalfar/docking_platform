@@ -34,8 +34,8 @@ After the body-size limit (a larger body is answered 413 unread), a request is c
 order and answered with the first rule it breaks: the Host rule
 (below; it applies to `/health` too); the secret; the
 body is JSON; the body is an object; `jsonrpc` is `"2.0"` and `method` a string; the method is
-`tools/list` or `tool_call`; `params`, and a `tool_call`'s `arguments`, are objects; a
-`tool_call` names a Tool and the name is a string; the Tool exists; every required argument is
+`tools/list` or `tool_call`; `params` is an object; a `tool_call` names a Tool and the name is a
+string; its `arguments` are an object; the Tool exists; every required argument is
 there and every argument name is one the Tool declares.
 
 ## Semantics

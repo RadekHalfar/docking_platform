@@ -120,10 +120,11 @@ This builds the platform's containers. It downloads about 2 GB and takes
 normal. It is finished when you see:
 
 ```
-🎉 All images built successfully!
+All images built successfully!
 ```
 
-If it ends with `❌ Build failed`, scroll up to the first red error and see
+(`./docker_build.sh` on macOS and Linux prints `🎉 All images built successfully!`.)
+If it ends with `Build failed. Check errors above.` (`❌ Build failed` from the `.sh` script), scroll up to the first red error and see
 [Troubleshooting](#troubleshooting).
 
 You only need to repeat this step after [updating](#updating-to-a-new-version)
@@ -139,8 +140,11 @@ In the same terminal, give the platform its shared secret (once). It is the pass
 parts use between themselves, and the platform does not start without one:
 
 ```powershell
-python3 -c "import secrets; print('MCP_SHARED_SECRET=' + secrets.token_hex(32))" >> .env
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+Add-Content -Encoding ascii .env ("MCP_SHARED_SECRET=" + -join ($b | ForEach-Object { $_.ToString('x2') }))
 ```
+
+**macOS / Linux:** `echo "MCP_SHARED_SECRET=$(openssl rand -hex 32)" >> .env`
 
 Then start it:
 

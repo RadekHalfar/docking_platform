@@ -229,6 +229,13 @@ of `.env`):
 export MCP_SHARED_SECRET=<the value in .env>     # Windows: $env:MCP_SHARED_SECRET = "..."
 ```
 
+A native service accepts path arguments only under its path roots, which default to the
+containers' `/app/orchestrator_output`, `/app/demo_output` and `/app/cache/validation`. Set
+`MCP_PATH_ROOTS` (os.pathsep-separated absolute folders) to the folders you pass it. The CLI and
+the GUI map a Job's paths to `/app/...` for the containers, so a whole Workflow against native
+services is not supported (`.scratch/stage19b-findings/issues/03-native-workflow-paths.md`);
+run a native service to develop it and call it directly.
+
 ### RCSB Downloader
 ```bash
 python -m services.rcsb_downloader.server

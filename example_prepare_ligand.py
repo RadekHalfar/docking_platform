@@ -9,19 +9,27 @@ This example shows how to:
 The services keep each call inside one work folder under their path roots (docs/security.md),
 so every file here lands in one folder of demo_output/, which the services see at
 /app/demo_output. Run it with the stack up and MCP_SHARED_SECRET set (the installer writes it
-into .env).
+into .env); the services are reached at MCP_RCSB_DOWNLOADER_URL and MCP_LIGAND_PREPARER_URL
+(default http://localhost:8001 and :8002). Exits 0 when every example succeeded, 1 otherwise.
 """
+import os
 import posixpath
 import sys
 
 import requests
 
-from common.config import load_shared_secret
+from common.config import MCP_SERVICE_DEFAULT_URLS, MCP_SERVICE_URL_ENV_VARS, load_shared_secret
 from common.mcp_client import call_mcp_tool
 
+
+def service_url(name):
+    """Where the service *name* listens: its MCP_*_URL, or the local default."""
+    return os.environ.get(MCP_SERVICE_URL_ENV_VARS[name], MCP_SERVICE_DEFAULT_URLS[name])
+
+
 # Server URLs
-RCSB_SERVER = "http://localhost:8001/mcp"
-LIGAND_SERVER = "http://localhost:8002/mcp"
+RCSB_SERVER = service_url("rcsb_downloader")
+LIGAND_SERVER = service_url("ligand_preparer")
 
 # The one work folder, as the services see it.
 WORK_FOLDER = "/app/demo_output/example_prepare_ligand"
@@ -205,8 +213,8 @@ if __name__ == "__main__":
     except requests.exceptions.ConnectionError:
         print("\n✗ Error: Could not connect to the services.")
         print("   Start the stack (docker compose up -d) and check:")
-        print("   - RCSB Downloader: http://localhost:8001")
-        print("   - Ligand Preparer: http://localhost:8002")
+        print(f"   - RCSB Downloader: {RCSB_SERVER}")
+        print(f"   - Ligand Preparer: {LIGAND_SERVER}")
         sys.exit(1)
 
     print_usage_tips()

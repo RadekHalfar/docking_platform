@@ -209,7 +209,12 @@ Drift since the design commit (all absorbed, none breaks a spec check):
   (Windows PowerShell 5.1 read the BOM-less UTF-8 emoji as ANSI garbage), and `Write-Host ("=" *
   80)` prints the rule instead of `= * 80`. The `-Test` paths were run against the stub (12 and 4
   builds, in order).
-- Current slice: 5 (examples). Next action: `example_complete_workflow.py` reads `MCP_*_URL`.
+- Slice 5 done: `example_complete_workflow.py` reads the URLs and secret through
+  `load_tool_service_settings`, checks each result with `require_success` (ok or partial goes on),
+  and `run()` turns every failure into exit 1; `main()` stays callable for Stage 17's check.
+  `example_prepare_ligand.py` reads `MCP_*_URL` over `common.config`'s defaults.
+- Current slice: 6 (stack wiring and docker tier). Next action: `compose.harness.yml`'s
+  `script-runner` mounts `demo_output`; build `s19 --test`.
 
 ## Close report
 

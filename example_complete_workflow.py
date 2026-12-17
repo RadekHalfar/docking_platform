@@ -14,19 +14,21 @@ Workflow Steps:
 6. Display results summary
 
 Prerequisites:
-- RCSB Downloader service running on port 8001
-- Ligand Preparer service running on port 8002
-- Protein Preparer service running on port 8003
-- Moldina Runner service running on port 8004
-- Moldina installed in WSL (Windows) or natively (Linux)
+- The four Tool services, at MCP_RCSB_DOWNLOADER_URL, MCP_LIGAND_PREPARER_URL,
+  MCP_PROTEIN_PREPARER_URL and MCP_MOLDINA_RUNNER_URL (default http://localhost:8001 to 8004)
+- MCP_SHARED_SECRET set (the installer writes it into .env)
+
+Exits 0 when every step succeeded, 1 on any failure: a service that cannot be reached, a missing
+secret, a refused call or a Tool result whose status is not ok or partial.
 """
 import os
 import posixpath
+import sys
 from pathlib import Path
 
 import requests
 
-from common.config import load_shared_secret
+from common.config import load_tool_service_settings
 from common.mcp_client import call_mcp_tool as _call_mcp_tool
 from common.path_utils import from_container_path, normalize_path_for_docker
 
@@ -43,11 +45,24 @@ def container_path(*parts: str) -> str:
     return posixpath.join(CONTAINER_ROOT, WORK_FOLDER, *parts)
 
 
-def call_mcp_tool(service_url, tool_name, arguments, request_id="1"):
+class WorkflowFailed(Exception):
+    """A step's Tool result was not usable; the message says which step and why."""
+
+
+def call_mcp_tool(service_url, tool_name, arguments, secret, request_id="1"):
     """Call an MCP tool and print request context."""
     print(f"\n📡 Calling {tool_name} on {service_url}")
-    return _call_mcp_tool(service_url, tool_name, arguments, request_id=request_id,
-                          secret=load_shared_secret())
+    return _call_mcp_tool(service_url, tool_name, arguments, request_id=request_id, secret=secret)
+
+
+def require_success(step, result):
+    """*result* when its status is ok or partial (some items lost, the rest usable); otherwise
+    WorkflowFailed naming *step* and the result's errors."""
+    status = result.get("status")
+    if status in ("ok", "partial"):
+        return result
+    errors = "; ".join(str(error) for error in result.get("errors") or result.get("failed_ligands") or [])
+    raise WorkflowFailed(f"{step}: status {status!r}" + (f" ({errors})" if errors else ""))
 
 
 def main():
@@ -62,11 +77,13 @@ def main():
     LIGAND_IDS = ["ATP", "HEM"]  # Example ligands
     OUTPUT_BASE = LOCAL_ROOT / WORK_FOLDER
     
-    # MCP service URLs
-    RCSB_URL = "http://localhost:8001"
-    LIGAND_PREP_URL = "http://localhost:8002"
-    PROTEIN_PREP_URL = "http://localhost:8003"
-    MOLDINA_URL = "http://localhost:8004"
+    # MCP service URLs (MCP_*_URL over localhost:8001-8004) and the shared secret
+    settings = load_tool_service_settings()
+    secret = settings.secret
+    RCSB_URL = settings.urls["rcsb_downloader"]
+    LIGAND_PREP_URL = settings.urls["ligand_preparer"]
+    PROTEIN_PREP_URL = settings.urls["protein_preparer"]
+    MOLDINA_URL = settings.urls["moldina_runner"]
     
     # Create output directory
     os.makedirs(OUTPUT_BASE, exist_ok=True)
@@ -87,12 +104,15 @@ def main():
                 "ligand": "sdf"
             },
             "save_dir": container_path("downloaded")
-        }
+        },
+        secret,
     )
     
-    download_data = download_result
+    download_data = require_success("download structures", download_result)
     protein_pdb = download_data["protein_path"]
     ligand_sdfs = download_data["ligand_paths"]
+    if not protein_pdb or not ligand_sdfs:
+        raise WorkflowFailed("download structures: no protein or no ligand was downloaded")
     
     print(f"\n✅ Downloaded protein: {protein_pdb}")
     print(f"✅ Downloaded {len(ligand_sdfs)} ligands:")
@@ -114,10 +134,13 @@ def main():
             "remove_waters": True,
             "remove_heteroatoms": True,
             "add_hydrogens": True
-        }
+        },
+        secret,
     )
     
-    protein_data = protein_prep_result
+    protein_data = require_success("prepare protein", protein_prep_result)
+    if not protein_data.get("prepared_proteins"):
+        raise WorkflowFailed("prepare protein: no protein was prepared")
     receptor_pdbqt = protein_data["prepared_proteins"][0]["pdbqt_path"]
     
     print(f"\n✅ Prepared protein: {receptor_pdbqt}")
@@ -140,11 +163,14 @@ def main():
             "ph": 7.4,
             "add_hydrogens": True,
             "optimize": True
-        }
+        },
+        secret,
     )
     
-    ligand_data = ligand_prep_result
+    ligand_data = require_success("prepare ligands", ligand_prep_result)
     ligand_pdbqts = [lig["pdbqt_path"] for lig in ligand_data["prepared_ligands"]]
+    if not ligand_pdbqts:
+        raise WorkflowFailed("prepare ligands: no ligand was prepared")
     
     print(f"\n✅ Prepared {len(ligand_pdbqts)} ligands:")
     for lig in ligand_data["prepared_ligands"]:
@@ -182,10 +208,13 @@ def main():
             "num_modes": 15,
             "energy_range": 100.0,
             "docking_algorithm": "moldina",
-        }
+        },
+        secret,
     )
     
-    docking_data = docking_result
+    docking_data = require_success("run docking", docking_result)
+    if not docking_data.get("results"):
+        raise WorkflowFailed("run docking: no ligand was docked")
     
     print(f"\n✅ Docking completed!")
     print(f"   Total ligands: {docking_data['total']}")
@@ -216,6 +245,7 @@ def main():
                     "pose_results": pose_results,
                     "output_dir": viz_dir,
                 },
+                secret,
             )
 
             print(f"\n✅ Converted {len(conversion['converted'])} ligand(s):")
@@ -301,17 +331,22 @@ def main():
     print("=" * 80)
 
 
-if __name__ == "__main__":
+def run():
+    """`main` as a command: 0 when the workflow completed, 1 on any failure (the reason printed)."""
     try:
         main()
-    except requests.exceptions.ConnectionError as e:
-        print(f"\n❌ Error: Could not connect to MCP server")
-        print(f"   Make sure all services are running:")
-        print(f"   - python -m services.rcsb_downloader.server")
-        print(f"   - python -m services.ligand_preparer.server")
-        print(f"   - python -m services.protein_preparer.server")
-        print(f"   - python -m services.moldina_runner.server")
+    except requests.exceptions.ConnectionError:
+        print("\n❌ Error: Could not connect to MCP server")
+        print("   Start the stack (docker compose up -d), or set MCP_*_URL to where the services run.")
+        return 1
+    except WorkflowFailed as e:
+        print(f"\n❌ Workflow failed at {e}")
+        return 1
     except Exception as e:
         print(f"\n❌ Error: {e}")
-        import traceback
-        traceback.print_exc()
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(run())

@@ -209,7 +209,10 @@ Drift since the design commit: none in the build inputs. The Stage 2/3 amendment
 - Slice 1 done: the Dockerfile parsing lives in `tools/image_inputs.py` (a CLI usable as
   `git log -- $(python3 tools/image_inputs.py <image>)`), because the harness may not branch
   (spec gate); `tests/harness/images.py` wraps it and Docker with an injectable `runner`.
-- Current slice: 2 (line endings). Next action: `.gitattributes` rules for every copied path.
+- Slice 2 done: `common/**`, `services/**`, `requirements/**` at `text eol=lf`; the 30 CRLF
+  working-tree files re-checked out (68 copied files now `i/lf w/lf`). A36/A37 also read the
+  test images, so they pass once slice 5 adds `docker/test.Dockerfile`.
+- Current slice: 3 (3Dmol record). Next action: identify the bundle's version.
 
 ## Close report
 

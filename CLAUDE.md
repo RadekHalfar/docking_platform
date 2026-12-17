@@ -2,7 +2,7 @@
 ## Facts
 - Plan: `docs/plan.md` (authoritative; continue from its "Next step")
 - Playbook: see `.claude/.playbook-version` or `~/.claude/.playbook-version`; deviations: none
-- Stack: Python 3.12, pip with hashed per-image locks (`requirements/*.txt` compiled from `.in` by `tools/lock_requirements.sh`; host: `requirements.txt` = base + dev); Flask + waitress (MCP JSON-RPC tool services), NiceGUI (web GUI), RDKit/Meeko/gemmi (chemistry), Moldina binary (docking); Docker Compose deployment; no database (JSON files in job folders under `OUTPUT_BASE`)
+- Stack: Python 3.12, pip with hashed per-image locks (`requirements/*.txt` compiled from `.in` by `tools/lock_requirements.sh`; host: `requirements.txt` = base + dev + test); Flask + waitress (MCP JSON-RPC tool services), NiceGUI (web GUI), RDKit/Meeko/gemmi (chemistry), Moldina binary (docking); Docker Compose deployment; no database (JSON files in job folders under `OUTPUT_BASE`)
 - Architecture level: L3 (Full profile) — `docs/adr/0001-architecture-level.md`; module map `docs/architecture.md`
 - Coding standards for review: `CODING_STANDARDS.md` · vocabulary: `GLOSSARY.md`
 

@@ -393,10 +393,14 @@ These are **CRITICAL** and determine if docking can proceed:
 
 | Parameter | Service | Type | Example | When Missing |
 |-----------|---------|------|---------|--------------|
-| `center` | moldina | [x, y, z] floats | [12.3, 34.5, -5.6] | Ask: "Where should the search box be centered?" |
-| `box_size` | moldina | [x, y, z] floats | [20.0, 20.0, 20.0] | Ask: "What should the search box dimensions be?" |
-| `protein_id` | get_input_files, dock | 4-char string | "6lu7" | Ask: "What protein PDB ID?" |
-| `ligand_ids` | get_input_files, prepare | list of strings | ["ATP", "HEM"] | Ask: "Which ligands?" |
+| `center` | moldina | [x, y, z] floats | [12.3, 34.5, -5.6] | "Please provide docking box center coordinates [x, y, z] (e.g., '10, 20, 30')." |
+| `box_size` | moldina | [x, y, z] floats | [20.0, 20.0, 20.0] | "Please provide docking box size [x, y, z] in Angstroms (e.g., '25, 30, 35')." |
+| `protein_id` | get_input_files, dock | 4-char string | "6lu7" | "Please provide the protein PDB ID (e.g., '6lu7') or a local protein file." |
+| `ligand_ids` | get_input_files, prepare | list of strings | ["ATP", "HEM"] | "Please provide ligand IDs (e.g., 'ATP, HEM'), local ligand files, or a ligand folder." |
+
+The prompts come from `format_missing_prompt()` in
+[workflow_parser.py](../services/llm_orchestrator/workflow_parser.py), which also words the
+invalid cases (a bad PDB ID, a local file or folder that is not found, a box that does not parse).
 
 ### Optional Parameters (Can Override Defaults)
 
@@ -548,11 +552,12 @@ original workflow, so a step the user never requested will not be included.
 
 **Problem:** User didn't provide enough information
 
-**Solution:** Check [workflow_parser.py](../services/llm_orchestrator/workflow_parser.py) `get_missing_parameters()` and ask for:
-- `protein_id` - "What is the protein PDB ID?"
-- `ligand_ids` - "Which ligands to dock?"
-- `center` - "What are the center coordinates [x, y, z]?"
-- `box_size` - "What is the search box size [x, y, z]?"
+**Solution:** Check [workflow_parser.py](../services/llm_orchestrator/workflow_parser.py) `get_missing_parameters()`; `format_missing_prompt()` asks for each missing one under
+"Required parameters needing clarification:":
+- `protein_id` - "Please provide the protein PDB ID (e.g., '6lu7') or a local protein file."
+- `ligand_ids` - "Please provide ligand IDs (e.g., 'ATP, HEM'), local ligand files, or a ligand folder."
+- `center` - "Please provide docking box center coordinates [x, y, z] (e.g., '10, 20, 30')."
+- `box_size` - "Please provide docking box size [x, y, z] in Angstroms (e.g., '25, 30, 35')."
 
 ### Service fails
 

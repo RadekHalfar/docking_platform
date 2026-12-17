@@ -536,15 +536,19 @@ make
 
 ### Docking Failures
 
-**Problem**: "Docking failed with error"
+Each failed ligand is reported as `<ligand id>: <reason>` in the tool's `errors`.
+
+**Problem**: "no poses produced (…)"
 - Check PDBQT files are valid
 - Verify search box parameters
 - Ensure population ≥ 5
-
-**Problem**: "No poses found"
 - Increase population size (PSO) or exhaustiveness (Vina)
 - Enlarge search box
 - Check ligand is dockable (rotatable bonds)
+
+**Problem**: "docking timed out (>1 hour)"
+- Lower the population, iterations or exhaustiveness
+- Shrink the search box
 
 ### Performance Issues
 

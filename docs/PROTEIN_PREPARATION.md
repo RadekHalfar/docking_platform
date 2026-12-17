@@ -353,13 +353,14 @@ print(f"Prepared {result['successful']} proteins, status {result['status']}")
 **Problem**: gemmi couldn't parse the `.cif` file
 **Solution**: Check it is a coordinate mmCIF (an `_atom_site` table), not a ligand definition or a truncated download.
 
-### Issue: "No molecule found"
-**Problem**: PDB file is empty or invalid
-**Solution**: Verify PDB file has ATOM or HETATM records. Check file wasn't truncated during download.
+### Issue: "Failed to read protein from …"
+**Problem**: The PDB file is empty, invalid or has no models
+**Solution**: Verify the file has ATOM or HETATM records. Check it wasn't truncated during download.
 
-### Issue: "All atoms removed"
-**Problem**: Protein only had water/heteroatoms that were removed
-**Solution**: Check `remove_heteroatoms` setting. Verify input is actually a protein, not a ligand.
+### Issue: "Meeko could not build a receptor Polymer: …"
+**Problem**: Meeko could not template the residues (often a protein left with only
+water or heteroatoms, or a non-standard residue)
+**Solution**: Check the `remove_heteroatoms` setting. Verify the input is a protein, not a ligand.
 
 ### Issue: `add_hydrogens=False` had no effect
 **Problem**: The receptor path protonates at `ph` with pdb2pqr whatever `add_hydrogens` says

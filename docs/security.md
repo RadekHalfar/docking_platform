@@ -69,7 +69,9 @@ The LLM API key and the shared secret `MCP_SHARED_SECRET` live in `.env` (git-ig
 `.env.example` is tracked). The installer generates a secret of 32 random bytes when `.env` has
 none. A key remembered in the GUI sits in `ui_settings/.docking_platform_settings.json` (mode
 0600, git-ignored); only the `ui` container mounts `ui_settings/`, and it mounts nothing else but
-its code and `orchestrator_output/`, so no container reads `.env` or another's key through a mount.
+its code and `orchestrator_output/`, so no default-profile container reads `.env` or another's key
+through a mount. The `dev` profile's `script-runner` and `chem-runner` mount the whole repository,
+`.env` included (`chem-runner` read-only); they run only when started by name.
 The installer moves a settings file left in `cache/` there. The key never goes to the browser: the
 Settings dialog shows whether one is configured, takes a new one, and forgets the remembered one.
 The CLI takes the key from `LLM_API_KEY`; `--llm-api-key` still works but is deprecated and warns,

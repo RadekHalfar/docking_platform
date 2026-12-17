@@ -59,7 +59,7 @@ Python 3.12 or newer is required; on an older interpreter `pytest` stops at once
 Use a virtual environment so the system's own packages cannot shadow the locked ones:
 ```
 python3.12 -m venv .venv && . .venv/bin/activate   # Windows: py -3.12 -m venv .venv; .venv\Scripts\activate
-pip install --require-hashes -r requirements.txt   # base + dev tooling, hashed
+pip install --require-hashes -r requirements.txt   # base, dev tooling and test runner, hashed
 pre-commit install
 ```
 

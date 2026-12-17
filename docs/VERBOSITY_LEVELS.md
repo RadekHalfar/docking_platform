@@ -12,7 +12,7 @@ for a `script-runner` run, exported in the shell for a run on the host, or
 |-------|------|---------|----------|
 | **Low** | `--verbose low` (default) | Minimal output, step summaries only | Production use, clean output |
 | **Normal** | `--verbose normal` | Show service logs and detailed progress | Development and debugging |
-| **MCP Demo** | `--verbose mcp_demo` | Full MCP JSON-RPC communication | Demonstrating Model Context Protocol |
+| **MCP Demo** | `--verbose mcp_demo` | Every Tool call and its full result | Demonstrating Model Context Protocol |
 
 ## Low Verbosity (Default)
 
@@ -23,25 +23,47 @@ python nlp_orchestrator.py "Download 6lu7 and ATP, prepare and dock"
 python nlp_orchestrator.py --verbose low "Download 6lu7 and ATP, prepare and dock"
 ```
 
-**Output Example:**
+**Output Example** (one call: the Tool call the orchestrator makes, then the Tool's result):
 ```
 📥 STEP 1: Getting input files...
-   ✅ Got protein (RCSB download) and 1 ligand(s) (RCSB download)
 
-🧪 STEP 2: Preparing ligands...
-   ✅ Prepared 1 ligand(s)
+................................................................................
+📡 MCP Client → Server (rcsb_downloader)
+................................................................................
 
-🧬 STEP 3: Preparing protein...
-   ✅ Protein prepared successfully
+Tool call:
+{
+  "service": "rcsb_downloader",
+  "tool": "download_structures",
+  "arguments": {
+    "protein_id": "6lu7",
+    "ligand_ids": ["ATP"],
+    "formats": {
+      "protein": "pdb",
+      "ligand": "sdf"
+    },
+    "save_dir": "/app/orchestrator_output/job_20261029_070450_7a1a17/downloads"
+  }
+}
+────────────────────────────────────────────────────────────────────────────────
 
-⚛️  STEP 4: Running molecular docking...
-   ✅ Docking completed: 1 successful
+................................................................................
+📡 MCP Server (rcsb_downloader) → Client
+................................................................................
 
-🎨 STEP 5: Generating visualization...
-   ✅ Visualization prepared: 1 ligand(s)
-
-✅ WORKFLOW COMPLETED SUCCESSFULLY
+Result:
+{
+  "status": "ok",
+  "protein_path": "/app/orchestrator_output/job_20261029_070450_7a1a17/downloads/6LU7.pdb",
+  "ligand_paths": ["/app/orchestrator_output/job_20261029_070450_7a1a17/downloads/ATP.sdf"],
+  ...
+}
+────────────────────────────────────────────────────────────────────────────────
 ```
+
+A refused call shows `Error:` with the service's code and message instead of `Result:`. On the
+wire each call is a JSON-RPC 2.0 `tool_call` request with an id `<tool>-<8 hex digits>` and the
+shared secret; [API.md](API.md) shows the envelope.
 
 **Features:**
 - Clean, emoji-based step indicators
@@ -138,9 +160,8 @@ JSON-RPC:
 ```
 
 **Features:**
-- Full JSON-RPC 2.0 protocol messages
-- Client → Server requests
-- Server → Client responses
+- Every Tool call the orchestrator makes, with its full arguments
+- Every result or refusal, in full
 - All service calls with complete payloads
 - Ideal for:
   - Teaching/demonstrating Model Context Protocol

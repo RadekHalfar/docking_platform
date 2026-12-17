@@ -832,7 +832,7 @@ The GUI's logic lives in framework-free `ui/core/`, and `ui_nice/` draws it:
     download route. It streams a `FileResponse` once
     `ui/core/results_view.resolve_job_file` has checked the path; that
     check is the route's security boundary.
-  - `layout.py`: `build_page(state, output_base)` draws the header,
+  - `layout.py`: `build_page(state, output_base, tools)` draws the header,
     settings dialog, chat drawer, tabs and the Setup splitter, and returns
     them as `PageParts`. It gives the controller `show_results`, which the
     timer calls when a run finishes as completed or failed, and tells the

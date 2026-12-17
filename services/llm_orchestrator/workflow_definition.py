@@ -5,7 +5,8 @@ This module is the source of truth for:
 - required parameters per step
 - default workflow parameters
 - parameter invalidation rules for partial reruns
-- MCP service endpoint defaults
+
+The MCP service endpoints live in ``common.config``.
 """
 
 from __future__ import annotations

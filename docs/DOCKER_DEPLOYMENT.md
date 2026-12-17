@@ -319,7 +319,7 @@ docker compose down -v  # Removes volumes too
 ### Environment Variables
 
 Create a `.env` file in the project root (`cp .env.example .env`). Compose
-substitutes only these into `docker-compose.yml`:
+substitutes these into `docker-compose.yml`:
 
 ```bash
 # Required: the secret every /mcp request carries (at least 32 characters).
@@ -341,8 +341,12 @@ MOLDINA_RUNNER_PORT=8004
 LLM_PROVIDER=none
 ```
 
-`docker compose` refuses to start while `MCP_SHARED_SECRET` is unset. Everything else is set in `docker-compose.yml` itself: `MOLDINA_PATH` and
-the `MCP_*_URL` service addresses. Putting them in `.env` changes nothing.
+`docker compose` refuses to start while `MCP_SHARED_SECRET` is unset. Compose also passes on, when `.env` sets them, `DOCKING_ALLOWED_HOSTS` (the tool services and
+`ui`), `MCP_PATH_ROOTS` and `MCP_MAX_REQUEST_BODY_BYTES` (the tool services),
+`DOCKING_LIGAND_FOLDER_ROOTS` (`ui` and `script-runner`) and `DOCKING_IMAGE_TAG` (the image tag);
+[install.md](install.md) says what each means.
+The rest is set in `docker-compose.yml` itself: `MOLDINA_PATH` and the `MCP_*_URL` service
+addresses. Putting them in `.env` changes nothing.
 
 Moldina's CPU and memory limits are not environment variables: they are set
 under `services.moldina-runner.deploy.resources.limits` in
@@ -414,8 +418,9 @@ names them.
 
 ### GUI Tests
 
-`nicegui`, `pytest-asyncio`, `pandas` and `plotly` are only in the `ui`
-service's image (`Dockerfile.ui`, from `requirements/ui.txt`), not in
+`nicegui`, `pandas` and `plotly` are only in the `ui` service's image
+(`Dockerfile.ui`, from `requirements/ui.txt`; `pytest-asyncio` only in its
+`-test` image, from `requirements/test.txt`), not in
 `script-runner`'s or the host's. So the tests that need them (`tests/test_nicegui_*.py`,
 `tests/test_ui_comparison.py`, `tests/test_ui_results_rendering.py`)
 `pytest.importorskip` them and skip under the default suite. Run them for
@@ -529,7 +534,7 @@ docker inspect --format='{{json .State.Health}}' mcp-moldina-runner | python -m 
 
 ### Moldina Not Found
 
-**Problem:** "Moldina not found in container"
+**Problem:** "Moldina not found. Please install Moldina in WSL/Linux."
 
 **Solutions:**
 1. Check that the binary is in the image (Vina mode runs the same binary
@@ -576,8 +581,7 @@ docker compose --profile dev run --rm script-runner chmod -R 777 /workspace/orch
 ```
 - **Linux hosts, the GUI: `Permission denied` on a session, upload or
   settings file owned by root.** The `ui` container runs as the non-root
-  `appuser` (uid 1000) on the same `orchestrator_output/` and `cache/` as
-  the services. The directories the GUI creates there (job
+  `appuser` (uid 1000) on the same `orchestrator_output/` as the services. The directories the GUI creates there (job
   dirs, `checkpoints/`, `saved_results/`, `uploads/`) are writable by every
   uid (`ensure_shared_directory()`), so is each job's `job.log`, and the
   JSON files are replaced rather than rewritten, which needs only the
@@ -588,7 +592,7 @@ docker compose --profile dev run --rm script-runner chmod -R 777 /workspace/orch
   and deleting a job dir root created, need root's files handed to uid
   1000, once:
   ```bash
-  sudo chown -R 1000:1000 orchestrator_output cache
+  sudo chown -R 1000:1000 orchestrator_output
   ```
   On Docker Desktop (Windows/macOS) files created now on a bind mount
   show up as owned by the container's user. But files that already
@@ -706,7 +710,8 @@ with `docker compose up -d`.
 - **`local-llm`** — the Ollama container (`mcp-llm`, port 11434). Off by
   default so a default install doesn't download the ~4.8 GB image and a
   3–5 GB model; most users either use a cloud provider or no LLM at all. Models persist in the `ollama-data` volume.
-- **`dev`** — `script-runner`, for scripts and the test suite.
+- **`dev`** — `script-runner`, for scripts and the test suite, and
+  `chem-runner`, which measures redocking (read-only repository mount).
 
 ```bash
 # Start the local LLM and download a model (or download it in the GUI's Settings)
@@ -794,8 +799,10 @@ this computer" is ticked in the GUI's Settings, the key is written to
 `./ui_settings/.docking_platform_settings.json` (mode 0600: readable only by the
 GUI's user, uid 1000 in the container). Only the `ui` container mounts
 `ui_settings/`, and it mounts no other host folder but its code and
-`orchestrator_output/`, so neither the tool services nor the GUI can read
-`.env` or `cache/` through a mount. Anyone with that user's access, or
+`orchestrator_output/`, so the GUI cannot read `.env` or `cache/` through a
+mount; the tool services mount `cache/` and `orchestrator_output/` but not `.env`
+(the dev profile's `script-runner` and `chem-runner` mount the whole repository,
+`.env` included). Anyone with that user's access, or
 root, on the machine can read the file; leave the box unticked to keep the key
 in the GUI's memory only, or set `LLM_API_KEY` in `.env` instead. The key
 never goes to the browser: the Settings dialog shows only whether one is
@@ -808,11 +815,12 @@ host itself the file is as private as the repo folder's own permissions, like
 `.env` next to it.
 
 If you need multi-user or remote/server deployment, do **not** simply remove
-the `127.0.0.1` binding. That requires additional hardening that is not yet
-implemented — a shared API-key/auth layer in front of every service, hardening
-of user-supplied paths, and TLS via a reverse proxy.
+the `127.0.0.1` binding. The tool services already require the shared secret
+and a known `Host`, and keep each call's paths inside one work folder; what is
+not implemented is a login for the GUI and TLS via a reverse proxy (plan Future
+Work: "Multi-user authentication for the GUI").
 
-### Additional Hardening (once auth exists)
+### Additional Hardening for a Remote Deployment
 
 1. **Use secrets for sensitive data**:
    ```yaml

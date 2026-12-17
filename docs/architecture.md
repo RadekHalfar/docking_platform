@@ -19,7 +19,7 @@ flowchart LR
   orch -- MCP JSON-RPC --> lig[ligand-preparer :8002]
   orch -- MCP JSON-RPC --> prot[protein-preparer :8003]
   orch -- MCP JSON-RPC --> mold[moldina-runner :8004]
-  orch -- HTTP --> llm[(LLM provider<br/>Ollama / OpenAI / Anthropic / OpenAI-compatible)]
+  orch -- HTTP --> llm[(LLM provider<br/>Ollama / OpenAI / Anthropic / OpenAI-compatible / MetaCentrum)]
   rcsb -- HTTPS --> pdb[(RCSB PDB API)]
   mold -- subprocess --> bin[[Moldina binary]]
   lig -- subprocess --> obabel[[Open Babel, optional]]
@@ -72,7 +72,7 @@ flowchart TD
   prot[services.protein_preparer] --> common
   mold[services.moldina_runner] --> common
   scripts[benchmark_* / example_*] --> common
-  scripts --> llm
+  scripts --> orch
   tools --> common
 ```
 
@@ -84,7 +84,7 @@ Every `/mcp` request carries the shared secret (`MCP_SHARED_SECRET`) as a Bearer
 ## External dependencies by A4 category
 | Dependency | Used by | A4 category | Port today |
 |---|---|---|---|
-| LLM providers (Ollama, OpenAI, Anthropic, OpenAI-compatible) | `services/llm_orchestrator/llm_adapters.py` | True external | `BaseLLMClient` (`llm_base.py`), 5 adapters, one `LLM_PROVIDERS` entry each, built by `llm_factory.create_llm_client`; `docs/adr/0002-llm-port.md` |
+| LLM providers (Ollama, OpenAI, Anthropic, OpenAI-compatible, MetaCentrum) | `services/llm_orchestrator/llm_adapters.py` | True external | `BaseLLMClient` (`llm_base.py`), 5 adapters, one `LLM_PROVIDERS` entry each, built by `llm_factory.create_llm_client`; `docs/adr/0002-llm-port.md` |
 | Ollama's model store | `ui/ollama_models.py` | True external | `ModelServer` (`llm_base.py`), 1 adapter, built by `llm_factory.create_model_server` |
 | RCSB PDB API | `services/rcsb_downloader/__init__.py` | True external | none: `requests` called directly; tests mock `requests` |
 | Tool services (MCP over HTTP) | orchestrator, CLI, GUI | Remote but owned | `ToolServices` (`common/tool_port.py`), 1 adapter `HttpToolServices` (`common/mcp_client.py`), injected into `WorkflowOrchestrator` |

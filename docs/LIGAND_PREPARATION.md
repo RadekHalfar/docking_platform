@@ -320,32 +320,30 @@ TORSDOF 8
 
 ## Common Issues and Solutions
 
-### Issue 1: "Failed to embed molecule"
-**Cause:** Molecule structure invalid or too strained
-**Solution:**
-- Check input structure validity
-- Try simpler embedding method
-- Add constraints for known geometry
+Each failed ligand is an entry `{"ligand", "error", "tool"}` in the tool's `errors`; `error` holds the message below and `tool` names what refused it (`rdkit`, `meeko`, `openbabel`).
 
-### Issue 2: "No rotatable bonds detected"
-**Cause:** Rigid molecule or wrong detection
+### Issue 1: "RDKit could not generate 3D coordinates for the ligand"
+**Cause:** Neither ETKDG nor the fallback embedding placed the atoms (a strained or
+very large structure).
 **Solution:**
-- Verify molecule is not completely rigid (e.g., benzene)
-- Check bond orders are correct
-- Use visual inspection (PyMOL, Chimera)
+- Check the input structure in a viewer (PyMOL, Chimera)
+- Give a file with 3D coordinates instead of an ID or SMILES
 
-### Issue 3: "Gasteiger charges failed"
-**Cause:** Unusual atoms or structure
+### Issue 2: "RDKit cannot sanitize the ligand: …" or "Failed to read molecule from …"
+**Cause:** Wrong bond orders or valences, or a file RDKit cannot parse.
 **Solution:**
-- Pre-sanitize molecule
-- Use alternative charge methods (AM1-BCC, MMFF94)
-- Manual charge assignment
+- Check bond orders and formal charges in the input file
+- Re-export the file from the tool that made it
 
-### Issue 4: "PDBQT missing hydrogen atoms"
-**Cause:** Hydrogens removed during processing
+### Issue 3: "the ligand is N fragments. Must have 1: …"
+**Cause:** A salt or counter-ion pair in one record.
+**Solution:** Split it, or give the parent molecule only.
+
+### Issue 4: "Meeko refused the ligand: …" or "Meeko could not write a PDBQT: …"
+**Cause:** Meeko cannot type an atom or build the torsion tree.
 **Solution:**
-- Use `removeHs=False` when reading
-- Add hydrogens with `addCoords=True`
+- Check for unusual elements or charges
+- The message after the colon is Meeko's own reason
 - Verify hydrogen count before PDBQT conversion
 
 ## Validation Checklist

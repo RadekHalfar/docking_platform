@@ -62,15 +62,15 @@ docker compose up -d
 # 4. Check services are healthy
 docker compose ps
 
-# 4. Open the GUI and dock from its forms -- no LLM needed:
+# 5. Open the GUI and dock from its forms -- no LLM needed:
 #    http://localhost:3000
 #    The results tab shows the poses in an in-browser 3Dmol.js viewer, with
 #    PDBQT/PDB/SDF/MOL2 downloads.
 
-# 5. Optional: an LLM for chat and the natural-language CLI
+# 6. Optional: an LLM for chat and the natural-language CLI
 #    (see "Choose an LLM" below)
 
-# 6. Optional: run the host test tier in Docker (no socket, no docker, no repo writes)
+# 7. Optional: run the host test tier in Docker (no socket, no docker, no repo writes)
 docker compose --profile dev run --rm --no-deps script-runner python -m pytest -p no:cacheprovider
 # GUI (NiceGUI) tests need the ui image instead (full file list: docs/DOCKER_DEPLOYMENT.md#gui-tests):
 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
@@ -144,7 +144,7 @@ docker compose --profile dev run --rm script-runner python nlp_orchestrator.py "
 # Verbosity options (default is 'low' for clean output):
 # --verbose low        # Minimal output (default)
 # --verbose normal     # Show service logs
-# --verbose mcp_demo   # Full MCP JSON-RPC demonstration
+# --verbose mcp_demo   # Every Tool call and its full result
 
 # Results automatically saved to ./orchestrator_output/<job_id>/
 
@@ -289,12 +289,15 @@ python example_complete_workflow.py
 # Or use python3 if needed:
 # python3 example_complete_workflow.py
 
-# Output:
-# ✅ Downloaded protein: 6LU7.pdb
-# ✅ Prepared protein: 6LU7.pdbqt  
-# ✅ Prepared ligands: ATP.pdbqt, HEM.pdbqt
-# ✅ Docking completed: Best affinity -2.4 kcal/mol
-# ✅ Converted 2 ligand(s): ATP_poses.sdf, HEM_poses.sdf
+# Output (abridged; each step prints its details and the paths it wrote):
+# ✅ Downloaded protein: .../6LU7.pdb
+# ✅ Downloaded 2 ligands:
+# ✅ Prepared protein: .../6LU7.pdbqt
+# ✅ Prepared 2 ligands:
+# ✅ Docking completed!
+# ✅ Converted 2 ligand(s):
+# DOCKING RESULTS (sorted by best affinity)
+# ✅ Workflow completed successfully!
 ```
 
 **Results in `./demo_output/example_complete_workflow/`** (the example's work folder):
@@ -383,14 +386,17 @@ docking_platform/
 │   ├── settings_dialog.py      # Settings dialog: LLM provider, endpoint, model (Ollama list), API key
 │   ├── mol_viewer.py           # 3Dmol.js viewer element (camera kept; box/poses redrawn in place)
 │   ├── mol_viewer.js           # Its Vue component (3Dmol.js scene, box overlay, poses)
+│   ├── widgets.py              # Small shared NiceGUI widgets
 │   └── pytest.ini              # GUI test tier config (NiceGUI User fixture)
 │
-├── installer/                   # Standalone PyInstaller installer
+├── installer/                   # Standalone PyInstaller installer (a package)
 │   ├── install.py              # Installer entry point (Docker check/install, build, launch)
 │   └── build.sh                # Freezes install.py into a single-file executable
 │
 ├── tests/                       # Unit and integration tests
 │   ├── conftest.py, suite_plugin.py  # Opt-in tiers, the default-tier guards, the throwaway_stack fixture
+│   ├── harness/                # The only helpers spec tests use to build their world (no assert/if/patching)
+│   ├── golden/<id>/            # Reference outputs a stage's tests compare against
 │   ├── acceptance/<id>/        # A stage's acceptance checks (written by the acceptance-author only)
 │   ├── characterization/<id>/  # Characterisation tests pinned before a structural change
 │   ├── contract/<id>/          # Port contract suites
@@ -408,10 +414,15 @@ docking_platform/
 │   ├── ligand_preparer.Dockerfile
 │   ├── protein_preparer.Dockerfile
 │   ├── moldina_runner.Dockerfile
+│   ├── test.Dockerfile         # Each image's -test variant (the image plus pytest)
 │   └── compose.harness.yml     # Override for a throwaway test stack (tools/stack_harness.py)
 │
-├── requirements/                # Hashed per-image locks: base, ligand-preparer, protein-preparer, ui, dev (.in -> .txt)
+├── requirements/                # Hashed locks (.in -> .txt): base, ligand-preparer, protein-preparer, ui, dev, test,
+│                                # installer; chemistry.in is shared by the two preparers' .in files
 ├── contracts/                   # Machine-readable interchange contracts: schemas and examples
+├── evals/<id>/                  # LLM eval sets: cases and a score threshold (-m integration)
+├── .github/workflows/           # CI: tests, lint, types, architecture, installer builds
+├── .playbook/                   # Engineering-playbook config and gates (spec gate, hooks)
 ├── tools/                       # Development tooling
 │   ├── stack_harness.py        # Throwaway compose stack for tests (never the owner's stack)
 │   ├── ratchet.py              # ruff baseline / import-linter exceptions may only shrink
@@ -421,6 +432,7 @@ docking_platform/
 │   ├── mutate.sh               # mutmut on given files, in a container
 │   ├── redocking.py            # Redocking validation: crystal-ligand extraction, in-place RMSD, gates
 │   ├── redocking_run.py        # The validation tier's measuring step (inside its container)
+│   ├── image_inputs.py         # Which repo files each image is built from
 │   └── build_status_page.py    # Builds the plain-language status page in docs/status/
 │
 ├── docs/                        # Documentation
@@ -458,9 +470,15 @@ docking_platform/
 ├── docker_build.ps1/.sh         # Docker build scripts
 ├── docking-platform-installer.spec  # PyInstaller-generated (not committed, see installer/build.sh)
 │
-├── requirements.txt             # Host development entry point (base + dev locks)
+├── requirements.txt             # Host development entry point (base + dev + test locks)
 ├── pytest.ini                   # Pytest configuration (markers, opt-in tiers)
 ├── ruff.toml, pyproject.toml    # ruff (with its baseline), mypy and mutmut configuration
+├── .importlinter                # Architecture contracts (lint-imports)
+├── .pre-commit-config.yaml      # ruff, mypy, gitleaks, import-linter on every commit
+├── .coveragerc, .dockerignore, .gitattributes
+├── conftest.py                  # Playbook spec gate: skips spec tests of stages not yet started
+├── VERSION                      # Platform version
+├── CLAUDE.md, CODING_STANDARDS.md, GLOSSARY.md  # Agent instructions, review standards, vocabulary
 ├── .env.example                 # Environment variable reference
 ├── .gitignore                   # Git ignore rules
 ├── README.md                    # This file
@@ -511,8 +529,8 @@ image). A plain `python3 -m pytest` runs none of them.
 ## Important Notes
 
 ### Security: Single-Machine Use Only
-- No service in this platform has authentication — every port is only safe to run on a **trusted single machine**
-- `docker-compose.yml` binds all service ports to `127.0.0.1` for this reason; do not change this to expose ports on the network without adding auth first
+- The four tool services answer only a request carrying the shared secret (`Authorization: Bearer <MCP_SHARED_SECRET>`) and a known `Host`; the GUI and the optional Ollama have no login, so the platform is for a **trusted single machine**
+- `docker-compose.yml` binds every port to `127.0.0.1` for this reason; do not expose them on the network without a GUI login and TLS in front
 - See [docs/DOCKER_DEPLOYMENT.md](docs/DOCKER_DEPLOYMENT.md#production-deployment) for details and what's required before any shared/remote deployment
 
 ### Python Version

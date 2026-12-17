@@ -67,7 +67,9 @@ This system lets you control the full molecular docking pipeline with plain-lang
   2. Required parameters per step
   3. Default workflow parameters
   4. Parameter invalidation map for partial reruns
-  5. MCP service endpoint defaults and env-var overrides
+
+  The MCP service endpoints are not in it: their defaults and the `MCP_*_URL` overrides live in
+  [common/config.py](../common/config.py).
 
   `WorkflowParser`, `rerun_planner`, and `WorkflowOrchestrator` consume this metadata directly.
 
@@ -1117,13 +1119,17 @@ docker compose restart
 You can use the orchestrator programmatically:
 
 ```python
+from common.config import load_tool_service_settings
+from common.mcp_client import HttpToolServices
 from services.llm_orchestrator import (
     WorkflowOrchestrator, OllamaAdapter, WorkflowParser, parse_workflow_with_llm,
 )
 
-# Initialize components
+# Initialize components (the tool services at MCP_*_URL, with MCP_SHARED_SECRET)
+settings = load_tool_service_settings()
 llm_client = OllamaAdapter(endpoint="http://localhost:11434", model="gemma3:4b")
-orchestrator = WorkflowOrchestrator(output_base="./my_output")
+orchestrator = WorkflowOrchestrator(
+    output_base="./my_output", tools=HttpToolServices(settings.urls, settings.secret))
 parser = WorkflowParser()
 
 # Parse user input

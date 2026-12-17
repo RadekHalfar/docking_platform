@@ -74,8 +74,9 @@ Mac, and Linux, and uploads each as a workflow artifact). `installer/build.sh`
 leaves the binary at `installer/dist/docking-platform-installer[.exe]`. Copy
 it into the repo root (or always pass `--compose-file`) before running it —
 double-clicking it from an arbitrary folder with no `docker-compose.yml`
-nearby will fail with a clear "not found, run this from inside a clone"
-message rather than doing anything unexpected.
+nearby stops with "docker-compose.yml not found. Run this from inside a clone
+of the docking-platform repo, or pass --compose-file path/to/docker-compose.yml."
+rather than doing anything unexpected.
 
 **Troubleshooting:**
 - *"docker-compose.yml not found"*: you're not running the installer from
@@ -292,7 +293,7 @@ curl -X POST http://localhost:8001/mcp \
 
 ## Troubleshooting
 
-### Issue: "RDKit not found" or "Meeko not found"
+### Issue: "RDKit is required but not installed", or `ModuleNotFoundError: No module named 'rdkit'` (or `'meeko'`)
 **Solution:** Install the service's pinned chemistry stack:
 ```bash
 pip install --require-hashes -r requirements/ligand-preparer.txt
@@ -321,11 +322,11 @@ Then restart with `docker compose up -d` (or `docker compose down && docker comp
 ### Issue: "pytest: command not found"
 **Solution:** Install pytest:
 ```bash
-pip install pytest pytest-cov pytest-mock
+pip install --require-hashes -r requirements.txt
 ```
 
-### Issue: Tests fail with "RDKit not installed"
-**Solution:** This is expected if RDKit is not installed. Tests that require RDKit are automatically skipped. The chemistry tests run in the service images (CLAUDE.md, "Chemistry tier"), or install `requirements/ligand-preparer.txt`.
+### Issue: RDKit or Meeko tests are skipped on the host
+**Solution:** This is expected when RDKit is not installed: tests that need it skip themselves. The chemistry tests run in the service images (CLAUDE.md, "Chemistry tier"), or install `requirements/ligand-preparer.txt`.
 
 ## Environment Configuration
 
@@ -339,10 +340,12 @@ cp .env.example .env
 nano .env  # or your preferred editor
 ```
 
-Docker Compose reads `.env` and passes on only three kinds of setting: the
-shared secret `MCP_SHARED_SECRET` (required, at least 32 characters; the installer
-writes a generated one), the host-side service ports and the `LLM_*` variables
-(to the `ui` and `script-runner` containers):
+Docker Compose reads `.env` and passes on the shared secret `MCP_SHARED_SECRET`
+(required, at least 32 characters; the installer writes a generated one), the
+host-side service ports and the `LLM_*` variables (to the `ui` and
+`script-runner` containers), and, when set, `DOCKING_ALLOWED_HOSTS`,
+`MCP_PATH_ROOTS`, `MCP_MAX_REQUEST_BODY_BYTES`, `DOCKING_LIGAND_FOLDER_ROOTS` and
+`DOCKING_IMAGE_TAG` ([install.md](install.md) says what each means):
 ```bash
 # Required; generate one with: python3 -c "import secrets; print(secrets.token_hex(32))"
 MCP_SHARED_SECRET=
@@ -368,22 +371,18 @@ this way; `.env.example` describes each one.
 
 ### Install Development Dependencies
 ```bash
-pip install black flake8 mypy
+pip install --require-hashes -r requirements.txt   # shared core, dev tooling, test runner
+pre-commit install
 ```
 
-### Code Formatting
+### Linting and Formatting
 ```bash
-black services/ common/ tests/
-```
-
-### Linting
-```bash
-flake8 services/ common/ tests/ --max-line-length=120
+pre-commit run --all-files   # ruff (rules in ruff.toml), mypy, gitleaks, import-linter
 ```
 
 ### Type Checking
 ```bash
-mypy services/ common/
+mypy   # the files listed under [tool.mypy] in pyproject.toml
 ```
 
 ## Next Steps

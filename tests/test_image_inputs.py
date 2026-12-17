@@ -141,3 +141,12 @@ def test_the_cli_reads_this_repository_by_default(capsys):
 def test_the_cli_refuses_an_unknown_image(repo, capsys):
     assert ii.main(["mcp-nope", "--root", str(repo)]) == 2
     assert "mcp-nope" in capsys.readouterr().err
+
+
+def test_the_cli_help_opens_with_the_modules_first_line(capsys):
+    with pytest.raises(SystemExit) as stopped:
+        ii.main(["--help"])
+    assert stopped.value.code == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert (" Which repository paths make up an image: its Dockerfile chain, the lock files it installs "
+            "positional arguments:") in out

@@ -5,6 +5,7 @@ network or a real system installer — that's out of scope for a unit test.
 install_docker's own download/verify/execute branching is tested with
 urlretrieve and subprocess.run mocked out (see TestInstallDockerRefusesGarbageDownload).
 """
+import hashlib
 import os
 import stat
 import subprocess
@@ -341,7 +342,8 @@ class TestDownloadAndVerify:
         )
 
         out = capsys.readouterr().out
-        assert "sha256=" in out
+        content = b"#!/bin/sh\necho installing docker\n" * 50
+        assert f"sha256={hashlib.sha256(content).hexdigest()})" in out
         assert "https://get.docker.com" in out
 
 

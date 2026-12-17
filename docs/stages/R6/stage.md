@@ -1,6 +1,7 @@
 # Stage R6 - Review: Stages 15-17 (Tier 2)
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-17)
+Accepted 2026-12-17 (`/accept-stage R6 accepted`, which accepts the batch 15 16 17 too)
 
 Tier: 2 - Covers: Stages 15, 16, 17 - Target range: R5's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.

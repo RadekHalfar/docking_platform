@@ -1,6 +1,7 @@
 # Stage 16 — F1: credential and auth exposure
 
-Status: CLOSED
+Status: DONE (2026-12-17)
+Accepted 2026-12-17 (with review R6)
 Batch: 15 16 17 → review R6
 Design approved 2026-12-16 (`/approve-stage 15 16 17`; the planning decisions in "Open defects and triggers" as proposed)
 

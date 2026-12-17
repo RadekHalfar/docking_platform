@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: accept review R6 (batch 15 16 17). Read [docs/reviews/R6-2026-12-17.md](reviews/R6-2026-12-17.md) and the stages' run sheets in their close reports (the rows left for the owner are listed below), then `/accept-stage R6 accepted`, which accepts the batch 15 16 17, or `/accept-stage R6 findings: …`. Owner decisions in the report: R6-18 (contract versioning: an ADR for "a tightening no documented client can notice is minor", recommended), R6-10 + R6-32 (amend Stage 17's cap checks later, recommended), R6-16 (the CLI's 1–4-character ids: widen in a planned stage, recommended). Then the next batch, designed and with spec tests committed: `/approve-stage 18 19 19b` once R6 is accepted. Its open questions are listed in each stage file under "Forks", and two frozen checks conflict with Stage 18: Stage 2's and Stage 3's "adds no dependency" image checks fail when pytest leaves the runtime images (`/amend-acceptance 2 3` before the approval, recommended). Owner items carried: run `python3 installer/install.py` once so the settings file moves to `ui_settings/` (`.scratch/stage16-findings/issues/02`); `.env` needs `MCP_SHARED_SECRET` (≥32 chars) before the next `docker compose up`; the local `latest` images predate Stage 12b (`.scratch/stage16-planning/issues/03`); Stage 15's GUI live-stack row and the 8-file Batch Processing run in the GUI. Open issues: `.scratch/r6-findings/issues/` (eight, low), `.scratch/stage17-findings/issues/` (two, low), and the earlier ones listed in each review report.
+**Next step:** owner: `/amend-acceptance 2 3` (Stage 2's and Stage 3's "adds no dependency" image checks fail once Stage 18 removes pytest from the runtime images; recommended: allow removals), then `/approve-stage 18 19 19b` (batch → review R7; designs and spec tests committed, the forks in each stage file with a recommendation). R6 accepted 2026-12-17 with the batch 15 16 17; the ADR for R6-18 (contract tightening as a minor version) is still to write. Owner items carried: run `python3 installer/install.py` once so the settings file moves to `ui_settings/` (`.scratch/stage16-findings/issues/02`); `.env` needs `MCP_SHARED_SECRET` (≥32 chars) before the next `docker compose up`; the local `latest` images predate Stage 12b (`.scratch/stage16-planning/issues/03`); Stage 15's GUI live-stack row and the 8-file Batch Processing run in the GUI. Open issues: `.scratch/r6-findings/issues/` (eight, low), `.scratch/stage17-findings/issues/` (two, low), and the earlier ones listed in each review report.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -309,10 +309,10 @@ adds mutation testing on each stage's changed files.
 | 14 | C4 — interchange contracts: six tools, the envelope, the job folder, the saved bundle (structural) | DONE (2026-12-15, with review R5; acceptance amended and re-approved 2026-12-15) | [stage](stages/14/stage.md) |
 | X1 | Cross-module compatibility review: both sides against the contracts | DONE (2026-12-15, carried by R5; `docs/reviews/compat-orchestrator-services-2026-12-15.md`) | [stage](stages/X1/stage.md) |
 | R5 | Review: Stages 12–14 (Tier 2), with X1's compatibility checks | DONE (2026-12-15) | [stage](stages/R5/stage.md) |
-| 15 | D2 — step-table Workflow runner; mypy becomes blocking (structural) | CLOSED (2026-12-16) | [stage](stages/15/stage.md) |
-| 16 | F1 — credential exposure, Host checks and mounts (defect) | CLOSED (2026-12-16) | [stage](stages/16/stage.md) |
-| 17 | F2 — path confinement and input bounds (defect) | CLOSED (2026-12-17) | [stage](stages/17/stage.md) |
-| R6 | Review: Stages 15–17 (Tier 2) | AWAITING ACCEPTANCE | [stage](stages/R6/stage.md) |
+| 15 | D2 — step-table Workflow runner; mypy becomes blocking (structural) | DONE (2026-12-17) | [stage](stages/15/stage.md) |
+| 16 | F1 — credential exposure, Host checks and mounts (defect) | DONE (2026-12-17) | [stage](stages/16/stage.md) |
+| 17 | F2 — path confinement and input bounds (defect) | DONE (2026-12-17) | [stage](stages/17/stage.md) |
+| R6 | Review: Stages 15–17 (Tier 2) | DONE (2026-12-17) | [stage](stages/R6/stage.md) |
 | 18 | F3 — supply chain and image slimming (defect) | AWAITING APPROVAL | [stage](stages/18/stage.md) |
 | 19 | D — installer, build and example scripts (defect) | AWAITING APPROVAL | [stage](stages/19/stage.md) |
 | 19b | D — docs pass: every docs-auditor item, no open item left in a code comment (defect) | AWAITING APPROVAL | [stage](stages/19b/stage.md) |

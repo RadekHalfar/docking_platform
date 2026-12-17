@@ -394,6 +394,78 @@ class TestInstallSteps:
     def test_the_error_reads_as_step_and_reason(self):
         assert str(install.InstallStepError("a step", "a reason")) == "a step: a reason"
 
+    def test_a_download_folder_that_cannot_be_made_is_a_step_failure(self, monkeypatch):
+        def no_folder(prefix):
+            raise PermissionError(13, "Permission denied")
+        monkeypatch.setattr(install.tempfile, "mkdtemp", no_folder)
+
+        with pytest.raises(install.InstallStepError) as caught:
+            install.install_docker("linux")
+
+        assert caught.value.step == "make a private download folder"
+        assert caught.value.reason == "could not create a temporary folder: Permission denied"
+
+    def test_a_cleanup_that_fails_keeps_the_steps_own_error(self, tmp_path, monkeypatch):
+        """Deleting the download is best effort: a locked file must not replace the real failure."""
+        folder = tmp_path / "dl"
+        folder.mkdir()
+        monkeypatch.setattr(install.tempfile, "mkdtemp", lambda prefix: str(folder))
+
+        def fetch(url, dest, **checks):
+            dest.write_bytes(b"#!/bin/sh\n")
+        monkeypatch.setattr(install, "_fetch", fetch)
+        monkeypatch.setattr(install, "_run_step", _raise_step("run the Docker install script", "sh exited with status 1"))
+        monkeypatch.setattr(install.Path, "unlink", _raise_locked)
+
+        with pytest.raises(install.InstallStepError) as caught:
+            install.install_docker("linux")
+
+        assert caught.value.step == "run the Docker install script"
+
+    def test_a_cleanup_that_fails_after_success_raises_nothing(self, tmp_path, monkeypatch):
+        folder = tmp_path / "dl"
+        folder.mkdir()
+        monkeypatch.setattr(install.tempfile, "mkdtemp", lambda prefix: str(folder))
+        monkeypatch.setattr(install, "_fetch", lambda url, dest, **checks: dest.write_bytes(b"#!/bin/sh\n"))
+        monkeypatch.setattr(install, "_run_step", lambda step, argv: None)
+        monkeypatch.setattr(install.Path, "unlink", _raise_locked)
+
+        install.install_docker("linux")
+
+    def test_a_detach_that_cannot_start_keeps_the_copy_steps_error(self, tmp_path, monkeypatch):
+        folder = tmp_path / "dl"
+        folder.mkdir()
+        monkeypatch.setattr(install.tempfile, "mkdtemp", lambda prefix: str(folder))
+        monkeypatch.setattr(install.platform, "machine", lambda: "arm64")
+        monkeypatch.setattr(install, "_fetch", lambda url, dest, **checks: dest.write_bytes(b"x"))
+        calls = []
+
+        def run_step(step, argv):
+            calls.append(step)
+            if step == "copy Docker.app to /Applications":
+                raise install.InstallStepError(step, "cp exited with status 1")
+        monkeypatch.setattr(install, "_run_step", run_step)
+
+        def no_hdiutil(argv, check):
+            raise FileNotFoundError(2, "No such file or directory")
+        monkeypatch.setattr(install.subprocess, "run", no_hdiutil)
+
+        with pytest.raises(install.InstallStepError) as caught:
+            install.install_docker("mac")
+
+        assert caught.value.step == "copy Docker.app to /Applications"
+        assert calls == ["open the Docker Desktop disk image", "copy Docker.app to /Applications"]
+
+
+def _raise_step(step, reason):
+    def run_step(step_name, argv):
+        raise install.InstallStepError(step, reason)
+    return run_step
+
+
+def _raise_locked(self, missing_ok=False):
+    raise PermissionError(13, "The process cannot access the file")
+
 
 def test_the_env_file_the_installer_writes_is_readable_by_its_owner_only(tmp_path):
     """The secret and the LLM key live in .env, so on a shared host no other local user may

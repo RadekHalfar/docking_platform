@@ -210,7 +210,11 @@ def install_docker(os_name: str) -> None:
     folder stays. Any failure raises `InstallStepError` naming the step.
     """
     url = docker_download_url(os_name, platform.machine())
-    folder = Path(tempfile.mkdtemp(prefix="docking-docker-"))
+    try:
+        folder = Path(tempfile.mkdtemp(prefix="docking-docker-"))
+    except OSError as exc:
+        raise InstallStepError("make a private download folder",
+                               f"could not create a temporary folder: {exc.strerror or exc}") from exc
     try:
         if os_name == "windows":
             installer_path = folder / "DockerDesktopInstaller.exe"
@@ -227,14 +231,24 @@ def install_docker(os_name: str) -> None:
                 _run_step("copy Docker.app to /Applications",
                           ["cp", "-R", f"{mount_point}/Docker.app", "/Applications/"])
             finally:
-                subprocess.run(["hdiutil", "detach", mount_point], check=False)
+                # Best effort: a volume left mounted is harmless, and the copy step's own result
+                # is what the user needs to see.
+                try:
+                    subprocess.run(["hdiutil", "detach", mount_point], check=False)
+                except OSError:
+                    pass
         else:
             script_path = folder / "get-docker.sh"
             _fetch(url, script_path, min_size=1024, expect_shebang=True)
             _run_step("run the Docker install script", ["sh", str(script_path)])
     finally:
+        # Best effort: a download left in the private folder harms nothing, and a failed delete
+        # (a file still locked on Windows) must not replace the step's own result.
         for download in folder.iterdir():
-            download.unlink(missing_ok=True)
+            try:
+                download.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def start_docker_daemon(os_name: str) -> None:

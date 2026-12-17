@@ -233,8 +233,29 @@ Drift since the design commit: none in the build inputs. The Stage 2/3 amendment
   (no `set -e` exit at the bare call): Stage 19's EC8 drift check should note it.
   `tools/mutate.sh` passes the paths as container argv (R1-31). Host acceptance tiers: 4573
   passed (Stage 6's lock flake passed alone).
-- Current slice: 6 (slim layers). Next action: probe `ldd` of the preparers' native wheels on a
-  curl-only base.
+- Slice 6: base apt keeps `curl` only; moldina-runner's apt layer gone (its build now fails when
+  `ldd` finds a missing library). Probe (`ldd` over site-packages on the curl-only base): new
+  misses were exactly libX11, libXext, libXrender, libexpat; the wheel-bundled `lib*-<hash>.so`
+  misses are the same at `:s17` (resolved through the parent's RPATH at load). Both preparers
+  install `libx11-6 libxext6 libxrender1 libexpat1` and import their native extensions at build.
+  First docker run at `s18`: two fixes. (a) The test lock pinned `colorama` only on win32 and
+  A23 reads every pin without markers: decided to pin it on every platform (pure Python, tiny).
+  (b) `tools/mutate.sh` failed one host test (`test_ratchet` calls `git`, which left the base):
+  the overlay installs `git` (test images only; EC4 bars it from runtime images).
+  At `s18`: Stage 18 docker tier 45 passed; chemistry 233, receptor 108, GUI 289, real dock 2
+  passed in the `-test` images.
+- Sizes (bytes, `:s17` → `:s18`): base 1 484 482 091 → 154 616 379; rcsb-downloader
+  1 484 511 269 → 154 644 994; ligand-preparer 1 946 218 421 → 621 041 242; protein-preparer
+  1 948 208 756 → 574 753 602; moldina-runner 1 503 520 030 → 158 402 104; docking-ui
+  1 759 058 933 → 438 680 962 (before the git/colorama fix; runtime images unchanged by it).
+- Stages 1-3 docker tier at `s18` (with `mcp-docking-base-test:stage1` built from the overlay on
+  the existing `:stage1` base; no existing image rebuilt): 31 passed, 8 failed. Stage 3's
+  own-layer growth for rcsb-downloader (+9 053 B: service code grown since Stage 2) and ui (its
+  layer now installs pygments/packaging, which it inherited from the base before) is R1-35, left
+  by design. Stage 1's `test_pip_freeze_is_a_subset_of_base_plus_the_image_lock` (6 cases) reads
+  the fixed `:stage1` images against today's locks: a frozen-check conflict acceptance.md did not
+  list; filed `.scratch/stage18-findings/issues/01`, needs `/amend-acceptance 1` (owner, at the stop).
+- Current slice: 7 (verify). Next action: real-data run in a clean worktree, close report.
 
 ## Close report
 

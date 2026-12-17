@@ -7,9 +7,20 @@
 ARG BASE_TAG=latest
 FROM mcp-docking-base:${BASE_TAG}
 
+# The system libraries this image's wheels link and do not bundle (RDKit's drawing code and
+# Open Babel: X11, Xext, Xrender; expat). `ldd` over site-packages lists them.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libx11-6 \
+    libxext6 \
+    libxrender1 \
+    libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
+
 # This image's extras on top of the base, from its hashed lock.
 COPY requirements/ligand-preparer.txt /app/requirements/ligand-preparer.txt
 RUN pip install --require-hashes -r /app/requirements/ligand-preparer.txt
+# Fail the build when a native extension cannot load.
+RUN python -c "from rdkit.Chem import AllChem, Draw; import meeko, gemmi, dimorphite_dl; from openbabel import openbabel"
 
 LABEL service="ligand_preparer"
 LABEL port="8002"

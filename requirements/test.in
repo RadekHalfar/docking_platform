@@ -10,3 +10,5 @@ pytest==9.2.0
 pytest-mock==3.17.0
 pytest-cov==7.1.0
 pytest-asyncio==1.4.0     # the GUI test tier (NiceGUI's User fixture is async)
+colorama==0.4.6           # pytest's Windows-only dependency, pinned for every platform so
+                          # each test image has every pin of this lock

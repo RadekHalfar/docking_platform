@@ -8,7 +8,7 @@
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 LABEL maintainer="MCP Docking System"
-LABEL description="Base image with Python and scientific computing libraries"
+LABEL description="Base image with Python and the shared core"
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1 \
@@ -17,24 +17,11 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     DEBIAN_FRONTEND=noninteractive
 
-# Install system dependencies required by scientific libraries
+# What every image runs and nothing it does not: curl for the healthchecks. No compiler, no
+# build tool: every Python package installs from a wheel, and an image that needs a system
+# library at run time (the preparers' X libraries) installs it in its own Dockerfile.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    # Build tools
-    gcc \
-    g++ \
-    make \
-    cmake \
-    # Required for RDKit and chemistry libraries
-    libboost-all-dev \
-    libcairo2-dev \
-    libeigen3-dev \
-    # Required for OpenBabel
-    libxml2-dev \
-    zlib1g-dev \
-    # Utilities
     curl \
-    wget \
-    git \
     && rm -rf /var/lib/apt/lists/*
 
 # Create application directory

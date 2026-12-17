@@ -30,7 +30,8 @@ Authorization: Bearer <MCP_SHARED_SECRET>
 | `tool_call` | caller → service, `POST /mcp` | `{"jsonrpc": "2.0", "id": <id>, "method": "tool_call", "params": {"name": <tool>, "arguments": {...}}}` | `result`: the Tool's result object, as its service's contract defines it | see Errors |
 | `/health` | caller → service, `GET /health` | none; open: it needs no secret and runs nothing | `{"status": "ok", "service": <name>}` | none |
 
-A request is checked in this order and answered with the first rule it breaks: the Host rule
+After the body-size limit (a larger body is answered 413 unread), a request is checked in this
+order and answered with the first rule it breaks: the Host rule
 (below; it applies to `/health` too); the secret; the
 body is JSON; the body is an object; `jsonrpc` is `"2.0"` and `method` a string; the method is
 `tools/list` or `tool_call`; `params`, and a `tool_call`'s `arguments`, are objects; a
@@ -52,7 +53,7 @@ there and every argument name is one the Tool declares.
   refusal is -32602, checked after the argument names and before the Tool runs.
 - Time, ids and units: `id` is the caller's (string or number) and comes back unchanged; it is
   null when the server answers before reading it (`-32004`, `-32700`, `-32603`, and `-32600` for
-  a body that is not an object).
+  the Host rule or a body that is not an object).
 
 ## Errors
 | Code | Message | HTTP status | When |

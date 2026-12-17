@@ -365,7 +365,7 @@ Copy the key when it is shown — most providers show it only once. Then:
 6. Click **Apply settings**.
 
 **About keeping the key safe:** a remembered key is stored **in plain text**
-in the project folder, in `cache\.docking_platform_settings.json`. Only tick
+in the project folder, in `ui_settings\.docking_platform_settings.json`. Only tick
 "Remember" on a computer that only you use. Never share that file or post
 your key anywhere. If a key leaks, delete it on the provider's website and
 create a new one.
@@ -414,7 +414,8 @@ Everything stays in the project folder:
 |---|---|
 | `orchestrator_output\job_…\` | one folder per docking run: inputs, prepared structures, docked poses (`docking_results\`), the log, saved result bundles (`saved_results\`) |
 | `orchestrator_output\uploads\` | files you uploaded in the web interface |
-| `cache\` | downloaded PDB/ligand files and your Settings |
+| `cache\` | downloaded PDB/ligand files |
+| `ui_settings\` | your Settings (and a remembered API key) |
 
 To free space, delete old runs from the **Sessions** tab, or delete their
 `job_…` folders.
@@ -423,8 +424,8 @@ To free space, delete old runs from the **Sessions** tab, or delete their
 
 1. Stop the platform (`docker compose down`).
 2. Download the new ZIP and unzip it to a **new** folder.
-3. Move the `orchestrator_output` and `cache` folders from the old folder
-   into the new one (to keep your runs and settings).
+3. Move the `orchestrator_output`, `cache` and `ui_settings` folders from the
+   old folder into the new one (to keep your runs, downloads and settings).
 4. In a terminal in the new folder, repeat **Step 4** (build) and **Step 5**
    (start).
 

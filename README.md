@@ -72,8 +72,10 @@ docker compose ps
 
 # 6. Optional: run the host test tier in Docker (no socket, no docker, no repo writes)
 docker compose --profile dev run --rm --no-deps script-runner python -m pytest -p no:cacheprovider
-# GUI (NiceGUI) tests need the ui image instead (see docs/DOCKER_DEPLOYMENT.md#gui-tests):
-docker compose run --rm --no-deps ui python -m pytest -c ui_nice/pytest.ini tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
+# GUI (NiceGUI) tests need the ui image instead (full file list: docs/DOCKER_DEPLOYMENT.md#gui-tests):
+docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
+  mcp-docking-ui:latest python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider \
+  tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
 ```
 
 **See [docs/DOCKER_DEPLOYMENT.md](docs/DOCKER_DEPLOYMENT.md) for the detailed guide.**
@@ -292,7 +294,7 @@ python example_complete_workflow.py
 # ✅ Converted 2 ligand(s): ATP_poses.sdf, HEM_poses.sdf
 ```
 
-**Results in `./demo_output/`:**
+**Results in `./demo_output/example_complete_workflow/`** (the example's work folder):
 - `downloaded/` - Raw PDB/SDF files
 - `prepared_proteins/` - PDBQT receptor files
 - `prepared_ligands/` - PDBQT ligand files
@@ -310,6 +312,10 @@ docking_platform/
 │   ├── mcp_bootstrap.py        # Shared --host/--port/--cache-dir CLI parsing; service logging set-up
 │   ├── mcp_client.py           # Shared JSON-RPC MCP client (used by orchestrator + examples)
 │   ├── mcp_tooling.py          # Tool-parameter registration helpers
+│   ├── path_confinement.py     # Path confinement: a Tool call's paths stay in one work folder
+│   ├── tool_errors.py          # The Tool refusal (MCPToolError), raised by a service's Tool logic
+│   ├── tool_port.py            # The tool-call port the orchestrator calls Tools through
+│   ├── tool_fake.py            # In-memory fake of the tool-call port, for tests
 │   ├── http_retry.py           # Retry/backoff policies for LLM vs MCP HTTP calls
 │   ├── file_io.py              # Atomic JSON writes, strict JSON reads, cross-platform FileLock
 │   ├── file_utils.py           # Local-folder ligand scanning
@@ -318,6 +324,7 @@ docking_platform/
 │   ├── docking_algorithm.py    # Docking algorithm names and aliases (PSO / Vina)
 │   ├── docking_box.py          # The Docking box rule (center, box_size) for parser and runner
 │   ├── docking_stop.py         # Per-run file names and the Stop request flag
+│   ├── docking_budget.py       # The time budget of a docking call (client timeout, server refusal)
 │   ├── batch_status.py         # The ok / partial / failed rule for a Tool's batch result
 │   ├── pdb_geometry.py         # Protein centre and box from PDB coordinates
 │   ├── path_utils.py           # Host<->container path conversion
@@ -340,6 +347,10 @@ docking_platform/
 │       ├── workflow_definition.py    # Required-parameters-by-step, defaults
 │       ├── workflow_state_manager.py # Revisioned checkpoints, undo/restore, the run record
 │       ├── orchestrator.py     # Workflow executor (WorkflowOrchestrator)
+│       ├── step_table.py       # The step table: each Step's name, upstream Steps and work
+│       ├── ligand_inputs.py    # Ligand inputs: the ids ligands are docked as, and their copies
+│       ├── request_copies.py   # Ligand copies and co-docking read from the request's words
+│       ├── workflow_results.py # The one reader of a Job's workflow_results.json
 │       ├── run_sources.py      # Which protein and ligand inputs may be docked together
 │       ├── step_outcome.py     # The one reader of a Step's result: its outcome and notes
 │       ├── interactive_session.py    # The rules of a Session for both front ends, result bundles
@@ -427,6 +438,7 @@ docking_platform/
 │   └── README.md               # Binary provenance, source, update instructions
 │
 ├── cache/                       # Downloaded structures cache (gitignored)
+├── ui_settings/                 # The GUI's saved Settings and a remembered API key (gitignored)
 ├── demo_output/                 # Example workflow outputs (gitignored)
 ├── orchestrator_output/         # LLM orchestrator outputs (gitignored, use `cleanup-jobs` to prune)
 │
@@ -459,8 +471,10 @@ docking_platform/
 # It cannot open a socket, start docker or leave a file in the repo (the run fails if it does).
 python3 -m pytest
 
-# The GUI tier (nicegui/pandas/plotly live only in the ui image)
-docker compose run --rm --no-deps ui python -m pytest -c ui_nice/pytest.ini tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
+# The GUI tier (nicegui/pandas/plotly live only in the ui image; full file list in docs/DOCKER_DEPLOYMENT.md)
+docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
+  mcp-docking-ui:latest python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider \
+  tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
 
 # A real dock with the real Moldina binary, poses converted with RDKit (no network or services needed)
 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \

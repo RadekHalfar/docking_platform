@@ -70,7 +70,7 @@ The services and the orchestrator read these environment variables:
 | `MAX_JOB_RUNTIME_SECONDS` | every tool service | `3600` | per-tool-call timeout in seconds, 1–604800 |
 | `MCP_PATH_ROOTS` | every tool service | `/app/orchestrator_output`, `/app/demo_output`, `/app/cache/validation` | the folders whose first-level folders (work folders) a Tool call's paths must lie in, `os.pathsep`-separated, each absolute |
 | `MCP_MAX_REQUEST_BODY_BYTES` | every tool service | `8388608` (8 MiB) | the largest `/mcp` request body; a larger one is answered 413 unread, 1024–1073741824 |
-| `DOCKING_LIGAND_FOLDER_ROOTS` | GUI, CLI | none | comma-separated folders a Ligand folder may lie in, besides the output base (and, for the CLI, its working directory) |
+| `DOCKING_LIGAND_FOLDER_ROOTS` | GUI, CLI | none | comma-separated folders a Ligand folder may lie in, besides the output base (and, for the CLI, its working directory); under Compose the folder must also be mounted into `ui` or `script-runner` |
 | `MAX_CO_DOCK_LIGANDS` | moldina-runner | `4` | most ligands one co-dock call may hold, 2–16 |
 | `RCSB_DOWNLOADER_PORT`, `LIGAND_PREPARER_PORT`, `PROTEIN_PREPARER_PORT`, `MOLDINA_RUNNER_PORT` | every tool service | `8001`–`8004` | listening ports, 1–65535 |
 | `MOLDINA_PATH` | moldina-runner | none (the image sets `/usr/local/bin/moldina`) | the Moldina binary |

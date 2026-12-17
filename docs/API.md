@@ -19,7 +19,7 @@ null, and runs nothing; `/health` needs no secret. The secret is `MCP_SHARED_SEC
 without a usable one.
 
 ### Host rule
-Before any other check, on `/mcp` and `/health` alike, a service refuses a request whose `Host`
+First after the body-size limit (413, below), on `/mcp` and `/health` alike, a service refuses a request whose `Host`
 header is missing or names no allowed host: HTTP 400, error -32600 `Invalid Request: Host not
 allowed (add the name to DOCKING_ALLOWED_HOSTS)`, `id` null, nothing run. The allowed hosts are
 `localhost`, `127.0.0.1`, `::1`, the service's Compose name (`rcsb-downloader`, `ligand-preparer`,
@@ -394,7 +394,7 @@ none succeeded. `rotatable_bonds` is `null`, never 0, when the written PDBQT car
     "errors": [
       {
         "ligand": "/app/orchestrator_output/job_001/raw/INVALID.sdf",
-        "error": "Failed to read molecule from /data/jobs/job_001/raw/INVALID.sdf",
+        "error": "Failed to read molecule from /app/orchestrator_output/job_001/raw/INVALID.sdf",
         "tool": "rdkit"
       }
     ],

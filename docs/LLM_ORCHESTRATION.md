@@ -427,7 +427,8 @@ question is asked again. A blank answer, or
 a name with no match, cancels the workflow. The same name used twice is
 asked once. IDs in the same request (`ATP`) are used as they are. Newer
 five-character IDs (such as `A1II9`) count as names here, so they go
-through the list too; type the ID at the prompt to keep it. Ligand names typed as an
+through the list too, and the prompt does not take one typed directly: choose
+it by its number in the list. Ligand names typed as an
 answer during clarification go through the same search and choice before the run.
 
 **A follow-up `search`.** In an active session, `search <name>`,

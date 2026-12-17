@@ -214,7 +214,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      # Kept read-write (unlike ui's otherwise-identical mount below):
+      # The whole repo, read-write (ui mounts only the code it runs, read-only):
       # running `pytest` through this service needs to write .pytest_cache/
       # and tests/test_output at the repo root, and the whole point of this
       # service is editing/running arbitrary scripts without a rebuild. It's
@@ -235,6 +235,7 @@ services:
       - LLM_MODEL=${LLM_MODEL:-}
       - LLM_API_KEY=${LLM_API_KEY:-}
       - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - DOCKING_LIGAND_FOLDER_ROOTS=${DOCKING_LIGAND_FOLDER_ROOTS:-}
     depends_on:
       rcsb-downloader:
         condition: service_healthy

@@ -45,11 +45,19 @@ python nlp_orchestrator.py --protein-file /data/6lu7.pdb --ligand-folder /data/l
   "prepare and dock, center 10 20 30 box 25 30 35"
 ```
 
-Inside a Docker container, mount the folder and point `--ligand-folder` at the mounted path:
+A Ligand folder must lie inside an allowed root: the output base, the CLI's working
+directory, or a folder named in `DOCKING_LIGAND_FOLDER_ROOTS` (comma-separated). A folder
+anywhere else, or one with a file that links outside those roots, fails the Workflow before
+anything is read. A folder may hold at most 1000 ligand files; more fails the Workflow and
+the message gives the count.
+
+Inside a Docker container, mount the folder, allow it, and point `--ligand-folder` at the
+mounted path:
 
 ```bash
 docker compose --profile dev run --rm \
   -v /your/local/ligands:/data/ligands \
+  -e DOCKING_LIGAND_FOLDER_ROOTS=/data/ligands \
   script-runner \
   python nlp_orchestrator.py --ligand-folder /data/ligands \
   "download 6lu7, prepare and dock, center 10 20 30 box 25 30 35"
@@ -78,9 +86,9 @@ the command (the rest of the command is still parsed by the LLM).
 ### Why the path appears twice
 
 In the Docker example above, `/data/ligands` is written twice: once in `-v
-/your/local/ligands:/data/ligands` and once in `--ligand-folder /data/ligands`. This is
-not accidental duplication — the two flags are evaluated by two different things at two
-different times:
+/your/local/ligands:/data/ligands` and once in `--ligand-folder /data/ligands` (the third
+time, in `DOCKING_LIGAND_FOLDER_ROOTS`, only allows that folder). This is not accidental
+duplication — the two flags are evaluated by two different things at two different times:
 
 - `-v HOST_PATH:CONTAINER_PATH` is read by `docker compose` **on the host**, before the
   container starts. It decides what host directory becomes visible inside the container,

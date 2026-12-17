@@ -393,14 +393,22 @@ service's image (`Dockerfile.ui`, from `requirements/ui.txt`), not in
 `script-runner`'s or the host's. So the tests that need them (`tests/test_nicegui_*.py`,
 `tests/test_ui_comparison.py`, `tests/test_ui_results_rendering.py`)
 `pytest.importorskip` them and skip under the default suite. Run them for
-real via the `ui` image, with their own pytest config (add `--fail-on-skip`, as
-CI does, so a missing package fails the run instead of skipping it):
+real in the `ui` image, with the repository mounted read-only (the `ui` service
+mounts only the code it runs, not `tests/`) and their own pytest config. These
+are the files the CI `gui-tier` job runs; `--fail-on-skip` makes a missing
+package fail the run instead of skipping it:
 
 ```bash
-docker compose run --rm --no-deps ui \
-  python -m pytest -c ui_nice/pytest.ini \
-  tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
+  mcp-docking-ui:latest python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider --fail-on-skip \
+  tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py \
+  tests/acceptance/2/test_stage2_comparison_warning.py tests/acceptance/3/test_stage3_comparison_warning.py \
+  tests/acceptance/6/test_stage6_gui_load.py tests/acceptance/6b/test_stage6b_gui.py \
+  tests/acceptance/7/test_stage7_gui.py tests/acceptance/12b/test_stage12b_gui.py \
+  tests/acceptance/16/test_stage16_gui.py tests/acceptance/17/test_stage17_gui.py
 ```
+
+(`MSYS_NO_PATHCONV=1` is for Git Bash on Windows; leave it out elsewhere.)
 
 This is a test tier of its own, selected by file rather than by marker. CI runs it in its own `gui-tier` job
 (`.github/workflows/tests.yml`), which builds the base and `ui` images and
@@ -724,11 +732,13 @@ smoke-runs each binary with `--dry-run`.
 
 ### Security Model: Single-Machine Deployment Only
 
-**This platform ships with no authentication on any service.** Every MCP service
-(`rcsb-downloader`, `ligand-preparer`, `protein-preparer`, `moldina-runner`),
-the GUI (`ui`), and Ollama accept
-requests from anyone who can reach their port — there is no API key, login, or
-per-request auth check anywhere in `common/mcp_base.py` or the service servers.
+**The platform has no user login.** Each tool service (`rcsb-downloader`,
+`ligand-preparer`, `protein-preparer`, `moldina-runner`) runs a Tool only for a
+`/mcp` call that carries the shared secret `MCP_SHARED_SECRET` from `.env`
+(`Authorization: Bearer …`), and confines every path argument to one work
+folder under its path roots (see [security.md](security.md)). Their `/health`
+route, the GUI (`ui`) and Ollama have no check at all: anyone who can reach
+their port can use them, and the GUI holds the secret and runs any Workflow.
 
 To keep this safe, `docker-compose.yml` binds every published port to
 `127.0.0.1` (loopback) instead of all network interfaces, e.g.:
@@ -742,7 +752,7 @@ This means the platform is only intended to be run **on a single trusted
 machine**, accessed by the person running Docker Compose on that machine. It is
 **not safe to deploy as-is** on a shared server, behind a reverse proxy exposed
 to a LAN/VPN, or anywhere another user or process could reach these ports —
-doing so would expose unauthenticated job execution and file read/write.
+doing so would let anyone who reaches the GUI run Workflows and read their results.
 
 **Host check.** The GUI and the four tool services answer only requests whose
 `Host` header names `localhost`, `127.0.0.1`, `::1`, the service's Compose name,

@@ -28,7 +28,7 @@
             "number",
             "null"
           ],
-          "description": "The caller's request id, echoed in the reply; null when the server could not read it (-32004, -32700, -32603)."
+          "description": "The caller's request id, echoed in the reply; null when the server could not read it (-32004, -32700, -32603, and -32600 for the Host rule or a body that is not an object)."
         },
         "method": {
           "enum": [
@@ -90,7 +90,7 @@
             "number",
             "null"
           ],
-          "description": "The caller's request id, echoed in the reply; null when the server could not read it (-32004, -32700, -32603)."
+          "description": "The caller's request id, echoed in the reply; null when the server could not read it (-32004, -32700, -32603, and -32600 for the Host rule or a body that is not an object)."
         },
         "result": {
           "type": "object"

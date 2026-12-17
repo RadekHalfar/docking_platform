@@ -61,7 +61,7 @@ Tool call is logged by its Tool and argument names, never the values. A delibera
 (`ValueError`, `MCPToolError`) answers with its message; any other failure answers `Tool execution
 failed: internal error (ref <8 hex>)`, and the exception and its traceback are logged under that
 ref, so file paths and library errors stay in the service log. Its path arguments stay inside one
-work folder ("Path confinement" below). The LLM only
+work folder ("Path confinement" above). The LLM only
 proposes Workflow parameters; every write runs through the orchestrator's validated steps.
 
 ## Credentials

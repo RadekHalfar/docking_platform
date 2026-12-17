@@ -300,6 +300,12 @@ platform's images, with its own ports and volumes, and removes afterwards; it ne
 containers, ports or job folders with a running stack. Built by `tools/stack_harness.py`.
 _Avoid_: test stack, live stack (for this)
 
+**Test image**:
+A runtime image with the test runner layered on (`mcp-<image>-test:<tag>`, built from
+`docker/test.Dockerfile` by `docker_build.sh --test`). The image tiers, `script-runner` and
+`tools/mutate.sh` run in test images; a runtime image never carries pytest or git.
+_Avoid_: dev image, debug image
+
 **Host tier**:
 The tests a plain `python3 -m pytest` runs: hermetic, with no socket, no `docker` process and
 no new file in the repository allowed.

@@ -91,7 +91,9 @@ python3 -m pytest -m integration                   # live tier: RCSB or an LLM (
 DOCKING_IMAGE_TAG=<tag> python3 -m pytest -m docker  # throwaway stack and image checks
 python3 -m pytest tests/acceptance/<id>            # one stage's spec tests
 ```
-The GUI, chemistry and real-dock tiers run inside their images; the exact commands are in
-CLAUDE.md and `.github/workflows/tests.yml`. A throwaway stack by hand:
+The GUI, chemistry and real-dock tiers run inside the images' test images (the runtime images
+carry no pytest; `./docker_build.sh --tag <tag> --test` builds `mcp-<image>-test:<tag>`, which
+the `docker` tier's `script-runner` needs too); the exact commands are in CLAUDE.md and
+`.github/workflows/tests.yml`. A throwaway stack by hand:
 `python3 tools/stack_harness.py up --tag <tag>`, then `health --project <name>` and
 `down --project <name>`.

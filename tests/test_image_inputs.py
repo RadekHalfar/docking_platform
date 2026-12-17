@@ -88,7 +88,28 @@ def test_a_remote_source_is_not_a_repository_path(repo):
            "FROM mcp-docking-base:${BASE_TAG}\n"
            "ADD https://example.org/x.tar.gz /tmp/\n")
 
-    assert not [n for n in _names(ii.image_inputs("mcp-rcsb-downloader", root=repo)) if "://" in n]
+    assert _names(ii.image_inputs("mcp-rcsb-downloader", root=repo)) == [
+        "common", "docker/base.Dockerfile", "docker/rcsb_downloader.Dockerfile", "requirements/base.txt",
+    ]
+
+
+def test_every_source_of_a_copy_is_an_input_also_on_a_continuation_line(repo):
+    _write(repo, "docker/rcsb_downloader.Dockerfile",
+           "FROM mcp-docking-base:${BASE_TAG}\n"
+           "COPY \\\n    services/rcsb_downloader/ \\\n    services/__init__.py \\\n    /app/services/\n")
+
+    names = _names(ii.image_inputs("mcp-rcsb-downloader", root=repo))
+
+    assert {"services/rcsb_downloader", "services/__init__.py"} <= set(names)
+    assert "/app/services" not in names
+
+
+def test_a_parent_named_by_digest_is_followed(repo):
+    _write(repo, "docker/rcsb_downloader.Dockerfile",
+           "FROM mcp-docking-base@sha256:" + "b" * 64 + "\n"
+           "COPY services/rcsb_downloader/ /app/services/rcsb_downloader/\n")
+
+    assert "docker/base.Dockerfile" in _names(ii.image_inputs("mcp-rcsb-downloader", root=repo))
 
 
 def test_an_unknown_image_is_refused(repo):
@@ -103,12 +124,18 @@ def test_every_known_image_reads_from_the_real_repository():
         assert "docker/base.Dockerfile" in inputs
 
 
-def test_the_cli_prints_one_path_per_line(repo, capsys):
+def test_the_cli_prints_one_path_per_line_from_the_root_it_is_given(repo, capsys):
+    _write(repo, "docker/base.Dockerfile", "FROM python:3.12-slim\nCOPY only/this /x\n")
+
     assert ii.main(["mcp-docking-base", "--root", str(repo)]) == 0
 
-    assert capsys.readouterr().out.split() == [
-        "common", "docker/base.Dockerfile", "requirements/base.txt",
-    ]
+    assert capsys.readouterr().out.split() == ["docker/base.Dockerfile", "only/this"]
+
+
+def test_the_cli_reads_this_repository_by_default(capsys):
+    assert ii.main(["mcp-docking-base"]) == 0
+
+    assert "requirements/base.txt" in capsys.readouterr().out.split()
 
 
 def test_the_cli_refuses_an_unknown_image(repo, capsys):

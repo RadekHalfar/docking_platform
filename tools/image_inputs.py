@@ -36,30 +36,31 @@ _INSTRUCTION = re.compile(r"^(?P<keyword>FROM|COPY|ADD)\s+(?P<args>.*)$", re.IGN
 
 
 def _instructions(text: str) -> list[str]:
-    """The Dockerfile's instructions, `\\` continuations joined and comments dropped."""
-    joined = re.sub(r"\\\r?\n", " ", text)
-    return [line.strip() for line in joined.splitlines() if line.strip() and not line.strip().startswith("#")]
+    """The Dockerfile's lines with `\\` continuations joined. Comments and blank lines need no
+    filtering: they never match an instruction."""
+    return [line.strip() for line in re.sub(r"\\\r?\n", " ", text).splitlines()]
 
 
-def _read_dockerfile(dockerfile: str, root: Path, paths: list[str], pending: list[str]) -> None:
+def _read_dockerfile(dockerfile: str, root: Path, paths: list[str]) -> str | None:
+    """Add *dockerfile* and every repository path it copies to *paths*; return the image it
+    builds FROM when that is one of ours, else None."""
     paths.append(dockerfile)
+    parent = None
     for line in _instructions((root / dockerfile).read_text(encoding="utf-8")):
         match = _INSTRUCTION.match(line)
         if not match:
             continue
         words = match.group("args").split()
-        flags = [w for w in words if w.startswith("--")]
         arguments = [w for w in words if not w.startswith("--")]
         if match.group("keyword").upper() == "FROM":
-            parent = arguments[0].split(":")[0].split("@")[0] if arguments else ""
-            if parent in IMAGE_DOCKERFILES:
-                pending.append(parent)
+            name = arguments[0].split("@")[0].split(":")[0]
+            parent = name if name in IMAGE_DOCKERFILES else None
             continue
-        if any(flag.startswith("--from") for flag in flags):
+        if any(w.startswith("--from") for w in words):
             continue  # copies from another build stage or image, not from the repository
-        for source in arguments[:-1]:  # the last argument is the destination
-            if "://" not in source:
-                paths.append(source.rstrip("/"))
+        # The last argument is the destination; a URL is not a repository path.
+        paths.extend(Path(s).as_posix() for s in arguments[:-1] if "://" not in s)
+    return parent
 
 
 def image_inputs(image: str, root: Path = REPO) -> list[Path]:
@@ -71,16 +72,11 @@ def image_inputs(image: str, root: Path = REPO) -> list[Path]:
         raise ValueError(f"unknown image {image!r}; known: {sorted(IMAGE_DOCKERFILES)} and their -test images")
     root = Path(root)
     paths: list[str] = []
-    pending = [runtime]
-    seen: set[str] = set()
-    while pending:
-        current = pending.pop()
-        if current in seen:
-            continue
-        seen.add(current)
-        _read_dockerfile(IMAGE_DOCKERFILES[current], root, paths, pending)
+    current: str | None = runtime
+    while current:  # the FROM chain: a service image, then mcp-docking-base
+        current = _read_dockerfile(IMAGE_DOCKERFILES[current], root, paths)
     if image != runtime:
-        _read_dockerfile(TEST_DOCKERFILE, root, paths, pending)
+        _read_dockerfile(TEST_DOCKERFILE, root, paths)
     return [Path(p) for p in sorted(set(paths))]
 
 

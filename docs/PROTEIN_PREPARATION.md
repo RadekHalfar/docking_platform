@@ -263,9 +263,10 @@ The result's `conversion_method` says which of these produced a given receptor.
 - **Compatibility**: Works with Moldina (this platform's engine), AutoDock Vina, and AutoDock
 
 ### Alternative: OpenBabel (Not Recommended)
-- **Available but not used**: OpenBabel can convert PDB to PDBQT
-- **Issues**: Creates non-standard PDBQT with UNL residues and formatting problems
-- **Status**: Code exists but is not reached by the receptor path
+- **Not used**: OpenBabel can convert PDB to PDBQT, but it creates non-standard PDBQT with UNL
+  residues and formatting problems
+- **Status**: the receptor path has no OpenBabel code, and the protein-preparer image does not
+  install it (only the ligand preparer's `obabel` fallback uses it)
 
 **Note**: Meeko's ligand path (`MoleculePreparation`) handles flexible molecules with
 rotatable bonds and is used by the Ligand Preparer service; the receptor path above uses

@@ -130,6 +130,73 @@ None: no interchange contract changes.
 3. `gitleaks-action` under `contents: read` may need `pull-requests: read` on pull requests
    (unverified): the detailed design checks it before the permission is frozen.
 
+### Detailed design (2026-12-17, against `99583ef`)
+Drift since the design commit: none in the build inputs. The Stage 2/3 amendments (`0b1dd80`,
+`43d7392`) let their "adds no dependency" checks accept removed packages, which this stage needs.
+
+#### Build order
+1. **Image harness**: `tests/harness/images.py` with `image_size`, `run_in_image`,
+   `installed_packages`, `which`, `image_inputs`, `stack_of`. `image_inputs` reads the
+   Dockerfile chain (following `FROM mcp-docking-base:${BASE_TAG}`; a `-test` name adds
+   `docker/test.Dockerfile`), every `COPY` source (`requirements/*.txt` sources are the locks)
+   and returns repository-relative paths. Unit tests (host tier) for `image_inputs` and the
+   `docker` argv of the others (runner injected). Files: `tests/harness/images.py`,
+   `tests/test_harness_images.py`. Depends on: nothing.
+2. **Line endings**: `.gitattributes` gets `text eol=lf` for `common/**`, `services/**`,
+   `requirements/**`, `ui/**`, `ui_nice/**` and the other paths `image_inputs` names (binary
+   `Moldina/moldina` stays `-text`); renormalise, then re-check out the 31 CRLF working-tree
+   files (all clean). Files: `.gitattributes`. Depends on: 1 (A36/A37 read `image_inputs`).
+3. **3Dmol record**: identify the version from the bundle, fetch the upstream licence file named
+   in the header, write `VENDOR.json`; the sha256 is the file's. Files:
+   `ui/components/mol_viewer/vendor/{VENDOR.json,3Dmol-min.js.LICENSE.txt}`. Depends on: nothing.
+4. **Pins**: `python:3.12-slim` and `ollama/ollama` by digest (resolved with
+   `docker buildx imagetools inspect`, tag in a comment); every action by SHA (`gh api`
+   `repos/<o>/<r>/commits/<tag>`, version comment); top-level `permissions: contents: read` in
+   all three workflows; the `secrets` job gets `pull-requests: read` only if gitleaks-action's
+   docs say it reads PR commits through the API (Fork 3, checked here). PyInstaller:
+   `requirements/installer.in`/`.txt` (added to `tools/lock_requirements.sh`'s list),
+   `installer/build.sh` and `build-installer.yml` install with `--require-hashes`.
+   Depends on: nothing.
+5. **Test tooling out**: pytest, pytest-mock, pytest-cov out of `base.in`, pytest-asyncio out of
+   `ui.in`, into `requirements/test.in` (`-c base.txt`, constrained against the image locks so
+   the overlay never changes a runtime package's version); `openbabel-wheel` from
+   `chemistry.in` to `ligand-preparer.in`; relock (uv keeps existing pins as preferences, so no
+   unrelated version moves); `requirements.txt` adds `-r requirements/test.txt`;
+   `docker/test.Dockerfile`; `docker_build.sh --test` and `docker_build.ps1 -Test` (each built
+   runtime image, then its `-test` image); consumers: the four CI image jobs, CLAUDE.md's tier
+   commands, compose's `script-runner`, `tools/mutate.sh` (test base; R1-31: paths passed as
+   container argv, not interpolated), docs that quote the tier commands. Depends on: 4 (lock
+   script edited there).
+6. **Slim layers**: base apt keeps `curl` only; both preparers add the X libraries their wheels
+   link (checked with `ldd` on RDKit's and Open Babel's `.so` in a probe build); moldina-runner's
+   apt layer goes and its comments say it copies the prebuilt binary (`ldd` checked).
+   Files: the five service Dockerfiles. Depends on: 5.
+7. **Build and verify**: `./docker_build.sh --tag s18` and `--test`; docker tier of
+   `tests/acceptance/18`, the chemistry, receptor, GUI and real-dock tiers in the `-test` images,
+   Stage 1/2/3 image checks; sizes against `:s17`. A9 and A25 need CI on a pushed commit, which
+   comes after `/accept-stage`: the close report records them as pending.
+
+#### Seams
+- `tests/harness/images.py` functions take an injectable `runner` (default `subprocess.run`) so
+  their argv is unit-tested on the host without Docker.
+- The build scripts decide what to build from their arguments only (the host-tier checks run
+  them against a stand-in `docker` that prints nothing).
+
+#### Risks
+- A runtime library the build layers supplied by accident (RDKit `Draw`, Open Babel, pdb2pqr's
+  compiled parts, moldina's libstdc++) goes missing: `ldd` in the probe build and A14 catch it.
+- Relocking moves an unrelated version (Stage 2/3 "adds no dependency" refuses a changed
+  version): relock with the existing `.txt` in place and diff the locks; any version move
+  outside pytest's set is undone.
+- `requirements/test.txt` pinning a shared transitive (`packaging`, `pygments`) at a version an
+  image already has differently: the overlay would replace it. Constrain the test lock with
+  every image lock; A23 checks every pin installed.
+- Stage 3's own-layer growth check (R1-35) may trip on the protein-preparer: reported, not
+  worked around (stage scope).
+- Stage 1's `test_mutate_runs_mutmut_on_http_retry_without_touching_the_working_tree` and the
+  docker-tier `script-runner` users need `mcp-docking-base-test:<tag>` built; the close report
+  names the build step.
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/18/`
 - Characterisation: not needed (build inputs; behaviour is covered by the existing tiers)
@@ -137,6 +204,9 @@ None: no interchange contract changes.
 - Eval set: not needed
 
 ## Working notes
+- 2026-12-17: batch approved with no owner notes; every fork as recommended (overlay
+  `docker/test.Dockerfile`; X libraries in the two preparer images; Fork 3 checked in slice 4).
+- Current slice: 1 (image harness). Next action: write `tests/harness/images.py` test-first.
 
 ## Close report
 

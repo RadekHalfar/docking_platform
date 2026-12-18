@@ -16,12 +16,12 @@ fails instead of skipping.
 import os
 import shutil
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
 from common.pdb_geometry import compute_protein_center_and_box
 from services.moldina_runner import MoldinaRunner
+from services.moldina_runner.pose_table import parse_mode_table
 
 pytestmark = pytest.mark.image
 
@@ -50,27 +50,28 @@ def test_real_dock_through_to_converted_poses(prepared, tmp_path, algorithm):
     receptor, ligand, center = prepared
     runner = MoldinaRunner(cache_dir=str(tmp_path), moldina_path=MOLDINA)
     # A low population and exhaustiveness: this checks the plumbing in seconds.
-    with patch.object(runner, "_parse_vina_log") as log_fallback:
-        docked = runner.run_moldina_docking(
-            receptor_path=receptor,
-            ligand_paths=[ligand],
-            output_dir=str(tmp_path / "docking"),
-            center=tuple(center),
-            box_size=(20.0, 20.0, 20.0),
-            cpu=2,
-            population=20,
-            exhaustiveness=1,
-            num_modes=3,
-            docking_algorithm=algorithm,
-        )
+    docked = runner.run_moldina_docking(
+        receptor_path=receptor,
+        ligand_paths=[ligand],
+        output_dir=str(tmp_path / "docking"),
+        center=tuple(center),
+        box_size=(20.0, 20.0, 20.0),
+        cpu=2,
+        population=20,
+        exhaustiveness=1,
+        num_modes=3,
+        docking_algorithm=algorithm,
+    )
 
     assert docked["status"] == "ok"
     assert docked["docking_algorithm"] == algorithm
     assert docked["successful"] == 1
     result = docked["results"][0]
 
-    # Scores came from the real stdout table, not the log file fallback.
-    log_fallback.assert_not_called()
+    # Scores came from the run's own stdout table, as its log keeps it.
+    log = (tmp_path / "docking" / f"{result['ligand_id']}_moldina_output.log").read_text()
+    stdout = log[len("=== STDOUT ===\n"):log.index("\n\n=== STDERR ===\n")]
+    assert result["modes"] == parse_mode_table(stdout).as_result()["modes"]
     modes = result["modes"]
     assert 1 <= len(modes) <= 3
     assert result["num_modes_found"] == len(modes)

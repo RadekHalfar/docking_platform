@@ -56,6 +56,8 @@ from common.file_io import atomic_write_json
 from common.tool_errors import MCPToolError
 from common.utils import ensure_directory, compute_file_checksum, sanitize_filename
 
+from .pose_table import parse_mode_table
+
 logger = logging.getLogger(__name__)
 
 
@@ -1137,9 +1139,12 @@ size_z = {box_size[2]}
         output_file = os.path.join(output_dir, f"{ligand_id}_out.pdbqt")
         log_file = os.path.join(output_dir, f"{ligand_id}_out.log")
 
-        affinity_data = self._parse_moldina_stdout(stdout)
-        if not affinity_data["modes"] and os.path.exists(log_file):
-            affinity_data = self._parse_vina_log(log_file)
+        table = parse_mode_table(stdout)
+        if table.truncated:
+            logger.warning("%s: Moldina's mode table is cut off after %d mode(s); kept those",
+                           ligand_id, len(table.modes))
+        logger.info("Parsed %d binding modes from Moldina output", len(table.modes))
+        affinity_data = table.as_result()
 
         log_path = log_file if os.path.exists(log_file) else None
         if log_path is None and unit.co_dock:
@@ -1159,52 +1164,6 @@ size_z = {box_size[2]}
             "checksum": compute_file_checksum(output_file) if os.path.exists(output_file) else None,
         }
 
-    def _parse_vina_log(self, log_path: str) -> Dict[str, Any]:
-        """
-        Parse Vina-style log file to extract binding affinities.
-        
-        Args:
-            log_path: Path to log file
-            
-        Returns:
-            Dictionary with parsed results
-        """
-        if not os.path.exists(log_path):
-            return {"modes": [], "best_affinity": None, "num_modes_found": 0}
-        
-        with open(log_path, 'r') as f:
-            log_content = f.read()
-        
-        # Extract binding modes
-        modes = []
-        mode_pattern = r'^\s*(\d+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)'
-        
-        in_results = False
-        for line in log_content.split('\n'):
-            if 'mode' in line.lower() and 'affinity' in line.lower():
-                in_results = True
-                continue
-            
-            if in_results and line.strip():
-                match = re.match(mode_pattern, line)
-                if match:
-                    mode_num, affinity, rmsd_lb, rmsd_ub = match.groups()
-                    modes.append({
-                        "mode": int(mode_num),
-                        "affinity": float(affinity),
-                        "rmsd_lb": float(rmsd_lb),
-                        "rmsd_ub": float(rmsd_ub)
-                    })
-        
-        # Get best affinity
-        best_affinity = modes[0]["affinity"] if modes else None
-        
-        return {
-            "modes": modes,
-            "best_affinity": best_affinity,
-            "num_modes_found": len(modes)
-        }
-    
     def _parse_moldina_stdout(self, stdout: str) -> Dict[str, Any]:
         """
         Parse Moldina stdout to extract binding affinities.

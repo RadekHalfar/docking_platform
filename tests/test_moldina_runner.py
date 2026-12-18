@@ -543,62 +543,32 @@ class TestResultsParsing:
 
         assert results == {"modes": [], "best_affinity": None, "num_modes_found": 0}
 
-    def test_stdout_table_is_preferred_over_the_log(self, runner, temp_dir):
+    def test_a_stray_out_log_is_not_a_second_source_of_modes(self, runner, temp_dir):
         Path(temp_dir, "lig_out.log").write_text(
             "mode |   affinity\n-----+------\n   1       -9.9      0.000      0.000\n"
         )
 
-        result = runner._build_unit_result(_DockUnit("lig", ("lig.pdbqt",)), temp_dir, MOLDINA_PSO_STDOUT)
+        with_table = runner._build_unit_result(_DockUnit("lig", ("lig.pdbqt",)), temp_dir, MOLDINA_PSO_STDOUT)
+        without_table = runner._build_unit_result(_DockUnit("lig", ("lig.pdbqt",)), temp_dir, "")
 
-        assert result["best_affinity"] == -0.4
+        assert with_table["best_affinity"] == -0.4
+        assert without_table["modes"] == [] and without_table["best_affinity"] is None
 
-    def test_parse_vina_log_with_results(self, runner, temp_dir):
-        """Test parsing log file with docking results"""
-        log_content = """
-Scoring function : vina
-Rigid receptor: receptor.pdbqt
-Grid center: X 10.000 Y 20.000 Z 30.000
-Grid size  : X 20 Y 20 Z 20
+    def test_a_truncated_table_keeps_its_rows_and_logs_a_warning(self, runner, temp_dir, caplog):
+        cut = MOLDINA_PSO_STDOUT.rstrip("\n") + "\n   4         -0.3      7.1"
 
-mode |   affinity | dist from best mode
-     | (kcal/mol) | rmsd l.b.| rmsd u.b.
------+------------+----------+----------
-   1       -8.5      0.000      0.000
-   2       -8.2      1.234      3.456
-   3       -7.9      2.345      4.567
-"""
-        log_path = os.path.join(temp_dir, "test.log")
-        with open(log_path, 'w') as f:
-            f.write(log_content)
-        
-        results = runner._parse_vina_log(log_path)
-        
-        assert results["best_affinity"] == -8.5
-        assert results["num_modes_found"] == 3
-        assert len(results["modes"]) == 3
-        assert results["modes"][0]["mode"] == 1
-        assert results["modes"][0]["affinity"] == -8.5
-        assert results["modes"][1]["rmsd_lb"] == 1.234
-    
-    def test_parse_vina_log_no_results(self, runner, temp_dir):
-        """Test parsing log file with no results"""
-        log_content = "Moldina started...\nError occurred\n"
-        log_path = os.path.join(temp_dir, "test.log")
-        with open(log_path, 'w') as f:
-            f.write(log_content)
-        
-        results = runner._parse_vina_log(log_path)
-        
-        assert results["best_affinity"] is None
-        assert results["num_modes_found"] == 0
-        assert len(results["modes"]) == 0
-    
-    def test_parse_vina_log_missing_file(self, runner):
-        """Test parsing non-existent log file"""
-        results = runner._parse_vina_log("/nonexistent/file.log")
-        
-        assert results["best_affinity"] is None
-        assert results["num_modes_found"] == 0
+        with caplog.at_level("WARNING", logger="services.moldina_runner"):
+            result = runner._build_unit_result(_DockUnit("lig", ("lig.pdbqt",)), temp_dir, cut)
+
+        assert result["num_modes_found"] == 3
+        [record] = [r for r in caplog.records if r.levelname == "WARNING"]
+        assert "lig" in record.getMessage() and "cut off" in record.getMessage()
+
+    def test_a_complete_table_logs_no_warning(self, runner, temp_dir, caplog):
+        with caplog.at_level("WARNING", logger="services.moldina_runner"):
+            runner._build_unit_result(_DockUnit("lig", ("lig.pdbqt",)), temp_dir, MOLDINA_PSO_STDOUT)
+
+        assert [r for r in caplog.records if r.levelname == "WARNING"] == []
     
 class TestMoldinaRunnerIntegration:
     """Integration tests for full docking workflow"""
@@ -624,15 +594,13 @@ class TestMoldinaRunnerIntegration:
             # Create output files
             os.makedirs(output_dir, exist_ok=True)
             out_file = os.path.join(output_dir, "ligand_out.pdbqt")
-            log_file = os.path.join(output_dir, "ligand_out.log")
             
             Path(out_file).write_text("MODEL 1\nREMARK VINA RESULT: -8.5\nENDMDL\n")
-            Path(log_file).write_text("""mode |   affinity | dist from best mode
+            return Mock(returncode=0, stdout="""mode |   affinity | dist from best mode
      | (kcal/mol) | rmsd l.b.| rmsd u.b.
 -----+------------+----------+----------
    1       -8.5      0.000      0.000
-""")
-            return Mock(returncode=0, stdout='Moldina completed', stderr='')
+""", stderr='')
         
         mock_subprocess.run.side_effect = mock_moldina_run
         
@@ -669,14 +637,12 @@ class TestMoldinaRunnerIntegration:
             if "bad" in cmd[cmd.index('--ligand') + 1]:
                 return Mock(returncode=-9, stdout='', stderr='')
             out_file = os.path.join(output_dir, "good_out.pdbqt")
-            log_file = os.path.join(output_dir, "good_out.log")
             Path(out_file).write_text("MODEL 1\nREMARK VINA RESULT: -8.5\nENDMDL\n")
-            Path(log_file).write_text("""mode |   affinity | dist from best mode
+            return Mock(returncode=0, stdout="""mode |   affinity | dist from best mode
      | (kcal/mol) | rmsd l.b.| rmsd u.b.
 -----+------------+----------+----------
    1       -8.5      0.000      0.000
-""")
-            return Mock(returncode=0, stdout='Moldina completed', stderr='')
+""", stderr='')
 
         mock_subprocess.run.side_effect = mock_moldina_run
 
@@ -832,10 +798,10 @@ class TestMoldinaRunnerParallel:
 
     @staticmethod
     def _write_success_outputs(output_dir, ligand_id, affinity=-8.5):
+        """Write one pose and return the mode table Moldina prints for it."""
         out_file = os.path.join(output_dir, f"{ligand_id}_out.pdbqt")
-        log_file = os.path.join(output_dir, f"{ligand_id}_out.log")
         Path(out_file).write_text("MODEL 1\nREMARK VINA RESULT: -8.5\nENDMDL\n")
-        Path(log_file).write_text(
+        return (
             "mode |   affinity | dist from best mode\n"
             "     | (kcal/mol) | rmsd l.b.| rmsd u.b.\n"
             "-----+------------+----------+----------\n"
@@ -879,8 +845,8 @@ class TestMoldinaRunnerParallel:
         def mock_moldina_run(cmd, *args, **kwargs):
             ligand_arg = cmd[cmd.index('--ligand') + 1]
             ligand_id = Path(ligand_arg).stem
-            self._write_success_outputs(output_dir, ligand_id)
-            return Mock(returncode=0, stdout='Moldina completed', stderr='')
+            table = self._write_success_outputs(output_dir, ligand_id)
+            return Mock(returncode=0, stdout=table, stderr='')
 
         mock_subprocess.run.side_effect = mock_moldina_run
 
@@ -921,8 +887,8 @@ class TestMoldinaRunnerParallel:
             ligand_arg = cmd[cmd.index('--ligand') + 1]
             if "bad" in ligand_arg:
                 return Mock(returncode=-9, stdout='', stderr='')
-            self._write_success_outputs(output_dir, "good")
-            return Mock(returncode=0, stdout='Moldina completed', stderr='')
+            table = self._write_success_outputs(output_dir, "good")
+            return Mock(returncode=0, stdout=table, stderr='')
 
         mock_subprocess.run.side_effect = mock_moldina_run
 
@@ -1032,8 +998,8 @@ class TestMoldinaRunnerParallel:
             both_started.wait(timeout=5)
 
             ligand_id = Path(ligand_arg).stem
-            self._write_success_outputs(output_dir, ligand_id)
-            return Mock(returncode=0, stdout='Moldina completed', stderr='')
+            table = self._write_success_outputs(output_dir, ligand_id)
+            return Mock(returncode=0, stdout=table, stderr='')
 
         mock_subprocess.run.side_effect = mock_moldina_run
 
@@ -1064,8 +1030,8 @@ class TestMoldinaRunnerParallel:
         os.makedirs(output_dir, exist_ok=True)
 
         def mock_moldina_run(cmd, *args, **kwargs):
-            self._write_success_outputs(output_dir, "ligand")
-            return Mock(returncode=0, stdout='Moldina completed', stderr='')
+            table = self._write_success_outputs(output_dir, "ligand")
+            return Mock(returncode=0, stdout=table, stderr='')
 
         mock_subprocess.run.side_effect = mock_moldina_run
 

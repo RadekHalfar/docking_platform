@@ -225,7 +225,9 @@ _Avoid_: prompt, query
 
 **Intent**:
 What a follow-up message in a **Session** asks for: change Parameters, rerun, undo, show
-history, save results, search a ligand, or a new Request.
+history, save results, search a ligand, or a new Request. One module decides it for both front
+ends (`services/llm_orchestrator/intent.py`: the rules, then the LLM classifier during an active
+**Job**); each front end decides only what it does with it.
 
 **Session**:
 The ongoing conversation around one active **Job**, in which follow-up messages change

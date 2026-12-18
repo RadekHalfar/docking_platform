@@ -47,8 +47,14 @@ failure mode that interchange contracts exist to catch. The owner chose L3 over 
 - Enforced today in `.importlinter`: system layers (`ui_nice` → `ui` → `services` →
   `common`), independence of the separately deployed services, transport-free tool logic, a
   framework-free UI core, `common` free of chemistry and UI runtimes, LLM adapters reached
-  only through the factory, and the GUI reaching the orchestrator only through `ui.core`. The
-  last two carry ratchet exceptions from the baseline.
+  only through the factory, and the GUI reaching the orchestrator only through `ui.core`. No
+  ratchet exception is left: the baseline's were removed as the code was fixed.
+- **Inside each part the code stays flat modules, not vertical slices (CF-11).** The ratchet
+  reaching 0 means the contracts above hold, not that the "L2 inside each part" structure has
+  been built: `services/llm_orchestrator` and `ui/core` are flat modules with one use-case
+  family each, and slices would add structure nothing varies across. The trigger to introduce
+  slices (A1/A2 contracts) is the plan's Future Work row: a third inbound adapter, a second
+  engine (docking), or a second use-case family in either part.
 - True-external dependencies (LLM providers, RCSB) need a port, a fake and a contract suite
   (A4). The LLM port exists without a fake or a contract suite; RCSB has no port. Both are in
   the baseline report.

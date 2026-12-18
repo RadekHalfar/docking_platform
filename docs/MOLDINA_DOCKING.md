@@ -366,6 +366,14 @@ For each ligand:
 2. **{ligand}_moldina_output.log** - Moldina's stdout and stderr for that
    ligand, with the affinity table the runner parses
 
+The table is read from the stdout of that ligand's own invocation by
+`services/moldina_runner/pose_table.py::parse_mode_table`, the one place where
+a mode line becomes an Affinity; no other file is read for scores. A table that
+stops early (a row cut inside its numbers, or a row whose fields are not
+numbers) keeps the rows above the cut and logs a warning; with at least one mode
+the ligand still docks, with none it fails `no poses produced (no mode table in
+Moldina's output)`.
+
 The runner doesn't pass Moldina a `--log` file, so there is no
 `{ligand}_out.log`, and each ligand's `log_path` is `None`; a co-docked
 assembly's `log_path` is its `{id}_moldina_output.log`.

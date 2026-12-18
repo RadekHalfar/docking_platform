@@ -778,7 +778,9 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
 - A ligand fails, without stopping the others, when Moldina cannot be run
   (e.g. a missing binary), its log cannot be written, Moldina exits non-zero,
   or it exits 0 but produces no poses (`no poses produced (<reason>)`: no mode
-  table in its output, no output file, or an empty one). `errors` holds one
+  table in its output, no output file, or an empty one). `modes`,
+  `best_affinity` and `num_modes_found` come from the mode table in that
+  ligand's own stdout only. `errors` holds one
   `"<ligand_id>: <reason>"` per failure and `failed_ligands` one
   `{"ligand_id", "ligand_path", "error"}`.
 - Two ligand paths with the same file stem (from two folders, or one path

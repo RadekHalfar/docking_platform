@@ -1,0 +1,77 @@
+{
+  "about": "Golden Mode tables (Stage 21). <name>.stdout is the parser's input: the stdout section of a real docking_results/<id>_moldina_output.log, its two path lines replaced. <name>.expected.json is what the parser returned for it before Stage 21 (the three result keys). 'truncated' is the ModeTable.truncated value Stage 21 promises. See README.md.",
+  "fixtures": [
+    {
+      "name": "pso_aea4fd5",
+      "origin": "real",
+      "binary": "aea4fd5-mod",
+      "search": "PSO",
+      "covers": ["normal_pso"],
+      "truncated": false
+    },
+    {
+      "name": "pso_207916a",
+      "origin": "real",
+      "binary": "207916a-mod",
+      "search": "PSO",
+      "covers": ["normal_pso"],
+      "truncated": false
+    },
+    {
+      "name": "pso_one_mode_positive",
+      "origin": "real",
+      "binary": "207916a-mod",
+      "search": "PSO",
+      "covers": ["one_mode", "positive_affinity"],
+      "truncated": false
+    },
+    {
+      "name": "pso_positive_short",
+      "origin": "real",
+      "binary": "aea4fd5-mod",
+      "search": "PSO",
+      "covers": ["positive_affinity"],
+      "truncated": false
+    },
+    {
+      "name": "pso_negative_zero",
+      "origin": "real",
+      "binary": "207916a-mod",
+      "search": "PSO",
+      "covers": ["negative_zero"],
+      "truncated": false
+    },
+    {
+      "name": "vina_monte_carlo",
+      "origin": "real",
+      "binary": "aea4fd5-mod",
+      "search": "Monte Carlo",
+      "covers": ["vina_mode"],
+      "truncated": false
+    },
+    {
+      "name": "empty_output",
+      "origin": "real",
+      "binary": null,
+      "search": null,
+      "covers": ["zero_modes", "empty_output"],
+      "truncated": false
+    },
+    {
+      "name": "cut_after_grid",
+      "origin": "real",
+      "binary": "207916a-mod",
+      "search": "PSO",
+      "covers": ["zero_modes", "cut_before_table"],
+      "truncated": false
+    },
+    {
+      "name": "pso_cut_mid_row",
+      "origin": "derived from pso_aea4fd5: the same text cut inside row 7, no newline after it",
+      "binary": "aea4fd5-mod",
+      "search": "PSO",
+      "covers": ["truncated"],
+      "truncated": true
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 # Stage 21 — D7: one Pose table parser
 
-Status: NOT STARTED
+Status: AWAITING APPROVAL
+Batch: 20 21 22 → review R8
 
 Kind: **structural** · Module: M1 · Covers the pose-table parsing in
 `services/moldina_runner/__init__.py:816-924` (the R0 report's refactoring-candidate table, row 10:
@@ -32,15 +33,123 @@ The owner's existing `*_moldina_output.log` files from a real batch parse to the
 as before this stage, compared row by row against the pre-stage output.
 
 ## Design
-### Approach
+Batch contract only (P-2.4): the detailed design (slices, seams, files, risks) is written when the
+stage starts, against the code as it then is. Researched 2026-12-18 against `0be30e4`.
+
+### What the code does today (the stage text's line numbers have moved)
+- `services/moldina_runner/__init__.py` holds two near-copies of the table rule:
+  - `MoldinaRunner._parse_moldina_stdout(stdout)`, about line 1208. It reads the run's stdout and
+    returns `{"modes": [{mode, affinity, rmsd_lb, rmsd_ub}], "best_affinity", "num_modes_found"}`.
+    - The table starts at a line holding "mode" and "affinity".
+    - Separator lines are skipped.
+    - It stops at a blank line or "Writing" once one row is read.
+    - Rows match `^\s*(\d+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)`.
+    - `best_affinity` is the first row's affinity.
+  - `MoldinaRunner._parse_vina_log(log_path)`, about line 1162. Same rule without the stop, reading
+    a locale-encoded file. It is a fallback for an `<id>_out.log` that nothing writes: none exists
+    in the owner's 8,861 run folders. It is dead code.
+- **`convert_docked_poses` does not parse the table.** It reads the `modes` list from the run's
+  results and tags each pose with `modes[i]`, an empty tag when the list is short. The stage text's
+  "where it duplicates the rule" does not hold (G3). EC4 is rewritten below.
+- What the owner's logs show (`orchestrator_output/`, ignored):
+  - 8,854 PSO tables (`%.1f` affinities, `%.3f` RMSDs) and 3 Vina-mode tables (`%g`-like: `-6.459`,
+    integer `0`, a progress bar before the table);
+  - 5 without a table (empty stdout, or cut off after "Computing Vina grid");
+  - 75 with `-0.0`;
+  - no comma decimals, no "Writing" line;
+  - two binary builds (`aea4fd5-mod`, `207916a-mod`).
+- Known gaps in the current rule:
+  - a row that matches the pattern but holds `-` or `1-2` makes `float()` raise, uncaught (from the
+    code; not run);
+  - a cut-off table returns its rows silently.
+
 ### Public interface (used by the acceptance checks)
-### Slices, ports and adapters touched (A4 category for each dependency)
-### Level check (does this stage fire an A0 trigger?)
-### Data shapes and contract changes
-### Files
-### Test seams (unit, contract/integration, live, evals)
-### Dependencies added (with reasons)
-### Risks and open questions
+- A new module `services/moldina_runner/pose_table.py`:
+  - `parse_mode_table(text: Optional[str]) -> ModeTable`, the one place where a mode line becomes
+    an Affinity.
+  - `ModeTable` is a frozen dataclass:
+    - `modes: tuple[Mode, ...]` (`Mode`: `mode: int`, `affinity: float`, `rmsd_lb: float`,
+      `rmsd_ub: float`);
+    - `truncated: bool`: the table visibly stops early: a row cut inside its numbers, or a row
+      that is not numbers (fork 1). A table cut exactly after a row's newline cannot be told from
+      a complete one; a header with no rows is not pinned either way.
+    - `best_affinity` is the first mode's affinity or `None`, as the contract describes.
+  - `ModeTable.as_result() -> dict` gives today's three result keys, byte for byte.
+- `MoldinaRunner` calls `parse_mode_table`. `_parse_moldina_stdout` and `_parse_vina_log`, and the
+  `_out.log` fallback, are deleted. The unit tests that called them move to the new function, and
+  Stage 4's characterisation (which calls `MoldinaRunner._parse_moldina_stdout`) is rewired to
+  `parse_mode_table(...).as_result()` (P-1.10: a rename).
+- Golden fixtures under `tests/characterization/21/mode_tables/` (the spec folder, since the
+  acceptance-author writes them; kept LF by the folder's own `.gitattributes`):
+  - nine tables from the owner's folders (two PSO builds, a one-mode and a short positive table,
+    `-0.0`, Vina mode, empty output, cut off after the grid), with the receptor and ligand path
+    lines replaced; no owner log holds a cut-off table, so the truncated fixture is a real table
+    cut inside a row;
+  - next to each, its expected parse as JSON.
+- Harness needed (built in the first slice, as `acceptance.md` specifies):
+  `moldina_runner_printing(root, stdout, *, stderr="", poses=2) -> MoldinaRunner` (a stub process
+  step that prints the given text and writes the poses; imports without RDKit) and
+  `stubbed_ligand_preparer(root) -> LigandPreparer` (the service stub, recording the `modes` list
+  each call hands its pose-writing step in `tagged_modes`).
+
+### Exit criteria (sharpened)
+1. `parse_mode_table` is the only function in the repo that applies the row pattern. Asserted by
+   searching the sources for the pattern and for `"affinity"` header matching outside the module.
+2. Golden fixtures cover a normal PSO table, a zero-mode output, a truncated table and a Vina-mode
+   table, and each fixture's expected parse is committed.
+3. Characterisation (`tests/characterization/21/`), recorded before the stage: the current parser
+   run over every fixture. The new parser's `as_result()` gives byte-identical JSON. The one
+   allowed difference is fork 1's `truncated` flag, which is not part of `as_result()`.
+4. Rewritten from "`run_docking` and `convert_docked_poses` agree": for every fixture,
+   - the result `MoldinaRunner` writes carries the parser's `modes`;
+   - `convert_docked_poses` given that result tags pose *i* with mode *i*;
+   - `tools/redocking.py`'s `pose_rmsds` accepts the poses against the same list's length.
+   Asserted at the host tier through stub services, except the per-pose tags, which RDKit writes
+   and the chemistry tier checks (`tests/acceptance/21/test_stage21_pose_tags_chemistry.py`, added
+   to the CI `chemistry` job and CLAUDE.md's chemistry command in the build).
+5. A row that matches the pattern but does not parse as numbers no longer raises. It ends the
+   table, and `truncated` is set.
+6. `docs/contracts/job-folder.md`'s description of `*_moldina_output.log` stays true. The stage
+   changes no log format, so no compatibility item.
+
+### Real-data example
+A script in the stage's acceptance (manual row):
+- parses every `*_moldina_output.log` under the owner's `orchestrator_output/` with the pre-stage
+  parser (from `stage-21-start`) and with the new one;
+- prints the number of logs, of identical results and of differences;
+- shows the first difference in full.
+Expected: 8,861 logs, every result identical.
+
+### Level check
+No A0 trigger.
+
+### Contract changes
+None. `moldina-runner.v1`'s `dockedUnit` is unchanged.
+
+### Forks (owner, at approval)
+1. **A cut-off table.**
+   - Recommended: report it in `ModeTable.truncated` and log a warning, while the result keys stay
+     as today: a partial table is still a success when it has one mode.
+   - The alternative: make a truncated table a failed unit. That changes the Stage 4 terminal
+     states (out of scope).
+2. **The fixtures come from the owner's run folders.**
+   - Recommended: copy six to ten log tables into the repo, with the folder and job names removed.
+     They hold only Moldina's own output: the binary version, parameters and the table. Each is
+     checked by eye before the commit, by the acceptance-author and by me.
+   - The alternative: synthetic tables only. These miss the Vina-mode formatting.
+
+### Open defects and triggers
+- Fold in:
+  - R2-6: the stdout parser's loop-flag survivors. They are triaged at close on `pose_table.py`.
+  - The 359 `moldina_runner` survivors, "mostly its parsers". The parser part is re-measured on the
+    new module.
+  - Removing the dead `_out.log` fallback, which the stage replaces.
+- Leave:
+  - `.scratch/r3-findings/issues/02`: an all-zero table from a box that misses the receptor is
+    reported as success. That is a scientific rule, not a parsing one. The parser keeps `0.0`, and
+    the issue stays for a run-outcome stage.
+  - `.scratch/stage12b-findings/issues/04` (`log_path` and co-docking).
+  - The engine-neutral log name (Future Work).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/21/`

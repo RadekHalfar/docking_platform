@@ -1,0 +1,36 @@
+AutoDock Vina aea4fd5-mod
+Scoring function : vina
+Rigid receptor: receptor.pdbqt
+Ligand: ligand.pdbqt
+Grid center: X -28.249 Y 14.59 Z 55.396
+Grid size  : X 25 Y 30 Z 35
+Grid space : 0.375
+Search Algorithm: Monte Carlo (Vina Default)
+Exhaustiveness: 8
+CPU: 1
+Verbosity: 1
+
+Computing Vina grid ... done.
+Performing docking (random seed: -1915453703) ... 
+0%   10   20   30   40   50   60   70   80   90   100%
+|----|----|----|----|----|----|----|----|----|----|
+***************************************************
+
+mode |   affinity | dist from best mode
+     | (kcal/mol) | rmsd l.b.| rmsd u.b.
+-----+------------+----------+----------
+   1       -6.459          0          0
+   2       -6.417      3.485      5.416
+   3       -6.307      3.833      5.715
+   4       -6.282      2.016      2.972
+   5       -5.953      2.174      3.734
+   6       -5.803      2.453      4.617
+   7       -5.736      3.627      5.502
+   8       -5.669      18.59         21
+   9       -5.647      19.58      21.92
+  10       -5.628      3.545      5.626
+  11       -5.611      20.15      22.21
+  12       -5.549      20.26      21.91
+  13       -5.529      19.94      22.03
+  14       -5.472      21.34       23.2
+  15       -5.435      19.25       21.1

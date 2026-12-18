@@ -1,0 +1,42 @@
+{
+  "modes": [
+    {
+      "mode": 1,
+      "affinity": -4.9,
+      "rmsd_lb": 0.0,
+      "rmsd_ub": 0.0
+    },
+    {
+      "mode": 2,
+      "affinity": -4.8,
+      "rmsd_lb": 16.704,
+      "rmsd_ub": 18.577
+    },
+    {
+      "mode": 3,
+      "affinity": -4.5,
+      "rmsd_lb": 8.744,
+      "rmsd_ub": 13.613
+    },
+    {
+      "mode": 4,
+      "affinity": -4.2,
+      "rmsd_lb": 16.589,
+      "rmsd_ub": 18.509
+    },
+    {
+      "mode": 5,
+      "affinity": -4.0,
+      "rmsd_lb": 6.8,
+      "rmsd_ub": 10.7
+    },
+    {
+      "mode": 6,
+      "affinity": -4.0,
+      "rmsd_lb": 6.983,
+      "rmsd_ub": 10.837
+    }
+  ],
+  "best_affinity": -4.9,
+  "num_modes_found": 6
+}

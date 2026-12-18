@@ -1,0 +1,36 @@
+{
+  "query_id" : "5b0cd5e9-9849-4000-bbf6-7f310135cd8d",
+  "result_type" : "mol_definition",
+  "total_count" : 14,
+  "result_set" : [ {
+    "identifier" : "522",
+    "score" : 1.0
+  }, {
+    "identifier" : "89R",
+    "score" : 1.0
+  }, {
+    "identifier" : "DHE",
+    "score" : 1.0
+  }, {
+    "identifier" : "HAS",
+    "score" : 1.0
+  }, {
+    "identifier" : "HEA",
+    "score" : 1.0
+  }, {
+    "identifier" : "HEC",
+    "score" : 1.0
+  }, {
+    "identifier" : "HEO",
+    "score" : 1.0
+  }, {
+    "identifier" : "HEB",
+    "score" : 0.9585695261625883
+  }, {
+    "identifier" : "HDM",
+    "score" : 0.9204355007040582
+  }, {
+    "identifier" : "HES",
+    "score" : 0.9204355007040582
+  } ]
+}

@@ -1,0 +1,200 @@
+diff --git a/tests/harness/__init__.py b/tests/harness/__init__.py
+index 913779b..9e30098 100644
+--- a/tests/harness/__init__.py
++++ b/tests/harness/__init__.py
+@@ -33,7 +33,7 @@ import importlib
+ import importlib.util
+ import json
+ from pathlib import Path
+-from typing import Any, Callable, Dict, Mapping, Optional, Sequence
++from typing import Any, Callable, Dict, Mapping, NamedTuple, Optional, Sequence
+ 
+ # Fixed, 32+ characters, obviously not a real secret.
+ TEST_SECRET = "harness-test-secret-" + "0" * 24
+@@ -340,3 +340,186 @@ def run_installer_in_container(argv: Sequence[str] = ()) -> Any:
+     from tests import docker_stub
+ 
+     return docker_stub.run_installer_in_container(list(argv))
++
++
++# --- One chat message through each front end ---
++
++class Turn(NamedTuple):
++    """One chat message through a front end.
++
++    `intent`: the Intent the front end recognised for the message and acted on (None when it
++    recognised none, or when the CLI took the message as a command chain). `reply_kind`: what
++    the front end did with it, one word of the reply-kind vocabulary in
++    docs/stages/20/acceptance.md (`+` joins two, e.g. `algorithm+rerun`). `output`: what it
++    printed or posted, for failure messages only."""
++
++    intent: Optional[Dict[str, Any]]
++    reply_kind: str
++    output: str
++
++
++TURN_JOB_ID = "job_20261218_000001_turn20"
++#: The Parameters of the active Job a turn with `job_active=True` runs on.
++TURN_PARAMETERS: Dict[str, Any] = {
++    "protein_id": "6LU7", "ligand_ids": ["ATP"], "center": [1.0, 2.0, 3.0], "box_size": [20.0, 20.0, 20.0],
++}
++
++#: The CLI's reply functions, the reply kind each one is, and what its stand-in returns
++#: (the value the real one returns on success, so the dispatch goes on as it would).
++_CLI_REPLIES: Dict[str, tuple] = {
++    "_print_interactive_help": ("help", None),
++    "_handle_show_history": ("history", None),
++    "_handle_undo_revision": ("undo", True),
++    "_handle_save_results": ("save", True),
++    "_rerun_pending": ("rerun", True),
++    "_handle_update_parameters": ("update", set()),
++    "_handle_set_protein_geometry": ("geometry", set()),
++    "_handle_set_docking_algorithm": ("algorithm", set()),
++    "_handle_search_ligand": ("search", False),
++    "process_workflow": ("workflow", 0),
++    "_run_command_chain": ("chain", None),
++}
++
++#: What the CLI's dispatch prints itself, and the reply kind it is.
++_CLI_PRINTED: Dict[str, str] = {
++    "Session State:": "state",
++    "No active job in this session yet.": "state",
++    "Goodbye!": "end",
++    "No active job yet.": "needs_job",
++    "I didn't understand that command.": "not_understood",
++    "is not recognised. Use 'moldina'": "algorithm_unknown",
++}
++
++
++def _stand_in(events: list, kind: str, value: Any) -> Callable[..., Any]:
++    def reply(*_args: Any, **_kwargs: Any) -> Any:
++        events.append(kind)
++        return value
++    return reply
++
++
++def _turn_job(root: Path) -> Any:
++    """A Job folder under *root* with one Parameters Revision (`TURN_PARAMETERS`); its state manager."""
++    from services.llm_orchestrator import WorkflowParser, WorkflowStateManager
++
++    state_manager = WorkflowStateManager(Path(root) / TURN_JOB_ID)
++    workflow = WorkflowParser().validate_workflow({"services": ["get_input_files", "prepare_ligands",
++                                                               "prepare_protein", "dock"],
++                                                  "parameters": dict(TURN_PARAMETERS)})
++    state_manager.save_parameters_checkpoint(workflow["parameters"], source="initial_parse")
++    return state_manager
++
++
++def cli_turn(text: str, *, llm_replies: Sequence[Any] = (), job_active: bool) -> Turn:
++    """*text* typed once at the CLI's interactive prompt (`_run_interactive_loop`, then end of
++    input), with or without an active Job (`TURN_PARAMETERS`, in a temp folder), the LLM a
++    `FakeLLMClient` fed *llm_replies*.
++
++    The recognition and the dispatch are the CLI's own; only the reply functions the dispatch
++    picks (`_CLI_REPLIES`) are stand-ins that record their reply kind, so no Workflow runs and
++    no question is asked. `intent` is what the dispatch (`_dispatch_intent`) was given."""
++    import contextlib
++    import io
++    import tempfile
++    from unittest import mock
++
++    import nlp_orchestrator as cli
++    from services.llm_orchestrator import InteractiveSession, WorkflowParser
++    from services.llm_orchestrator.llm_fake import FakeLLMClient
++    from services.llm_orchestrator.orchestrator import VERBOSITY_LOW
++
++    events: list = []
++    intents: list = []
++    printed = io.StringIO()
++    real_dispatch = cli._dispatch_intent
++
++    def dispatch(intent_result: Any, *args: Any, **kwargs: Any) -> Any:
++        intents.append(intent_result)
++        with contextlib.redirect_stdout(printed):
++            return real_dispatch(intent_result, *args, **kwargs)
++
++    answers = iter((text,))
++
++    def scripted_input(_prompt: str = "") -> str:
++        for answer in answers:
++            return answer
++        raise EOFError
++
++    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, contextlib.ExitStack() as stack:
++        root = Path(tmp)
++        session = InteractiveSession()
++        if job_active:  # harness-ok: the test asks for a Session with or without an active Job
++            session.activate(TURN_JOB_ID, _turn_job(root))
++        stand_ins = {name: _stand_in(events, kind, value) for name, (kind, value) in _CLI_REPLIES.items()}
++        stand_ins.update(_dispatch_intent=dispatch, InteractiveSession=lambda: session)
++        for name, value in stand_ins.items():
++            stack.enter_context(mock.patch.object(cli, name, value))  # harness-ok: records what the CLI decided; the decision itself runs unpatched
++        stack.enter_context(mock.patch("builtins.input", scripted_input))  # harness-ok: the one typed message, then end of input
++        stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
++        built = orchestrator(root, fake_tools(), verbosity=VERBOSITY_LOW, on_message=lambda _m: None)
++        cli._run_interactive_loop(FakeLLMClient(llm_replies), built, WorkflowParser(),
++                                  cli.CLARIFICATION_MODE_HYBRID)
++    output = printed.getvalue()
++    kinds = events + [kind for marker, kind in _CLI_PRINTED.items() if marker in output]  # harness-ok: names the replies the dispatch printed
++    return Turn(next(iter(intents), None), "+".join(kinds) or "none", output)
++
++
++#: The GUI's two revision replies (`sessions.history_chat_reply`), by the Intent they answer.
++_GUI_REVISION_REPLIES = {"show_history": "history", "undo_revision": "undo"}
++
++
++def gui_turn(text: str, *, llm_replies: Sequence[Any] = (), job_active: bool, llm: bool = True) -> Turn:
++    """*text* sent once in the GUI chat (`ui.core.chat.submit`) of a plain `GuiSession`, with or
++    without an active Job (`TURN_PARAMETERS`, Loaded from a temp folder), its LLM a
++    `FakeLLMClient` fed *llm_replies* (none set up when *llm* is False).
++
++    `reply_kind`: `save` and `run` when `submit` called its *run_save* / *run_docking*,
++    `geometry` when it took a geometry command (a stand-in: no receptor is read or prepared),
++    `algorithm`, `history` and `undo` for its own replies, `no_llm` for its no-LLM reply, and
++    `parse` when it left the message to `parse_message` (returned False).
++    `intent` is the Intent `submit`'s recognition returned (None when it called none)."""
++    import contextlib
++    import tempfile
++    from unittest import mock
++
++    from services.llm_orchestrator.llm_fake import FakeLLMClient
++    from ui.core import chat, sessions
++    from ui.core.state import GuiSession
++    from ui.worker_cap import WorkerCap
++
++    events: list = []
++    intents: list = []
++    real_recognize = chat._deterministic_intent
++    real_history_reply = sessions.history_chat_reply
++    real_algorithm = chat.docking_algorithm_command
++
++    def recognize(message: str) -> Any:
++        intent = real_recognize(message)
++        intents.append(intent)
++        return intent
++
++    def history_reply(state: Any, intent: dict) -> str:
++        events.append(_GUI_REVISION_REPLIES[intent["intent"]])
++        return real_history_reply(state, intent)
++
++    def algorithm(*args: Any, **kwargs: Any) -> None:
++        events.append("algorithm")
++        real_algorithm(*args, **kwargs)
++
++    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, contextlib.ExitStack() as stack:
++        root = Path(tmp)
++        state = GuiSession(worker_cap=WorkerCap(10, "compose"))
++        state.llm_client = {True: FakeLLMClient(llm_replies), False: None}[llm]
++        if job_active:  # harness-ok: the test asks for a Session with or without an active Job
++            sessions.resume_session(state, {"job_id": TURN_JOB_ID, "job_dir": str(_turn_job(root).job_dir),
++                                            "job_name": ""}, root)
++        stack.enter_context(mock.patch.object(chat, "_deterministic_intent", recognize))  # harness-ok: records the Intent submit recognised
++        stack.enter_context(mock.patch.object(sessions, "history_chat_reply", history_reply))  # harness-ok: records the reply, then gives the real one
++        stack.enter_context(mock.patch.object(chat, "docking_algorithm_command", algorithm))  # harness-ok: records the reply, then gives the real one
++        stack.enter_context(mock.patch.object(chat, "protein_geometry_command", _stand_in(events, "geometry", None)))  # harness-ok: a geometry command would read or prepare a receptor
++        handled = chat.submit(state, text, root, lambda: bridge(fake_tools()),
++                              run_save=_stand_in(events, "save", None),
++                              run_docking=_stand_in(events, "run", None))
++        output = state.messages[-1]["content"]
++    kind = "+".join(events) or {True: "no_llm", False: "parse"}[handled]
++    return Turn(next(iter(intents), None), kind, output)

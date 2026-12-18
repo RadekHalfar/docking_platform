@@ -1,0 +1,36 @@
+{
+  "query_id" : "e08f7469-5423-4295-b6f5-4fb4f99053bf",
+  "result_type" : "mol_definition",
+  "total_count" : 405,
+  "result_set" : [ {
+    "identifier" : "URE",
+    "score" : 1.0
+  }, {
+    "identifier" : "9U1",
+    "score" : 0.9171390262272224
+  }, {
+    "identifier" : "A1I98",
+    "score" : 0.8806531776630411
+  }, {
+    "identifier" : "6NX",
+    "score" : 0.8469593216558546
+  }, {
+    "identifier" : "A1CP8",
+    "score" : 0.8469593216558546
+  }, {
+    "identifier" : "A1IGN",
+    "score" : 0.8469593216558546
+  }, {
+    "identifier" : "GF6",
+    "score" : 0.8469593216558546
+  }, {
+    "identifier" : "W3Q",
+    "score" : 0.8469593216558546
+  }, {
+    "identifier" : "A1CNE",
+    "score" : 0.8157485806297528
+  }, {
+    "identifier" : "A1MC1",
+    "score" : 0.8157485806297528
+  } ]
+}

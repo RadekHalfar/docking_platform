@@ -1,0 +1,32 @@
+AutoDock Vina aea4fd5-mod
+Scoring function : vina
+Rigid receptor: receptor.pdbqt
+Ligand: ligand.pdbqt
+Grid center: X 0 Y 0 Z 0
+Grid size  : X 30 Y 30 Z 30
+Grid space : 0.375
+Search Algorithm: Particle Swarm Optimization (Moldina)
+PSO Population: 500
+CPU: 1
+Verbosity: 1
+
+Computing Vina grid ... done.
+Performing search ...
+
+mode |   affinity | dist from best mode
+     | (kcal/mol) | rmsd l.b.| rmsd u.b.
+-----+------------+----------+----------
+   1         -4.9      0.000      0.000
+   2         -4.8     16.704     18.577
+   3         -4.5      8.744     13.613
+   4         -4.2     16.589     18.509
+   5         -4.0      6.800     10.700
+   6         -4.0      6.983     10.837
+   7         -3.9      3.708     10.783
+   8         -3.9      6.902     10.458
+   9         -3.7      5.025      6.901
+  10         -3.5      9.919     14.927
+  11         -3.5      8.959     13.421
+  12         -3.4     10.390     16.260
+  13         -3.3      7.567     11.097
+  14         -3.2      7.355      9.904

@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stages 18, 19 and 19b CLOSED 2026-12-17; review R7 IN PROGRESS (full mode, range `stage-R6-done..`): its passes, then the report, then /close-stage R7 with planning ahead for 20 21 22. At the batch's stop the owner decides `/amend-acceptance 1` (`.scratch/stage18-findings/issues/01`), rebuilds the local images with `./docker_build.sh --test` (the tier commands now name `-test` images) and runs Stage 19's Windows launcher row (`docs/stages/19/acceptance.md`, real-data run). R6 accepted 2026-12-17 with the batch 15 16 17; the ADR for R6-18 (contract tightening as a minor version) is still to write. Owner items carried: run `python3 installer/install.py` once so the settings file moves to `ui_settings/` (`.scratch/stage16-findings/issues/02`); `.env` needs `MCP_SHARED_SECRET` (≥32 chars) before the next `docker compose up`; the local `latest` images predate Stage 12b (`.scratch/stage16-planning/issues/03`); Stage 15's GUI live-stack row and the 8-file Batch Processing run in the GUI. Open issues: `.scratch/r6-findings/issues/` (eight, low), `.scratch/stage17-findings/issues/` (two, low), and the earlier ones listed in each review report.
+**Next step:** owner: R7 AWAITING ACCEPTANCE (report `docs/reviews/R7-2026-12-18.md`). Decide its owner items: R7-7 (`/amend-acceptance 1`, `.scratch/stage18-findings/issues/01`); the weak frozen checks of Stages 3, 18 and 19 and the frozen docstrings (R7-8, R7-9, R7-11, R7-23, R7-35: fold into the next amendments, `.scratch/r7-findings/issues/01`); R7-14 (run Stage 19's Windows launcher row, `docs/stages/19/acceptance.md`). Then `/accept-stage R7 accepted` (which accepts the batch 18 19 19b), the push it allows, and a look at CI; rebuild the local images with `./docker_build.sh --test` (the tier commands name `-test` images). Then review the designs and spec tests of Stages 20, 21 and 22 (AWAITING APPROVAL; their forks and the Stage 4 conflict are listed in each stage file) and `/approve-stage 20 21 22` once R7 is accepted; Stage 22's recommended fork needs `/amend-acceptance 4` with that approval. Owner items carried: run `python3 installer/install.py` once so the settings file moves to `ui_settings/` (`.scratch/stage16-findings/issues/02`); `.env` needs `MCP_SHARED_SECRET` (>=32 chars) before the next `docker compose up`; the ADR for R6-18 (contract tightening as a minor version) is still to write; Stage 15's GUI live-stack row and the 8-file Batch Processing run in the GUI. Open issues: every folder under `.scratch/`.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -317,9 +317,9 @@ adds mutation testing on each stage's changed files.
 | 19 | D — installer, build and example scripts (defect) | CLOSED | [stage](stages/19/stage.md) |
 | 19b | D — docs pass: every docs-auditor item, no open item left in a code comment (defect) | CLOSED | [stage](stages/19b/stage.md) |
 | R7 | Review: Stages 18–19b (Tier 2) | AWAITING ACCEPTANCE | [stage](stages/R7/stage.md) |
-| 20 | D5 — one Intent recognition module; ratchet to 0 (structural) | DESIGNING | [stage](stages/20/stage.md) |
-| 21 | D7 — one Pose table parser (structural) | DESIGNING | [stage](stages/21/stage.md) |
-| 22 | D8 — `StructureSource` port for RCSB (structural) | DESIGNING | [stage](stages/22/stage.md) |
+| 20 | D5 — one Intent recognition module; ratchet to 0 (structural) | AWAITING APPROVAL | [stage](stages/20/stage.md) |
+| 21 | D7 — one Pose table parser (structural) | AWAITING APPROVAL | [stage](stages/21/stage.md) |
+| 22 | D8 — `StructureSource` port for RCSB (structural) | AWAITING APPROVAL | [stage](stages/22/stage.md) |
 | R8 | Review: Stages 20–22 (Tier 2) | NOT STARTED | [stage](stages/R8/stage.md) |
 | R9 | Review: M2 orchestrator and state — Tier 3, the module's acceptance gate | NOT STARTED | [stage](stages/R9/stage.md) |
 | R10 | Review: M3 front ends — Tier 3, the module's acceptance gate | NOT STARTED | [stage](stages/R10/stage.md) |

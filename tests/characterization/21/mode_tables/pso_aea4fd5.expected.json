@@ -1,0 +1,90 @@
+{
+  "modes": [
+    {
+      "mode": 1,
+      "affinity": -4.9,
+      "rmsd_lb": 0.0,
+      "rmsd_ub": 0.0
+    },
+    {
+      "mode": 2,
+      "affinity": -4.8,
+      "rmsd_lb": 16.704,
+      "rmsd_ub": 18.577
+    },
+    {
+      "mode": 3,
+      "affinity": -4.5,
+      "rmsd_lb": 8.744,
+      "rmsd_ub": 13.613
+    },
+    {
+      "mode": 4,
+      "affinity": -4.2,
+      "rmsd_lb": 16.589,
+      "rmsd_ub": 18.509
+    },
+    {
+      "mode": 5,
+      "affinity": -4.0,
+      "rmsd_lb": 6.8,
+      "rmsd_ub": 10.7
+    },
+    {
+      "mode": 6,
+      "affinity": -4.0,
+      "rmsd_lb": 6.983,
+      "rmsd_ub": 10.837
+    },
+    {
+      "mode": 7,
+      "affinity": -3.9,
+      "rmsd_lb": 3.708,
+      "rmsd_ub": 10.783
+    },
+    {
+      "mode": 8,
+      "affinity": -3.9,
+      "rmsd_lb": 6.902,
+      "rmsd_ub": 10.458
+    },
+    {
+      "mode": 9,
+      "affinity": -3.7,
+      "rmsd_lb": 5.025,
+      "rmsd_ub": 6.901
+    },
+    {
+      "mode": 10,
+      "affinity": -3.5,
+      "rmsd_lb": 9.919,
+      "rmsd_ub": 14.927
+    },
+    {
+      "mode": 11,
+      "affinity": -3.5,
+      "rmsd_lb": 8.959,
+      "rmsd_ub": 13.421
+    },
+    {
+      "mode": 12,
+      "affinity": -3.4,
+      "rmsd_lb": 10.39,
+      "rmsd_ub": 16.26
+    },
+    {
+      "mode": 13,
+      "affinity": -3.3,
+      "rmsd_lb": 7.567,
+      "rmsd_ub": 11.097
+    },
+    {
+      "mode": 14,
+      "affinity": -3.2,
+      "rmsd_lb": 7.355,
+      "rmsd_ub": 9.904
+    }
+  ],
+  "best_affinity": -4.9,
+  "num_modes_found": 14
+}

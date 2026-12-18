@@ -1,0 +1,24 @@
+{
+  "modes": [
+    {
+      "mode": 1,
+      "affinity": 185.8,
+      "rmsd_lb": 0.0,
+      "rmsd_ub": 0.0
+    },
+    {
+      "mode": 2,
+      "affinity": 246.6,
+      "rmsd_lb": 2.993,
+      "rmsd_ub": 5.698
+    },
+    {
+      "mode": 3,
+      "affinity": 284.5,
+      "rmsd_lb": 3.511,
+      "rmsd_ub": 6.492
+    }
+  ],
+  "best_affinity": 185.8,
+  "num_modes_found": 3
+}

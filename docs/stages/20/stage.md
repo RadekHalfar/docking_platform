@@ -190,6 +190,128 @@ None. The Intent shape stays internal.
   - The box-centring LLM fallback (out of scope, Future Work).
   - CF-11 slices (only the ADR note).
 
+### Detailed design (2026-12-18, against `f1d23a0`)
+Drift since the design commit: none in the source code. The only change is Stage 4's spec
+amendment (`a2efdd7`, construction moved to `RCSBDownloader(http=...)`), which Stage 22 asked
+for. The A8 scan finds exactly the three private imports named above, and nothing else.
+
+#### Build order
+1. **Harness.** Apply `docs/stages/20/harness-draft.patch` to `tests/harness/__init__.py`
+   (`Turn`, `TURN_JOB_ID`, `TURN_PARAMETERS`, `cli_turn`, `gui_turn`), then delete the patch
+   file. Check: `tests/characterization/20` is green against today's code. That is the recorded
+   table, and every later slice keeps it green. Files: `tests/harness/__init__.py`,
+   `docs/stages/20/harness-draft.patch`. Depends on: nothing.
+2. **The intent module.**
+   - Move the intent block of `workflow_llm_parser.py` into `services/llm_orchestrator/intent.py`:
+     `_SESSION_INTENTS`, the classifier prompt, `_SAVE_PREFIXES`, the geometry, algorithm and run
+     detectors with their regexes, `_deterministic_intent` (now `deterministic_intent`),
+     `split_command_sequence`, the segment-split prompt, `_llm_split_command_sequence` (now
+     `llm_split_command_sequence`) and `classify_session_intent`.
+   - Add `Intent` (a TypedDict, `total=False` for `scope` and `rerun`), `recognize_intent` and
+     `split_commands` (the CLI's rule: never with no Job, never for `new …`, and the LLM split
+     only when the deterministic split gives one segment and the text says "then").
+   - `_extract_json_object` becomes the public `extract_json_object` in `workflow_llm_parser`.
+     Both modules use it; one JSON reader.
+   - `workflow_llm_parser` keeps no copy and no re-export of the moved names, which avoids an
+     import cycle (`intent` imports from it). The package's `_SOURCES` points the moved names at
+     `intent`, adds `recognize_intent`, `split_commands`, `deterministic_intent`,
+     `llm_split_command_sequence` and `Intent`, and drops `_llm_split_command_sequence` (R5-26).
+   - `.importlinter`: `intent` joins the `llm-adapters-via-factory` and `http-only-in-adapters`
+     source lists.
+   - Unit tests first: `tests/test_intent.py` (recognize_intent's tiers and LLM-call counts,
+     split_commands' cases).
+   - The non-frozen tests that import the old names follow them (`tests/test_llm_replies.py`,
+     `tests/test_session_intents.py`, `tests/test_save_bundle.py`).
+   - The frozen files (`tests/acceptance/11/test_stage11_fallbacks.py`,
+     `tests/acceptance/12/test_stage12_llm_replies.py`,
+     `tests/acceptance/12/test_stage12_parsing_rules.py`,
+     `tests/characterization/12/test_12_parsers_unchanged.py`) are rewired in their own commit,
+     footer `Rewire: 20`.
+   - `common/pdb_geometry.py`'s docstring reference follows.
+   - Files: `services/llm_orchestrator/{intent,workflow_llm_parser,__init__}.py`, `.importlinter`,
+     the tests above. Depends on: 1.
+3. **The CLI.**
+   - `_run_interactive_loop` calls `split_commands(user_input, llm_client=…,
+     job_active=session.has_active_job())`, then `recognize_intent(user_input, llm_client=…,
+     job_active=…)`.
+   - `_run_command_chain` calls `recognize_intent(segment, llm_client=…, job_active=True)`. That
+     is `classify_session_intent`, as today, since a chain only runs during a Job.
+   - The "treating this as a single command" note stays, keyed on the same "then" test.
+   - The private imports and the `new …` regex go. No new function (`CLI_MAY_DEFINE`); the line
+     count drops.
+   - `tests/test_nlp_orchestrator.py` patches `cli.recognize_intent` and `cli.split_commands` in
+     place of the old names.
+   - Files: `nlp_orchestrator.py`, `tests/test_nlp_orchestrator.py`. Depends on: 2.
+4. **The GUI.**
+   - `ui/core/chat.py` gains `recognize(state, message) -> Optional[Intent]`. It calls
+     `recognize_intent(message, llm_client=state.llm_client,
+     job_active=state.interactive_session.has_active_job())`. It is blocking, reads state and
+     writes none, so it may run on a worker thread, like `parse_message`.
+   - `submit(..., intent=…)` takes the Intent the caller recognised. With none given it calls
+     `recognize` itself, which is how the hermetic tests and the harness drive it.
+   - `submit` dispatches on the Intent, in the CLI's rule order:
+     - `show_history` and `undo_revision`: the history reply;
+     - `save_results`: `run_save`;
+     - `set_protein_geometry` with the name `center` or `box_size`: the geometry command;
+     - `set_docking_algorithm` with a name `normalize_docking_algorithm` knows: the algorithm
+       command, then `run_docking` when `rerun`;
+     - `rerun_steps` with `intent.detect_run_command(message)`: `run_docking`;
+     - then the no-LLM reply, else `False` (parse).
+   - The name guards keep an unknown name from a classifier reply off the form: such a reply goes
+     to parse, as it does today.
+   - `parse_message` looks the two parse functions up at call time, so tests that patch
+     `workflow_llm_parser` still reach them without the drawer passing them in.
+   - `ui_nice/chat_drawer.py`:
+     - disables the input and shows "Parsing with LLM..." while it runs
+       `await run.io_bound(chat.recognize, state, message)`;
+     - takes `chat.parse_context` before the call, and if the session changed meanwhile, posts
+       the stale reply;
+     - then calls `submit(..., intent=intent)` and parses as before.
+   - Unit tests first: `tests/test_ui_core_chat*.py` (the dispatch per Intent, the guards, the
+     stale case) and `tests/test_nicegui_chat.py` (the classifier off the event loop).
+   - The harness's `gui_turn` is re-pointed to record `chat.recognize_intent` (P-1.10:
+     construction the acceptance.md names).
+   - Files: `ui/core/chat.py`, `ui_nice/chat_drawer.py`, `tests/harness/__init__.py`, the GUI unit
+     tests. Depends on: 2.
+5. **Ratchet to 0.**
+   - `ui_nice/settings_dialog.py` takes `NO_LLM_PROVIDER` from `ui.core.llm_settings`.
+   - `ui_nice/results_tab.py` takes `SAVED_RESULTS_DIRNAME` from `ui.core.results_view`; each is
+     re-exported there by name in `__all__`.
+   - `chat_drawer` stops importing `workflow_llm_parser` (slice 4).
+   - The three `ignore_imports` lines and their comments go.
+   - `docs/architecture.md`: the ratchet count, and the intent module in M3's map.
+   - `lint-imports` in the throwaway container.
+   - Files: `ui_nice/{settings_dialog,results_tab}.py`, `ui/core/{llm_settings,results_view}.py`,
+     `.importlinter`, `docs/architecture.md`. Depends on: 4.
+6. **ADR note and docs.** ADR 0001 gains the CF-11 note (flat parts, and the three triggers for
+   slices). `GLOSSARY.md`'s Intent entry names `services/llm_orchestrator/intent.py`. Then the
+   whole host suite, the GUI tier (in the UI test image), ruff, mypy and the headless-browser
+   check of the chat (a classifier message during a Job keeps the page responsive). Files:
+   `docs/adr/0001-architecture-level.md`, `GLOSSARY.md`. Depends on: 5.
+
+#### Seams
+- `recognize_intent` and `split_commands` take the LLM client as an argument, so the tests use
+  the Stage 11 `FakeLLMClient`.
+- `chat.submit(..., intent=…)` separates the blocking recognition from the state changes. The
+  drawer runs the first off the event loop.
+
+#### Risks
+- **The echo of the user's message.** `submit` posts the user's message, so during a classifier
+  call the message appears only after the call returns, with the input disabled and "Parsing
+  with LLM..." showing. If the headless check shows this as confusing, the drawer posts the
+  message before recognising, and `submit` takes `posted=True`. Decided in slice 4, and
+  recorded in Working notes.
+- **The classifier's free-form names** (above): guarded in `submit`. The CLI already answers an
+  unknown algorithm with `algorithm_unknown`.
+- **Stage 10's 1760-line cap** and `CLI_MAY_DEFINE`: slice 3 only removes lines and defines
+  nothing new.
+- **GUI unit tests that send free text during a Job with one fake reply** now meet the classifier
+  first (fork 2). They get a classifier reply prepended, and their assertions stay as they are.
+
+## Working notes
+- 2026-12-18: batch approved with no owner notes; forks as recommended. Stage 20 started
+  (`stage-20-start` on `f1d23a0`); detailed design written. Next: slice 1 (harness).
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/20/`
 - Characterisation: needed — `tests/characterization/20/`, the message → Intent table per front end

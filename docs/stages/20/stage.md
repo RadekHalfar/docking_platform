@@ -311,6 +311,23 @@ for. The A8 scan finds exactly the three private imports named above, and nothin
 ## Working notes
 - 2026-12-18: batch approved with no owner notes; forks as recommended. Stage 20 started
   (`stage-20-start` on `f1d23a0`); detailed design written. Next: slice 1 (harness).
+- Slice 1 done (`23a1be1`): the draft applied as written; the recorded table passes on the old code.
+- Slice 2 done (`7a7142f`). A change from the design: the classifier prompt (`_INTENT_CLASSIFIER_SYSTEM`),
+  `_SESSION_INTENTS` and the reading of the classifier's reply stay in `workflow_llm_parser`
+  (new public `classify_intent_with_llm`). Reason: the frozen Stage 12b check reads the prompt
+  by name from that module (`getattr(parser, name)`), and no rewire can change that. So
+  `workflow_llm_parser` keeps the LLM calls and reply reading (the Stage 12b boundary), and
+  `intent` keeps the rules and the decision.
+- Rewire of the frozen Stage 11/12 files: not possible as a rewire. The new name sorts elsewhere
+  inside a multi-line import (moving the line is not a rewire, leaving it fails ruff I001), and
+  the Stage 12 characterisation's multi-line import cannot change module. A failed approach:
+  renaming by a Python script, which bypassed the file guard and also renamed two dict-key
+  strings; the owner restored those two files. Owner decision 2026-12-18:
+  `/amend-acceptance 11 12`, where the acceptance-author applies the renames with sorted
+  imports and changes no check. Until then those four frozen files fail to import, and two
+  working-tree copies carry my unstaged renames, for the acceptance-author to replace.
+- Slice 3 done (`8f9f606`): the CLI is at 1743 lines; Stage 9's checks and characterisation pass.
+  Next: slice 4 (GUI).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/20/`

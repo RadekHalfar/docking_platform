@@ -171,6 +171,19 @@ def stubbed_tool_server(service: str, root: Path) -> Any:
     return server
 
 
+def rcsb_downloader_server(root: Path, downloader: Any) -> Any:
+    """The real `RCSBDownloaderServer` serving *downloader*, Tools registered; cache under *root*,
+    default `ServerSettings` with path roots `(root.parent,)` (so *root* is the calls' work
+    folder), `TEST_SECRET`. Opens no socket."""
+    from services.rcsb_downloader.server import RCSBDownloaderServer
+
+    server = RCSBDownloaderServer(port=0, host="127.0.0.1", cache_dir=str(Path(root) / "server-cache"),
+                                  settings=_work_folder_settings(root, {}), shared_secret=TEST_SECRET,
+                                  downloader=downloader)
+    server.setup_tools()
+    return server
+
+
 def moldina_runner_printing(root: Path, stdout: str, *, stderr: str = "", poses: int = 2) -> Any:
     """A `MoldinaRunner` (cache under *root*, Linux paths) whose process step exits 0 printing
     *stdout* and *stderr* and writes *poses* `MODEL` records holding the ligand file's text at

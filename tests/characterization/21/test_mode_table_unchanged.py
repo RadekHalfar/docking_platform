@@ -1,8 +1,9 @@
 """What the Mode table parser returns today, pinned on real Moldina output (Stage 21, EC3).
 
 Each golden table in `mode_tables/` (the owner's real logs, plus one cut inside a row) was
-parsed by `MoldinaRunner._parse_moldina_stdout` before the stage and the result committed next to
-it. Stage 21 replaces the parser; its `as_result()` must give the same JSON byte for byte. Its
+parsed by the pre-stage parser, `MoldinaRunner._parse_moldina_stdout`, and the result committed
+next to it. Stage 21 replaces that parser; these tests call the new one through
+`parse_mode_table(...).as_result()`, which must give the same JSON byte for byte. Its
 `truncated` flag is the one allowed difference and is not part of these results.
 
 Also pinned: the rule's quirks on the shapes a real table can take, as they are today. Not

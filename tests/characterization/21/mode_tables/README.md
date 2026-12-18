@@ -12,8 +12,9 @@ promises for it. The spec tests of Stage 21 (`tests/characterization/21/`,
   (`Rigid receptor:` and `Ligand:`) are replaced by `receptor.pdbqt` and `ligand.pdbqt`; nothing
   else is changed. Both lines lie above the table, and the parse of the original and of the
   edited text was checked to be identical.
-- `<name>.expected.json`: `MoldinaRunner._parse_moldina_stdout(stdout)` before Stage 21
-  (`modes`, `best_affinity`, `num_modes_found`) as `json.dumps(result, indent=2)`. `-0.0`, `0.0`
+- `<name>.expected.json`: the result of the pre-stage parser,
+  `MoldinaRunner._parse_moldina_stdout(stdout)` as it was before Stage 21 deleted it (`modes`,
+  `best_affinity`, `num_modes_found`) as `json.dumps(result, indent=2)`. `-0.0`, `0.0`
   and the integer `mode` are kept as the parser returned them.
 
 | Fixture | Source | Covers |

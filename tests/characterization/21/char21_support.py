@@ -1,13 +1,14 @@
 """Stand-ins for the Stage 21 characterisation tests (not a test module).
 
-`parse(text)` is the one call into the code under test: the Mode table parser at the interface
-it has today, `MoldinaRunner._parse_moldina_stdout`. Stage 21 deletes that method; its rewire
-(P-1.10, a rename, as Stage 4's characterisation gets) is this one line, to
-`parse_mode_table(text).as_result()` from `services.moldina_runner.pose_table`.
+`parse(text)` is the one call into the code under test: the Mode table parser, reached through
+`parse_mode_table(text).as_result()` (`services.moldina_runner.pose_table`), which gives the
+three result keys (`modes`, `best_affinity`, `num_modes_found`). The recorded results in
+`mode_tables/` were made with the parser as it was before Stage 21
+(`MoldinaRunner._parse_moldina_stdout`, which the stage deletes).
 
 The golden Mode tables are in `mode_tables/` next to this file (see its README). Kept apart from
-the acceptance helpers on purpose: a characterisation test describes today's code without the
-new interface.
+the acceptance helpers on purpose: a characterisation test pins only the three result keys the
+pre-stage parser returned, not the rest of the new interface (`ModeTable.truncated`).
 """
 
 from __future__ import annotations
@@ -16,13 +17,13 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List
 
+from services.moldina_runner.pose_table import parse_mode_table
+
 TABLES = Path(__file__).resolve().parent / "mode_tables"
 
 
 def parse(text: Any) -> Dict[str, Any]:
-    from services.moldina_runner import MoldinaRunner
-
-    return MoldinaRunner._parse_moldina_stdout(None, text)
+    return parse_mode_table(text).as_result()
 
 
 def _read(path: Path) -> str:

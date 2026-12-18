@@ -103,12 +103,15 @@ folder; the root `.gitattributes` is unchanged.)
 
 ## Conflicts with frozen checks
 - none that contradict a promise.
-- Expected rewires (P-1.10, footer `Rewire: 21`):
+- Call sites of the deleted parser, moved by the amendment `/amend-acceptance 4 21`
+  (2026-12-18). They were first listed here as rewires (P-1.10), but the rewire check refuses the
+  changed call shape, so they are amendments, not rewires; no assertion, fixture or expected
+  result changed:
   - 4: `tests/characterization/4/test_moldina_runner_unchanged.py::test_the_mode_table_parser_reads_the_engines_real_table`
-    calls `MoldinaRunner._parse_moldina_stdout(None, ...)`, which the stage deletes → call
+    called `MoldinaRunner._parse_moldina_stdout(None, ...)`, which the stage deletes → calls
     `parse_mode_table(...).as_result()` (named in the design).
-  - 21: `tests/characterization/21/char21_support.py::parse` calls the same method today → the same
-    one-line rewire.
+  - 21: `tests/characterization/21/char21_support.py::parse` called the same method → calls
+    `parse_mode_table(text).as_result()`.
 - Constraints the build must keep (frozen, not contradicted): a per-ligand entry's `log_path` is
   None when no `<id>_out.log` exists (`tests/characterization/4/test_moldina_runner_unchanged.py`
   line ~119, `tests/characterization/12b/test_12b_screening_unchanged.py` line ~93), so deleting

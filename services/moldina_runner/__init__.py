@@ -18,7 +18,6 @@ Tool: run_docking
 from __future__ import annotations
 import os
 import shlex
-import re
 import platform
 import subprocess
 import logging
@@ -1162,72 +1161,4 @@ size_z = {box_size[2]}
             "modes": affinity_data.get("modes", []),
             "num_modes_found": affinity_data.get("num_modes_found", 0),
             "checksum": compute_file_checksum(output_file) if os.path.exists(output_file) else None,
-        }
-
-    def _parse_moldina_stdout(self, stdout: str) -> Dict[str, Any]:
-        """
-        Parse Moldina stdout to extract binding affinities.
-
-        Revisit (R2-6, docs/reviews/R2-2026-12-04.md): this parser's loop-flag mutants survive,
-        and "no poses produced" rests on it. Fix: kill or argue each survivor with a test per
-        table shape. Trigger: Stage 21, which owns the pose-table parser, or any change here.
-        
-        Moldina prints a table like:
-        mode |   affinity | dist from best mode
-             | (kcal/mol) | rmsd l.b.| rmsd u.b.
-        -----+------------+----------+----------
-           1         -2.1      0.000      0.000
-           2         -1.9      7.159     11.300
-        
-        Args:
-            stdout: Moldina stdout text
-            
-        Returns:
-            Dictionary with parsed results
-        """
-        if not stdout:
-            return {"modes": [], "best_affinity": None, "num_modes_found": 0}
-        
-        modes = []
-        # Pattern to match affinity table lines
-        # Example: "   1         -2.1      0.000      0.000"
-        mode_pattern = r'^\s*(\d+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)'
-        
-        in_results = False
-        for line in stdout.split('\n'):
-            # Look for the table header
-            if 'mode' in line.lower() and 'affinity' in line.lower():
-                in_results = True
-                continue
-            
-            # Look for table separator
-            if in_results and '-----+' in line:
-                continue
-            
-            # Stop at end of table (empty line or "Writing output")
-            if in_results and (not line.strip() or 'Writing' in line):
-                if modes:  # Only break if we've found some modes
-                    break
-            
-            # Parse mode lines
-            if in_results and line.strip():
-                match = re.match(mode_pattern, line)
-                if match:
-                    mode_num, affinity, rmsd_lb, rmsd_ub = match.groups()
-                    modes.append({
-                        "mode": int(mode_num),
-                        "affinity": float(affinity),
-                        "rmsd_lb": float(rmsd_lb),
-                        "rmsd_ub": float(rmsd_ub)
-                    })
-        
-        # Get best affinity (most negative)
-        best_affinity = modes[0]["affinity"] if modes else None
-        
-        logger.info(f"Parsed {len(modes)} binding modes from Moldina output")
-        
-        return {
-            "modes": modes,
-            "best_affinity": best_affinity,
-            "num_modes_found": len(modes)
         }

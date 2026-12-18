@@ -26,15 +26,14 @@ from typing import Any, Callable, Optional
 
 from common.docking_algorithm import docking_algorithm_label
 from services.llm_orchestrator import LLMError, LLMReplyError
-from services.llm_orchestrator.run_sources import SourceError, replace_sources
-from services.llm_orchestrator.workflow_llm_parser import (
-    _deterministic_intent,
+from services.llm_orchestrator.intent import (
     detect_docking_algorithm_command,
     detect_protein_geometry_command,
     detect_run_command,
-    parse_followup_with_llm,
-    parse_workflow_with_llm,
+    deterministic_intent,
 )
+from services.llm_orchestrator.run_sources import SourceError, replace_sources
+from services.llm_orchestrator.workflow_llm_parser import parse_followup_with_llm, parse_workflow_with_llm
 from ui.core import box_picker, sessions
 from ui.core.form import apply_parsed_params, follow_named_source, selected_docking_algorithm
 from ui.core.state import reply
@@ -107,7 +106,7 @@ def submit(
     # Only the revision and save commands are taken from the CLI's
     # deterministic intents; everything else keeps the parameter-parsing
     # path (the LLM).
-    intent = _deterministic_intent(message)
+    intent = deterministic_intent(message)
     if intent is not None and intent["intent"] in ("show_history", "undo_revision"):
         reply(state, sessions.history_chat_reply(state, intent))
         return True

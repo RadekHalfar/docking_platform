@@ -30,7 +30,7 @@ from services.llm_orchestrator import (
     classify_session_intent,
     extract_updates_from_command_with_llm,
     split_command_sequence,
-    _llm_split_command_sequence,
+    llm_split_command_sequence,
     timestamped_bundle_name,
     validate_bundle_name,
     compare_jobs,
@@ -38,7 +38,7 @@ from services.llm_orchestrator import (
     delete_jobs,
 )
 from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
-from services.llm_orchestrator.workflow_llm_parser import _deterministic_intent
+from services.llm_orchestrator.intent import deterministic_intent
 from services.llm_orchestrator import workflow_definition
 from services.llm_orchestrator.run_sources import SourceError
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS
@@ -942,7 +942,7 @@ def _run_interactive_loop(
                 # parameter commands, e.g. "set center X and box Y") — only
                 # spend an LLM call trying to recover a split for "then".
                 if len(segments) == 1 and re.search(r"\bthen\b", user_input, re.IGNORECASE):
-                    segments = _llm_split_command_sequence(llm_client, user_input)
+                    segments = llm_split_command_sequence(llm_client, user_input)
                 if len(segments) >= 2:
                     _run_command_chain(
                         segments,
@@ -967,7 +967,7 @@ def _run_interactive_loop(
             intent_result = classify_session_intent(llm_client, user_input) if session.has_active_job() else None
             # When no active job, still honour deterministic commands.
             if intent_result is None:
-                intent_result = _deterministic_intent(user_input)
+                intent_result = deterministic_intent(user_input)
 
             _dispatch_intent(
                 intent_result,

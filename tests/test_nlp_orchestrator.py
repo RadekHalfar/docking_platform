@@ -1043,7 +1043,7 @@ def test_interactive_loop_prompt_shows_job_id_when_active(monkeypatch, tmp_path,
 
     monkeypatch.setattr(cli, "process_workflow", fake_process)
     # No deterministic pattern should fire before the job is active.
-    monkeypatch.setattr(cli, "_deterministic_intent", lambda _text: None)
+    monkeypatch.setattr(cli, "deterministic_intent", lambda _text: None)
     monkeypatch.setattr(
         cli, "classify_session_intent",
         lambda _llm, text: {"intent": "end_session"} if text.strip().lower() == "end" else {"intent": "show_state"},
@@ -1392,7 +1392,7 @@ def test_multi_intent_and_only_ambiguous_input_falls_back_silently(monkeypatch, 
         llm_split_calls.append(text)
         return [text]
 
-    monkeypatch.setattr(cli, "_llm_split_command_sequence", fake_llm_split)
+    monkeypatch.setattr(cli, "llm_split_command_sequence", fake_llm_split)
 
     answers = iter([
         "Download 6lu7 and ATP, dock",
@@ -1426,7 +1426,7 @@ def test_multi_intent_then_ambiguous_input_falls_back_with_guidance(monkeypatch,
         return 0
 
     monkeypatch.setattr(cli, "process_workflow", fake_process)
-    monkeypatch.setattr(cli, "_llm_split_command_sequence", lambda _llm, text: [text])
+    monkeypatch.setattr(cli, "llm_split_command_sequence", lambda _llm, text: [text])
     monkeypatch.setattr(
         cli, "classify_session_intent",
         lambda _llm, text: {"intent": "end_session"} if text.strip().lower() == "end" else {"intent": "unknown"},
@@ -1461,7 +1461,7 @@ def test_multi_intent_llm_second_pass_recovers_chain(monkeypatch, tmp_path, caps
 
     monkeypatch.setattr(cli, "process_workflow", fake_process)
     monkeypatch.setattr(
-        cli, "_llm_split_command_sequence",
+        cli, "llm_split_command_sequence",
         lambda _llm, _text: ["please show me the state", "then end the session"],
     )
     monkeypatch.setattr(

@@ -489,7 +489,7 @@ def gui_turn(text: str, *, llm_replies: Sequence[Any] = (), job_active: bool, ll
 
     events: list = []
     intents: list = []
-    real_recognize = chat._deterministic_intent
+    real_recognize = chat.deterministic_intent
     real_history_reply = sessions.history_chat_reply
     real_algorithm = chat.docking_algorithm_command
 
@@ -513,7 +513,7 @@ def gui_turn(text: str, *, llm_replies: Sequence[Any] = (), job_active: bool, ll
         if job_active:  # harness-ok: the test asks for a Session with or without an active Job
             sessions.resume_session(state, {"job_id": TURN_JOB_ID, "job_dir": str(_turn_job(root).job_dir),
                                             "job_name": ""}, root)
-        stack.enter_context(mock.patch.object(chat, "_deterministic_intent", recognize))  # harness-ok: records the Intent submit recognised
+        stack.enter_context(mock.patch.object(chat, "deterministic_intent", recognize))  # harness-ok: records the Intent submit recognised
         stack.enter_context(mock.patch.object(sessions, "history_chat_reply", history_reply))  # harness-ok: records the reply, then gives the real one
         stack.enter_context(mock.patch.object(chat, "docking_algorithm_command", algorithm))  # harness-ok: records the reply, then gives the real one
         stack.enter_context(mock.patch.object(chat, "protein_geometry_command", _stand_in(events, "geometry", None)))  # harness-ok: a geometry command would read or prepare a receptor

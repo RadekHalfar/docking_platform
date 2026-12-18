@@ -5,15 +5,15 @@ import json
 import pytest
 
 from services.llm_orchestrator.llm_base import LLMError
-from services.llm_orchestrator.workflow_llm_parser import (
+from services.llm_orchestrator.intent import (
     classify_session_intent,
     detect_docking_algorithm_command,
     detect_protein_geometry_command,
     detect_run_command,
-    extract_updates_from_command_with_llm,
+    llm_split_command_sequence,
     split_command_sequence,
-    _llm_split_command_sequence,
 )
+from services.llm_orchestrator.workflow_llm_parser import extract_updates_from_command_with_llm
 
 
 # ---------------------------------------------------------------------------
@@ -181,14 +181,14 @@ def test_llm_split_command_sequence_returns_validated_segments(llm_client):
     # llm_client.generate call) so the mocked split response above doesn't
     # leak into the per-segment validation pass.
     llm_client.generate.return_value = '{"segments": ["state", "save results as trial_a"]}'
-    segments = _llm_split_command_sequence(llm_client, "state then save results as trial_a")
+    segments = llm_split_command_sequence(llm_client, "state then save results as trial_a")
     assert segments == ["state", "save results as trial_a"]
 
 
 def test_llm_split_command_sequence_falls_back_on_unknown_segment(llm_client):
     llm_client.generate.return_value = '{"segments": ["blarg florp zorp", "also nonsense"]}'
     text = "blarg florp zorp then also nonsense"
-    assert _llm_split_command_sequence(llm_client, text) == [text]
+    assert llm_split_command_sequence(llm_client, text) == [text]
 
 
 @pytest.mark.parametrize(
@@ -204,14 +204,14 @@ def test_llm_split_command_sequence_falls_back_on_unknown_segment(llm_client):
 def test_llm_split_command_sequence_falls_back_on_malformed_output(llm_client, llm_output):
     llm_client.generate.return_value = llm_output
     text = "state then save results"
-    assert _llm_split_command_sequence(llm_client, text) == [text]
+    assert llm_split_command_sequence(llm_client, text) == [text]
 
 
 def test_llm_split_command_sequence_falls_back_when_words_dropped(llm_client):
     """Anti-hallucination guard: segments must not drop words from the original input."""
     llm_client.generate.return_value = '{"segments": ["state", "save"]}'
     text = "state then save results as trial_a"
-    assert _llm_split_command_sequence(llm_client, text) == [text]
+    assert llm_split_command_sequence(llm_client, text) == [text]
 
 
 @pytest.mark.parametrize("segments, accepted", [
@@ -224,13 +224,13 @@ def test_llm_split_command_sequence_falls_back_when_words_dropped(llm_client):
 def test_llm_split_command_sequence_accepts_only_the_inputs_own_words(llm_client, segments, accepted):
     llm_client.generate.return_value = json.dumps({"segments": segments, "intent": "update_parameters"})
     text = "set center to -1.5 2 3 and then rerun"
-    assert _llm_split_command_sequence(llm_client, text) == (segments if accepted else [text])
+    assert llm_split_command_sequence(llm_client, text) == (segments if accepted else [text])
 
 
 def test_llm_split_command_sequence_falls_back_on_exception(llm_client):
     llm_client.generate.side_effect = LLMError("LLM unavailable")
     text = "state then save results"
-    assert _llm_split_command_sequence(llm_client, text) == [text]
+    assert llm_split_command_sequence(llm_client, text) == [text]
 
 
 # ---------------------------------------------------------------------------
@@ -306,7 +306,7 @@ def test_detect_protein_geometry_command_no_false_positives(command):
     ],
 )
 def test_geometry_phrases_classify_as_set_protein_geometry(llm_client, command, expected_target):
-    """_deterministic_intent() (via classify_session_intent())
+    """deterministic_intent() (via classify_session_intent())
     now recognizes both example commands deterministically -- no LLM call,
     and the intent's "name" carries which field (center/box_size) to set,
     consumed by nlp_orchestrator.py::_handle_set_protein_geometry()."""

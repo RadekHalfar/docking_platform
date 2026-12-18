@@ -6,9 +6,9 @@ import pytest
 
 from services.llm_orchestrator import (
     LLMReplyError,
-    _llm_split_command_sequence,
     classify_session_intent,
     extract_updates_from_command_with_llm,
+    llm_split_command_sequence,
     parse_followup_with_llm,
     parse_workflow_with_llm,
 )
@@ -116,7 +116,7 @@ READERS = {
     "intent": ({"intent": "show_state"}, lambda c, t: classify_session_intent(c, t)["intent"] == "show_state"),
     "split": (
         {"segments": ["frobnicate", "state"]},
-        lambda c, t: _llm_split_command_sequence(c, f"{t} then state") == ["frobnicate", "state"]),
+        lambda c, t: llm_split_command_sequence(c, f"{t} then state") == ["frobnicate", "state"]),
 }
 
 

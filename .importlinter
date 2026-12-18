@@ -81,6 +81,7 @@ type = forbidden
 source_modules =
     ui
     ui_nice
+    services.llm_orchestrator.intent
     services.llm_orchestrator.orchestrator
     services.llm_orchestrator.workflow_llm_parser
     services.llm_orchestrator.workflow_parser
@@ -96,6 +97,7 @@ type = forbidden
 source_modules =
     ui
     ui_nice
+    services.llm_orchestrator.intent
     services.llm_orchestrator.interactive_session
     services.llm_orchestrator.job_cleanup
     services.llm_orchestrator.job_comparator

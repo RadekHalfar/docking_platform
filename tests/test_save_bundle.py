@@ -13,7 +13,7 @@ from services.llm_orchestrator.interactive_session import (
     timestamped_bundle_name,
     validate_bundle_name,
 )
-from services.llm_orchestrator.workflow_llm_parser import _deterministic_intent
+from services.llm_orchestrator.intent import deterministic_intent
 
 
 # ---------------------------------------------------------------------------
@@ -215,19 +215,19 @@ def test_save_bundle_no_artifacts_does_not_fail(tmp_path):
     ("save as quick_name", "all"),
 ])
 def test_deterministic_save_scope(command, expected_scope):
-    result = _deterministic_intent(command)
+    result = deterministic_intent(command)
     assert result is not None
     assert result["intent"] == "save_results"
     assert result["scope"] == expected_scope
 
 
 def test_deterministic_save_name_extraction():
-    result = _deterministic_intent("save results as hem_box_a")
+    result = deterministic_intent("save results as hem_box_a")
     assert result["name"] == "hem_box_a"
 
 
 def test_deterministic_save_no_name():
-    result = _deterministic_intent("save results")
+    result = deterministic_intent("save results")
     assert result["intent"] == "save_results"
     assert result["name"] is None
 

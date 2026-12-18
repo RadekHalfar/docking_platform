@@ -10,10 +10,7 @@ Tool: download_structures
 - Returns local file paths and metadata
 """
 import os
-import re
 import logging
-import requests
-from pathlib import Path
 from typing import Dict, List, Optional, Any, Tuple
 from common.utils import (
     ensure_directory, compute_file_checksum,
@@ -22,6 +19,16 @@ from common.utils import (
 from common.batch_status import batch_status
 from common.file_io import atomic_write_bytes, atomic_write_json
 from common.tool_errors import MCPToolError
+
+from .structure_source import (
+    FILES_URL,
+    LIGANDS_URL,
+    NotFound,
+    RcsbStructureSource,
+    StructureSource,
+    StructureSourceError,
+    is_probable_component_id,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -100,38 +107,26 @@ class RCSBDownloader:
     - Associated metadata
     """
     
-    BASE_URL = "https://files.rcsb.org/download"
-    LIGAND_URL = "https://files.rcsb.org/ligands/view"
-    SEARCH_URL = os.getenv("RCSB_SEARCH_URL", "https://search.rcsb.org/rcsbsearch/v2/query")
-    
-    def __init__(self, cache_dir: Optional[str] = None, *, http: Any = None):
+    BASE_URL = FILES_URL
+    LIGAND_URL = LIGANDS_URL
+
+    def __init__(self, cache_dir: Optional[str] = None, *, source: Optional[StructureSource] = None,
+                 http: Any = None):
         """
         Initialize the RCSB downloader.
-        
+
         Args:
             cache_dir: Directory to cache downloaded files
-            http: The HTTP client every request goes through, with `requests`' `get` and
-                `post`; by default the `requests` module itself, looked up at each call
+            source: Where structures, components and searches come from; by default RCSB
+                (`RcsbStructureSource`)
+            http: Kept for one release: a `requests`-shaped client for the default RCSB source
+                (`RcsbStructureSource(http)`); ignored when *source* is given
         """
         self.cache_dir = cache_dir
-        self._http = http
+        self.source: StructureSource = source if source is not None else RcsbStructureSource(http)
         self._ligand_name_cache: Dict[str, List[Dict[str, Any]]] = {}
         if cache_dir:
             ensure_directory(cache_dir)
-
-    @property
-    def _web(self) -> Any:
-        """The HTTP client: the one given, else the `requests` module."""
-        return requests if self._http is None else self._http
-
-    @staticmethod
-    def _is_probable_chem_comp_id(value: str) -> bool:
-        """Return True when *value* looks like an RCSB chemical component ID: 1-5 ASCII
-        letters or digits (RCSB issues five-character ids once the three-character ones run
-        out)."""
-        if not value:
-            return False
-        return bool(re.fullmatch(r"[A-Za-z0-9]{1,5}", value.strip()))
 
     def search_ligands(self, name: str, max_results: int = 10) -> List[Dict[str, Any]]:
         """Search RCSB chemical components by ligand common name.
@@ -147,106 +142,41 @@ class RCSBDownloader:
         if cache_key in self._ligand_name_cache:
             return self._ligand_name_cache[cache_key][:rows]
 
-        # Only text_chem service is valid for return_type "chem_comp".
-        # text service + chem_comp return type is rejected with 400 by RCSB.
-        # mol_definition is the documented return_type for CCD searches.
-        # chem_comp is undocumented and causes RCSB to inject a default
-        # sort_by=score that its own schema then rejects with 400.
-        payload_candidates = [
-            {
-                "query": {
-                    "type": "terminal",
-                    "service": "text_chem",
-                    "parameters": {
-                        "attribute": "chem_comp.name",
-                        "operator": "contains_words",
-                        "value": query,
-                    },
-                },
-                "return_type": "mol_definition",
-            },
-            {
-                "query": {
-                    "type": "terminal",
-                    "service": "text_chem",
-                    "parameters": {
-                        "attribute": "chem_comp.name",
-                        "operator": "contains_phrase",
-                        "value": query,
-                    },
-                },
-                "return_type": "mol_definition",
-            },
+        try:
+            hits = self.source.search_components(query)
+        except StructureSourceError as exc:
+            raise MCPToolError(f"Failed to search ligands for '{query}': {exc}") from exc
+
+        candidates = [
+            {"component_id": hit.component_id, "name": hit.component_id, "score": hit.score}
+            for hit in hits
         ]
-
-        data: Optional[Dict[str, Any]] = None
-        last_error: Optional[str] = None
-        for payload in payload_candidates:
-            try:
-                response = self._web.post(self.SEARCH_URL, json=payload, timeout=30)
-                response.raise_for_status()
-                # RCSB answers "no hits" with 204 and an empty body, not JSON.
-                if response.status_code == 204 or not response.content.strip():
-                    data = {"result_set": []}
-                else:
-                    data = response.json()
-                break
-            except requests.HTTPError as e:
-                body = (e.response.text or "")[:400]
-                last_error = f"{e}; response={body}"
-            except requests.RequestException as e:
-                last_error = str(e)
-
-        if data is None:
-            raise MCPToolError(f"Failed to search ligands for '{query}': {last_error or 'unknown error'}")
-
-        candidates: List[Dict[str, Any]] = []
-        for entry in data.get("result_set", []):
-            identifier = str(entry.get("identifier", "")).strip().upper()
-            if not identifier:
-                continue
-            candidates.append(
-                {
-                    "component_id": identifier,
-                    "name": identifier,
-                    "score": entry.get("score"),
-                }
-            )
 
         self._ligand_name_cache[cache_key] = candidates
         return candidates[:rows]
 
-    def _search_top_hit(self, query: str) -> Optional[str]:
-        """The search's top component id for *query*, or None (also on a search failure).
+    def _top_hit(self, query: str) -> Optional[str]:
+        """The search's top component id for *query*, or None when it finds nothing."""
+        candidates = self.search_ligands(query, max_results=1)
+        return candidates[0]["component_id"] if candidates else None
 
-        Revisit (R2-32, docs/reviews/R2-2026-12-04.md): repeats half of
-        ``resolve_ligand_name``, and ``download_structures``' per-ligand loop carries an error
-        across three branches. Fix: one top-hit helper and a per-ligand function. Trigger: the
-        next change to name resolution (the two stage4-findings RCSB issues sit here).
-        """
+    def _search_top_hit(self, query: str) -> Optional[str]:
+        """`_top_hit`, or None on a search failure (logged)."""
         try:
-            candidates = self.search_ligands(query, max_results=1)
+            return self._top_hit(query)
         except RuntimeError as exc:
             logger.warning(f"Ligand name search failed for '{query}': {exc}")
             return None
-        if not candidates:
-            return None
-        return candidates[0].get("component_id", "").strip().upper() or None
 
     def resolve_ligand_name(self, ligand_name: str) -> Optional[str]:
         """Resolve a ligand name to the top-ranked RCSB chemical component ID."""
         token = (ligand_name or "").strip()
         if not token:
             return None
-        if self._is_probable_chem_comp_id(token):
+        if is_probable_component_id(token):
             return token.upper()
+        return self._top_hit(token)
 
-        candidates = self.search_ligands(token, max_results=1)
-        if not candidates:
-            return None
-        cid = candidates[0].get("component_id", "").strip().upper()
-        return cid or None
-    
     def _cache_hit(
         self, filename: str, file_format: str, dest_path: str, source_url: str
     ) -> Optional[Dict[str, Any]]:
@@ -294,22 +224,22 @@ class RCSBDownloader:
         except OSError as exc:
             raise RuntimeError(f"Failed to save {file_path}: {exc}") from exc
 
-    def _fetch(self, url: str, file_format: str, what: str, not_found: Optional[str] = None) -> bytes:
-        """GET *url* and return its validated body.
+    def _fetch(self, fetch: Any, url: str, file_format: str, what: str,
+               not_found: Optional[str] = None) -> bytes:
+        """Call *fetch* (a source method bound to its arguments) and return its validated body.
 
-        Raises LigandNotFound(*not_found*) on a 404 when *not_found* is given,
-        RuntimeError on any other HTTP or network failure, and
-        InvalidStructureBody when the body is not a whole file.
+        Raises LigandNotFound(*not_found*) when the source has no such file and *not_found* is
+        given, MCPToolError on any other source failure, and InvalidStructureBody when the body
+        is not a whole file.
         """
         try:
-            response = self._web.get(url, timeout=30)
-            response.raise_for_status()
-        except requests.RequestException as e:
-            status = getattr(getattr(e, "response", None), "status_code", None)
-            if status == 404 and not_found is not None:
+            content = fetch()
+        except NotFound as e:
+            if not_found is not None:
                 raise LigandNotFound(not_found) from e
-            raise MCPToolError(f"Failed to download {what}: {str(e)}") from e
-        content = response.content
+            raise MCPToolError(f"Failed to download {what}: {e}") from e
+        except StructureSourceError as e:
+            raise MCPToolError(f"Failed to download {what}: {e}") from e
         try:
             validate_structure_body(content, file_format)
         except InvalidStructureBody as exc:
@@ -363,7 +293,8 @@ class RCSBDownloader:
             return cached
 
         logger.info(f"Downloading {url}")
-        content = self._fetch(url, file_format, pdb_id)
+        content = self._fetch(lambda: self.source.fetch_structure(pdb_id_upper, file_format),
+                              url, file_format, pdb_id)
         self._save(file_path, content)
         self._cache_save(content, filename)
 
@@ -397,12 +328,9 @@ class RCSBDownloader:
             ValueError: If ligand_id doesn't look like an RCSB chem_comp ID
             RuntimeError: If download fails
         """
-        # Validate ligand ID -- same check used for name-resolution elsewhere
-        # in this class (_is_probable_chem_comp_id), applied here too since
-        # this is the value actually spliced into the outbound RCSB URL
-        # below (sanitize_filename below only constrains the *local
-        # filename*, not what gets requested from files.rcsb.org).
-        if not self._is_probable_chem_comp_id(ligand_id):
+        # The component-ID shape check name resolution uses, applied here too: this is the value
+        # the source is asked for (sanitize_filename below only constrains the local file name).
+        if not is_probable_component_id(ligand_id):
             raise ValueError(f"Invalid ligand ID: {ligand_id!r}")
         # The check allows surrounding spaces; the URL and file name use the id it checked.
         ligand_id = ligand_id.strip()
@@ -430,6 +358,7 @@ class RCSBDownloader:
 
         logger.info(f"Downloading ligand {url}")
         content = self._fetch(
+            lambda: self.source.fetch_component(ligand_id_upper, file_format),
             url, file_format, f"ligand {ligand_id}",
             not_found=f"Ligand {ligand_id_upper} not found on RCSB",
         )
@@ -491,7 +420,7 @@ class RCSBDownloader:
             if not token:
                 continue
 
-            id_shaped = self._is_probable_chem_comp_id(token)
+            id_shaped = is_probable_component_id(token)
             if enable_name_resolution and not id_shaped:
                 try:
                     resolved = self.resolve_ligand_name(token)
@@ -528,7 +457,7 @@ class RCSBDownloader:
                     logger.error(f"Failed to download ligand {ligand_id}: {e}")
                     failed_ligands.append({"ligand_id": ligand_id, "error": str(e) + NAME_RESOLUTION_OFF_HINT})
                     continue
-            except (requests.RequestException, RuntimeError, ValueError) as e:
+            except (RuntimeError, ValueError) as e:
                 logger.error(f"Failed to download ligand {ligand_id}: {e}")
                 failed_ligands.append({"ligand_id": ligand_id, "error": str(e)})
                 continue
@@ -544,7 +473,7 @@ class RCSBDownloader:
                         {"query": query, "component_id": resolved, "via": "search_after_not_found"}
                     )
                     continue
-                except (requests.RequestException, RuntimeError, ValueError) as e:
+                except (RuntimeError, ValueError) as e:
                     error = e
             logger.error(f"Failed to download ligand {ligand_id}: {error}")
             failed_ligands.append({"ligand_id": ligand_id, "error": str(error)})

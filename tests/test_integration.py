@@ -8,7 +8,6 @@ import pytest
 import os
 import tempfile
 from pathlib import Path
-from unittest.mock import patch, Mock
 
 # Check if RDKit is available
 try:
@@ -57,19 +56,15 @@ $$$$
 """
     
     # Step 1: Download ligand (mocked)
-    downloader = RCSBDownloader()
-    
-    with patch('services.rcsb_downloader.requests.get') as mock_get:
-        mock_response = Mock()
-        mock_response.content = sample_sdf.encode()
-        mock_response.raise_for_status = Mock()
-        mock_get.return_value = mock_response
-        
-        download_result = downloader.download_ligand(
-            "BNZ",  # Mock ligand ID
-            str(download_dir),
-            "sdf"
-        )
+    from services.rcsb_downloader.structure_source_fake import FakeStructureSource
+
+    downloader = RCSBDownloader(source=FakeStructureSource(components={"BNZ.sdf": sample_sdf.encode()}))
+
+    download_result = downloader.download_ligand(
+        "BNZ",  # Mock ligand ID
+        str(download_dir),
+        "sdf"
+    )
     
     assert os.path.exists(download_result["file_path"])
     print(f"✓ Downloaded ligand to: {download_result['file_path']}")

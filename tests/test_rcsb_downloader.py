@@ -7,13 +7,28 @@ import json
 import requests
 from unittest.mock import patch, Mock
 from services.rcsb_downloader import RCSBDownloader
+from services.rcsb_downloader.structure_source import RcsbStructureSource
+
+
+class _Wire:
+    """The `requests`-shaped client every downloader here is given (`http=`); a test answers
+    through it with `patch.object(WIRE, "get" | "post", ...)`."""
+
+    def get(self, url, timeout=None):
+        raise AssertionError(f"unexpected GET {url}")
+
+    def post(self, url, json=None, timeout=None):
+        raise AssertionError(f"unexpected POST {url}")
+
+
+WIRE = _Wire()
 
 
 @pytest.fixture
 def downloader(tmp_path):
     """Create RCSBDownloader instance with temp cache."""
     cache_dir = str(tmp_path / "cache")
-    return RCSBDownloader(cache_dir=cache_dir)
+    return RCSBDownloader(cache_dir=cache_dir, http=WIRE)
 
 
 @pytest.fixture
@@ -37,7 +52,7 @@ $$$$
 
 def test_download_protein_success(downloader, tmp_path, sample_pdb_content):
     """Test successful protein download."""
-    with patch('requests.get') as mock_get:
+    with patch.object(WIRE, "get") as mock_get:
         mock_response = Mock()
         mock_response.content = sample_pdb_content
         mock_response.raise_for_status = Mock()
@@ -68,7 +83,7 @@ def test_download_protein_unsupported_format(downloader, tmp_path):
 def test_download_protein_network_error(downloader, tmp_path):
     """Test protein download with network error."""
     import requests
-    with patch('services.rcsb_downloader.requests.get') as mock_get:
+    with patch.object(WIRE, "get") as mock_get:
         mock_get.side_effect = requests.RequestException("Network error")
         
         with pytest.raises(RuntimeError, match="Failed to download"):
@@ -77,7 +92,7 @@ def test_download_protein_network_error(downloader, tmp_path):
 
 def test_download_ligand_success(downloader, tmp_path, sample_sdf_content):
     """Test successful ligand download."""
-    with patch('requests.get') as mock_get:
+    with patch.object(WIRE, "get") as mock_get:
         mock_response = Mock()
         mock_response.content = sample_sdf_content
         mock_response.raise_for_status = Mock()
@@ -107,7 +122,7 @@ def test_download_ligand_rejects_invalid_id_before_building_url(downloader, tmp_
     protein_id (validated via validate_pdb_id), it wasn't validated before
     this, so any value reached files.rcsb.org unchecked. Must now be
     rejected before any network call, same as an unsupported format."""
-    with patch('requests.get') as mock_get:
+    with patch.object(WIRE, "get") as mock_get:
         with pytest.raises(ValueError, match="Invalid ligand ID"):
             downloader.download_ligand(bad_ligand_id, str(tmp_path), "sdf")
         mock_get.assert_not_called()
@@ -128,7 +143,7 @@ def test_download_structures_skips_invalid_ligand_id_without_crashing_batch(
         mock_resp.raise_for_status = Mock()
         return mock_resp
 
-    with patch('requests.get', side_effect=mock_response_factory):
+    with patch.object(WIRE, "get", side_effect=mock_response_factory):
         result = downloader.download_structures(
             protein_id="1ABC",
             ligand_ids=["ATP", "not-a-valid-chem-comp-id"],
@@ -145,7 +160,7 @@ def test_download_structures_skips_invalid_ligand_id_without_crashing_batch(
 
 def test_download_structures_complete(downloader, tmp_path, sample_pdb_content, sample_sdf_content):
     """Test complete download of protein and ligands."""
-    with patch('requests.get') as mock_get:
+    with patch.object(WIRE, "get") as mock_get:
         # Mock responses for protein and ligands
         def mock_response_factory(url, timeout=None):
             mock_resp = Mock()
@@ -182,7 +197,7 @@ def test_download_structures_complete(downloader, tmp_path, sample_pdb_content, 
 
 def test_download_structures_protein_only(downloader, tmp_path, sample_pdb_content):
     """Test download with protein only (no ligands)."""
-    with patch('requests.get') as mock_get:
+    with patch.object(WIRE, "get") as mock_get:
         mock_response = Mock()
         mock_response.content = sample_pdb_content
         mock_response.raise_for_status = Mock()
@@ -202,7 +217,7 @@ def test_download_structures_protein_only(downloader, tmp_path, sample_pdb_conte
 
 def test_download_structures_caching(downloader, tmp_path, sample_pdb_content):
     """Test that caching works for repeated downloads."""
-    with patch('requests.get') as mock_get:
+    with patch.object(WIRE, "get") as mock_get:
         mock_response = Mock()
         mock_response.content = sample_pdb_content
         mock_response.raise_for_status = Mock()
@@ -242,7 +257,7 @@ def test_download_structures_partial_ligand_failure(downloader, tmp_path, sample
         
         return mock_resp
     
-    with patch('requests.get') as mock_get:
+    with patch.object(WIRE, "get") as mock_get:
         mock_get.side_effect = mock_response_factory
         
         save_dir = str(tmp_path / "partial")
@@ -271,7 +286,7 @@ def test_search_ligands_success(downloader):
             {"identifier": "AIN", "score": 0.8},
         ]
     }
-    with patch("services.rcsb_downloader.requests.post") as mock_post:
+    with patch.object(WIRE, "post") as mock_post:
         mock_resp = Mock()
         mock_resp.json.return_value = payload
         mock_resp.raise_for_status = Mock()
@@ -286,7 +301,7 @@ def test_search_ligands_success(downloader):
 
 def test_search_ligands_request_failure_raises(downloader):
     """Test search errors are surfaced as RuntimeError."""
-    with patch("services.rcsb_downloader.requests.post") as mock_post:
+    with patch.object(WIRE, "post") as mock_post:
         mock_post.side_effect = requests.RequestException("timeout")
         with pytest.raises(RuntimeError, match="Failed to search ligands"):
             downloader.search_ligands("aspirin")
@@ -294,7 +309,7 @@ def test_search_ligands_request_failure_raises(downloader):
 
 def test_search_ligands_http_error_includes_response_body(downloader):
     """HTTPError messages should include the response body for debugging (M2 split handler)."""
-    with patch("services.rcsb_downloader.requests.post") as mock_post:
+    with patch.object(WIRE, "post") as mock_post:
         http_error = requests.HTTPError("400 Bad Request")
         mock_body = Mock()
         mock_body.text = "Invalid query syntax from server"
@@ -313,7 +328,7 @@ def test_search_ligands_http_error_includes_response_body(downloader):
 
 def test_search_ligands_connection_error_excludes_response_prefix(downloader):
     """ConnectionError should not add 'response=' to the message (M2 split handler)."""
-    with patch("services.rcsb_downloader.requests.post") as mock_post:
+    with patch.object(WIRE, "post") as mock_post:
         mock_post.side_effect = requests.ConnectionError("Connection refused: aspirin")
 
         with pytest.raises(RuntimeError) as exc_info:
@@ -336,7 +351,7 @@ def test_download_structures_resolves_name_when_enabled(downloader, tmp_path, sa
         mock_resp.raise_for_status = Mock()
         return mock_resp
 
-    with patch("services.rcsb_downloader.requests.get", side_effect=mock_get):
+    with patch.object(WIRE, "get", side_effect=mock_get):
         with patch.object(downloader, "resolve_ligand_name", return_value="AIN") as mock_resolve:
             result = downloader.download_structures(
                 protein_id="1ABC",
@@ -366,7 +381,7 @@ def _search_response(status_code, payload=None):
 
 
 def test_search_ligands_with_no_match_returns_no_candidates(downloader):
-    with patch("services.rcsb_downloader.requests.post", return_value=_search_response(204)) as post:
+    with patch.object(WIRE, "post", return_value=_search_response(204)) as post:
         assert downloader.search_ligands("aspirin") == []
         # Cached like a hit: a repeat doesn't ask RCSB again.
         assert downloader.search_ligands("aspirin") == []
@@ -376,7 +391,7 @@ def test_search_ligands_with_no_match_returns_no_candidates(downloader):
 
 def test_search_ligands_parses_a_match(downloader):
     payload = {"result_set": [{"identifier": "adn", "score": 0.96}]}
-    with patch("services.rcsb_downloader.requests.post", return_value=_search_response(200, payload)):
+    with patch.object(WIRE, "post", return_value=_search_response(200, payload)):
         assert downloader.search_ligands("adenosine") == [
             {"component_id": "ADN", "name": "ADN", "score": 0.96}
         ]
@@ -385,13 +400,13 @@ def test_search_ligands_parses_a_match(downloader):
 def test_search_ligands_still_fails_on_an_http_error(downloader):
     response = _search_response(400)
     response.raise_for_status.side_effect = requests.HTTPError("400", response=Mock(text="bad query"))
-    with patch("services.rcsb_downloader.requests.post", return_value=response):
+    with patch.object(WIRE, "post", return_value=response):
         with pytest.raises(RuntimeError, match="Failed to search ligands"):
             downloader.search_ligands("adenosine")
 
 
 def test_resolve_ligand_name_with_no_match_is_none(downloader):
-    with patch("services.rcsb_downloader.requests.post", return_value=_search_response(204)):
+    with patch.object(WIRE, "post", return_value=_search_response(204)):
         assert downloader.resolve_ligand_name("aspirin") is None
 
 
@@ -400,9 +415,10 @@ def test_search_ligands_tool_answers_an_empty_candidate_list(tmp_path):
     from services.rcsb_downloader.server import RCSBDownloaderServer
 
     server = RCSBDownloaderServer(port=0, cache_dir=str(tmp_path / "cache"), settings=ServerSettings(),
-                                  shared_secret="unit-test-secret-" + "1" * 20)
+                                  shared_secret="unit-test-secret-" + "1" * 20,
+                                  downloader=RCSBDownloader(cache_dir=str(tmp_path / "cache"), http=WIRE))
     server.setup_tools()
-    with patch("services.rcsb_downloader.requests.post", return_value=_search_response(204)):
+    with patch.object(WIRE, "post", return_value=_search_response(204)):
         result = server.tools["search_ligands"].handler(name="aspirin")
 
     assert result == {"query": "aspirin", "candidates": []}
@@ -427,7 +443,7 @@ def _http_error_response(status):
 )
 def test_download_ligand_failure_raises_and_writes_nothing(downloader, tmp_path, outcome):
     save_dir = tmp_path / "ligands"
-    with patch("services.rcsb_downloader.requests.get", **outcome) as mock_get:
+    with patch.object(WIRE, "get", **outcome) as mock_get:
         with pytest.raises(RuntimeError, match="Failed to download ligand ATP|Ligand ATP not found on RCSB"):
             downloader.download_ligand("ATP", str(save_dir), "sdf")
 
@@ -441,8 +457,8 @@ def test_download_ligand_failure_raises_and_writes_nothing(downloader, tmp_path,
 def test_a_failed_ligand_download_is_retried_not_served_from_cache(downloader, tmp_path, sample_sdf_content):
     save_dir = str(tmp_path / "ligands")
     ok = Mock(content=sample_sdf_content, raise_for_status=Mock())
-    with patch(
-        "services.rcsb_downloader.requests.get",
+    with patch.object(
+        WIRE, "get",
         side_effect=[requests.ConnectionError("flaky"), ok],
     ) as mock_get:
         with pytest.raises(RuntimeError):
@@ -456,8 +472,8 @@ def test_a_failed_ligand_download_is_retried_not_served_from_cache(downloader, t
 
 def test_download_structures_with_every_ligand_failing_returns_no_ligands(downloader, tmp_path):
     save_dir = tmp_path / "all_fail"
-    with patch(
-        "services.rcsb_downloader.requests.get", return_value=_http_error_response(404)
+    with patch.object(
+        WIRE, "get", return_value=_http_error_response(404)
     ):
         result = downloader.download_structures(
             protein_id=None, ligand_ids=["ATP", "HEM"], save_dir=str(save_dir)
@@ -475,7 +491,7 @@ def test_download_structures_with_every_ligand_failing_returns_no_ligands(downlo
 
 
 def test_a_ligand_rcsb_does_not_have_is_named_as_not_found(downloader, tmp_path):
-    with patch("services.rcsb_downloader.requests.get", return_value=_http_error_response(404)):
+    with patch.object(WIRE, "get", return_value=_http_error_response(404)):
         with pytest.raises(RuntimeError) as excinfo:
             downloader.download_ligand("atpp", str(tmp_path), "sdf")
 
@@ -483,7 +499,7 @@ def test_a_ligand_rcsb_does_not_have_is_named_as_not_found(downloader, tmp_path)
 
 
 def test_other_http_errors_keep_the_download_failure_message(downloader, tmp_path):
-    with patch("services.rcsb_downloader.requests.get", return_value=_http_error_response(503)):
+    with patch.object(WIRE, "get", return_value=_http_error_response(503)):
         with pytest.raises(RuntimeError) as excinfo:
             downloader.download_ligand("ATP", str(tmp_path), "sdf")
 
@@ -494,7 +510,7 @@ def test_download_structures_reports_no_failed_ligands_when_all_succeed(
     downloader, tmp_path, sample_sdf_content
 ):
     response = Mock(content=sample_sdf_content, raise_for_status=Mock())
-    with patch("services.rcsb_downloader.requests.get", return_value=response):
+    with patch.object(WIRE, "get", return_value=response):
         result = downloader.download_structures(ligand_ids=["ATP"], save_dir=str(tmp_path / "ok"))
 
     assert result["failed_ligands"] == []
@@ -508,7 +524,7 @@ def test_downloaded_and_cached_files_are_readable_by_other_users(downloader, tmp
     import sys
 
     response = Mock(content=sample_sdf_content, raise_for_status=Mock())
-    with patch("services.rcsb_downloader.requests.get", return_value=response):
+    with patch.object(WIRE, "get", return_value=response):
         result = downloader.download_ligand("ATP", str(tmp_path / "out"), "sdf")
 
     if sys.platform != "win32":
@@ -539,7 +555,7 @@ def test_write_atomically_replaces_an_existing_file(tmp_path):
 
 
 def test_the_not_found_hint_is_only_added_for_a_missing_ligand(downloader, tmp_path):
-    with patch("services.rcsb_downloader.requests.get", return_value=_http_error_response(503)):
+    with patch.object(WIRE, "get", return_value=_http_error_response(503)):
         result = downloader.download_structures(ligand_ids=["ATP"], save_dir=str(tmp_path))
 
     assert "name resolution" not in result["failed_ligands"][0]["error"]
@@ -623,7 +639,7 @@ def test_an_invalid_cached_file_is_reported_and_replaced(downloader, tmp_path, s
     cache = tmp_path / "cache" / "ATP.sdf"
     cache.write_bytes(b"<html>bad</html>")
     response = Mock(content=sample_sdf_content, raise_for_status=Mock())
-    with patch("services.rcsb_downloader.requests.get", return_value=response), caplog.at_level("WARNING"):
+    with patch.object(WIRE, "get", return_value=response), caplog.at_level("WARNING"):
         result = downloader.download_ligand("ATP", str(tmp_path / "out"), "sdf")
 
     assert result["cached"] is False
@@ -634,7 +650,7 @@ def test_an_invalid_cached_file_is_reported_and_replaced(downloader, tmp_path, s
 
 def test_a_cache_hit_reports_its_path_and_source(downloader, tmp_path, sample_sdf_content):
     (tmp_path / "cache" / "ATP.sdf").write_bytes(sample_sdf_content)
-    with patch("services.rcsb_downloader.requests.get") as get:
+    with patch.object(WIRE, "get") as get:
         result = downloader.download_ligand("ATP", str(tmp_path / "out"), "sdf")
 
     get.assert_not_called()
@@ -645,7 +661,7 @@ def test_a_cache_hit_reports_its_path_and_source(downloader, tmp_path, sample_sd
 
 def test_an_unusable_download_names_what_and_where(downloader, tmp_path):
     response = Mock(content=b"", raise_for_status=Mock())
-    with patch("services.rcsb_downloader.requests.get", return_value=response):
+    with patch.object(WIRE, "get", return_value=response):
         with pytest.raises(InvalidStructureBody) as excinfo:
             downloader.download_ligand("ATP", str(tmp_path), "sdf")
 
@@ -656,7 +672,7 @@ def test_an_unusable_download_names_what_and_where(downloader, tmp_path):
 
 
 def test_a_404_without_a_response_object_is_a_plain_failure(downloader, tmp_path):
-    with patch("services.rcsb_downloader.requests.get", side_effect=requests.ConnectionError("down")):
+    with patch.object(WIRE, "get", side_effect=requests.ConnectionError("down")):
         with pytest.raises(RuntimeError, match="Failed to download ligand ATP: down"):
             downloader.download_ligand("ATP", str(tmp_path), "sdf")
 
@@ -664,7 +680,7 @@ def test_a_404_without_a_response_object_is_a_plain_failure(downloader, tmp_path
 def test_search_ligands_returns_at_most_max_results_fresh_and_cached(downloader):
     hits = {"result_set": [{"identifier": f"L{i}", "score": 1 - i / 10} for i in range(8)]}
     response = Mock(status_code=200, content=b"{}", raise_for_status=Mock(), json=Mock(return_value=hits))
-    with patch("services.rcsb_downloader.requests.post", return_value=response):
+    with patch.object(WIRE, "post", return_value=response):
         fresh = downloader.search_ligands("x", max_results=3)
         cached = downloader.search_ligands("x", max_results=3)
 
@@ -701,13 +717,12 @@ class TestGivenHttpClient:
         found = RCSBDownloader(cache_dir=str(tmp_path), http=http).search_ligands("indinavir")
 
         assert found == [{"component_id": "MK1", "name": "MK1", "score": 0.9}]
-        assert http.calls == [("post", RCSBDownloader.SEARCH_URL)]
+        assert http.calls == [("post", RcsbStructureSource().search_url)]
 
     def test_download_goes_through_the_given_client(self, tmp_path, sample_pdb_content):
         http = _RecordingHttp(sample_pdb_content, [])
-        with patch("services.rcsb_downloader.requests.get", side_effect=AssertionError("module used")):
-            result = RCSBDownloader(cache_dir=str(tmp_path / "c"), http=http).download_structures(
-                protein_id="1abc", save_dir=str(tmp_path / "d"))
+        result = RCSBDownloader(cache_dir=str(tmp_path / "c"), http=http).download_structures(
+            protein_id="1abc", save_dir=str(tmp_path / "d"))
 
         assert result["status"] == "ok", result
         assert http.calls == [("get", f"{RCSBDownloader.BASE_URL}/1ABC.pdb")]
@@ -755,7 +770,7 @@ class TestDownloadStatus:
 
 def test_a_padded_ligand_id_reaches_the_url_without_its_spaces(downloader, tmp_path):
     save_dir = tmp_path / "ligands"
-    with patch("services.rcsb_downloader.requests.get",
+    with patch.object(WIRE, "get",
                return_value=_http_error_response(404)) as mock_get:
         with pytest.raises(RuntimeError):
             downloader.download_ligand(" atp ", str(save_dir), "sdf")

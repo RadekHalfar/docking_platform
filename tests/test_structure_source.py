@@ -57,6 +57,18 @@ def test_a_client_error_other_than_404_is_a_bad_response():
         RcsbStructureSource(http=_Http((403, b"no"))).fetch_component("HEM", "sdf")
 
 
+def test_an_http_error_without_a_readable_status_is_source_unavailable():
+    """A client whose error carries a response without an int status (a stand-in, a proxy's
+    reply) still gives a typed error."""
+    error = requests.HTTPError("418")
+    error.response = type("Reply", (), {"status_code": "teapot", "text": "short and stout"})()
+
+    with pytest.raises(SourceUnavailable) as caught:
+        RcsbStructureSource(http=_Http(error), search_url=SEARCH).search_components("urea")
+
+    assert "short and stout" in str(caught.value)
+
+
 def test_a_failed_search_names_the_reply_body():
     with pytest.raises(SourceUnavailable) as caught:
         RcsbStructureSource(http=_Http((503, b"maintenance window")), search_url=SEARCH).search_components("urea")

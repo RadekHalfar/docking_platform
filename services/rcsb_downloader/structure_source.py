@@ -96,10 +96,11 @@ def _search_payload(operator: str, query: str) -> Dict[str, Any]:
 def _typed(error: requests.RequestException, url: str, message: str) -> StructureSourceError:
     """The port's error for a `requests` failure at *url*."""
     status = getattr(getattr(error, "response", None), "status_code", None)
-    if isinstance(error, requests.HTTPError) and status == 404:
-        return NotFound(message, url=url)
-    if isinstance(error, requests.HTTPError) and status is not None and status < 500:
-        return BadResponse(message, url=url)
+    if isinstance(error, requests.HTTPError) and isinstance(status, int):
+        if status == 404:
+            return NotFound(message, url=url)
+        if status < 500:
+            return BadResponse(message, url=url)
     if isinstance(error, requests.exceptions.InvalidJSONError):
         return BadResponse(message, url=url)
     return SourceUnavailable(message, url=url)

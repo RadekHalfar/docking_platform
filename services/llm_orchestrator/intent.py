@@ -172,8 +172,9 @@ _RUN_COMMAND_RE = re.compile(
 
 def detect_run_command(text: str) -> bool:
     """Whether *text* is a bare "start docking" command (the GUI chat's
-    Run Docking). Pure regex, no LLM call. The CLI's ``rerun_steps`` prefix
-    in :func:`deterministic_intent` is broader and separate."""
+    Run Docking): one of the ``rerun_steps`` rules of :func:`deterministic_intent`.
+    The GUI also asks it to tell a bare run (start the docking) from a
+    ``rerun_steps`` that names something ("run 6lu7": parse it). Pure regex."""
     return _RUN_COMMAND_RE.match(text.strip()) is not None
 
 
@@ -234,7 +235,8 @@ def deterministic_intent(text: str) -> Optional[Intent]:
             "rerun": algorithm_command["rerun"],
         }
 
-    if re.match(r"^(rerun|run|dock|execute)\b", t):
+    # A bare "start docking" / "go ahead" / "redock it" (the GUI's Run Docking) is a rerun too.
+    if re.match(r"^(rerun|run|dock|execute)\b", t) or detect_run_command(text):
         return {"intent": "rerun_steps", "name": None}
 
     # Must run before the generic update_parameters prefix match below --

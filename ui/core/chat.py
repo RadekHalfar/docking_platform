@@ -1,9 +1,14 @@
-"""The chat: deterministic commands and the LLM parameter parse.
+"""The chat: session commands and the LLM parameter parse.
 
-:func:`submit` posts the user's message and answers it if it is a command
-(geometry, algorithm, ``run`` / ``dock with ...``, ``show history`` /
-``undo``, ``save ... as``); otherwise the LLM parses it. A run command does
-what a Run Docking click does, through the GUI's *run_docking*.
+What a message means (its Intent) is decided by
+``services.llm_orchestrator.intent``, the same decision the CLI makes:
+:func:`recognize` asks it, with the classifier tier during an active Job.
+:func:`submit` posts the user's message and acts on the Intents the GUI has
+a handler for (geometry, algorithm, a bare ``run``, ``show history`` /
+``undo``, ``save ... as``); any other message the LLM parses. A run command
+does what a Run Docking click does, through the GUI's *run_docking*.
+:func:`recognize` may call the LLM, so the GUI runs it off its event loop
+and hands the Intent to :func:`submit`.
 
 The LLM path is split so the GUI runs only the slow part off its event
 loop: :func:`parse_message` makes the LLM call and touches no state;
@@ -24,16 +29,10 @@ import logging
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from common.docking_algorithm import docking_algorithm_label
-from services.llm_orchestrator import LLMError, LLMReplyError
-from services.llm_orchestrator.intent import (
-    detect_docking_algorithm_command,
-    detect_protein_geometry_command,
-    detect_run_command,
-    deterministic_intent,
-)
+from common.docking_algorithm import docking_algorithm_label, normalize_docking_algorithm
+from services.llm_orchestrator import LLMError, LLMReplyError, workflow_llm_parser
+from services.llm_orchestrator.intent import Intent, detect_run_command, recognize_intent
 from services.llm_orchestrator.run_sources import SourceError, replace_sources
-from services.llm_orchestrator.workflow_llm_parser import parse_followup_with_llm, parse_workflow_with_llm
 from ui.core import box_picker, sessions
 from ui.core.form import apply_parsed_params, follow_named_source, selected_docking_algorithm
 from ui.core.state import reply
@@ -63,6 +62,22 @@ STALE_PARSE_REPLY = (
 )
 
 
+# The geometry commands' targets (the Intent's name).
+_GEOMETRY_TARGETS = ("center", "box_size")
+# submit()'s *intent* when the caller recognised none itself.
+_RECOGNISE = object()
+
+
+def recognize(state, message: str) -> Optional[Intent]:
+    """The Intent of *message* (``services.llm_orchestrator.intent``), or None.
+
+    During an active Job a message no rule matches costs one LLM classifier
+    call: blocking; reads and writes no GUI state, so it may run on a worker
+    thread, as :func:`parse_message` does."""
+    return recognize_intent(message, llm_client=state.llm_client,
+                            job_active=state.interactive_session.has_active_job())
+
+
 def submit(
     state,
     message: str,
@@ -72,49 +87,64 @@ def submit(
     run_save: RunSave,
     run_docking: RunDocking,
     apply_geometry: box_picker.ApplyGeometry = box_picker.apply_protein_geometry,
+    intent: Any = _RECOGNISE,
+    context: Optional[tuple] = None,
 ) -> bool:
-    """Post the user's *message* and answer it if it is a deterministic
-    command, or with :data:`NO_LLM_REPLY` when no LLM is set up. Returns
-    False otherwise -- the caller then has the LLM parse it
+    """Post the user's *message* and act on its Intent if the GUI has a
+    handler for it, or answer with :data:`NO_LLM_REPLY` when no LLM is set
+    up. Returns False otherwise -- the caller then has the LLM parse it
     (:func:`parse_message`).
 
-    *run_save* runs a ``save ... as`` and *run_docking* a run command (each
-    posts its own reply); *apply_geometry* replaces the inline geometry
-    read (see the module docstring)."""
+    *intent* is what :func:`recognize` gave for *message* (recognised here
+    when not given); with *context* (:func:`parse_context` taken before
+    recognising), a session that changed meanwhile gets the stale reply
+    instead. *run_save* runs a ``save ... as`` and *run_docking* a run
+    command (each posts its own reply); *apply_geometry* replaces the inline
+    geometry read (see the module docstring)."""
     state.messages.append({"role": "user", "content": message})
+    if context is not None and _context_changed(context, parse_context(state)):
+        reply(state, STALE_PARSE_REPLY)
+        return True
+    if intent is _RECOGNISE:
+        intent = recognize(state, message)
+    if intent is not None and _act_on(state, intent, message, output_base, bridge_factory,
+                                      run_save=run_save, run_docking=run_docking, apply_geometry=apply_geometry):
+        return True
+    if state.llm_client is None:
+        reply(state, NO_LLM_REPLY)
+        return True
+    return False
 
-    geometry_target = detect_protein_geometry_command(message)
-    if geometry_target is not None:
+
+def _act_on(state, intent: Intent, message: str, output_base: Path, bridge_factory: Callable, *,
+            run_save: RunSave, run_docking: RunDocking, apply_geometry: box_picker.ApplyGeometry) -> bool:
+    """Act on *intent* if the GUI has a handler for it; False if not. A name
+    the GUI does not know (a classifier's reply may hold any) is no command."""
+    kind, name = intent["intent"], intent.get("name")
+    if kind in ("show_history", "undo_revision"):
+        reply(state, sessions.history_chat_reply(state, intent))
+        return True
+    if kind == "save_results":
+        run_save(intent)
+        return True
+    if kind == "set_protein_geometry" and name in _GEOMETRY_TARGETS:
         protein_geometry_command(
-            state, geometry_target, output_base,
+            state, name, output_base,
             lambda: box_picker.start_box_picker_prep(state, output_base, bridge_factory),
             apply_geometry=apply_geometry,
         )
         return True
-
-    algorithm_command = detect_docking_algorithm_command(message)
-    if algorithm_command is not None:
-        docking_algorithm_command(state, algorithm_command["algorithm"], run=algorithm_command["rerun"])
-        if algorithm_command["rerun"]:
+    algorithm = normalize_docking_algorithm(name) if kind == "set_docking_algorithm" and name else None
+    if algorithm is not None:
+        rerun = bool(intent.get("rerun"))
+        docking_algorithm_command(state, algorithm, run=rerun)
+        if rerun:
             run_docking()
         return True
-
-    if detect_run_command(message):
+    # A bare "run" starts the docking; "run 6lu7" names what to run, so the
+    # LLM parse fills the form from it.
+    if kind == "rerun_steps" and detect_run_command(message):
         run_docking()
-        return True
-
-    # Only the revision and save commands are taken from the CLI's
-    # deterministic intents; everything else keeps the parameter-parsing
-    # path (the LLM).
-    intent = deterministic_intent(message)
-    if intent is not None and intent["intent"] in ("show_history", "undo_revision"):
-        reply(state, sessions.history_chat_reply(state, intent))
-        return True
-    if intent is not None and intent["intent"] == "save_results":
-        run_save(intent)
-        return True
-    if state.llm_client is None:
-        reply(state, NO_LLM_REPLY)
         return True
     return False
 
@@ -199,8 +229,8 @@ def parse_message(
     message: str,
     prior_workflow: dict | None,
     *,
-    parse_workflow: Callable = parse_workflow_with_llm,
-    parse_followup: Callable = parse_followup_with_llm,
+    parse_workflow: Optional[Callable] = None,
+    parse_followup: Optional[Callable] = None,
 ) -> tuple[dict, set]:
     """The LLM call: parse *message* into ``(parsed, named)`` -- the
     workflow, and the parameter names this message itself gave.
@@ -210,10 +240,11 @@ def parse_message(
     the one it contradicts. Blocking; reads and
     writes no GUI state, so it may run on a worker thread. A GUI that does
     so takes :func:`parse_context` before the call and passes it to
-    :func:`apply_parsed_message` after it.
+    :func:`apply_parsed_message` after it. The parse functions default to
+    ``workflow_llm_parser``'s, looked up at call time.
     """
     if prior_workflow and prior_workflow.get("parameters"):
-        delta = parse_followup(
+        delta = (parse_followup or workflow_llm_parser.parse_followup_with_llm)(
             llm_client,
             message,
             current_parameters=prior_workflow["parameters"],
@@ -224,7 +255,7 @@ def parse_message(
         ))
         parameters = replace_sources(prior_workflow["parameters"], delta.get("parameters", {}))
         return {"services": services, "parameters": parameters}, set(delta.get("parameters", {}))
-    parsed = parse_workflow(llm_client, message)
+    parsed = (parse_workflow or workflow_llm_parser.parse_workflow_with_llm)(llm_client, message)
     return parsed, set(parsed.get("parameters") or {})
 
 

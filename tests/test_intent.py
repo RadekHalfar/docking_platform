@@ -92,3 +92,8 @@ def test_and_without_a_cut_costs_no_llm_call():
 def test_with_no_llm_client_then_is_not_split_by_the_llm():
     assert split_commands("show the state then frobnicate", llm_client=None, job_active=True) == [
         "show the state then frobnicate"]
+
+
+@pytest.mark.parametrize("text", ["start docking", "go ahead", "redock it", "please run"])
+def test_a_bare_run_is_a_rerun_in_both_front_ends(text):
+    assert recognize_intent(text, llm_client=None, job_active=False) == {"intent": "rerun_steps", "name": None}

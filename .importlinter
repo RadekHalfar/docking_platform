@@ -127,8 +127,6 @@ forbidden_modules =
     services
 allow_indirect_imports = True
 ignore_imports =
-    # R0-A1: chat drawer calls the request parser module directly
-    ui_nice.chat_drawer -> services.llm_orchestrator.workflow_llm_parser
     # R0-A1: results tab imports SAVED_RESULTS_DIRNAME directly
     ui_nice.results_tab -> services.llm_orchestrator.interactive_session
     # R0-A1: settings dialog imports the NO_LLM_PROVIDER constant (whole-package exemption)

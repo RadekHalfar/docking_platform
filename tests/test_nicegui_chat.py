@@ -4,8 +4,8 @@ off the event loop, and the run log.
 Runs in the GUI test tier only (see tests/test_nicegui_setup.py).
 
 The LLM is never called: tests patch the parse functions on
-``services.llm_orchestrator.workflow_llm_parser``, which the drawer looks
-up at call time.
+``services.llm_orchestrator.workflow_llm_parser``, which ``ui.core.chat``
+looks up at call time.
 """
 import json
 import threading
@@ -256,6 +256,36 @@ async def test_chat_input_is_disabled_while_the_llm_parses(user: User, page, mon
     await eventually(lambda: not page.chat.parsing)
     assert element(user, "chat-input").enabled
     assert page.state.form["param_protein_id"] == "6lu7"
+
+
+async def test_the_classifier_runs_off_the_event_loop_with_the_input_disabled(user: User, page, output_base):
+    # During a Job a message no rule matches asks the LLM classifier first
+    # (the CLI's recognition); the page must stay responsive meanwhile.
+    from services.llm_orchestrator.llm_fake import FakeLLMClient
+
+    release = threading.Event()
+
+    class SlowClassifier(FakeLLMClient):
+        def generate(self, prompt, system=None, temperature=0.1):
+            release.wait(5)
+            return super().generate(prompt, system, temperature)
+
+    def seed(state):
+        active_session_with_two_revisions(state, output_base)
+        state.llm_client = SlowClassifier(['{"intent": "show_history", "name": null}'])
+
+    page.seed(seed)
+    await user.open("/")
+
+    set_value(user, "chat-input", "what did I change so far")
+    click(user, "chat-send")
+    await eventually(lambda: page.chat.parsing)
+
+    assert not element(user, "chat-input").enabled
+    release.set()
+    await eventually(lambda: not page.chat.parsing)
+    assert element(user, "chat-input").enabled
+    assert "currently at revision **2**" in page.chat_texts()[-1]
 
 
 async def test_parse_in_flight_is_dropped_after_new_session(user: User, page, output_base, monkeypatch):

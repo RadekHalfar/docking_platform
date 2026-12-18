@@ -1,12 +1,15 @@
 """The chat drawer: the session label, the messages,
 the docking run's log and the chat input.
 
-Commands are answered by ``ui.core.chat.submit``; the two that do slow
-file work (geometry, ``save ... as``) run it off the event loop through the
-controller. A run command ("run", "redock", "dock with vina") does what
-Run Docking does, through ``controller.run_docking``. Any other message goes to the LLM: the blocking call runs in
-``run.io_bound`` with the input disabled, and its result is applied only if
-the session hasn't changed meanwhile (``chat.parse_context``). A save
+What a message means is recognised by ``ui.core.chat.recognize`` in
+``run.io_bound`` with the input disabled (during an active Job it may ask the
+LLM classifier), then answered by ``ui.core.chat.submit``; the two commands
+that do slow file work (geometry, ``save ... as``) run it off the event loop
+through the controller. A run command ("run", "redock", "dock with vina")
+does what Run Docking does, through ``controller.run_docking``. Any other
+message goes to the LLM parse: the blocking call runs in ``run.io_bound``
+with the input disabled. Both results are applied only if the session
+hasn't changed meanwhile (``chat.parse_context``). A save
 disables the input the same way (``controller.busy``). With no LLM set up
 (provider "none"), a "Set up an LLM to chat" button above the input opens
 the settings dialog.
@@ -17,7 +20,6 @@ from typing import Callable
 
 from nicegui import run, ui
 
-from services.llm_orchestrator import workflow_llm_parser
 from ui.core import chat, results_view
 from ui.job_history import plain_text
 from ui_nice.controller import PageController
@@ -116,10 +118,23 @@ class ChatView:
             return
         self.input.value = ""
         controller.start_action()
+        self.parsing = True
+        controller.sync()
+        try:
+            context = chat.parse_context(state)
+            intent = await run.io_bound(chat.recognize, state, message)
+        except Exception as exc:
+            # The GUI's boundary for the recognition, as for the parse below.
+            state.messages.append({"role": "user", "content": message})
+            chat.parse_failed(state, exc)
+            controller.sync()
+            return
+        finally:
+            self.parsing = False
         if chat.submit(
             state, message, controller.output_base, controller.bridge_factory,
             apply_geometry=controller.apply_geometry, run_save=controller.run_save,
-            run_docking=controller.run_docking,
+            run_docking=controller.run_docking, intent=intent, context=context,
         ):
             controller.sync()
             return
@@ -133,9 +148,6 @@ class ChatView:
                 state.llm_client,
                 message,
                 state.parser.parsed_workflow,
-                # Looked up now, so a test's patch of the module reaches them.
-                parse_workflow=workflow_llm_parser.parse_workflow_with_llm,
-                parse_followup=workflow_llm_parser.parse_followup_with_llm,
             )
             chat.apply_parsed_message(state, parsed, named, context=context)
         except Exception as exc:

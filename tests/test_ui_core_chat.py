@@ -430,3 +430,113 @@ def test_a_providers_message_is_shown_as_plain_text():
     chat.parse_failed(state, RuntimeError("![x](http://h/p.png) <img src=x>"))
     assert state.messages[-1]["content"] == (
         r"Sorry, I couldn't parse that: !\[x\](http://h/p.png) &lt;img src=x>")
+
+
+# ---------------------------------------------------------------------------
+# The Intent: recognised by services.llm_orchestrator.intent, acted on here
+# ---------------------------------------------------------------------------
+
+def _with_job(state, tmp_path, *replies):
+    """An active Job, and an LLM that gives *replies* (the classifier's) and nothing more."""
+    from services.llm_orchestrator.llm_fake import FakeLLMClient
+
+    state.interactive_session.activate("job_x", WorkflowStateManager(tmp_path / "job_x"))
+    state.llm_client = FakeLLMClient(list(replies))
+    return state.llm_client
+
+
+def test_recognize_asks_the_classifier_during_a_job(state, tmp_path):
+    client = _with_job(state, tmp_path, '{"intent": "show_history", "name": null}')
+
+    assert chat.recognize(state, "what did I change so far")["intent"] == "show_history"
+    assert len(client.calls) == 1
+
+
+def test_recognize_without_a_job_needs_no_llm(state):
+    assert chat.recognize(state, "undo") == {"intent": "undo_revision", "name": None}
+    assert chat.recognize(state, "what did I change so far") is None
+
+
+def test_a_classified_intent_takes_the_guis_handler(state, tmp_path):
+    _with_job(state, tmp_path, '{"intent": "show_history", "name": null}')
+
+    assert _submit(state, "what did I change so far", tmp_path) is True
+    assert _contents(state)[0] == "what did I change so far"
+    assert len(state.messages) == 2
+
+
+def test_the_undo_rule_comes_before_the_geometry_rule(state, tmp_path):
+    assert _submit(state, "undo protein center", tmp_path) is True
+
+    assert state.pending_geometry_targets in (None, ())
+    assert state.box_picker_bridge is None
+
+
+@pytest.mark.parametrize("intent", [
+    {"intent": "set_docking_algorithm", "name": "gnina", "scope": "all"},
+    {"intent": "set_docking_algorithm", "name": None, "scope": "all"},
+    {"intent": "set_protein_geometry", "name": "pocket", "scope": "all"},
+    {"intent": "set_protein_geometry", "name": None, "scope": "all"},
+])
+def test_a_classifier_name_the_gui_does_not_know_is_left_to_the_parse(state, tmp_path, intent):
+    before = copy.deepcopy(state.params)
+
+    assert chat.submit(state, "do the thing", tmp_path, FakeBridge, run_save=_boom, run_docking=_no_run,
+                       intent=intent) is False
+
+    assert state.params == before
+    assert state.pending_geometry_targets in (None, ())
+
+
+def test_a_classified_algorithm_is_applied_by_its_known_name(state, tmp_path):
+    intent = {"intent": "set_docking_algorithm", "name": "vina", "scope": "all"}
+
+    assert chat.submit(state, "use the monte carlo one", tmp_path, FakeBridge, run_save=_boom,
+                       run_docking=_no_run, intent=intent) is True
+
+    assert state.params["docking_algorithm"] == "vina"
+
+
+def test_only_a_bare_run_starts_docking(state, tmp_path):
+    runs = []
+
+    assert _submit(state, "run", tmp_path, run_docking=lambda: runs.append(1)) is True
+    assert _submit(state, "run 6lu7", tmp_path) is False
+    assert runs == [1]
+
+
+def test_a_given_intent_is_not_recognised_again(state, tmp_path, monkeypatch):
+    monkeypatch.setattr(chat, "recognize_intent", _boom)
+
+    assert chat.submit(state, "history", tmp_path, FakeBridge, run_save=_boom, run_docking=_no_run,
+                       intent={"intent": "show_history", "name": None}) is True
+
+
+def test_none_given_as_the_intent_means_none_was_recognised(state, tmp_path, monkeypatch):
+    monkeypatch.setattr(chat, "recognize_intent", _boom)
+
+    assert chat.submit(state, "history", tmp_path, FakeBridge, run_save=_boom, run_docking=_no_run,
+                       intent=None) is False
+
+
+def test_a_session_changed_while_recognising_is_not_acted_on(state, tmp_path):
+    from ui.core.sessions import start_new_session
+
+    context = chat.parse_context(state)
+    start_new_session(state)
+
+    assert chat.submit(state, "save as x", tmp_path, FakeBridge, run_save=_boom, run_docking=_no_run,
+                       intent={"intent": "save_results", "name": "x", "scope": "all"}, context=context) is True
+
+    assert _contents(state)[-2:] == ["save as x", chat.STALE_PARSE_REPLY]
+
+
+def test_parse_message_looks_the_parse_functions_up_when_called(monkeypatch):
+    from services.llm_orchestrator import workflow_llm_parser
+
+    monkeypatch.setattr(workflow_llm_parser, "parse_workflow_with_llm",
+                        lambda client, message: {"services": ["dock"], "parameters": {"protein_id": "6lu7"}})
+
+    parsed, named = chat.parse_message("client", "dock 6lu7", None)
+
+    assert parsed["parameters"] == {"protein_id": "6lu7"} and named == {"protein_id"}

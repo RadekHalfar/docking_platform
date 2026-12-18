@@ -316,10 +316,10 @@ adds mutation testing on each stage's changed files.
 | 18 | F3 — supply chain and image slimming (defect) | CLOSED | [stage](stages/18/stage.md) |
 | 19 | D — installer, build and example scripts (defect) | CLOSED | [stage](stages/19/stage.md) |
 | 19b | D — docs pass: every docs-auditor item, no open item left in a code comment (defect) | CLOSED | [stage](stages/19b/stage.md) |
-| R7 | Review: Stages 18–19b (Tier 2) | IN PROGRESS | [stage](stages/R7/stage.md) |
-| 20 | D5 — one Intent recognition module; ratchet to 0 (structural) | NOT STARTED | [stage](stages/20/stage.md) |
-| 21 | D7 — one Pose table parser (structural) | NOT STARTED | [stage](stages/21/stage.md) |
-| 22 | D8 — `StructureSource` port for RCSB (structural) | NOT STARTED | [stage](stages/22/stage.md) |
+| R7 | Review: Stages 18–19b (Tier 2) | AWAITING ACCEPTANCE | [stage](stages/R7/stage.md) |
+| 20 | D5 — one Intent recognition module; ratchet to 0 (structural) | DESIGNING | [stage](stages/20/stage.md) |
+| 21 | D7 — one Pose table parser (structural) | DESIGNING | [stage](stages/21/stage.md) |
+| 22 | D8 — `StructureSource` port for RCSB (structural) | DESIGNING | [stage](stages/22/stage.md) |
 | R8 | Review: Stages 20–22 (Tier 2) | NOT STARTED | [stage](stages/R8/stage.md) |
 | R9 | Review: M2 orchestrator and state — Tier 3, the module's acceptance gate | NOT STARTED | [stage](stages/R9/stage.md) |
 | R10 | Review: M3 front ends — Tier 3, the module's acceptance gate | NOT STARTED | [stage](stages/R10/stage.md) |
@@ -450,6 +450,9 @@ rule for every defect stage rather than owned by one stage.
 | User-facing "checkpoint" and "partial rerun", which the glossary avoids | Spec tests pin some of the wording | Stage 20 | R4-23 |
 | Two test files build their own model-server stub beside `FakeModelServer` | Clarity only | The next change to either | R4-29 |
 | Callers must refresh a Session's pending set after `activate`, and the CLI builds `services_planned` by hand | R4-1's fix removed the risk | R10 | R4-31 |
+| `example_complete_workflow.py`'s `main` has no unit coverage (628 no-test mutants); only `require_success` and `convert_poses` are unit-tested | A demo script; its whole run is the docker-tier A13 check in a throwaway stack | The next change to the example's steps | R7-5; `docs/reviews/R7-2026-12-18.md` |
+| The image table (image, Dockerfile, user) lives three times: `docker_build.sh`, `docker_build.ps1`, `tools/image_inputs.py` `IMAGE_DOCKERFILES`; adding an image edits all three | Three short tables, kept in step by Stage 18's and 19's checks | A new image | R7 standards pass |
+| Dev tooling installs that are not pinned: `tools/lock_requirements.sh` uses `python:3.12-slim` by tag, `tools/mutate.sh` installs `mutmut==3.9.0` without a hash, the installer test image adds `python3` with an unpinned `apk add` | Developer-only containers, nothing shipped | The next change to any of them | R7 stage-reviewer (passed on) |
 
 Absorbed, not deferred: the archive's `FileLock` stale-lock item is R0-11 (Stage 6), and its
 `workflow_results.json` merge-staleness and `execute_workflow()` cancellation-guard items are

@@ -1,6 +1,6 @@
 # Stage D — installer, scripts, docs
 
-Status: ready-for-human (needs a planned stage: `/plan-project`, then `/plan-stage`)
+Status: fixed (Stages 19 and 19b, re-verified by review R7 2026-12-18)
 Source: `docs/reviews/R0-baseline-2026-12-01.md` · 12 findings (5 low, 7 medium)
 
 | ID | Sev | Finding (file:line) | Recommendation |
@@ -27,3 +27,7 @@ Source: `docs/reviews/R0-baseline-2026-12-01.md` · 12 findings (5 low, 7 medium
   (`f6dd028`), R0-39's `example_complete_workflow.py` half (`0858326`), and R0-83's installer and
   script half (`d13d6e8`, `9380af0`, `035dbed`) are closed. R0-50, R0-51, R0-52, R0-94 and R0-96
   stay with Stage 19b.
+- 2026-12-18, review R7: R0-50, R0-51, R0-52, R0-94 and R0-96 closed by Stage 19b (`ee70c30`,
+  `7c5fe23`, `23c5708`, `f35a60b`, `92da2b3`; the R0-94 map is in its close report). Every finding
+  of this issue is closed; R7 re-verified them and fixed what it found left (`bbef773`, `3091560`,
+  `ab5d82d`, `e3d4a06`, `1c2d217`).

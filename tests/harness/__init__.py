@@ -171,6 +171,44 @@ def stubbed_tool_server(service: str, root: Path) -> Any:
     return server
 
 
+#: The RCSB replies recorded for Stage 22 (`docs/stages/22/acceptance.md`, "Recorded fixtures").
+_RCSB_RECORDING = Path(__file__).resolve().parents[2] / "docs" / "stages" / "22" / "rcsb-fixtures"
+
+
+def _recorded_hits(name: str) -> list:
+    document = json.loads((_RCSB_RECORDING / name).read_bytes())
+    return [(str(entry["identifier"]), float(entry["score"])) for entry in document["result_set"]]
+
+
+def structure_source_fixtures() -> Dict[str, Any]:
+    """The recorded RCSB replies as keyword arguments for `fake_structure_source`: 6LU7 as PDB,
+    HEM as SDF, and the "urea" and "heme" searches (hits in RCSB's order, scores as floats)."""
+    return {
+        "structures": {"6LU7.pdb": (_RCSB_RECORDING / "6LU7.pdb").read_bytes()},
+        "components": {"HEM.sdf": (_RCSB_RECORDING / "HEM_ideal.sdf").read_bytes()},
+        "searches": {"urea": _recorded_hits("search_urea.json"), "heme": _recorded_hits("search_heme.json")},
+    }
+
+
+def fake_structure_source(structures: Mapping[str, bytes] = {}, components: Mapping[str, bytes] = {},
+                          searches: Mapping[str, Sequence[Any]] = {}, *, fail: Mapping[str, Any] = {}) -> Any:
+    """A `FakeStructureSource`: *structures* keyed `"<PDB_ID>.<fmt>"`, *components* keyed
+    `"<COMPONENT_ID>.<fmt>"`, *searches* keyed by query text (`(id, score)` pairs), *fail* keyed by
+    an ID or query text (the error any call naming it raises). Anything absent: a fetch is
+    `NotFound`, a search has no hits."""
+    from services.rcsb_downloader.structure_source_fake import FakeStructureSource
+
+    return FakeStructureSource(structures, components, searches, fail=fail)
+
+
+def structure_source_error(kind: str, url: str) -> Any:
+    """The port's error named *kind* (`"NotFound"`, `"SourceUnavailable"`, `"BadResponse"`),
+    carrying *url*."""
+    from services.rcsb_downloader import structure_source
+
+    return getattr(structure_source, kind)(f"{kind}: {url}", url=url)
+
+
 def rcsb_downloader_server(root: Path, downloader: Any) -> Any:
     """The real `RCSBDownloaderServer` serving *downloader*, Tools registered; cache under *root*,
     default `ServerSettings` with path roots `(root.parent,)` (so *root* is the calls' work

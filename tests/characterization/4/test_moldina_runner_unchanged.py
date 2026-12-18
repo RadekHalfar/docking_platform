@@ -274,11 +274,11 @@ def test_sequential_is_the_default_and_workers_is_clamped_to_the_ligand_count(tm
 
 
 def test_the_mode_table_parser_reads_the_engines_real_table():
-    """`_parse_moldina_stdout` on the table the real binary prints: two modes, best affinity
+    """`parse_mode_table` on the table the real binary prints: two modes, best affinity
     first. (The parser itself is Stage 21's; this stage must not change it.)"""
-    from services.moldina_runner import MoldinaRunner
+    from services.moldina_runner.pose_table import parse_mode_table
 
-    parsed = MoldinaRunner._parse_moldina_stdout(None, mode_table(-7.5))
+    parsed = parse_mode_table(mode_table(-7.5)).as_result()
 
     assert parsed["num_modes_found"] == 2
     assert parsed["best_affinity"] == -7.5

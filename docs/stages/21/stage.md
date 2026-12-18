@@ -202,6 +202,24 @@ or owner log has one, and the cut cannot be seen.
 2. The fixtures must stay LF on this CRLF checkout: the spec folder's `.gitattributes` does it;
    the parser splits on `\n` as today, so a CR would show up in the last field (A4 guards it).
 
+## Working notes
+- 2026-12-18. Slices 1, 2, 3 and 5 are built and committed: `4ee759a` (the harness), `8861cef` (the parser),
+  `965f995` (the runner on it; the `_out.log` fallback and `_parse_vina_log` are gone) and `3cd7fb0` (CI chemistry and docs).
+  - All of `tests/acceptance/21` passes except A1 and A2, which fail while `_parse_moldina_stdout` exists.
+  - The chemistry half (A10) and `tests/test_real_docking.py` pass in `mcp-ligand-preparer-test:r7` with the repo's binary.
+  - A differential run of the old parser against the new one on 283k random table-shaped inputs
+    showed no difference (inputs the old one raised on are excluded: that is EC5's change).
+- Rule found by that run: before the first row, a "Writing" line is still tried as a row (the
+  old loop fell through). `parse_mode_table` keeps that, with a unit test.
+- **Waiting on the owner (risk 1):** slice 4 deletes `_parse_moldina_stdout`. The two
+  characterisation call sites that use it cannot be rewired. In `tests/characterization/4/test_moldina_runner_unchanged.py::test_the_mode_table_parser_reads_the_engines_real_table`
+  and `tests/characterization/21/char21_support.py::parse`,
+  `MoldinaRunner._parse_moldina_stdout(None, x)` would have to become `parse_mode_table(x).as_result()`.
+  The rewire check refuses that, as tried on a scratch copy: "line changed beyond a rename (`.` became `(`)".
+  Next action: `/amend-acceptance 4 21`. The acceptance-author changes those two call sites, their
+  imports and docstrings, and `mode_tables/README.md`'s line naming the old method. Then
+  `/approve-stage 4 21` re-freezes them, slice 4 deletes the method, and the stage closes.
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/21/`
 - Characterisation: needed — `tests/characterization/21/`, real Moldina logs with their current

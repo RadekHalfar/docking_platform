@@ -31,6 +31,7 @@ from services.moldina_runner import (
     _DockUnit,
     _ProcessResult,
 )
+from services.moldina_runner.pose_table import parse_mode_table
 
 
 # Skip all tests if running on CI without WSL
@@ -521,15 +522,15 @@ class TestResultsParsing:
         with patch.object(MoldinaRunner, '_find_moldina_executable', return_value='/usr/bin/Moldina'):
             return MoldinaRunner(cache_dir=temp_dir)
 
-    def test_parse_real_pso_stdout(self, runner):
-        results = runner._parse_moldina_stdout(MOLDINA_PSO_STDOUT)
+    def test_parse_real_pso_stdout(self):
+        results = parse_mode_table(MOLDINA_PSO_STDOUT).as_result()
 
         assert results["best_affinity"] == -0.4
         assert results["num_modes_found"] == 3
         assert results["modes"][2] == {"mode": 3, "affinity": -0.4, "rmsd_lb": 6.970, "rmsd_ub": 7.329}
 
-    def test_parse_real_vina_stdout(self, runner):
-        results = runner._parse_moldina_stdout(MOLDINA_VINA_STDOUT)
+    def test_parse_real_vina_stdout(self):
+        results = parse_mode_table(MOLDINA_VINA_STDOUT).as_result()
 
         assert results["best_affinity"] == -0.458
         assert results["modes"] == [
@@ -537,8 +538,8 @@ class TestResultsParsing:
             {"mode": 2, "affinity": -0.4457, "rmsd_lb": 1.599, "rmsd_ub": 2.47},
         ]
 
-    def test_parse_stdout_ignores_numbers_outside_the_table(self, runner):
-        results = runner._parse_moldina_stdout("Grid size  : X 20 Y 20 Z 20\n   1    2    3    4\n")
+    def test_parse_stdout_ignores_numbers_outside_the_table(self):
+        results = parse_mode_table("Grid size  : X 20 Y 20 Z 20\n   1    2    3    4\n").as_result()
 
         assert results == {"modes": [], "best_affinity": None, "num_modes_found": 0}
 

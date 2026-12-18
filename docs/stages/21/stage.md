@@ -1,7 +1,8 @@
 # Stage 21 — D7: one Pose table parser
 
-Status: AWAITING APPROVAL
+Status: APPROVED
 Batch: 20 21 22 → review R8
+Design approved 2026-12-18 (`/approve-stage 20 21 22`; no owner notes: each fork in "Forks (owner, at approval)" as recommended: 1 a cut-off table sets `truncated` and logs a warning; 2 fixtures copied from the owner's run folders)
 
 Kind: **structural** · Module: M1 · Covers the pose-table parsing in
 `services/moldina_runner/__init__.py:816-924` (the R0 report's refactoring-candidate table, row 10:

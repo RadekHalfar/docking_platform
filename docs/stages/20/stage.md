@@ -1,7 +1,8 @@
 # Stage 20 — D5: one Intent recognition module; ratchet to 0
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 Batch: 20 21 22 → review R8
+Design approved 2026-12-18 (`/approve-stage 20 21 22`; no owner notes: each fork in "Forks (owner, at approval)" as recommended: 1(a) the GUI keeps `parse_message` for Intents it has no handler for; 2 the GUI makes the classifier call)
 
 Kind: **structural** · Module: M3 · Closes: R0-86
 (`.scratch/r0-baseline/issues/05-stage-c-ports-and-contracts.md`) and R0-A1's remaining 3 ratchet

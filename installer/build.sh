@@ -10,6 +10,8 @@ set -euo pipefail
 # ephemeral runners don't have a repo-clutter problem, and changing that
 # path would mean also updating the upload-artifact step in
 # .github/workflows/build-installer.yml to match).
+# Every path below is relative to the repository root, wherever the script is started from.
+cd "$(dirname "$0")/.."
 # PyInstaller from its hashed lock (requirements/installer.txt), the same version on every OS.
 pip install --require-hashes -r requirements/installer.txt
 pyinstaller --onefile --name docking-platform-installer \

@@ -1,7 +1,7 @@
 ARG BASE_TAG=latest
 FROM mcp-docking-base:${BASE_TAG}
 
-# The web GUI (NiceGUI) and its test tier (pytest-asyncio), from the hashed lock.
+# The web GUI (NiceGUI), from the hashed lock; the test tier's pytest-asyncio is in the -test image.
 COPY requirements/ui.txt /app/requirements/ui.txt
 RUN pip install --no-cache-dir --require-hashes -r /app/requirements/ui.txt
 

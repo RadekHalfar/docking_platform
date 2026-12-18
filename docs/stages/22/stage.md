@@ -1,6 +1,6 @@
 # Stage 22 — D8: `StructureSource` port for RCSB
 
-Status: APPROVED
+Status: IN PROGRESS
 Batch: 20 21 22 → review R8
 Design approved 2026-12-18 (`/approve-stage 20 21 22`; no owner notes: each fork in "Forks (owner, at approval)" as recommended: 1 Stage 4 amended and re-frozen 2026-12-18 (`a2efdd7`, `cb82b5f`); 2 R0-79 stays in Future Work)
 

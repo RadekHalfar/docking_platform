@@ -30,11 +30,11 @@ from stage11_support import (
 
 from services.llm_orchestrator import (
     WorkflowParser,
-    _llm_split_command_sequence,
     classify_session_intent,
     extract_updates_from_command_with_llm,
     extract_updates_with_llm,
     generate_llm_follow_up_question,
+    llm_split_command_sequence,
     parse_followup_with_llm,
     parse_workflow_with_llm,
 )
@@ -81,7 +81,7 @@ FALLBACKS = {
     "classify_session_intent": (
         lambda client: classify_session_intent(client, "frobnicate the widget"),
         {"intent": "unknown", "name": None}),
-    "_llm_split_command_sequence": (lambda client: _llm_split_command_sequence(client, f" {CHAIN} "), [CHAIN]),
+    "llm_split_command_sequence": (lambda client: llm_split_command_sequence(client, f" {CHAIN} "), [CHAIN]),
     "extract_updates_with_llm": (lambda client: extract_updates_with_llm(client, _parser(), "there", "center"), {}),
     "extract_updates_from_command_with_llm": (
         lambda client: extract_updates_from_command_with_llm(client, "set it"), {}),
@@ -119,7 +119,7 @@ def test_a_split_whose_segment_cannot_be_classified_is_no_split():
     client = fake_client('{"segments": ["tweak the widget", "polish the widget"]}',
                          error("LLMTransportError")("the LLM is gone"))
 
-    assert _llm_split_command_sequence(client, CHAIN) == [CHAIN]
+    assert llm_split_command_sequence(client, CHAIN) == [CHAIN]
 
 
 # ---------------------------------------------------------------------------

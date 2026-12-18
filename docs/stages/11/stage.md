@@ -139,7 +139,7 @@ the registry.
 | CLI request (one-shot, or `new` in a Session) | `❌ Failed to process workflow: <message>`, exit code 1 (a Session goes on), no traceback |
 | GUI chat | reply `Sorry, I couldn't parse that: <message>`; logged as a warning without a traceback |
 | `classify_session_intent` | `{"intent": "unknown", "name": None}` |
-| `_llm_split_command_sequence` | the text unsplit, as one segment |
+| `llm_split_command_sequence` | the text unsplit, as one segment |
 | `extract_updates_with_llm`, `extract_updates_from_command_with_llm` | `{}` |
 | `generate_llm_follow_up_question` | the deterministic question for that parameter |
 
@@ -300,6 +300,7 @@ Status: AWAITING ACCEPTANCE
 Accepted 2026-12-07 (owner, `/accept-stage 11 accepted`, no findings).
 Acceptance amended 2026-12-14: every in-process `main()` run gets its Tool services from `harness.cli_tools` (the swap check passes `FakeTools` there instead of patching `call_mcp_tool`), the CLI child process gets `harness.service_env()`, and the health-check pin builds the orchestrator on `harness.http_tools(harness.service_urls())` instead of reading `orchestrator.services` ("Harness needed" in acceptance.md); no check changed meaning (owner, /amend-acceptance 11).
 Acceptance re-frozen 2026-12-14 (owner, /approve-stage 11).
+Acceptance amended 2026-12-18: `_llm_split_command_sequence` is the public `llm_split_command_sequence` (Stage 20's intent module); the import, its calls and one parametrisation label follow; construction only, no check changed (owner, /amend-acceptance 11 12).
 
 ## Delivered
 `BaseLLMClient` became a port without HTTP: every adapter returned non-blank text or raised one of five

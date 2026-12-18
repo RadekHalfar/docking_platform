@@ -1,6 +1,6 @@
 # Stage 21 — D7: one Pose table parser
 
-Status: IN PROGRESS
+Status: CLOSED (2026-12-18)
 Batch: 20 21 22 → review R8
 Design approved 2026-12-18 (`/approve-stage 20 21 22`; no owner notes: each fork in "Forks (owner, at approval)" as recommended: 1 a cut-off table sets `truncated` and logs a warning; 2 fixtures copied from the owner's run folders)
 Acceptance amended 2026-12-18: `tests/characterization/21/char21_support.py::parse` calls `parse_mode_table(text).as_result()` instead of the deleted `MoldinaRunner._parse_moldina_stdout`; docstrings, the fixtures README and acceptance.md's "Conflicts" note follow; no assertion, fixture or expected result changed (owner, /amend-acceptance 4 21).
@@ -229,8 +229,95 @@ or owner log has one, and the cut cannot be seen.
 - Port contract suite: not needed
 - Eval set: not needed
 
-## Close report
+## Close report (2026-12-18)
+
+**Delivered:** `services/moldina_runner/pose_table.py::parse_mode_table` is the one place a mode
+line becomes an Affinity. It returns a frozen `ModeTable` of typed `Mode`s with a `truncated` flag,
+and `as_result()` gives the result's three keys byte for byte as before. The runner reads its modes
+only through it and logs a warning naming the ligand on a cut-off table. The old stdout parser,
+the Vina-log parser and the `<id>_out.log` fallback are gone. A row that is not numbers no longer
+raises. The golden set (nine real or derived Mode tables) is committed with the parses recorded
+before the stage.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `8009 passed, 293 skipped, 244 deselected in 1115.38s` (run at `75fae2b`;
+`96c8f50` adds unit tests only, and its affected sets pass: `219 passed, 1 skipped`) · spec tests:
+`tests/acceptance/21` + `tests/characterization/21` → all passed within the suite · chemistry
+half in `mcp-ligand-preparer-test:r7` (no `:latest` locally): `test_stage21_pose_tags_chemistry.py`
+→ `7 passed`, `tests/test_real_docking.py -m image` with the repo's binary → `2 passed` ·
+`pre-commit run --all-files`: gitleaks, ruff, import-linter, mypy all Passed · `tools/ratchet.py count` →
+`ruff_baseline=106 importlinter_ignores=0`.
+Spec files changed since approval only by the owner's amendment (`/amend-acceptance 4 21`,
+`d372dfc`, `d6778eb`, re-frozen `ce6811d`). The two call sites the design listed as rewires change
+call shape, so the rewire check refuses them (tried on a scratch copy). No assertion, fixture or
+expected result changed.
+**Rewires:** none. · **Harness:** `tests/harness/__init__.py` +18
+(`moldina_runner_printing`, `stubbed_ligand_preparer`, plain calls into `tests/service_stubs.py`,
+whose `stub_moldina_runner` takes `stdout`, `stderr`, `poses` and whose preparer stand-in records
+`tagged_modes`) · `harness-ok` lines added: none.
+**Build mode:** in this session · main-session compactions: not measured.
+**Mutation testing:** `tools/mutate.sh --tag r7 services/moldina_runner/pose_table.py services/moldina_runner/__init__.py`.
+- Score after the new tests: 961 killed, 313 survived, 1 timeout (of 1275). The first run gave 950, 334 and 1.
+- Not covered: none.
+- Triage:
+  - `parse_mode_table`: 0 survivors (the first run's `in_table = None` mutant, equivalent, did not survive the re-run).
+  - `_build_unit_result`: 28 survivors on the first run.
+    - 19 were killed by `96c8f50`: `log_path` and `output_path` when the files exist or not, and the assembly's runner log and scope.
+    - The unreachable `.get` defaults were removed, since `as_result()` always has the keys.
+    - 9 left are log text, which A13 leaves unpinned on purpose: the cut-off warning's wording (20, 21) and the "Parsed %d binding modes" info line (23–29).
+  - Elsewhere in the runner: 304, counts only.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| The Stage 4 stop-flag docstring row ("no run id") had its trigger, the next Stage 4 amendment, and the 2026-12-18 amendment did not carry it | `tests/characterization/4/test_moldina_runner_unchanged.py` | Close sweep of the plan's rows | Fold it into the next Stage 4 amendment; brief the acceptance-author with the plan's rows for that stage | Plan Known issues row (updated) |
+| The runner's 304 survivors outside `_build_unit_result` | `services/moldina_runner/__init__.py` | Mutation run | As the existing row says: the next stage that changes the runner | Plan row (updated) |
+
+Fixed: R2-6's parser half (the stdout parser's loop flags) and the Stage 12b row's parser part,
+both now on `pose_table.py` with 0 survivors (`8861cef`); rows updated.
+
+**3. Docs updated:** `docs/MOLDINA_DOCKING.md` (the one parser, the cut-off rule), `docs/API.md`
+(modes come from the ligand's own stdout only), `docs/architecture.md` (`pose_table.py` in the
+module map), `CLAUDE.md` and `.github/workflows/tests.yml` (the chemistry tier gains
+`test_stage21_pose_tags_chemistry.py`), `docs/plan.md` (R2-6, the 12b mutation row, the Stage 4
+docstring row) · stale names: no `_parse_moldina_stdout` / `_parse_vina_log` left outside stage
+history and the real-data script (which reads the old method from the start tag on purpose) ·
+GLOSSARY: Mode table, Mode and Affinity are used as defined; no new term.
+
+**4. Acceptance run sheet:**
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A15 | `logs: 8861` (or however many the folder holds by then), `identical:` the same number, `differences: 0 (of which unframed logs: 0)`, exit code 0. `reported truncated by the new parser:` is printed for information (0 expected on the owner's logs: none ends inside a table). | `logs: 8861` · `identical: 8861` · `differences: 0 (of which unframed logs: 0)` · `reported truncated by the new parser: 0` (2 min 35 s) |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/21 tests/characterization/21 -p no:cacheprovider` → all passed · acceptance files unchanged since approval: changed only by the recorded amendment
+
+**5. Real-data example:** A15 above:
+`python3 tests/acceptance/21/real_data_compare.py --root orchestrator_output --base stage-21-start`
+over the owner's 8,861 `*_moldina_output.log` files. Every parse is identical to the pre-stage parser's.
+
+**6. Secrets scan:** gitleaks 8.18 `detect --log-opts="stage-21-start..HEAD"` → no leaks found; the diff
+grep hits only the word "keys" (the result keys).
+
+**7. Commits in this stage:**
+```
+96c8f50 test(moldina): pin a unit entry's file names and the assembly's runner log
+75fae2b refactor(moldina): delete the runner's old stdout parser
+ce6811d docs(4 21): re-freeze acceptance
+d6778eb test(acceptance): amend stage 21
+d372dfc test(acceptance): amend stage 4
+491ca10 docs(21): working notes; slice 4 waits for the Stage 4/21 amendment
+3cd7fb0 ci(chemistry): the Stage 21 pose-tag check joins the chemistry job; docs name the one parser
+965f995 refactor(moldina): the runner reads its modes through parse_mode_table
+8861cef feat(moldina): one Mode table parser
+4ee759a test(harness): a Moldina stand-in that prints a given table, a preparer that records its modes
+```
+Status: CLOSED (a stage of a batch)
 
 ## Acceptance findings
 
 ## Delivered
+Stage 21 merged the runner's two table parsers into `parse_mode_table` (`services/moldina_runner/pose_table.py`)
+with nine golden Mode tables, deleted the `<id>_out.log` fallback, and made a non-number row end
+the table as truncated instead of raising. The owner's 8,861 logs parse identically. For R8: the
+two characterisation call sites the design called rewires needed an amendment (`/amend-acceptance 4 21`).

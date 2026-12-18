@@ -27,10 +27,9 @@ from services.llm_orchestrator import (
     parse_workflow_with_llm,
     generate_llm_follow_up_question,
     extract_updates_with_llm,
-    classify_session_intent,
     extract_updates_from_command_with_llm,
-    split_command_sequence,
-    llm_split_command_sequence,
+    recognize_intent,
+    split_commands,
     timestamped_bundle_name,
     validate_bundle_name,
     compare_jobs,
@@ -38,7 +37,6 @@ from services.llm_orchestrator import (
     delete_jobs,
 )
 from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
-from services.llm_orchestrator.intent import deterministic_intent
 from services.llm_orchestrator import workflow_definition
 from services.llm_orchestrator.run_sources import SourceError
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS
@@ -878,7 +876,7 @@ def _run_command_chain(
     stop_reason: Optional[str] = None
     for i, segment in enumerate(segments, 1):
         print(f"\n[Step {i}/{total}] {segment}")
-        intent_result = classify_session_intent(llm_client, segment)
+        intent_result = recognize_intent(segment, llm_client=llm_client, job_active=True)
         ok = _dispatch_intent(
             intent_result,
             segment,
@@ -932,42 +930,32 @@ def _run_interactive_loop(
             if not user_input:
                 continue
 
-            # Multi-intent command sequencing — only attempted for
-            # follow-up commands in an active session; a 'new <request>' is
-            # one atomic natural-language payload and must never be split.
-            if session.has_active_job() and not re.match(r"^new\s+\S", user_input, re.IGNORECASE):
-                segments = split_command_sequence(user_input)
-                # "then" is a much rarer, stronger signal of intentional chaining
-                # than bare "and" (which appears constantly in ordinary compound
-                # parameter commands, e.g. "set center X and box Y") — only
-                # spend an LLM call trying to recover a split for "then".
-                if len(segments) == 1 and re.search(r"\bthen\b", user_input, re.IGNORECASE):
-                    segments = llm_split_command_sequence(llm_client, user_input)
-                if len(segments) >= 2:
-                    _run_command_chain(
-                        segments,
-                        llm_client,
-                        orchestrator,
-                        parser_obj,
-                        session,
-                        clarification_mode,
-                        protein_file,
-                        ligand_files,
-                        ligand_folder,
-                    )
-                    continue
-                if re.search(r"\bthen\b", user_input, re.IGNORECASE):
-                    print(
-                        "Note: treating this as a single command — chain complete "
-                        "commands with 'and'/'then', e.g. 'state and save results as trial_a'."
-                    )
+            # A chain ("state and save results as a") runs step by step; the
+            # intent module decides the cut and what each message means.
+            job_active = session.has_active_job()
+            segments = split_commands(user_input, llm_client=llm_client, job_active=job_active)
+            if len(segments) >= 2:
+                _run_command_chain(
+                    segments,
+                    llm_client,
+                    orchestrator,
+                    parser_obj,
+                    session,
+                    clarification_mode,
+                    protein_file,
+                    ligand_files,
+                    ligand_folder,
+                )
+                continue
+            if job_active and re.search(r"\bthen\b", user_input, re.IGNORECASE) and not re.match(
+                r"^new\s+\S", user_input, re.IGNORECASE
+            ):
+                print(
+                    "Note: treating this as a single command — chain complete "
+                    "commands with 'and'/'then', e.g. 'state and save results as trial_a'."
+                )
 
-            # Unified intent dispatch — deterministic patterns checked first,
-            # LLM fallback only when an active job exists and pattern didn't match.
-            intent_result = classify_session_intent(llm_client, user_input) if session.has_active_job() else None
-            # When no active job, still honour deterministic commands.
-            if intent_result is None:
-                intent_result = deterministic_intent(user_input)
+            intent_result = recognize_intent(user_input, llm_client=llm_client, job_active=job_active)
 
             _dispatch_intent(
                 intent_result,

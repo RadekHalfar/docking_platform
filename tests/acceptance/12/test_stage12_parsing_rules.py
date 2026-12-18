@@ -14,7 +14,7 @@ from stage12_support import BOX, LIGAND_FILE, PROTEIN_FILE, REPO, fake_client
 
 from services.llm_orchestrator import (
     WorkflowParser,
-    _llm_split_command_sequence,
+    llm_split_command_sequence,
     parse_followup_with_llm,
     parse_workflow_with_llm,
 )
@@ -65,14 +65,14 @@ UNFAITHFUL = [
 @pytest.mark.parametrize("text, segments", FAITHFUL)
 def test_a_faithful_split_is_accepted(text, segments):
     """EC3: "its segments hold the same words, the same number of times, as the input"."""
-    assert _llm_split_command_sequence(Splitter(segments), text) == segments
+    assert llm_split_command_sequence(Splitter(segments), text) == segments
 
 
 @pytest.mark.parametrize("text, segments", UNFAITHFUL)
 def test_an_unfaithful_split_gives_the_text_back(text, segments):
     """EC3: "a split naming ATP gives the text back unsplit"; "a minus sign and a decimal point belong
     to the word"."""
-    assert _llm_split_command_sequence(Splitter(segments), text) == [text]
+    assert llm_split_command_sequence(Splitter(segments), text) == [text]
 
 
 # ---------------------------------------------------------------------------

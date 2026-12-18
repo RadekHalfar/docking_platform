@@ -63,7 +63,7 @@ File names below are in `tests/acceptance/12/` unless they say otherwise.
 | A15 | EC10 Follow-ups replace (Q3) | `test_stage12_sources.py`, "EC10"; `test_stage12_front_ends.py`, the `..._replace...` checks | The criterion's `--protein-file` example; the same for ligands, a ligand search, a clarification answer and the chat |
 | A16 | EC11 Old Jobs | `test_stage12_front_ends.py`, "EC11" | Duplicates load, and with co-docking off (which is what a Job saved without it loads as) Run refuses until corrected; a contradiction loads view only; undo to either is no error; after both, a message is a new request |
 | A17 | EC12 Characterisation (at close) | `python3 -m pytest tests/characterization -p no:cacheprovider` | Green |
-| A18 | Scope: "the LLM prompts, which stay as they are" | Manual at close: `git diff stage-12-start -- services/llm_orchestrator/workflow_llm_parser.py` | No prompt text changed |
+| A18 | Scope: "the LLM prompts, which stay as they are" | Manual at close: `git diff stage-12-start -- services/llm_orchestrator/workflow_llm_parser.py services/llm_orchestrator/intent.py` (the session-intent functions and the segment-split prompt now live in `intent.py`; text moved there unchanged counts as unchanged) | No prompt text changed |
 
 ## Harness needed
 

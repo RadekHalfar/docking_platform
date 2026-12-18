@@ -1,5 +1,5 @@
-"""Characterisation for Stage 12: what `workflow_llm_parser` and `workflow_parser` accept today and the
-design keeps. Green before and after the stage.
+"""Characterisation for Stage 12: what `workflow_llm_parser`, `intent` and `workflow_parser` accept today
+and the design keeps. Green before and after the stage.
 
     python3 -m pytest tests/characterization/12 -p no:cacheprovider
 """
@@ -13,21 +13,21 @@ import pytest
 from services.llm_orchestrator import (
     LLMError,
     WorkflowParser,
-    _llm_split_command_sequence,
     classify_session_intent,
     extract_updates_from_command_with_llm,
     extract_updates_with_llm,
+    llm_split_command_sequence,
     parse_followup_with_llm,
     parse_workflow_with_llm,
     split_command_sequence,
 )
-from services.llm_orchestrator.llm_fake import FakeLLMClient
-from services.llm_orchestrator.workflow_definition import get_default_parameters
-from services.llm_orchestrator.workflow_llm_parser import (
+from services.llm_orchestrator.intent import (
     detect_docking_algorithm_command,
     detect_protein_geometry_command,
     detect_run_command,
 )
+from services.llm_orchestrator.llm_fake import FakeLLMClient
+from services.llm_orchestrator.workflow_definition import get_default_parameters
 
 PARAMETERS = {"protein_id": "6LU7", "ligand_ids": ["ATP", "HEM"], "center": [1.0, 2.0, 3.0], "box_size": [20, 20, 20]}
 STEPS = ["get_input_files", "prepare_ligands", "prepare_protein", "dock"]
@@ -91,7 +91,7 @@ def test_a_reply_without_an_object_is_a_value_error_or_nothing(reply):
             parse()
     assert extract_updates_with_llm(Client(), _loaded(), "that", "center") == {}
     assert extract_updates_from_command_with_llm(Client(), "set it") == {}
-    assert _llm_split_command_sequence(Client(), " state then help ") == ["state then help"]
+    assert llm_split_command_sequence(Client(), " state then help ") == ["state then help"]
     assert classify_session_intent(Client(), "frobnicate")["intent"] == "unknown"
 
 
@@ -121,14 +121,14 @@ def test_the_classifiers_answer(reply, read):
 def test_a_split_that_keeps_every_word_is_accepted():
     segments = ["state", "save results as a"]
 
-    assert _llm_split_command_sequence(_client({"segments": segments}), " state then save results as a ") == segments
+    assert llm_split_command_sequence(_client({"segments": segments}), " state then save results as a ") == segments
 
 
 @pytest.mark.parametrize("segments", [["state"], ["state", ""], ["state", 5], "state", None, [], ["state", "save"]], ids=repr)
 def test_a_split_that_is_none_gives_the_text_back(segments):
     text = "state then save results as a"
 
-    assert _llm_split_command_sequence(_client({"segments": segments}), text) == [text]
+    assert llm_split_command_sequence(_client({"segments": segments}), text) == [text]
 
 
 def test_a_provider_failure_is_not_a_reply():

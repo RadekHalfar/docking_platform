@@ -33,10 +33,10 @@ from stage12_support import (
 from services.llm_orchestrator import (
     LLMError,
     WorkflowParser,
-    _llm_split_command_sequence,
     classify_session_intent,
     extract_updates_from_command_with_llm,
     extract_updates_with_llm,
+    llm_split_command_sequence,
     parse_followup_with_llm,
     parse_workflow_with_llm,
 )
@@ -292,9 +292,9 @@ READERS = {
         {"parameter_updates": {"ph": 6}}, {"ph": 6}, lambda c: extract_updates_with_llm(c, _parser(), "six", "ph")),
     "extract_updates_from_command_with_llm": (
         {"parameter_updates": {"ph": 6}}, {"ph": 6}, lambda c: extract_updates_from_command_with_llm(c, "set it")),
-    "_llm_split_command_sequence": (
+    "llm_split_command_sequence": (
         {"segments": ["state", "save results as a"]}, ["state", "save results as a"],
-        lambda c: _llm_split_command_sequence(c, "state then save results as a")),
+        lambda c: llm_split_command_sequence(c, "state then save results as a")),
     "classify_session_intent": (
         {"intent": "show_state"}, "show_state", lambda c: classify_session_intent(c, "frobnicate the widget")["intent"]),
 }

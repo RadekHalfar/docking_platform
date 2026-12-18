@@ -173,6 +173,51 @@ None. The tool replies are unchanged, and the port is internal.
   - R5-8 (name resolution off in the Workflow) and R6-D9 (the `./data` defaults: no signature
     change to `download_structures`).
 
+## Detailed design (2026-12-18, against `1fa3e3f`)
+Drift since the design commit: `nlp_orchestrator.py` changed in Stage 20 (now 1743 lines, so the
+Stage 10 cap of 1760 has more room); the downloader, its server and its tests are unchanged.
+Stage 4's helpers already inject through `RCSBDownloader(http=...)` (amended before approval).
+
+### Build order
+1. **Harness, then the characterisation on unchanged code.** `tests/harness/__init__.py`:
+   `rcsb_downloader_server` (the real server on a given downloader); `tests/characterization/22`
+   green before any product change. Depends on: nothing.
+2. **The port and its fake.** `services/rcsb_downloader/structure_source.py`: `SearchHit`,
+   `StructureSource` (Protocol), `StructureSourceError` and its three kinds (each with `url`),
+   `RcsbStructureSource` (today's URLs, payloads, fallback order and timeout; `requests` errors
+   mapped: 404 → `NotFound`; 5xx, connection, timeout, TLS → `SourceUnavailable`; another HTTP
+   status, or a body that is not JSON → `BadResponse`), `is_probable_component_id`.
+   `structure_source_fake.py`: `FakeStructureSource(structures, components, searches, *, fail)`,
+   keyed as the harness's plain shapes (`"6LU7.pdb"`, `"HEM.sdf"`, the query text). The harness
+   functions `structure_source_fixtures`, `fake_structure_source` and `structure_source_error` are
+   plain calls into these. Unit tests: `tests/test_structure_source.py`. Contract suite
+   `tests/contract/22` green. Depends on: 1.
+3. **The downloader on the port.** `RCSBDownloader(cache_dir=None, *, source=None, http=None)`:
+   `source` wins, `http` wraps `RcsbStructureSource(http)`, neither means
+   `RcsbStructureSource()`. `search_ligands`, `_fetch` and the per-ligand loop catch
+   `StructureSourceError`; texts and reply shapes stay. One top-hit helper serves
+   `resolve_ligand_name` and the 404 fallback (R2-32). `requests` leaves the package's other
+   modules. `tests/test_rcsb_downloader.py` and `tests/test_integration.py` stop patching
+   `requests` and use `http=` or the fake. Depends on: 2.
+4. **The CLI's check.** `nlp_orchestrator._is_probable_chem_comp_id` becomes a one-line call of
+   `is_probable_component_id(value, max_length=4)`, imported at module level. Depends on: 2.
+5. **Docs.** `docs/architecture.md` (the port row; RCSB's dependency row), `docs/plan.md` (R5-17
+   row removed; R0-45, R3-25, R2-32 closed), GLOSSARY if a term is new, the R0-45 and R3-25 issue
+   files. Depends on: 3, 4.
+
+### Seams
+- `RcsbStructureSource(http=...)`: a `requests`-shaped client (`get`, `post`), the wire seam.
+- `RCSBDownloader(source=...)`: the port seam every downloader test uses.
+
+### Risks
+1. Error texts: today's `Failed to download <what>: <requests text>` comes from the `requests`
+   exception. The typed error's message keeps that text (`str(original)`, and for a search the
+   reply body), so the replies stay the same where a test or example shows them.
+2. `RCSB_SEARCH_URL` was read at class definition; the adapter reads it at construction, which
+   gives the same value unless a test changes the environment (acceptance "Not covered").
+3. The CLI's line cap (Stage 10, 1760): the CLI's function body shrinks to one line and gains one
+   import line.
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/22/`
 - Characterisation: needed — `tests/characterization/22/` over the service's tool replies

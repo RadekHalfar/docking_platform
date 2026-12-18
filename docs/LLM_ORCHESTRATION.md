@@ -339,7 +339,12 @@ vocabulary (e.g. `"new Download 6lu7 and ADP, prepare and dock"`).
 
 #### Intent classification for follow-up commands
 
-When a job is active, every command is classified into one of these intents before dispatch:
+Both front ends recognise a message with one module, `services/llm_orchestrator/intent.py`
+(`recognize_intent`, and `split_commands` for chains), so the same message has the same intent in
+the CLI and in the GUI chat. Each front end decides only what it does with it: the CLI acts on
+every intent below; the GUI acts on history, undo, save, the geometry and algorithm commands and a
+bare run, and gives anything else to its parameter parse. When a job is active, every command is
+classified into one of these intents before dispatch:
 
 | Intent | Example inputs | Behavior |
 |---|---|---|
@@ -356,8 +361,12 @@ When a job is active, every command is classified into one of these intents befo
 | `rerun_steps` | `rerun`, `dock`, `rerun docking` | Re-execute invalidated steps with pre-flight validation |
 | `help` | `help`, `?` | Print command reference |
 
-Common keywords (`state`, `history`, `end session`, `save results as <name>`, `undo N`, `new <request>`, `search <name>`) are resolved deterministically without an LLM call.
-Ambiguous free-text commands (e.g. "change ligand to HEM") are sent to the LLM for classification.
+Recognition has two tiers. The rules (`deterministic_intent`, in this order: state, history, end,
+help, undo, save, new, search, algorithm, rerun, geometry, then the `change|set|use|update|switch`
+prefix) answer without an LLM call; "change ligand to HEM" is an `update_parameters` by its prefix.
+During an active job, a message no rule matches is classified by the LLM
+(`workflow_llm_parser.classify_intent_with_llm`); a failed call is `unknown`. With no job, an
+unmatched message is a new Workflow request.
 
 #### Update parameters
 
@@ -372,8 +381,8 @@ After classifying `update_parameters`, the system:
 `set_protein_geometry` is classified deterministically, like the other
 common keywords — never sent to the LLM, since the LLM has no access to
 the protein's atom coordinates and this codebase never lets it guess
-`center`/`box_size` (`workflow_llm_parser.py::detect_protein_geometry_command()`,
-checked in `_deterministic_intent()` just before the generic
+`center`/`box_size` (`intent.py::detect_protein_geometry_command()`,
+checked in `deterministic_intent()` just before the generic
 `update_parameters` prefix match, so "set up box center as protein
 center" isn't swallowed by it). After classifying, the system:
 1. Reads the current session's last `prepare_protein` result
@@ -460,8 +469,8 @@ be downloaded from RCSB: …". Search in the CLI, or on
 #### Set docking algorithm
 
 `set_docking_algorithm` is also classified deterministically
-(`workflow_llm_parser.py::detect_docking_algorithm_command()`). It is checked in
-`_deterministic_intent()` before the `rerun|run|dock|execute` prefix, because
+(`intent.py::detect_docking_algorithm_command()`). It is checked in
+`deterministic_intent()` before the `rerun|run|dock|execute` prefix, because
 otherwise "dock with vina" would rerun with the old algorithm. It is
 anchored over the whole command, so a longer sentence that only mentions an
 algorithm ("dock 6lu7 with ATP", "dock with vina and visualize") doesn't
@@ -492,16 +501,16 @@ chat runs the same detector before its LLM parse. "use …" only switches;
 
 #### GUI run command
 
-The GUI chat also recognises a bare run command, `run`, `start docking`,
-`redock it again`, `go ahead`, with
-`workflow_llm_parser.py::detect_run_command()`. It is anchored over the
+A bare run command, `run`, `start docking`, `redock it again`, `go ahead`, is a
+`rerun_steps` in both front ends (`intent.py::detect_run_command()`, one of the
+rerun rules of `deterministic_intent()`). It is anchored over the
 whole message, and only filler words (`it`, `the`, `docking`, `job`,
 `again`, `now`, …) may follow the verb, so "dock ATP into 6lu7" or
-"run 6lu7" still go to the LLM parse. It does what **Run Docking** does
+"run 6lu7" still go to the LLM parse. In the GUI it does what **Run Docking** does
 (`PageController.run_docking`): it starts a new session or stages the
 redock plan for the Confirm redock dialog, and any refusal is the chat's
-reply. The CLI keeps its own broader `rerun|run|dock|execute` prefix in
-`_deterministic_intent()`.
+reply. A `rerun_steps` that names something ("run 6lu7", from the broader
+`rerun|run|dock|execute` prefix) is rerun by the CLI and parsed by the GUI.
 
 A GUI chat message changes only the form fields it names. The parser fills
 every default (`docking_algorithm`, `cpu`, `exhaustiveness`, `ph`, …), and

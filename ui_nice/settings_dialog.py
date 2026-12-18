@@ -34,9 +34,9 @@ from typing import Optional
 
 from nicegui import background_tasks, run, ui
 
-from services.llm_orchestrator import NO_LLM_PROVIDER
 from ui import ollama_models
 from ui.core import llm_settings
+from ui.core.llm_settings import NO_LLM_PROVIDER
 from ui_nice.controller import PageController
 
 logger = logging.getLogger(__name__)

@@ -43,24 +43,23 @@ inside the GUI process or the CLI process.
 | `services/ligand_preparer/` | Tools `prepare_ligands`, `convert_docked_poses` | `server.py` (MCP) | `common`; rdkit, meeko, dimorphite-dl; obabel (subprocess) |
 | `services/protein_preparer/` | Tool `prepare_proteins` | `server.py` (MCP) | `common`; rdkit, gemmi, meeko; pdb2pqr with propka (subprocess) |
 | `services/moldina_runner/` | Tool `run_docking` (Moldina PSO or Vina search) | `server.py` (MCP) | `common`; Moldina binary (subprocess) |
-| `services/llm_orchestrator/` | Request parsing (LLM and rules), Workflow execution (the Steps are the rows of `step_table.DEFAULT_STEPS`, run by one loop in `orchestrator`; a services list that would leave an earlier result stale is refused before anything runs; ligand ids and renames in `ligand_inputs`), the one reader of a Step's result and of how a run ended (`step_outcome`), the rules of a Session for both front ends (`interactive_session`), the one rule for which inputs may be docked together (`run_sources`), Revisions, Reruns, Comparison, Job clean-up | — (library) | `common`; requests |
+| `services/llm_orchestrator/` | What a chat message means for both front ends (`intent`: the rules, then the LLM classifier), request parsing (LLM), Workflow execution (the Steps are the rows of `step_table.DEFAULT_STEPS`, run by one loop in `orchestrator`; a services list that would leave an earlier result stale is refused before anything runs; ligand ids and renames in `ligand_inputs`), the one reader of a Step's result and of how a run ended (`step_outcome`), the rules of a Session for both front ends (`interactive_session`), the one rule for which inputs may be docked together (`run_sources`), Revisions, Reruns, Comparison, Job clean-up | — (library) | `common`; requests |
 | `ui/` | Framework-free GUI core (`ui/core/`), the bridge that runs the orchestrator in a thread, Job history, settings, result charts | — (library) | `common`, `services.llm_orchestrator`; pandas, plotly, yaml |
-| `ui_nice/` | NiceGUI web front end | `app.py` (HTTP, port 3000) | `ui`, `ui.core`, `common`, `services.llm_orchestrator` (3 ratchet exceptions); nicegui, fastapi, starlette (the Host check) |
+| `ui_nice/` | NiceGUI web front end | `app.py` (HTTP, port 3000) | `ui`, `ui.core`, `common` (the orchestrator only through `ui.core`); nicegui, fastapi, starlette (the Host check) |
 | `nlp_orchestrator.py` | Command-line front end: questions, wording and the interactive loop over the Session module | `main()` (CLI) | `common`, `services.llm_orchestrator` |
 | `installer/` | One-file installer: installs Docker, builds images, starts the stack | `install.py` (CLI) | stdlib only |
 | Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common`, `services.llm_orchestrator` (`benchmark_docking.py` reads a Job's results through `workflow_results`); requests, playwright |
 | `tools/` | Development tooling: the **Throwaway stack** harness, lint ratchet, contract checker, CI guard, requirement locks, mutation runner, the redocking validation tools (`redocking.py`, `redocking_run.py`), the status-page builder (not part of any image) | CLI | `common` (`pdb_geometry`, `mcp_client`, `batch_status`, `config`, for the redocking tools); stdlib, jsonschema, pyyaml; rdkit (redocking, in the `chem-runner` container only); docker CLI |
 
-Module-level import graph (from an AST scan of every tracked `.py` file outside `tests/` and `evals/`, 2026-12-01, re-checked 2026-12-15 and 2026-12-17; no cycles; `.importlinter` does not cover `tools`). The eval sets (`evals/<id>/`) import `services.llm_orchestrator`, as tests do:
+Module-level import graph (from an AST scan of every tracked `.py` file outside `tests/` and `evals/`, 2026-12-01, re-checked 2026-12-15, 2026-12-17 and 2026-12-18; no cycles; `.importlinter` does not cover `tools`). The eval sets (`evals/<id>/`) import `services.llm_orchestrator`, as tests do:
 
 ```mermaid
 flowchart TD
   ui_nice --> ui_core[ui.core]
   ui_nice --> ui
-  ui_nice --> orch[services.llm_orchestrator]
   ui_nice --> common
   ui_core --> ui
-  ui_core --> orch
+  ui_core --> orch[services.llm_orchestrator]
   ui_core --> common
   ui --> orch
   ui --> common
@@ -146,7 +145,7 @@ numbers; the host-side tier judges them against `docs/benchmarks/redocking_basel
 
 ## Enforcement
 `lint-imports` reads `.importlinter`. It runs in the pre-commit hook and in the CI job
-`architecture` (`.github/workflows/ci.yml`). Ratchet exceptions remaining: 3, listed in
-`.importlinter` (R0-A1 ×3); `tools/ratchet.py check` in the CI job `ratchet` fails a
+`architecture` (`.github/workflows/ci.yml`). Ratchet exceptions remaining: none (`.importlinter` lists no
+`ignore_imports`); `tools/ratchet.py check` in the CI job `ratchet` fails a
 push that grows that count or ruff's baseline. `nlp_orchestrator.py` is a top-level module, which
 import-linter cannot take as a root, so its imports are checked in review only.

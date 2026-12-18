@@ -2,9 +2,9 @@
 # docs/adr/0001-architecture-level.md; module map: docs/architecture.md.
 # Run: lint-imports (CI job `architecture` in .github/workflows/ci.yml).
 #
-# Ratchet: today's violations are listed under ignore_imports, one comment line above each
-# naming its baseline finding (docs/reviews/R0-baseline-2026-12-01.md). Refactoring stages
-# delete lines; the list only shrinks. Adding a line needs an ADR.
+# Ratchet: the baseline's violations (docs/reviews/R0-baseline-2026-12-01.md) were listed under
+# ignore_imports and deleted as refactoring stages fixed them; none is left. Adding an
+# ignore_imports line needs an ADR.
 #
 # nlp_orchestrator.py is a top-level module, not a package, so import-linter cannot take it
 # as a root; the CLI's imports are checked in review until it moves into a package.
@@ -126,8 +126,3 @@ source_modules =
 forbidden_modules =
     services
 allow_indirect_imports = True
-ignore_imports =
-    # R0-A1: results tab imports SAVED_RESULTS_DIRNAME directly
-    ui_nice.results_tab -> services.llm_orchestrator.interactive_session
-    # R0-A1: settings dialog imports the NO_LLM_PROVIDER constant (whole-package exemption)
-    ui_nice.settings_dialog -> services.llm_orchestrator

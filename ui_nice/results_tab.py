@@ -26,8 +26,8 @@ from typing import Any, Optional
 
 from nicegui import background_tasks, run, ui
 
-from services.llm_orchestrator.interactive_session import SAVED_RESULTS_DIRNAME
 from ui.core import results_view, run_control, save_results
+from ui.core.results_view import SAVED_RESULTS_DIRNAME
 from ui.core.sessions import load_workflow_results
 from ui.job_history import code_span, plain_text
 from ui.results import (

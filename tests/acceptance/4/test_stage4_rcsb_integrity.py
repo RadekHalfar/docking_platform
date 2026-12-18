@@ -1,9 +1,9 @@
 """Stage 4 acceptance — a truncated or wrong RCSB download never becomes a result or a
 permanent cache hit (exit criteria 6, 7 and 8; Q1).
 
-Host tier: `services.rcsb_downloader.requests` is replaced by the stand-in of
-`stage4_support`, whose bodies are the real files committed under `tests/golden/` and the real
-404 page's shape (measured with curl on 2026-12-03). The `rcsb-downloader` server is built by
+Host tier: the downloader is built with the `requests`-shaped stand-in of `stage4_support`
+through its own seam (`RCSBDownloader(http=...)`); the stand-in's bodies are the real files
+committed under `tests/golden/` and the real 404 page's shape (measured with curl on 2026-12-03). The `rcsb-downloader` server is built by
 `harness.tool_server` and driven through Flask's test client with the shared secret.
 
     python3 -m pytest tests/acceptance/4 -p no:cacheprovider
@@ -27,6 +27,7 @@ from stage4_support import (
     fake_rcsb,
     files_in,
     leftovers,
+    rcsb_http,
     truncated_cif,
     truncated_pdb,
     truncated_sdf,
@@ -40,7 +41,7 @@ pytestmark = pytest.mark.acceptance
 def _downloader(tmp_path: Path):
     from services.rcsb_downloader import RCSBDownloader
 
-    return RCSBDownloader(cache_dir=str(tmp_path / "cache"))
+    return RCSBDownloader(cache_dir=str(tmp_path / "cache"), http=rcsb_http())
 
 
 def _good_files() -> dict:

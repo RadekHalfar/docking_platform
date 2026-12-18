@@ -6,8 +6,10 @@ Not a test module. The seams are the ones the stage design names ("Test seams"):
   ``services.moldina_runner`` (every other ``subprocess`` attribute, ``TimeoutExpired`` and
   ``PIPE`` included, stays real); a *missing* binary is the real ``Popen`` on a path that does
   not exist, so the ``FileNotFoundError`` is the operating system's own;
-- the RCSB file and search APIs are replaced by a stand-in for ``requests`` inside
-  ``services.rcsb_downloader`` (``requests``' exception classes stay real);
+- the RCSB file and search APIs are replaced by a ``requests``-shaped stand-in that the
+  downloader receives through its own seam, ``RCSBDownloader(cache_dir=..., http=rcsb_http())``;
+  inside a ``fake_rcsb(fake)`` block its ``get``/``post`` are *fake*'s (``requests``' exception
+  classes stay real);
 - the shared output volume is ``tmp_path``.
 
 The stand-in Moldina prints the mode table the real binary prints (measured by the
@@ -427,29 +429,45 @@ class _FakeSession:
         pass
 
 
-class _RequestsWithFakeNetwork:
-    """The real ``requests`` module (exceptions included), except the network calls."""
+#: The fakes of the ``fake_rcsb`` blocks now open, innermost last.
+_ACTIVE_FAKES: List[FakeRCSB] = []
 
-    def __init__(self, fake: FakeRCSB):
-        self._fake = fake
+
+class _RequestsWithFakeNetwork:
+    """The real ``requests`` module (exceptions included), except the network calls, which go
+    to the innermost open ``fake_rcsb`` block's fake (outside every block: ``requests`` itself,
+    as the downloader's default client would)."""
+
+    @staticmethod
+    def _network() -> Any:
+        return _ACTIVE_FAKES[-1] if _ACTIVE_FAKES else requests
 
     def get(self, *args: Any, **kwargs: Any) -> FakeResponse:
-        return self._fake.get(*args, **kwargs)
+        return self._network().get(*args, **kwargs)
 
     def post(self, *args: Any, **kwargs: Any) -> FakeResponse:
-        return self._fake.post(*args, **kwargs)
+        return self._network().post(*args, **kwargs)
 
-    def Session(self) -> _FakeSession:  # noqa: N802 (mirrors requests.Session)
-        return _FakeSession(self._fake)
+    def Session(self) -> Any:  # noqa: N802 (mirrors requests.Session)
+        return _FakeSession(_ACTIVE_FAKES[-1]) if _ACTIVE_FAKES else requests.Session()
 
     def __getattr__(self, name: str) -> Any:
         return getattr(requests, name)
 
 
+def rcsb_http() -> _RequestsWithFakeNetwork:
+    """The client to hand to ``RCSBDownloader(http=...)`` so ``fake_rcsb`` blocks reach it."""
+    return _RequestsWithFakeNetwork()
+
+
 @contextlib.contextmanager
 def fake_rcsb(fake: FakeRCSB) -> Iterator[FakeRCSB]:
-    with patch("services.rcsb_downloader.requests", _RequestsWithFakeNetwork(fake)):
+    """Within the block, every downloader built with ``http=rcsb_http()`` talks to *fake*."""
+    _ACTIVE_FAKES.append(fake)
+    try:
         yield fake
+    finally:
+        _ACTIVE_FAKES.remove(fake)
 
 
 def leftovers(folder: Path, ignore_suffix: str = "_download_meta.json") -> List[str]:

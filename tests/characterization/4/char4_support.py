@@ -196,15 +196,24 @@ class FakeRCSB:
         return FakeResponse(200, b"{}", payload=payload, url=url)
 
 
+#: The fakes of the ``fake_rcsb`` blocks now open, innermost last.
+_ACTIVE_FAKES: List[FakeRCSB] = []
+
+
 class _RequestsWithFakeNetwork:
-    def __init__(self, fake: FakeRCSB):
-        self._fake = fake
+    """The ``requests``-shaped client every ``downloader(...)`` receives through
+    ``RCSBDownloader(http=...)``: the network calls go to the innermost open ``fake_rcsb``
+    block's fake (outside every block: ``requests`` itself, the downloader's default client)."""
+
+    @staticmethod
+    def _network() -> Any:
+        return _ACTIVE_FAKES[-1] if _ACTIVE_FAKES else requests
 
     def get(self, *args: Any, **kwargs: Any) -> FakeResponse:
-        return self._fake.get(*args, **kwargs)
+        return self._network().get(*args, **kwargs)
 
     def post(self, *args: Any, **kwargs: Any) -> FakeResponse:
-        return self._fake.post(*args, **kwargs)
+        return self._network().post(*args, **kwargs)
 
     def __getattr__(self, name: str) -> Any:
         return getattr(requests, name)
@@ -212,8 +221,12 @@ class _RequestsWithFakeNetwork:
 
 @contextlib.contextmanager
 def fake_rcsb(fake: FakeRCSB) -> Iterator[FakeRCSB]:
-    with patch("services.rcsb_downloader.requests", _RequestsWithFakeNetwork(fake)):
+    """Within the block, every downloader built by ``downloader(...)`` talks to *fake*."""
+    _ACTIVE_FAKES.append(fake)
+    try:
         yield fake
+    finally:
+        _ACTIVE_FAKES.remove(fake)
 
 
 def good_files() -> Dict[str, Any]:
@@ -227,4 +240,4 @@ def good_files() -> Dict[str, Any]:
 def downloader(tmp_path: Path):
     from services.rcsb_downloader import RCSBDownloader
 
-    return RCSBDownloader(cache_dir=str(tmp_path / "cache"))
+    return RCSBDownloader(cache_dir=str(tmp_path / "cache"), http=_RequestsWithFakeNetwork())

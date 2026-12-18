@@ -15,12 +15,19 @@ python3 -m pytest tests/acceptance/4 tests/characterization/4 -p no:cacheprovide
 The seams are the ones the design's test-seam table names: the Moldina binary is a stand-in
 for `subprocess.Popen` inside `services.moldina_runner` (a *missing* binary is the real
 `Popen` on a path that does not exist, so the `FileNotFoundError` is the operating system's
-own); the RCSB file and search APIs are a stand-in for `requests` inside
-`services.rcsb_downloader`, whose good bodies are the real files committed under
-`tests/golden/`; the shared output volume is `tmp_path`; the MCP servers are built by the
-harness and driven through Flask's test client with the shared secret, so no socket is opened;
-the orchestrator and the GUI bridge are built by the harness on a Tool fake (see "Harness
-needed").
+own); the RCSB file and search APIs are a `requests`-shaped stand-in that the downloader
+receives through its own seam, `RCSBDownloader(cache_dir=..., http=<stand-in>)`, whose good
+bodies are the real files committed under `tests/golden/`; the shared output volume is
+`tmp_path`; the MCP servers are built by the harness and driven through Flask's test client
+with the shared secret, so no socket is opened; the orchestrator and the GUI bridge are built
+by the harness on a Tool fake (see "Harness needed").
+
+Amended 2026-12-18 (`/amend-acceptance 4`, for Stage 22's `StructureSource` port; construction
+only): the RCSB helpers (`fake_rcsb` and the downloader builders in
+`tests/acceptance/4/stage4_support.py`, `test_stage4_rcsb_integrity.py` and
+`tests/characterization/4/char4_support.py`) no longer patch `services.rcsb_downloader.requests`;
+the downloader is built with `http=` a stand-in whose `get`/`post` go to the open `fake_rcsb`
+block's `FakeRCSB`. No check was removed or changed, and every assertion is as it was.
 
 | # | Exit criterion / quality attribute | Check | Expected result |
 |---|---|---|---|

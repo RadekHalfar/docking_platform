@@ -6,11 +6,13 @@ from tests import docker_stub
 
 
 def _bounded(tmp_path):
-    """A wrapper that runs docker_build.sh under `timeout 20`: on Windows a timeout of the outer
-    process leaves Git Bash's inner shell running, so a looping script must end itself."""
+    """A wrapper that runs docker_build.sh under `timeout 20` where the shell has it: on Windows a
+    timeout of the outer process leaves Git Bash's inner shell running, so a looping script must
+    end itself. Elsewhere (no `timeout` on the stub's PATH) run_script's own timeout ends it."""
+    script = (docker_stub.REPO / "docker_build.sh").as_posix()
     wrapper = tmp_path / "bounded.sh"
-    wrapper.write_text(f'exec timeout 20 bash "{(docker_stub.REPO / "docker_build.sh").as_posix()}" "$@"\n',
-                       encoding="utf-8", newline="\n")
+    wrapper.write_text(f'if command -v timeout >/dev/null; then exec timeout 20 "$BASH" "{script}" "$@"; fi\n'
+                       f'exec "$BASH" "{script}" "$@"\n', encoding="utf-8", newline="\n")
     return str(wrapper)
 
 

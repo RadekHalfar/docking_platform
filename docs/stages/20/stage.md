@@ -327,7 +327,24 @@ for. The A8 scan finds exactly the three private imports named above, and nothin
   imports and changes no check. Until then those four frozen files fail to import, and two
   working-tree copies carry my unstaged renames, for the acceptance-author to replace.
 - Slice 3 done (`8f9f606`): the CLI is at 1743 lines; Stage 9's checks and characterisation pass.
-  Next: slice 4 (GUI).
+- Slice 4 done (`4d8c787`). Decided 2026-12-18: the GUI's bare-run pattern
+  (`detect_run_command`: "start docking", "go ahead", "redock it", "please run") is a
+  `rerun_steps` rule of the deterministic tier. Without it those messages had no Intent, and the
+  GUI would no longer start docking on them. EC4 asks the GUI's pre-checks to become rules
+  inside the module. The CLI change, outside the table: such a message during a Job is a rerun
+  without a classifier call, and with no Job it gets "no active job". To raise at R8.
+  - The echo risk: the user's message appears after recognition, with the input disabled
+    meanwhile (instant for a rule, one classifier call otherwise). Kept as designed. The NiceGUI
+    test `test_the_classifier_runs_off_the_event_loop_with_the_input_disabled` covers
+    responsiveness; the owner's real-data run judges the feel.
+  - A failure inside recognition is the parse's reply (the drawer's boundary).
+  - GUI tier: 290 passed in `mcp-docking-ui-test:r7`; no `:latest` test image exists locally.
+- Slice 5 done (`1a795e8`): the ratchet is at 0, and `lint-imports` (container) shows 8 kept,
+  0 broken. The drawer's exception went in slice 4, when the drawer stopped importing the parser.
+- Slice 6 done (`0569afc`): ADR 0001 has the CF-11 note, and GLOSSARY's Intent names the module.
+  Host suite (without the two unimportable Stage 11/12 files): 7472 passed, 382 skipped, and 1
+  failed: Stage 1's tier check, which collects the whole suite and meets the same two files.
+  Next: `/amend-acceptance 11 12` (owner), then /close-stage 20.
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/20/`

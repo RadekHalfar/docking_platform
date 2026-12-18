@@ -540,3 +540,54 @@ def test_parse_message_looks_the_parse_functions_up_when_called(monkeypatch):
     parsed, named = chat.parse_message("client", "dock 6lu7", None)
 
     assert parsed["parameters"] == {"protein_id": "6lu7"} and named == {"protein_id"}
+
+
+def test_a_geometry_intent_reads_the_receptor_with_the_guis_apply_geometry(state, tmp_path):
+    receptor = tmp_path / "r.pdb"
+    receptor.write_text("ATOM\n")
+    state.box_picker_receptor_pdb = str(receptor)
+    applied = []
+
+    assert chat.submit(state, "use protein center", tmp_path, FakeBridge, run_save=_boom, run_docking=_no_run,
+                       apply_geometry=lambda s, path, target: applied.append((path, target))) is True
+
+    assert [target for _path, target in applied] == ["center"]
+
+
+def test_a_geometry_intent_without_a_receptor_preps_it_under_the_output_base(state, tmp_path):
+    state.form.update(input_mode="rcsb", param_protein_id="6lu7")
+
+    assert _submit(state, "use protein center", tmp_path) is True
+
+    assert state.box_picker_bridge.started_with[0][2] == str(tmp_path)
+
+
+def test_an_algorithm_name_on_another_intent_is_no_algorithm_command(state, tmp_path):
+    before = copy.deepcopy(state.params)
+
+    assert chat.submit(state, "find vina", tmp_path, FakeBridge, run_save=_boom, run_docking=_no_run,
+                       intent={"intent": "search_ligand", "name": "vina"}) is False
+    assert state.params == before
+
+
+def test_parse_message_hands_the_client_and_message_to_the_parse():
+    seen = []
+
+    chat.parse_message("client", "dock 6lu7", None,
+                       parse_workflow=lambda c, m: seen.append((c, m)) or {"services": [], "parameters": {}})
+
+    assert seen == [("client", "dock 6lu7")]
+
+
+def test_a_follow_up_with_missing_keys_keeps_the_prior_parameters():
+    seen = []
+
+    def followup(client, message, *, current_parameters, current_services):
+        seen.append((client, message, current_services))
+        return {}
+
+    parsed, named = chat.parse_message("client", "hm", {"parameters": {"protein_id": "6lu7"}},
+                                       parse_workflow=_boom, parse_followup=followup)
+
+    assert seen == [("client", "hm", [])]
+    assert parsed == {"services": [], "parameters": {"protein_id": "6lu7"}} and named == set()

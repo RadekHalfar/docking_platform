@@ -7,7 +7,13 @@ import json
 
 import pytest
 
-from services.llm_orchestrator.intent import recognize_intent, split_commands
+from services.llm_orchestrator.intent import (
+    deterministic_intent,
+    llm_split_command_sequence,
+    recognize_intent,
+    split_command_sequence,
+    split_commands,
+)
 from services.llm_orchestrator.llm_base import LLMTransportError
 from services.llm_orchestrator.llm_fake import FakeLLMClient
 
@@ -97,3 +103,67 @@ def test_with_no_llm_client_then_is_not_split_by_the_llm():
 @pytest.mark.parametrize("text", ["start docking", "go ahead", "redock it", "please run"])
 def test_a_bare_run_is_a_rerun_in_both_front_ends(text):
     assert recognize_intent(text, llm_client=None, job_active=False) == {"intent": "rerun_steps", "name": None}
+
+
+# Every alias of the one-word commands, and the rules that read the text before lower-casing it.
+@pytest.mark.parametrize("text, intent", [
+    *[(t, "show_state") for t in ("status", "show state", "show status", "STATE")],
+    *[(t, "show_history") for t in ("revisions", "list revisions", "log")],
+    *[(t, "end_session") for t in ("quit", "exit", "q", "exit session", "quit session")],
+    *[(t, "help") for t in ("h", "?")],
+    ("New dock ATP into 1HSG", "new_workflow"),
+    ("Search for aspirin", "search_ligand"),
+])
+def test_each_alias_is_its_rule(text, intent):
+    assert deterministic_intent(text)["intent"] == intent
+
+
+def test_a_save_name_after_an_upper_case_as():
+    assert deterministic_intent("save results AS Trial_A")["name"] == "Trial_A"
+
+
+def test_a_tail_no_rule_matches_does_not_end_the_search_for_a_cut():
+    assert split_command_sequence("set center 5,6,7 and box 20,20,20 and help") == [
+        "set center 5,6,7 and box 20,20,20", "help"]
+
+
+def test_empty_text_is_one_empty_command():
+    assert split_command_sequence("") == [""]
+
+
+def test_a_new_request_is_never_split_whatever_its_case():
+    assert split_commands("New dock ATP and then run", llm_client=FakeLLMClient([]), job_active=True) == [
+        "New dock ATP and then run"]
+
+
+def test_an_upper_case_then_asks_the_llm_to_split():
+    client = FakeLLMClient([json.dumps({"segments": ["state", "help"]}), '{"intent": "show_state"}',
+                            '{"intent": "help"}'])
+
+    assert split_commands("show it THEN help me", llm_client=client, job_active=True) == ["show it THEN help me"]
+    assert len(client.calls) == 1
+
+
+def test_a_split_that_drops_only_punctuation_is_accepted():
+    client = FakeLLMClient([json.dumps({"segments": ["state", "help"]})])
+
+    assert llm_split_command_sequence(client, "state then help !") == ["state", "help"]
+
+
+def test_the_llm_split_asks_at_a_low_temperature():
+    temperatures = []
+
+    class Recorder(FakeLLMClient):
+        def generate(self, prompt, system=None, temperature=0.7):
+            temperatures.append(temperature)
+            return super().generate(prompt, system, temperature)
+
+    llm_split_command_sequence(Recorder(['{"segments": []}']), "state then help")
+
+    assert temperatures == [0.1]
+
+
+def test_a_failed_llm_split_is_logged_with_the_text_and_the_error(caplog):
+    llm_split_command_sequence(FakeLLMClient([LLMTransportError("gone")]), "state then help")
+
+    assert [r.getMessage() for r in caplog.records] == ["LLM command-sequence split failed for 'state then help': gone"]

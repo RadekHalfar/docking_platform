@@ -21,7 +21,7 @@ tests_dir = ["tests/"]
 also_copy = ["common", "services", "ui", "ui_nice", "installer", "tools", "contracts", "requirements",
              "docker", "docs", "Moldina", ".github", "nlp_orchestrator.py", "benchmark_docking.py",
              "benchmark_gui.py", "benchmark_gui_browser.py", "example_complete_workflow.py",
-             "example_prepare_ligand.py", "docker-compose.yml", "Dockerfile.ui", "pytest.ini", "ruff.toml",
+             "example_prepare_ligand.py", "docker_build.sh", "docker-compose.yml", "Dockerfile.ui", "pytest.ini", "ruff.toml",
              "pyproject.toml", ".importlinter", ".pre-commit-config.yaml", "requirements.txt", "VERSION"]
 # tools/mutate.sh copies the repo without `.git` (reading it over a Docker Desktop bind mount
 # takes hours), so the tests that shell out to git (`git ls-files`, `git check-ignore`) cannot

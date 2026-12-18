@@ -1,6 +1,6 @@
 # Stage 21 — D7: one Pose table parser
 
-Status: APPROVED
+Status: IN PROGRESS
 Batch: 20 21 22 → review R8
 Design approved 2026-12-18 (`/approve-stage 20 21 22`; no owner notes: each fork in "Forks (owner, at approval)" as recommended: 1 a cut-off table sets `truncated` and logs a warning; 2 fixtures copied from the owner's run folders)
 
@@ -151,6 +151,56 @@ None. `moldina-runner.v1`'s `dockedUnit` is unchanged.
     the issue stays for a run-outcome stage.
   - `.scratch/stage12b-findings/issues/04` (`log_path` and co-docking).
   - The engine-neutral log name (Future Work).
+
+## Detailed design (2026-12-18, against `83debcb`)
+Drift since the design commit (`f1d23a0`): none in the code the design names. `tests/harness/__init__.py`
+grew by Stage 20's `cli_turn`/`gui_turn` only. Found while writing this: `tests/test_real_docking.py`
+(image tier, builder-owned) patches `_parse_vina_log` to show the fallback is not used; it moves to
+the new parser.
+
+### Build order
+1. **Harness.** `tests/service_stubs.py`: `stub_moldina_runner(cache_dir, *, stdout=MODE_TABLE,
+   stderr="", poses=None)` (no `poses`: today's two fixed poses; a number: that many `MODEL`
+   records with the ligand's text) and `stub_ligand_preparer`'s pose-writing stand-in appends the
+   `modes` it is handed to `tagged_modes`. `tests/harness/__init__.py`: `moldina_runner_printing`
+   and `stubbed_ligand_preparer`, plain calls into those. Files: those two. Depends on: nothing.
+2. **The parser.** `services/moldina_runner/pose_table.py`: `Mode`, `ModeTable` (frozen),
+   `parse_mode_table`, `ModeTable.as_result()`. Unit tests `tests/test_pose_table.py` (the quirks,
+   the truncation rule, EC5), and `tests/test_moldina_runner.py`'s parser tests moved onto it.
+   Depends on: nothing.
+3. **The runner on the parser.** `_build_unit_result` calls `parse_mode_table(stdout)`, logs a
+   WARNING when `truncated`; the `_out.log` read is gone (`log_path` keeps its rule, frozen in
+   characterisation 4 and 12b); `_parse_vina_log` and its unit tests deleted;
+   `tests/test_real_docking.py` checks the scores against `parse_mode_table` of the run's own log.
+   Depends on: 2.
+4. **The old stdout parser deleted.** `_parse_moldina_stdout` goes; characterisation 4 and 21
+   move to `parse_mode_table(...).as_result()`. Depends on: 3 and the owner's amendment (risk 1).
+5. **Chemistry tier and docs.** `tests/acceptance/21/test_stage21_pose_tags_chemistry.py` joins the
+   CI `chemistry` job and CLAUDE.md's chemistry command; `docs/MOLDINA_DOCKING.md`, `docs/API.md`
+   on the one parser and the missing fallback; the R2-6 Known-issues row. Depends on: 3.
+
+### Seams
+- `parse_mode_table(text)`: pure, tested directly (host).
+- `MoldinaRunner._run_process`: the stand-in process step (`moldina_runner_printing`).
+- `LigandPreparer._write_poses_meeko`: the recording stand-in (`stubbed_ligand_preparer`).
+
+### The truncation rule
+The table is open from the header until a blank line or a `Writing` line after a row, or the end
+of the text. `truncated` is set when (a) a row matches the row pattern but a field is not a number
+(the table ends there, EC5), or (b) the text ends, the table still open, on a line without a
+newline that starts like a row (`^\s*\d`) but does not match the full pattern (a row cut inside
+its numbers). A complete last row without a newline stays a mode and is not flagged: no fixture
+or owner log has one, and the cut cannot be seen.
+
+### Risks
+1. **The two named rewires are not rewires.** Characterisation 4 (`MoldinaRunner._parse_moldina_stdout(None, x)`)
+   and 21 (`char21_support.parse`) must become `parse_mode_table(x).as_result()`: a different
+   call shape, which the rewire check (tokens must pair one to one) refuses, as in Stage 20.
+   Slices 1–3 and 5 do not need it; slice 4 waits for `/amend-acceptance 4 21` (the acceptance-author
+   changes those two call sites and their docstrings). Until then the old method stays, unused
+   by the runner, and A1/A2 stay red.
+2. The fixtures must stay LF on this CRLF checkout: the spec folder's `.gitattributes` does it;
+   the parser splits on `\n` as today, so a CR would show up in the last field (A4 guards it).
 
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/21/`

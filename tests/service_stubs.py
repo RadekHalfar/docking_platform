@@ -120,6 +120,8 @@ def stub_ligand_preparer(cache_dir: str) -> Any:
     class StubLigandPreparer(LigandPreparer):
         def __init__(self, cache_dir: Optional[str] = None):
             self.cache_dir = cache_dir
+            #: The `modes` list each pose conversion was handed, in call order.
+            self.tagged_modes: List[List[Dict[str, Any]]] = []
 
         def _read_sdf_records(self, file_path: str) -> List[Any]:
             return _sdf_records(file_path)
@@ -144,6 +146,7 @@ def stub_ligand_preparer(cache_dir: str) -> Any:
 
         def _write_poses_meeko(self, pose_pdbqt_path: str, modes: List[Dict[str, Any]],
                                output_paths: Dict[str, str]) -> str:
+            self.tagged_modes.append(modes)
             for fmt, path in output_paths.items():
                 _write(path, f"{fmt} poses of {Path(pose_pdbqt_path).name}: {len(modes)}\n")
             return "meeko"
@@ -176,10 +179,25 @@ def stub_protein_preparer(cache_dir: str) -> Any:
 
 # --- Moldina ------------------------------------------------------------------------------------
 
-def stub_moldina_runner(cache_dir: str) -> Any:
-    """A `MoldinaRunner` whose process step writes two poses and prints `MODE_TABLE` instead of
-    running the binary; command building, run files, progress and the result are the real ones."""
+#: The `REMARK VINA RESULT` scores of the stand-in's two default poses.
+_DEFAULT_POSE_SCORES = ("-9.100 0.000 0.000", "-8.400 1.912 3.207")
+
+
+def _pose_scores(poses: Optional[int]) -> Tuple[str, ...]:
+    if poses is None:
+        return _DEFAULT_POSE_SCORES
+    return tuple(f"{-9.0 + 0.1 * n:.3f} {n:.3f} {2 * n:.3f}" for n in range(poses))
+
+
+def stub_moldina_runner(cache_dir: str, *, stdout: str = MODE_TABLE, stderr: str = "",
+                        poses: Optional[int] = None) -> Any:
+    """A `MoldinaRunner` whose process step exits 0 printing *stdout* and *stderr* and writes
+    *poses* poses (default: two, matching `MODE_TABLE`), each a `MODEL` holding the ligand file's
+    text, instead of running the binary; command building, run files, progress, the log and the
+    result are the real ones."""
     from services.moldina_runner import MoldinaRunner, _ProcessResult
+
+    scores = _pose_scores(poses)
 
     class StubMoldinaRunner(MoldinaRunner):
         def __init__(self, cache_dir: str):
@@ -192,8 +210,8 @@ def stub_moldina_runner(cache_dir: str) -> Any:
             out = cmd[cmd.index("--out") + 1]
             ligand = Path(cmd[cmd.index("--ligand") + 1]).read_text(encoding="utf-8")
             _write(out, "".join(f"MODEL {n}\nREMARK VINA RESULT: {a}\n{ligand}ENDMDL\n"
-                                for n, a in ((1, "-9.100 0.000 0.000"), (2, "-8.400 1.912 3.207"))))
-            return _ProcessResult(0, MODE_TABLE, "")
+                                for n, a in enumerate(scores, 1)))
+            return _ProcessResult(0, stdout, stderr)
 
     os.makedirs(cache_dir, exist_ok=True)
     return StubMoldinaRunner(cache_dir)

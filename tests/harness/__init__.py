@@ -171,6 +171,24 @@ def stubbed_tool_server(service: str, root: Path) -> Any:
     return server
 
 
+def moldina_runner_printing(root: Path, stdout: str, *, stderr: str = "", poses: int = 2) -> Any:
+    """A `MoldinaRunner` (cache under *root*, Linux paths) whose process step exits 0 printing
+    *stdout* and *stderr* and writes *poses* `MODEL` records holding the ligand file's text at
+    `--out`; everything else is the real runner. Imports without RDKit."""
+    from tests import service_stubs
+
+    return service_stubs.stub_moldina_runner(str(root), stdout=stdout, stderr=stderr, poses=poses)
+
+
+def stubbed_ligand_preparer(root: Path) -> Any:
+    """The stand-in `LigandPreparer` of `tests.service_stubs` (cache under *root*); its
+    pose-writing step appends the `modes` list it is handed to `tagged_modes`, one entry per
+    converted ligand, in call order."""
+    from tests import service_stubs
+
+    return service_stubs.stub_ligand_preparer(str(root))
+
+
 def contract_schema(name: str) -> Dict[str, Any]:
     """The v1 schema of contract *name*: `contracts/<name>/<name>.v1.schema.json`."""
     path = Path(__file__).resolve().parents[2] / "contracts" / name / f"{name}.v1.schema.json"

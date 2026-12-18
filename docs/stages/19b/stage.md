@@ -1,6 +1,7 @@
 # Stage 19b — D: docs pass
 
-Status: CLOSED
+Status: DONE (2026-12-18)
+Accepted 2026-12-18 (with review R7)
 Batch: 18 19 19b → review R7
 Design approved 2026-12-17 (`/approve-stage 18 19 19b`; no owner notes: each fork in "Forks (owner, at approval)" as recommended)
 

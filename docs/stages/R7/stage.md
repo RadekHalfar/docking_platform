@@ -1,6 +1,7 @@
 # Stage R7 - Review: Stages 18-19b (Tier 2)
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-18)
+Accepted 2026-12-18 (`/accept-stage R7 accepted`, which accepts the batch 18 19 19b too)
 
 Tier: 2 - Covers: Stages 18, 19, 19b - Target range: R6's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.

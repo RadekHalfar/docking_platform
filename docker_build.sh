@@ -36,10 +36,12 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --service)
+            if [[ $# -lt 2 ]]; then echo -e "${RED}--service needs a value${NC}"; exit 1; fi
             SERVICES+=("$2")
             shift 2
             ;;
         --tag)
+            if [[ $# -lt 2 ]]; then echo -e "${RED}--tag needs a value${NC}"; exit 1; fi
             TAG="$2"
             shift 2
             ;;

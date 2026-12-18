@@ -1157,8 +1157,8 @@ size_z = {box_size[2]}
             "affinity_scope": "assembly" if unit.co_dock else "ligand",
             "output_path": output_file if os.path.exists(output_file) else None,
             "log_path": log_path,
-            "best_affinity": affinity_data.get("best_affinity"),
-            "modes": affinity_data.get("modes", []),
-            "num_modes_found": affinity_data.get("num_modes_found", 0),
+            "best_affinity": affinity_data["best_affinity"],
+            "modes": affinity_data["modes"],
+            "num_modes_found": affinity_data["num_modes_found"],
             "checksum": compute_file_checksum(output_file) if os.path.exists(output_file) else None,
         }

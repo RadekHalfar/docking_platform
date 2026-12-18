@@ -554,6 +554,42 @@ class TestResultsParsing:
         assert with_table["best_affinity"] == -0.4
         assert without_table["modes"] == [] and without_table["best_affinity"] is None
 
+    def test_a_unit_entry_names_the_files_that_exist(self, runner, temp_dir):
+        lig = _DockUnit("lig", ("lig.pdbqt",))
+        bare = runner._build_unit_result(lig, temp_dir, MOLDINA_PSO_STDOUT)
+        Path(temp_dir, "lig_out.pdbqt").write_text("MODEL 1\nENDMDL\n")
+        Path(temp_dir, "lig_out.log").write_text("")
+        Path(temp_dir, "lig_moldina_output.log").write_text("")
+
+        named = runner._build_unit_result(lig, temp_dir, MOLDINA_PSO_STDOUT)
+
+        assert (bare["output_path"], bare["log_path"], bare["checksum"]) == (None, None, None)
+        assert named["output_path"] == os.path.join(temp_dir, "lig_out.pdbqt")
+        assert named["log_path"] == os.path.join(temp_dir, "lig_out.log")
+        assert named["checksum"] is not None
+        assert (named["co_dock"], named["affinity_scope"], named["ligand_path"]) == (False, "ligand", "lig.pdbqt")
+
+    def test_an_assembly_entry_names_its_runner_log(self, runner, temp_dir):
+        assembly = _DockUnit("pair", ("a.pdbqt", "b.pdbqt"))
+        without_log = runner._build_unit_result(assembly, temp_dir, MOLDINA_PSO_STDOUT)
+        Path(temp_dir, "pair_moldina_output.log").write_text("")
+
+        with_log = runner._build_unit_result(assembly, temp_dir, MOLDINA_PSO_STDOUT)
+
+        assert without_log["log_path"] is None
+        assert with_log["log_path"] == os.path.join(temp_dir, "pair_moldina_output.log")
+        assert (with_log["co_dock"], with_log["affinity_scope"]) == (True, "assembly")
+        assert with_log["ligand_ids"] == ["a", "b"]
+
+    def test_an_assembly_entry_prefers_an_out_log(self, runner, temp_dir):
+        Path(temp_dir, "pair_out.log").write_text("")
+        Path(temp_dir, "pair_moldina_output.log").write_text("")
+
+        entry = runner._build_unit_result(_DockUnit("pair", ("a.pdbqt", "b.pdbqt")), temp_dir, "")
+
+        assert entry["log_path"] == os.path.join(temp_dir, "pair_out.log")
+        assert (entry["modes"], entry["best_affinity"], entry["num_modes_found"]) == ([], None, 0)
+
     def test_a_truncated_table_keeps_its_rows_and_logs_a_warning(self, runner, temp_dir, caplog):
         cut = MOLDINA_PSO_STDOUT.rstrip("\n") + "\n   4         -0.3      7.1"
 

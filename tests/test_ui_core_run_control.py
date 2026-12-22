@@ -579,3 +579,28 @@ def test_a_run_without_a_job_name_has_an_empty_one(state, tmp_path, factory):
     run_control.run_docking(state, tmp_path, factory)
 
     assert state.job_name == "" and state.bridge.started_with[1]["job_name"] == ""
+
+
+def test_a_redock_in_another_input_mode_drops_the_sources_it_left(state, tmp_path):
+    """The checkpoint a redock writes is the form's sources, not a merge: an
+    uploaded ligand left in the previous Parameters would otherwise be docked
+    again beside the IDs now named, since IDs do not contradict files."""
+    sm = WorkflowStateManager(tmp_path / JOB_ID)
+    sm.save_parameters_checkpoint(
+        with_default_parameters({"protein_file": "/u/p.pdb", "ligand_files": ["/u/l.sdf"],
+                                 "center": [1.0, 2.0, 3.0], "box_size": [20.0, 20.0, 20.0]}),
+        source="initial_parse",
+    )
+    state.interactive_session.activate(
+        JOB_ID, sm, last_results={"status": "completed", "services_executed": list(WORKFLOW_STEPS)}
+    )
+    state.job_id = state.viewed_job_id = JOB_ID
+    _fill_form(state)  # the RCSB mode: protein_id and ligand_ids
+
+    run_control.plan_redock(state, collect_form_params(state))
+
+    saved = sm.load_latest_parameters()
+    assert saved["protein_id"] == "6lu7" and saved["ligand_ids"] == ["ATP"]
+    # Replaced, not merged: the previous mode's sources are cleared, so a run
+    # reading this checkpoint docks the IDs alone.
+    assert not saved.get("ligand_files") and not saved.get("protein_file")

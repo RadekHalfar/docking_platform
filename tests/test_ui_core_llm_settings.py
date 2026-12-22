@@ -4,6 +4,7 @@ import json
 import pytest
 
 import ui.settings as settings_module
+import ui.settings as ui_settings
 from ui.core import llm_settings
 from ui.core.state import GuiSession
 from ui.worker_cap import WorkerCap
@@ -38,6 +39,15 @@ def test_a_provider_without_a_key_field_neither_keeps_nor_remembers_one(provider
     settings = llm_settings.settings_from_form(provider, "m", "", "sk-old", "", remember_api_key=True)
 
     assert settings["api_key"] == "" and settings["remember_api_key"] is False
+
+
+def test_a_blank_key_field_with_no_stored_key_stores_none(state, settings_file):
+    """The field starts empty because the browser never receives a stored key:
+    with nothing stored, an untouched field must leave the key empty, not
+    invent one that the dialog would then report as configured."""
+    settings = llm_settings.settings_from_form("openai", "gpt-x", "", "   ", "", current=None)
+
+    assert settings["api_key"] == ""
 
 
 @pytest.mark.parametrize("provider", ["openai", "ollama", "openai_compatible"])
@@ -134,6 +144,18 @@ def test_forget_also_stops_remembering():
                                                current={"api_key": "old"}, forget_api_key=True)
 
     assert settings["remember_api_key"] is False
+
+
+def test_the_environment_key_reaches_the_default_endpoint(monkeypatch):
+    """With LLM_ENDPOINT unset, the settings' endpoint is the default one, and
+    that is still the environment's own destination: refusing it would ask the
+    user for a key the environment already holds."""
+    monkeypatch.delenv("LLM_ENDPOINT", raising=False)
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    settings = {"provider": "openai_compatible", "base_url": "",
+                "endpoint": ui_settings.DEFAULT_ENDPOINT}
+
+    assert ui_settings.environment_key_allowed(settings, {"LLM_API_KEY": "env-k"}) is True
 
 
 @pytest.mark.parametrize("provider, key, environ, expected", [

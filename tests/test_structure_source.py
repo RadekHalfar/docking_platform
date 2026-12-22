@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 import requests
 
@@ -310,3 +312,13 @@ def test_the_fakes_search_hits_are_normalised_as_the_adapters_are():
     fake = FakeStructureSource(searches={"heme": [(" hem ", 1.0), ("", 0.9), ("hec", 0.5)]})
 
     assert fake.search_components("heme") == [SearchHit("HEM", 1.0), SearchHit("HEC", 0.5)]
+
+
+def test_an_unreadable_result_set_is_named_by_its_first_200_characters():
+    entries = ["x" * 10] * 30
+    document = json.dumps({"result_set": entries}).encode()
+
+    with pytest.raises(BadResponse) as caught:
+        RcsbStructureSource(http=_Http((200, document)), search_url=SEARCH).search_components("urea")
+
+    assert str(caught.value) == f"search reply has an unreadable result_set: {str(entries)[:200]}"

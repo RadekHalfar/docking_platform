@@ -42,8 +42,8 @@ failure mode that interchange contracts exist to catch. The owner chose L3 over 
 - Structure used: L2 inside each part (thin layers, a composition root, ports per A4
   category), plus interchange contracts between parts (development_process_rules §5). Each
   tool service's MCP tool set gets a contract in `docs/contracts/` with a schema, examples and
-  a compatibility policy, via `/define-contract`. None exists yet; the refactor plan schedules
-  them.
+  a compatibility policy, via `/define-contract`: `docs/contracts/` holds them, with their
+  schemas in `contracts/` (checked by `tools/check_contracts.py`).
 - Enforced today in `.importlinter`: system layers (`ui_nice` → `ui` → `services` →
   `common`), independence of the separately deployed services, transport-free tool logic, a
   framework-free UI core, `common` free of chemistry and UI runtimes, LLM adapters reached
@@ -56,8 +56,9 @@ failure mode that interchange contracts exist to catch. The owner chose L3 over 
   slices (A1/A2 contracts) is the plan's Future Work row: a third inbound adapter, a second
   engine (docking), or a second use-case family in either part.
 - True-external dependencies (LLM providers, RCSB) need a port, a fake and a contract suite
-  (A4). The LLM port exists without a fake or a contract suite; RCSB has no port. Both are in
-  the baseline report.
+  (A4). Both have them: the LLM port `BaseLLMClient` with `FakeLLMClient` and
+  `tests/contract/11/`, and RCSB's `StructureSource` with `FakeStructureSource` and
+  `tests/contract/22/` (`docs/architecture.md`, Ports).
 - The level is revisited downward if the tool services are merged into one process. It is
   revisited upward (separate plans per part) if a tool service gets its own release cycle or
   a consumer outside this repository.

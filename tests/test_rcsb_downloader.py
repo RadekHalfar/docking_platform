@@ -776,3 +776,60 @@ def test_a_padded_ligand_id_reaches_the_url_without_its_spaces(downloader, tmp_p
             downloader.download_ligand(" atp ", str(save_dir), "sdf")
 
     assert mock_get.call_args.args[0].endswith("/ATP_ideal.sdf")
+
+
+# ---------------------------------------------------------------------------
+# Search cache, defaults and formats, over the in-memory source
+# ---------------------------------------------------------------------------
+
+def _offline(tmp_path, **maps):
+    from services.rcsb_downloader.structure_source_fake import FakeStructureSource
+
+    return RCSBDownloader(cache_dir=str(tmp_path / "cache"), source=FakeStructureSource(**maps))
+
+
+def test_two_different_searches_on_one_downloader_answer_each_its_own(tmp_path):
+    downloader = _offline(tmp_path, searches={"urea": [("URE", 1.0)], "heme": [("HEM", 1.0)]})
+
+    assert [c["component_id"] for c in downloader.search_ligands("urea")] == ["URE"]
+    assert [c["component_id"] for c in downloader.search_ligands("heme")] == ["HEM"]
+
+
+def test_a_search_with_no_name_asks_the_source_nothing(tmp_path):
+    downloader = _offline(tmp_path, searches={"XXXX": [("URE", 1.0)]})
+
+    assert downloader.search_ligands(None) == []
+
+
+def test_a_search_returns_ten_candidates_by_default(tmp_path):
+    hits = [(f"C{i:02d}", 1.0 - i / 100) for i in range(12)]
+    downloader = _offline(tmp_path, searches={"many": hits})
+
+    assert len(downloader.search_ligands("many")) == 10
+
+
+def test_a_cached_protein_reports_its_source_url(tmp_path, sample_pdb_content):
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache" / "1ABC.pdb").write_bytes(sample_pdb_content)
+    downloader = _offline(tmp_path)
+
+    result = downloader.download_protein("1ABC", str(tmp_path / "out"), "pdb")
+
+    assert result["cached"] is True
+    assert result["source_url"] == "https://files.rcsb.org/download/1ABC.pdb"
+
+
+@pytest.mark.parametrize("fmt", ["mol", "MOL"])
+def test_a_ligand_downloads_as_mol(tmp_path, sample_sdf_content, fmt):
+    downloader = _offline(tmp_path, components={"ATP.mol": sample_sdf_content})
+
+    result = downloader.download_ligand("ATP", str(tmp_path / "out"), fmt)
+
+    assert result["file_path"] == str(tmp_path / "out" / "ATP.mol")
+    assert result["source_url"] == "https://files.rcsb.org/ligands/view/ATP_ideal.mol"
+
+
+def test_a_ligand_downloads_as_sdf_by_default(tmp_path, sample_sdf_content):
+    downloader = _offline(tmp_path, components={"ATP.sdf": sample_sdf_content})
+
+    assert downloader.download_ligand("ATP", str(tmp_path / "out"))["file_path"].endswith("ATP.sdf")

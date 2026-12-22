@@ -129,9 +129,13 @@ def test_the_same_call_inside_its_own_job_folder_runs(throwaway_stack, two_jobs)
 
 
 def test_a_real_workflow_with_a_ligand_folder_of_8_files_runs(throwaway_stack):
-    """The real-data example, second half (EC6's default roots: the folder is under the output base)."""
+    """The real-data example, second half (EC6's default roots: the folder is under the output base).
+
+    Both local inputs lie under the output base, the orchestrator's default allowed root: the ligand
+    folder of 8 files, and a copy of the receptor beside it (outside the folder, which holds ligands only).
+    """
     tag = uuid.uuid4().hex[:8]
-    job, folder = f"job_s17_{tag}", f"ligs_s17_{tag}"
+    job, folder, receptor = f"job_s17_{tag}", f"ligs_s17_{tag}", f"rec_s17_{tag}.pdb"
     done = _in_runner(throwaway_stack, f"""
         import json, os, shutil
         from pathlib import Path
@@ -144,12 +148,14 @@ def test_a_real_workflow_with_a_ligand_folder_of_8_files_runs(throwaway_stack):
         folder.mkdir()
         for i in range(8):
             shutil.copy("/workspace/tests/fixtures/benzene.sdf", folder / f"lig{{i}}.sdf")
+        receptor = base / {receptor!r}
+        shutil.copy("/workspace/tests/fixtures/mini_protein.pdb", receptor)
         settings = load_tool_service_settings()
         tools = HttpToolServices(settings.urls, settings.secret)
         results = harness.orchestrator(base, tools).execute_workflow({{
             "services": {STEPS!r},
             "parameters": {{
-                "protein_file": "/workspace/tests/fixtures/mini_protein.pdb",
+                "protein_file": str(receptor),
                 "ligand_folder": str(folder),
                 "center": [6.0, 12.0, 18.0], "box_size": [24.0, 24.0, 24.0],
                 "cpu": 2, "population": 20, "exhaustiveness": 1, "num_modes": 3,

@@ -115,15 +115,6 @@ for _id_param, _alternatives in REQUIRED_PARAMETER_ALTERNATIVES.items():
 del _id_param, _alternatives, _alternative
 
 
-STEP_UPSTREAM: Dict[str, FrozenSet[str]] = {
-    "get_input_files": frozenset(),
-    "prepare_ligands": frozenset({"get_input_files"}),
-    "prepare_protein": frozenset({"get_input_files"}),
-    "dock": frozenset({"prepare_ligands", "prepare_protein"}),
-    "visualize": frozenset({"dock"}),
-}
-
-
 STEP_LABELS: Dict[str, str] = {
     "get_input_files": "Get input files",
     "prepare_ligands": "Prepare ligands",

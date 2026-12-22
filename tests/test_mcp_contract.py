@@ -178,7 +178,9 @@ def test_full_workflow_reaches_every_service_method_with_the_workflow_parameters
 
 
 def test_a_local_protein_sends_no_protein_id_to_the_downloader(stack, tmp_path):
-    protein_file = tmp_path / "local.pdb"
+    uploads = tmp_path / "output" / "uploads"  # local inputs must sit under the allowed roots
+    uploads.mkdir(parents=True)
+    protein_file = uploads / "local.pdb"
     protein_file.write_text("ATOM\n")
     workflow = {
         "services": ["get_input_files"],

@@ -9,6 +9,7 @@ holds the workflow parameters, including what the form doesn't show
 """
 from __future__ import annotations
 
+import math
 from dataclasses import fields
 from pathlib import Path
 from typing import Mapping, Optional
@@ -203,6 +204,15 @@ def load_session_params(state, loaded_params: dict) -> None:
         )
 
 
+def _finite(value: float) -> float:
+    """*value*, or ValueError when it is nan or an infinity: those reach the
+    Revision and the saved bundle as JSON no other reader accepts
+    (``{"ph": NaN}``), and a box of them has no geometry."""
+    if not math.isfinite(value):
+        raise ValueError("not a finite number")
+    return value
+
+
 def _box_group(state, keys: tuple) -> Optional[list[float]]:
     """One Docking Box group (Center or Box size) as three numbers, None
     when all three fields are empty; raises FormError naming the first
@@ -215,7 +225,7 @@ def _box_group(state, keys: tuple) -> Optional[list[float]]:
         if not text:
             raise FormError(FIELD_LABELS[key], "empty while the other fields of its group are set.")
         try:
-            values.append(float(text))
+            values.append(_finite(float(text)))
         except ValueError:
             raise FormError(FIELD_LABELS[key], f"{text!r} is not a number.") from None
     return values
@@ -226,8 +236,8 @@ def _number_field(state, key: str, cast):
     if not text:
         raise FormError(FIELD_LABELS[key], "enter a value.")
     try:
-        return cast(text)
-    except ValueError:
+        return _finite(cast(text)) if cast is float else cast(text)
+    except (ValueError, OverflowError):
         kind = "a whole number" if cast is int else "a number"
         raise FormError(FIELD_LABELS[key], f"{text!r} is not {kind}.") from None
 
@@ -237,7 +247,7 @@ def read_box_fields(state) -> tuple[Optional[list[float]], Optional[list[float]]
     unless all three of its fields parse as numbers."""
     def triple(keys: tuple) -> Optional[list[float]]:
         try:
-            return [float(state.form.get(k, "")) for k in keys]
+            return [_finite(float(state.form.get(k, ""))) for k in keys]
         except (ValueError, TypeError):
             return None
 
@@ -364,7 +374,7 @@ def follow_named_source(state, named) -> Optional[str]:
 def form_ph(state) -> Optional[float]:
     """The pH field as a number, or None while it is empty or not a number."""
     try:
-        return float(str(state.form.get("param_ph") or "").strip())
+        return _finite(float(str(state.form.get("param_ph") or "").strip()))
     except ValueError:
         return None
 

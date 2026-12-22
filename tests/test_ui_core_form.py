@@ -37,6 +37,13 @@ def _summary_line(summary: str, label: str) -> str:
     ("param_ph", None, "pH: enter a value."),
     ("param_ph", "neutral", "pH: 'neutral' is not a number."),
     ("param_exhaustiveness", "8.5", "Exhaustiveness: '8.5' is not a whole number."),
+    # A non-finite value is written into the Revision and the saved bundle as
+    # JSON no other reader accepts (`{"ph": NaN}`).
+    ("param_ph", "nan", "pH: 'nan' is not a number."),
+    ("param_ph", "inf", "pH: 'inf' is not a number."),
+    ("param_ph", "-Infinity", "pH: '-Infinity' is not a number."),
+    ("param_box_x", "nan", "Box X: 'nan' is not a number."),
+    ("param_center_x", "inf", "Center X: 'inf' is not a number."),
 ])
 def test_a_bad_field_names_itself_and_the_problem(state, key, value, message):
     _fill_box(state)

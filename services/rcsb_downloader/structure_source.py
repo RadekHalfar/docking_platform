@@ -143,14 +143,10 @@ class RcsbStructureSource:
         return requests if self._http is None else self._http
 
     def search_components(self, query: str) -> List[SearchHit]:
-        failure: Optional[StructureSourceError] = None
-        for operator in ("contains_words", "contains_phrase"):
-            try:
-                return self._search(operator, query)
-            except StructureSourceError as exc:
-                failure = exc
-        assert failure is not None
-        raise failure
+        try:
+            return self._search("contains_words", query)
+        except StructureSourceError:
+            return self._search("contains_phrase", query)
 
     def _search(self, operator: str, query: str) -> List[SearchHit]:
         url = self.search_url

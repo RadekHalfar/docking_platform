@@ -34,6 +34,7 @@ from services.llm_orchestrator.ligand_inputs import (
 )
 from services.llm_orchestrator.run_sources import resolve_sources
 from services.llm_orchestrator.step_outcome import dock_entry_label, interpret_step
+from services.llm_orchestrator.workflow_parser import LOCAL_FILE_EXTENSIONS
 
 logger = logging.getLogger(__name__)
 
@@ -226,6 +227,20 @@ def dock_summary(docking_result: Mapping[str, Any]) -> str:
 # The five Steps' work
 # ---------------------------------------------------------------------------
 
+def _refuse_non_structure_files(paths: Sequence[str]) -> None:
+    """Refuse a local input whose extension no structure reader takes (a
+    settings file, /proc/.../environ), before anything is copied: every route
+    reaches Step 1, the parser checks only its own, and a copy in the Job
+    folder is served to the GUI. Any protein or ligand extension passes here;
+    the parser's per-kind check stays the stricter one."""
+    allowed = LOCAL_FILE_EXTENSIONS["protein"] | LOCAL_FILE_EXTENSIONS["ligand"]
+    for path in paths:
+        if Path(path).suffix.lower() not in allowed:
+            raise ValueError(
+                f"Local input file {path} is not a {'/'.join(sorted(allowed))} file; it was not copied"
+            )
+
+
 def get_input_files(context: StepContext) -> Dict[str, Any]:
     """Step 1: the protein and ligands, downloaded from RCSB and/or copied from local files.
 
@@ -255,6 +270,9 @@ def get_input_files(context: StepContext) -> Dict[str, Any]:
         context.say(f"   \U0001f4c1 Found {len(local_ligand_files)} ligand file(s) in {ligand_folder}")
     else:
         local_ligand_files = sources.ligand_files
+        _refuse_non_structure_files(local_ligand_files)
+    if local_protein_file:
+        _refuse_non_structure_files([local_protein_file])
     remote_ligand_ids = sources.ligand_ids
 
     needs_remote_protein = not local_protein_file

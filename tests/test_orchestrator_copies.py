@@ -61,3 +61,33 @@ def test_a_screening_summary_is_unchanged():
     result = {"successful": 2, "results": [{"ligand_id": "ATP"}, {"ligand_id": "HEM"}]}
 
     assert dock_summary(result) == "Docking completed: 2 successful"
+
+
+def _get_input_files(tmp_path, parameters):
+    from common.tool_fake import FakeToolServices
+    from services.llm_orchestrator.orchestrator import WorkflowOrchestrator
+
+    tools = FakeToolServices({"download_structures": lambda a: {
+        "protein_path": None, "ligand_paths": [], "failed_ligands": [], "status": "ok"}})
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools, on_message=lambda _m: None)
+    result = orchestrator.execute_workflow(
+        {"services": ["get_input_files"], "parameters": parameters}, job_id="job_r9")
+    return result, tmp_path / "out" / "job_r9"
+
+
+def test_a_local_input_of_a_kind_no_step_reads_is_refused_before_it_is_copied(tmp_path):
+    """R9-1: a Redock skips the parser's file check, so Step 1 itself refuses a local protein or
+    ligand file whose extension no preparer reads (a settings file, /proc/.../environ) instead of
+    copying it into the Job folder, where the GUI serves every file."""
+    secret = tmp_path / "settings.json"
+    secret.write_text('{"api_key": "k"}', encoding="utf-8")
+    protein = tmp_path / "rec.pdb"
+    protein.write_text("ATOM\n", encoding="utf-8")
+
+    as_protein, job = _get_input_files(tmp_path / "a", {"protein_file": str(secret), "ligand_ids": ["ATP"]})
+    as_ligand, job_b = _get_input_files(tmp_path / "b", {"protein_file": str(protein), "ligand_files": [str(secret)]})
+
+    for result, folder in ((as_protein, job), (as_ligand, job_b)):
+        assert result["status"] == "failed"
+        assert "settings.json" in " ".join(map(str, result["errors"]))
+        assert not list(folder.rglob("settings.json"))

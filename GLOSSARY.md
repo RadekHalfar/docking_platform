@@ -118,6 +118,11 @@ One placement of a **Ligand** in the **Docking box** produced by a docking run, 
 **Affinity**. A **Co-dock** pose holds one placement per ligand of the assembly, scored as one.
 _Avoid_: mode (except where the engine's own output says "mode"), conformation
 
+**Mode table**:
+The table of **Poses** Moldina prints on stdout, one row per mode: its rank, **Affinity** and
+RMSD bounds. `parse_mode_table` (`services/moldina_runner/pose_table.py`) is its one reader; a
+table cut off mid-row keeps the rows above the cut and is marked truncated.
+
 **Affinity**:
 The engine's estimated binding energy of a **Pose**, in kcal/mol; lower is better. A
 **Ligand**'s best affinity is that of its best **Pose**.
@@ -224,8 +229,10 @@ The user's free-text description of what to dock, parsed into a **Workflow** and
 _Avoid_: prompt, query
 
 **Intent**:
-What a follow-up message in a **Session** asks for: change Parameters, rerun, undo, show
-history, save results, search a ligand, or a new Request. One module decides it for both front
+What a follow-up message in a **Session** asks for: change Parameters, set the **Docking box**
+from the protein, choose the **Docking algorithm**, rerun, undo, show the state or the history,
+save results, search a ligand, a new Request, help, or end the Session (the full table:
+`docs/LLM_ORCHESTRATION.md`). One module decides it for both front
 ends (`services/llm_orchestrator/intent.py`: the rules, then the LLM classifier during an active
 **Job**); each front end decides only what it does with it.
 
@@ -266,6 +273,12 @@ The one way the **Orchestrator** calls **Tools**: `ToolServices` (`common/tool_p
 to it by each **Front end**'s composition root. `HttpToolServices` calls the **Tool services**
 over HTTP; `FakeToolServices` answers in memory for tests.
 _Avoid_: MCP client (for the port as a whole)
+
+**Structure source**:
+Where the RCSB downloader gets protein structures, ligand components and component searches:
+the `StructureSource` port (`services/rcsb_downloader/structure_source.py`). `RcsbStructureSource`
+asks RCSB; `FakeStructureSource` answers in memory for tests. A chemical component ID is 1–5
+ASCII letters or digits (`is_probable_component_id`; the CLI allows 4).
 
 **Shared secret**:
 `MCP_SHARED_SECRET`, at least 32 characters, which every `/mcp` request to a **Tool service**

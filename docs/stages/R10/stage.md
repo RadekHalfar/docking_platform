@@ -1,10 +1,10 @@
 # Stage R10 - Review: M3 front ends (Tier 3)
 
-Status: NOT STARTED
+Status: IN PROGRESS (opened 2026-12-22)
 
 Tier: 3 - Module gate for M3 front ends:
 `ui/`, `ui/core/`, `ui_nice/`, `nlp_orchestrator.py`.
-Covers every stage that touched it: 7, 8, 10, 16, 20. Target range: recorded when it runs.
+Covers every stage that touched it: 7, 8, 10, 16, 20. Target: the module's whole path at `stage-R10-start` (`14ee781`); the review's commits `14ee781..HEAD`.
 
 ## Goal
 The module's acceptance gate: re-verify that every earlier review's findings about this module

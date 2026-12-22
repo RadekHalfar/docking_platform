@@ -328,7 +328,7 @@ docking_platform/
 ├── common/                      # Shared utilities used across services/ui/cli
 │   ├── mcp_base.py             # Base MCP server implementation (Flask + JSON-RPC)
 │   ├── mcp_bootstrap.py        # Shared --host/--port/--cache-dir CLI parsing; service logging set-up
-│   ├── mcp_client.py           # Shared JSON-RPC MCP client (used by orchestrator + examples)
+│   ├── mcp_client.py           # Shared JSON-RPC MCP client (built by the CLI and GUI composition roots; examples)
 │   ├── mcp_tooling.py          # Tool-parameter registration helpers
 │   ├── path_confinement.py     # Path confinement: a Tool call's paths stay in one work folder
 │   ├── tool_errors.py          # The Tool refusal (MCPToolError), raised by a service's Tool logic

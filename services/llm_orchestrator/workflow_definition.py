@@ -1,7 +1,8 @@
 """Centralized workflow metadata and helpers.
 
 This module is the source of truth for:
-- workflow step order
+- the workflow Step names (the Steps as they run, with their order and
+  upstream Steps, are the rows of ``step_table.DEFAULT_STEPS``)
 - required parameters per step
 - default workflow parameters
 - parameter invalidation rules for partial reruns

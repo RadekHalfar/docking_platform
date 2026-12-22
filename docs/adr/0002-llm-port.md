@@ -46,4 +46,5 @@ Adding a provider takes an adapter, a registry entry, and its wire format in
 `tests/contract/implementations.py` (create it for the first one), so that the contract suite covers it.
 
 `.importlinter` bans `requests` from the GUI and from every orchestrator module except
-`llm_adapters`.
+`llm_adapters`; `tests/test_importlinter_coverage.py` fails when a module of the package is
+missing from that contract's list.

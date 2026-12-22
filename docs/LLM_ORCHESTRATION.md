@@ -60,18 +60,19 @@ This system lets you control the full molecular docking pipeline with plain-lang
 
   ### Centralized Workflow Metadata
 
-  Workflow structure is defined in one place: [services/llm_orchestrator/workflow_definition.py](../services/llm_orchestrator/workflow_definition.py).
+  Workflow structure lives in two modules:
+  - [services/llm_orchestrator/step_table.py](../services/llm_orchestrator/step_table.py):
+    the Steps as `WorkflowOrchestrator` runs them, the rows of `DEFAULT_STEPS` (their order, the
+    Steps each one reads from, and its work).
+  - [services/llm_orchestrator/workflow_definition.py](../services/llm_orchestrator/workflow_definition.py):
+    the Step names (`WORKFLOW_STEPS`) and labels, the required parameters per Step, the default
+    Parameters, and the map of which Steps a changed Parameter invalidates for a Rerun.
 
-  This shared module provides:
-  1. Canonical step order
-  2. Required parameters per step
-  3. Default workflow parameters
-  4. Parameter invalidation map for partial reruns
-
-  The MCP service endpoints are not in it: their defaults and the `MCP_*_URL` overrides live in
+  The MCP service endpoints are in neither: their defaults and the `MCP_*_URL` overrides live in
   [common/config.py](../common/config.py).
 
-  `WorkflowParser`, `rerun_planner`, and `WorkflowOrchestrator` consume this metadata directly.
+  `WorkflowParser` and `rerun_planner` read `workflow_definition`; `WorkflowOrchestrator` runs the
+  step table.
 
 ---
 
@@ -1154,8 +1155,10 @@ if parser.has_missing_parameters():
     print(parser.format_missing_prompt())
     # Handle missing parameters...
 
-# Execute workflow (job_name is optional and purely a display label)
-results = orchestrator.execute_workflow(workflow, job_id="my_job", job_name="My batch run")
+# Execute workflow (job_name is optional and purely a display label). A Job id from
+# generate_job_id() has the Job-folder form, which `cleanup-jobs` recognises.
+from common.utils import generate_job_id
+results = orchestrator.execute_workflow(workflow, job_id=generate_job_id(), job_name="My batch run")
 
 print(f"Status: {results['status']}")
 print(f"Output: {orchestrator.output_base / results['job_id']}")

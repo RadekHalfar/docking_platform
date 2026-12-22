@@ -10,8 +10,8 @@ The CLI and the GUI chat can use an LLM to turn a natural-language command into 
 4. **Required parameters** - what must be asked from the user
 
 Canonical source of workflow metadata:
-- Step order, defaults, required parameters, and rerun invalidation rules are centrally defined in [services/llm_orchestrator/workflow_definition.py](../services/llm_orchestrator/workflow_definition.py).
-- Parser and rerun planner consume this module directly to avoid drift.
+- The Steps as they run (their order, the Steps each reads from, and their work) are the rows of `DEFAULT_STEPS` in [services/llm_orchestrator/step_table.py](../services/llm_orchestrator/step_table.py).
+- Step names, defaults, required parameters and the Rerun invalidation map are in [services/llm_orchestrator/workflow_definition.py](../services/llm_orchestrator/workflow_definition.py), which the parser and the rerun planner read.
 
 ---
 
@@ -332,7 +332,7 @@ Orchestrator executes in this ORDER:
    ├─ Output: docking_results with poses and affinities
    └─ State saved: workflow_state["docking_results"]
 
-5. VISUALIZE (depends on DOCK)
+5. VISUALIZE (depends on DOCK and PREPARE_PROTEIN)
    ├─ Input: prepared_protein_pdb, docked ligand poses (from DOCK); with no
    │  docked poses the conversion is skipped (status "skipped")
    ├─ Output: per-ligand PDB/SDF/MOL2 pose files (convert_docked_poses on LIGAND_PREPARER)
@@ -395,8 +395,8 @@ These are **CRITICAL** and determine if docking can proceed:
 |-----------|---------|------|---------|--------------|
 | `center` | moldina | [x, y, z] floats | [12.3, 34.5, -5.6] | "Please provide docking box center coordinates [x, y, z] (e.g., '10, 20, 30')." |
 | `box_size` | moldina | [x, y, z] floats | [20.0, 20.0, 20.0] | "Please provide docking box size [x, y, z] in Angstroms (e.g., '25, 30, 35')." |
-| `protein_id` | get_input_files, dock | 4-char string | "6lu7" | "Please provide the protein PDB ID (e.g., '6lu7') or a local protein file." |
-| `ligand_ids` | get_input_files, prepare | list of strings | ["ATP", "HEM"] | "Please provide ligand IDs (e.g., 'ATP, HEM'), local ligand files, or a ligand folder." |
+| `protein_id` | get_input_files, prepare_protein, dock, visualize | 4-char string | "6lu7" | "Please provide the protein PDB ID (e.g., '6lu7') or a local protein file." |
+| `ligand_ids` | prepare_ligands, dock, visualize | list of strings | ["ATP", "HEM"] | "Please provide ligand IDs (e.g., 'ATP, HEM'), local ligand files, or a ligand folder." |
 
 The prompts come from `format_missing_prompt()` in
 [workflow_parser.py](../services/llm_orchestrator/workflow_parser.py), which also words the
@@ -470,6 +470,12 @@ steps are re-executed. The rerun planner lives in
 | `parallel` | | | | ✅ | ✅ |
 | `max_workers` | | | | ✅ | ✅ |
 | `docking_algorithm` | | | | ✅ | ✅ |
+| `co_dock` | | | | ✅ | ✅ |
+| `add_hydrogens` | | ✅ | ✅ | ✅ | ✅ |
+| `remove_waters` | | | ✅ | ✅ | ✅ |
+| `generate_3d` | | ✅ | | ✅ | ✅ |
+| `optimize` | | ✅ | | ✅ | ✅ |
+| `formats` | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 Before a rerun starts, the planner checks that each planned step's required
 parameters are present (`missing_required_params()`). A local-file input
@@ -586,5 +592,5 @@ original workflow, so a step the user never requested will not be included.
 | **prepare_ligands** | get_input_files | ligand_paths | prepared_ligands (PDBQT) | When preparing or docking |
 | **prepare_protein** | get_input_files | protein_path | prepared_protein (PDBQT) | When preparing or docking |
 | **dock** | prepare_ligands, prepare_protein | receptor, ligands, center, box_size | docking_results | When docking requested |
-| **visualize** | dock | receptor PDB, docked poses | per-ligand `<id>_poses.{sdf,pdb,mol2}` + `receptor_pdb` | When visualization requested (always from the GUI) |
+| **visualize** | dock, prepare_protein | receptor PDB, docked poses | per-ligand `<id>_poses.{sdf,pdb,mol2}` + `receptor_pdb` | When visualization requested (always from the GUI) |
 

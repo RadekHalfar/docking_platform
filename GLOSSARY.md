@@ -152,8 +152,8 @@ The ordered **Steps** that turn a request into docked **Poses**: get input files
 ligands, prepare protein, dock, visualize.
 
 **Step**:
-One stage of the **Workflow**, carried out by one **Tool**. A Step runs only after the Steps
-it depends on.
+One stage of the **Workflow**, which calls at most one **Tool** (getting the input files
+calls none when every input is a local file). A Step runs only after the Steps it depends on.
 
 **Step table**:
 The **Workflow**'s **Steps** as rows (name, the Steps whose results it consumes, its work), run
@@ -182,9 +182,29 @@ every file its **Steps**, **Reruns** and **Saved results** write. Its layout and
 _Avoid_: job dir, output folder (for this)
 
 **Revision**:
-A numbered, immutable snapshot of a **Job**'s **Parameters** taken each time they change;
-**Undo** returns to an earlier one.
+A numbered, immutable entry in a **Job**'s history: a snapshot of its **Parameters** taken each
+time they change, the state a **Step** leaves when it finishes, or an **Undo**. Only a Revision
+that holds **Parameters** can be undone to.
 _Avoid_: version, checkpoint (in user-facing text)
+
+**Undo**:
+Making an earlier **Revision**'s **Parameters** the current ones again. It is itself recorded as a
+new Revision, so no history is lost; the **Parameters** the results on disk do not come
+from become **Pending Parameters**.
+
+**Pending Parameters**:
+The **Parameters** whose current values the results on disk do not come from, read from the
+**Run record**. While any are pending, **Saved results** are refused and a **Rerun** plans the
+**Steps** they invalidate.
+_Avoid_: dirty, unsaved
+
+**Draft Parameters**:
+The GUI form's edits not yet made a **Revision** (`draft_parameters.json`); a Load prefers them,
+and any new Revision drops them.
+
+**Services list**:
+The **Steps** a run is asked for, by name, in **Workflow** order. One that would leave an earlier
+result of a later Step stale is refused before anything runs.
 
 **Run record**:
 The list of a **Job**'s runs (`run_record.json`): for each, when it started and ended, how it

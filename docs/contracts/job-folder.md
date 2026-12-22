@@ -20,7 +20,8 @@ The shared volume is `<OUTPUT_BASE>`: `/app/orchestrator_output` in the four Too
 the orchestrator runs), and the repository's `orchestrator_output/` on the host. A path written into a file is the writer's own
 (the services write `/app/orchestrator_output/...`); `common/path_utils` maps one container's path
 to another's, and every reader maps before it opens a path it read from a file. A Job folder is
-`<OUTPUT_BASE>/job_<YYYYMMDD>_<HHMMSS>_<6 hex>/`.
+`<OUTPUT_BASE>/job_<YYYYMMDD>_<HHMMSS>_<6 hex>/` (`common.utils.generate_job_id`); Job clean-up
+(`cleanup-jobs`) considers only folders of that form.
 
 ## Files
 Each file below has one writer, the readers that rely on it, and a schema (`$defs.<name>` of the

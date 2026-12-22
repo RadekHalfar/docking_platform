@@ -27,9 +27,37 @@ from common.docking_stop import current_run_file
 from common.file_io import load_json_dict_or_none
 from common.path_utils import from_container_path
 from services.llm_orchestrator.interactive_session import SAVED_RESULTS_DIRNAME
-from services.llm_orchestrator.step_outcome import dock_entry_label  # noqa: F401 - one wording, both front ends
+from services.llm_orchestrator.step_outcome import dock_entry_label  # one wording, both front ends
 from services.llm_orchestrator.step_outcome import outcome_notes as _outcome_notes
 from ui.job_history import code_span, escape_markdown
+
+__all__ = [
+    "SAVED_RESULTS_DIRNAME",
+    "dock_entry_label",
+    "JOB_LOG_TAIL_LINES",
+    "POSE_DOWNLOAD_FORMATS",
+    "OTHER_DOWNLOAD_SUFFIXES",
+    "DOWNLOAD_ROUTE",
+    "outcome_notes",
+    "job_label",
+    "docked_with_caption",
+    "read_docking_progress",
+    "currently_docking",
+    "split_sdf_records",
+    "dock_results_by_ligand",
+    "job_file",
+    "pose_records",
+    "viewer_ligand",
+    "pose_label",
+    "pose_download_paths",
+    "other_download_files",
+    "ResultsData",
+    "read_results_data",
+    "job_log_if_changed",
+    "job_log_tail",
+    "resolve_job_file",
+    "job_file_url",
+]
 
 # The Session Log viewer shows the log's last lines; the download has all of it.
 JOB_LOG_TAIL_LINES = 500

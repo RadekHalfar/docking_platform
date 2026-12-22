@@ -11,6 +11,21 @@ from services.llm_orchestrator import NO_LLM_PROVIDER, is_llm_configured
 from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
 from ui.settings import DEFAULT_ENDPOINT, build_llm_client, chosen_url, environment_key_allowed, save_settings
 
+__all__ = [
+    "NO_LLM_PROVIDER",
+    "PROVIDER_LABELS",
+    "API_KEY_PROVIDERS",
+    "MODEL_REQUIRED",
+    "RECOMMENDED_OLLAMA_MODELS",
+    "download_options",
+    "api_key_state",
+    "key_from_environment",
+    "settings_from_form",
+    "with_environment_key",
+    "persist_settings",
+    "use_settings",
+]
+
 PROVIDER_LABELS = {
     NO_LLM_PROVIDER: "None (forms only)",
     **{name: provider.label for name, provider in LLM_PROVIDERS.items()},

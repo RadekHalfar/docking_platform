@@ -340,3 +340,11 @@ def test_bytes_that_are_not_utf8_are_replaced_not_fatal(tmp_path, job):
 
     assert data.pose_records["HEM"][0].startswith("h�")
     assert data.receptor_pdb == "ATOM �\n"
+
+
+def test_the_saved_results_folder_name_is_exported_by_name():
+    """The GUI takes SAVED_RESULTS_DIRNAME from here; `__all__` names it and only names that exist."""
+    from ui.core import results_view
+
+    assert "SAVED_RESULTS_DIRNAME" in results_view.__all__
+    assert all(hasattr(results_view, name) for name in results_view.__all__)

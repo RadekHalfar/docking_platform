@@ -237,3 +237,11 @@ def test_loading_a_saved_foreign_url_does_not_hand_it_the_environment_key(settin
                                          "base_url": "http://evil.example/v1"}), encoding="utf-8")
 
     assert settings_module.load_settings()["api_key"] == ""
+
+
+def test_the_provider_constant_is_exported_by_name():
+    """The GUI takes NO_LLM_PROVIDER from here; `__all__` names it and only names that exist."""
+    from ui.core import llm_settings
+
+    assert "NO_LLM_PROVIDER" in llm_settings.__all__
+    assert all(hasattr(llm_settings, name) for name in llm_settings.__all__)

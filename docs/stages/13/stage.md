@@ -9,6 +9,7 @@ Acceptance amended 2026-12-14: the CLI search check used "heme", which the CLI r
 Acceptance re-frozen 2026-12-14 (`/approve-stage 13`)
 Acceptance amended 2026-12-16: the failing-tool probe raises `ValueError` (Stage 16 keeps only deliberate refusals' text) and the live failing call's paths share one work folder (Stage 17) (`/amend-acceptance 1 6 6b 12b 13`)
 Acceptance re-frozen 2026-12-16 (`/approve-stage 1 6 6b 12b 13`)
+Acceptance amended 2026-12-22: the real-adapter Workflow check (A26) copies its fixtures under the output base's `uploads/` first, since local input files must now sit under the allowed roots (R9-1, `/amend-acceptance 13 17`)
 
 Kind: **structural** · Module: M1 (envelope) and M2 (port) · Closes: R0-13, R0-14, R0-44, R0-85
 (`.scratch/r0-baseline/issues/05-stage-c-ports-and-contracts.md`) and SEC-02's authentication half

@@ -6,8 +6,9 @@ Opt-in Docker tier (a throwaway stack, never the owner's):
 
     DOCKING_IMAGE_TAG=<tag> python3 -m pytest tests/acceptance/13/test_stage13_docker.py -m docker -p no:cacheprovider
 
-The Workflow docks the repository's fixtures (`mini_protein.pdb`, `benzene.sdf`) with a tiny
-search, so it needs no network and takes seconds; Stage 5's redocking validation is run
+The Workflow docks copies of the repository's fixtures (`mini_protein.pdb`, `benzene.sdf`), placed
+in a fresh folder under the output base's `uploads/` the way uploads land (local input files must
+sit under the allowed roots), with a tiny search, so it needs no network and takes seconds; Stage 5's redocking validation is run
 separately (`docs/stages/13/acceptance.md`).
 """
 
@@ -113,12 +114,20 @@ def test_run_containers_get_the_stacks_secret(throwaway_stack, runner):
 
 def test_a_full_workflow_runs_through_the_real_adapter_in_the_stack(throwaway_stack):
     job = f"job_stage13_{uuid.uuid4().hex[:8]}"
+    uploads = f"/workspace/orchestrator_output/uploads/stage13_{uuid.uuid4().hex[:8]}"
     done = _in_runner(throwaway_stack, f"""
         import json
+        import shutil
         from pathlib import Path
         from common.config import load_tool_service_settings
         from common.mcp_client import HttpToolServices
         from tests import harness
+
+        # Local input files must sit under the allowed roots, so the fixtures go in as uploads do.
+        uploads = Path({uploads!r})
+        uploads.mkdir(parents=True, exist_ok=True)
+        protein = shutil.copy("/workspace/tests/fixtures/mini_protein.pdb", uploads / "mini_protein.pdb")
+        ligand = shutil.copy("/workspace/tests/fixtures/benzene.sdf", uploads / "benzene.sdf")
 
         settings = load_tool_service_settings()
         tools = HttpToolServices(settings.urls, settings.secret)
@@ -126,8 +135,8 @@ def test_a_full_workflow_runs_through_the_real_adapter_in_the_stack(throwaway_st
         results = orchestrator.execute_workflow({{
             "services": {ALL_STEPS!r},
             "parameters": {{
-                "protein_file": "/workspace/tests/fixtures/mini_protein.pdb",
-                "ligand_files": ["/workspace/tests/fixtures/benzene.sdf"],
+                "protein_file": str(protein),
+                "ligand_files": [str(ligand)],
                 "center": [6.0, 12.0, 18.0], "box_size": [24.0, 24.0, 24.0],
                 "cpu": 2, "population": 20, "exhaustiveness": 1, "num_modes": 3,
             }},

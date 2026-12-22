@@ -3,6 +3,8 @@
 # Run: lint-imports (CI job `architecture` in .github/workflows/ci.yml).
 #
 # Ratchet: no ignore_imports line; adding one needs an ADR.
+# The two orchestrator contracts list every module of the package but the ones they are about;
+# tests/test_importlinter_coverage.py fails when a new module is left out.
 #
 # nlp_orchestrator.py is a top-level module, not a package, so import-linter cannot take it
 # as a root; the CLI's imports are checked in review until it moves into a package.
@@ -80,10 +82,22 @@ source_modules =
     ui
     ui_nice
     services.llm_orchestrator.intent
+    services.llm_orchestrator.interactive_session
+    services.llm_orchestrator.job_cleanup
+    services.llm_orchestrator.job_comparator
+    services.llm_orchestrator.ligand_inputs
+    services.llm_orchestrator.llm_base
+    services.llm_orchestrator.llm_fake
     services.llm_orchestrator.orchestrator
+    services.llm_orchestrator.request_copies
+    services.llm_orchestrator.rerun_planner
+    services.llm_orchestrator.run_sources
+    services.llm_orchestrator.step_outcome
+    services.llm_orchestrator.step_table
+    services.llm_orchestrator.workflow_definition
     services.llm_orchestrator.workflow_llm_parser
     services.llm_orchestrator.workflow_parser
-    services.llm_orchestrator.interactive_session
+    services.llm_orchestrator.workflow_results
     services.llm_orchestrator.workflow_state_manager
 forbidden_modules =
     services.llm_orchestrator.llm_adapters
@@ -99,6 +113,7 @@ source_modules =
     services.llm_orchestrator.interactive_session
     services.llm_orchestrator.job_cleanup
     services.llm_orchestrator.job_comparator
+    services.llm_orchestrator.ligand_inputs
     services.llm_orchestrator.llm_base
     services.llm_orchestrator.llm_factory
     services.llm_orchestrator.llm_fake
@@ -107,6 +122,7 @@ source_modules =
     services.llm_orchestrator.rerun_planner
     services.llm_orchestrator.run_sources
     services.llm_orchestrator.step_outcome
+    services.llm_orchestrator.step_table
     services.llm_orchestrator.workflow_definition
     services.llm_orchestrator.workflow_llm_parser
     services.llm_orchestrator.workflow_parser

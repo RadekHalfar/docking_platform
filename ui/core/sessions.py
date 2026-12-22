@@ -17,12 +17,17 @@ import shutil
 from pathlib import Path
 from typing import Optional
 
+from common.file_io import JsonFileError
 from services.llm_orchestrator.interactive_session import NoParametersError, save_block
 from services.llm_orchestrator.job_comparator import compare_jobs  # noqa: F401 -- re-exported for ui_nice
 from services.llm_orchestrator.run_sources import SourceError
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_results import read_results
-from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager, describe_revision
+from services.llm_orchestrator.workflow_state_manager import (
+    ManifestMissingError,
+    WorkflowStateManager,
+    describe_revision,
+)
 from ui.core.form import (
     clear_box_picker_state,
     detach_run,
@@ -243,6 +248,13 @@ def undo_to_revision(state, revision: int) -> str:
 
     try:
         restored = session.undo(revision)["parameters"]
+    except (JsonFileError, ManifestMissingError) as exc:
+        # The history itself cannot be read (a damaged file, a gone manifest):
+        # the same three the CLI words, rather than an exception out of the
+        # Restore handler.
+        return f"Cannot read the revision history: {exc}"
+    except TimeoutError as exc:
+        return f"The revision history is busy: {exc}"
     except NoParametersError:
         # The revision history panel only offers parameter revisions too.
         return (
@@ -277,13 +289,31 @@ def format_history_markdown(revisions: list[dict]) -> str:
     return "\n".join(lines)
 
 
+#: Why the revision history could not be read, worded for the page.
+def history_unreadable(exc: Exception) -> str:
+    """The reply for a history that cannot be read: a damaged file or a gone
+    manifest (``JsonFileError``/``ManifestMissingError``) and a lock another
+    writer still holds (``TimeoutError``) -- the three the CLI words too."""
+    if isinstance(exc, TimeoutError):
+        return f"The revision history is busy: {exc}"
+    return f"Cannot read the revision history: {exc}"
+
+
 def revision_panel_data(state_manager) -> tuple[str, Optional[int], list[int]]:
     """What the revision history panel shows, read in one call: the history
     table, the parameters' current revision, and the revisions it can
-    restore (those with parameters), newest first."""
-    revisions = state_manager.list_revisions()
+    restore (those with parameters), newest first.
+
+    The panel is drawn on every page update, so a history that cannot be
+    read is reported in place of the table rather than raised at the view.
+    """
+    try:
+        revisions = state_manager.list_revisions()
+        current = state_manager.get_parameters_revision()
+    except (JsonFileError, ManifestMissingError, TimeoutError) as exc:
+        return history_unreadable(exc), None, []
     restorable = [r["revision"] for r in reversed(revisions) if r["has_parameters"]]
-    return format_history_markdown(revisions), state_manager.get_parameters_revision(), restorable
+    return format_history_markdown(revisions), current, restorable
 
 
 def history_chat_reply(state, intent: dict) -> str:
@@ -293,9 +323,13 @@ def history_chat_reply(state, intent: dict) -> str:
     if intent["intent"] == "show_history":
         if not session.has_active_job():
             return "No active session — no history yet."
-        current = session.state_manager.get_parameters_revision()
+        try:
+            current = session.state_manager.get_parameters_revision()
+            revisions = session.state_manager.list_revisions()
+        except (JsonFileError, ManifestMissingError, TimeoutError) as exc:
+            return history_unreadable(exc)
         return (
-            format_history_markdown(session.state_manager.list_revisions())
+            format_history_markdown(revisions)
             + f"\n\nParameters are currently at revision **{current}**. "
             "Type `undo <revision>` to restore one."
         )

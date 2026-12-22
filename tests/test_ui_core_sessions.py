@@ -3,9 +3,13 @@ import json
 
 import pytest
 
+from common.file_io import UnreadableJsonError
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_parser import WorkflowParser
-from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
+from services.llm_orchestrator.workflow_state_manager import (
+    ManifestMissingError,
+    WorkflowStateManager,
+)
 from ui.core import sessions
 from ui.core.state import BUSY_REASONS, DELETING, GREETING_MESSAGE, SAVING, GuiSession
 from ui.worker_cap import WorkerCap
@@ -292,6 +296,49 @@ def test_undo_restores_the_form_and_marks_all_pending(state, tmp_path, job):
     assert _sm(state).load_draft_parameters() is None
     assert state.pending_rerun is None
     assert state.interactive_session.pending_changed_params == set(CORE_PARAMS)
+
+
+@pytest.mark.parametrize("exc,expected", [
+    (TimeoutError("locked for 30s"), "The revision history is busy"),
+    (UnreadableJsonError("rev_1.json", "permission denied"), "Cannot read the revision history"),
+    (ManifestMissingError("manifest gone"), "Cannot read the revision history"),
+])
+def test_undo_reports_an_unreadable_or_busy_history(state, tmp_path, job, monkeypatch, exc, expected):
+    """A busy lock or an unreadable checkpoint is the Restore button's answer,
+    not an exception out of the handler (the CLI words the same three)."""
+    sessions.resume_session(state, job, tmp_path)
+    monkeypatch.setattr(
+        state.interactive_session, "undo", lambda revision: (_ for _ in ()).throw(exc)
+    )
+
+    assert expected in sessions.undo_to_revision(state, 1)
+
+
+@pytest.mark.parametrize("exc,expected", [
+    (TimeoutError("locked for 30s"), "The revision history is busy"),
+    (UnreadableJsonError("manifest.json", "permission denied"), "Cannot read the revision history"),
+])
+def test_history_reports_an_unreadable_or_busy_history(state, tmp_path, job, monkeypatch, exc, expected):
+    sessions.resume_session(state, job, tmp_path)
+    monkeypatch.setattr(
+        type(_sm(state)), "list_revisions", lambda self: (_ for _ in ()).throw(exc)
+    )
+
+    assert expected in sessions.history_chat_reply(state, {"intent": "show_history"})
+
+
+def test_revision_panel_reports_an_unreadable_history(state, tmp_path, job, monkeypatch):
+    """The panel is drawn on every page update: a busy lock must not take the
+    page down with it."""
+    sessions.resume_session(state, job, tmp_path)
+    monkeypatch.setattr(
+        type(_sm(state)), "list_revisions", lambda self: (_ for _ in ()).throw(TimeoutError("busy"))
+    )
+
+    table, current, restorable = sessions.revision_panel_data(_sm(state))
+
+    assert "busy" in table.lower() or "could not" in table.lower()
+    assert restorable == []
 
 
 def test_history_chat_reply(state, tmp_path, job):

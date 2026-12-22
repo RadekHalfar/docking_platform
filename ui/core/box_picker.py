@@ -11,6 +11,7 @@ As in ``run_control``, the bridge class is passed in (*bridge_factory*).
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -35,6 +36,8 @@ from ui.core.form import (
 )
 from ui.core.state import reply
 from ui.job_history import plain_text
+
+logger = logging.getLogger(__name__)
 
 # Smallest box edge (Å) the box picker's − buttons step down to.
 PICKER_MIN_BOX_SIZE = 1.0
@@ -128,9 +131,15 @@ def start_box_picker_prep(state, output_base: Path, bridge_factory: Callable) ->
         # the old picker state goes.
         return False, f"Cannot start: {exc}", "error"
     job_id = generate_job_id()
+    try:
+        bridge.start_workflow(validated, job_id, str(output_base), services=list(PREP_SERVICES))
+    except (RuntimeError, OSError):
+        # A failed thread start or I/O, as a run's own start handles it
+        # (run_control._start): the picker keeps what it had, since nothing
+        # new is on its way.
+        logger.exception("could not start the receptor prep of %s", job_id)
+        return False, "Could not start preparing the receptor — see the log.", "error"
     clear_box_picker_state(state)
-
-    bridge.start_workflow(validated, job_id, str(output_base), services=list(PREP_SERVICES))
     state.box_picker_bridge = bridge
     return True, None, ""
 

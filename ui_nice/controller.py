@@ -29,7 +29,7 @@ from typing import Any, Callable, Optional, Protocol
 from nicegui import background_tasks, run
 
 from ui import orchestrator_bridge
-from ui.core import box_picker, run_control, save_results
+from ui.core import box_picker, chat, run_control, save_results
 from ui.core.state import DELETING, SAVING, GuiSession, Outcome, reply
 from ui.job_history import plain_text
 
@@ -166,16 +166,24 @@ class PageController:
     def apply_geometry(self, state: GuiSession, receptor_path: Path, target: str) -> None:
         """``ui.core`` 's *apply_geometry*: read the receptor off the event
         loop, then apply the geometry and redraw."""
-        background_tasks.create(self._apply_geometry(Path(receptor_path), target), name="protein geometry")
+        background_tasks.create(
+            self._apply_geometry(Path(receptor_path), target, chat.parse_context(state)),
+            name="protein geometry",
+        )
 
-    async def _apply_geometry(self, receptor_path: Path, target: str) -> None:
+    async def _apply_geometry(self, receptor_path: Path, target: str, context: tuple) -> None:
         async with self._geometry_lock:
             try:
                 center, box_size = await run.io_bound(box_picker.read_protein_geometry, receptor_path)
             except (OSError, ValueError) as exc:
                 box_picker.geometry_failed(self.state, exc)
             else:
-                box_picker.set_protein_geometry(self.state, target, center, box_size)
+                if chat.context_changed(context, self.state):
+                    # A Load, an undo or a New Session while the receptor was
+                    # being read: this box belongs to the session it started on.
+                    reply(self.state, chat.STALE_PARSE_REPLY)
+                else:
+                    box_picker.set_protein_geometry(self.state, target, center, box_size)
         self.sync()
 
     def run_docking(self) -> None:

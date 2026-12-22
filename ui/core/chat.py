@@ -280,6 +280,13 @@ def _context_changed(before: tuple, now: tuple) -> bool:
     return workflow is not workflow_now or session is not session_now or job_id != job_id_now
 
 
+def context_changed(before: tuple, state) -> bool:
+    """Whether what a slow command started on (:func:`parse_context`) is still
+    in play, for a caller that reads off the event loop and applies the result
+    afterwards (the GUI's geometry read)."""
+    return _context_changed(before, parse_context(state))
+
+
 def _triple(value) -> bool:
     """Whether a box value is the three the reply reads: the parser's shape
     check allows a shorter list, and names it in ``missing_required``."""

@@ -15,6 +15,7 @@ pytest.importorskip("nicegui")
 from nicegui.testing import User  # noqa: E402
 
 from common.pdb_geometry import compute_protein_center_and_box  # noqa: E402
+from ui.core import chat  # noqa: E402
 from ui.core.form import BOX_FORM_KEYS  # noqa: E402
 from ui_nice.mol_viewer import MolViewer  # noqa: E402
 from tests.nicegui_harness import (  # noqa: E402
@@ -439,3 +440,25 @@ async def test_a_geometry_command_reads_the_receptor_off_the_event_loop(user: Us
 
     assert where == [False]
     assert page.chat_texts()[-1].startswith("Protein center set to")
+
+
+async def test_a_geometry_command_is_dropped_when_the_session_changed(user: User, page, monkeypatch):
+    """The receptor is read off the event loop: a Load or New Session in that
+    window must not put the old receptor's box into the new session's form."""
+    from common import pdb_geometry
+
+    real = pdb_geometry.compute_protein_center_and_box
+
+    def compute(text):
+        # What a Load or New Session does while the read is in flight.
+        page.state.job_id = "job_20261222_000000_other"
+        return real(text)
+
+    monkeypatch.setattr(pdb_geometry, "compute_protein_center_and_box", compute)
+    load_picker_receptor(page, ("1.0", "2.0", "3.0"), ("20.0", "20.0", "20.0"))
+    await user.open("/")
+
+    await send_chat(user, page, "set box center as protein center")
+
+    assert page.chat_texts()[-1] == chat.STALE_PARSE_REPLY
+    assert page.state.form["param_center_x"] == "1.0"

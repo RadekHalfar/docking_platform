@@ -144,6 +144,24 @@ def test_prep_starts_the_prep_services_and_clears_the_old_picker_state(state, tm
     assert state.params == {}  # prep reads the form, it does not sync it
 
 
+def test_prep_reports_a_failed_start_and_keeps_the_old_receptor(state, tmp_path):
+    """A failed thread start or I/O, as a run's own start handles it: nothing
+    new is on its way, so the picker keeps what it had."""
+    class FailingBridge(FakeBridge):
+        def start_workflow(self, *args, **kwargs):
+            raise RuntimeError("can't start new thread")
+
+    state.form.update(input_mode="rcsb", param_protein_id="6lu7")
+    state.box_picker_receptor_pdb = "/old/receptor.pdb"
+
+    started, message, severity = box_picker.start_box_picker_prep(state, tmp_path, FailingBridge)
+
+    assert (started, severity) == (False, "error")
+    assert "Could not start preparing the receptor" in message
+    assert state.box_picker_receptor_pdb == "/old/receptor.pdb"
+    assert state.box_picker_bridge is None
+
+
 def test_prep_leaves_the_clients_parser_and_the_shared_services_list(state, tmp_path):
     # The client's parser keeps the docking Workflow a chat follow-up merges
     # onto; the module-level PREP_SERVICES is shared by every client.

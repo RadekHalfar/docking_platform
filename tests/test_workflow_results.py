@@ -147,6 +147,23 @@ def test_an_earlier_file_without_results_merges_as_none(tmp_path):
     assert written["services_executed"] == ["get_input_files", "dock"]
 
 
+
+@pytest.mark.parametrize("earlier", [
+    {"job_id": "job", "results": None, "services_executed": None},
+    {"job_id": "job", "results": ["dock"], "services_executed": "dock"},
+], ids=["nulls", "wrong-types"])
+def test_an_earlier_file_of_the_wrong_shape_merges_as_none(tmp_path, earlier):
+    """R9-17: the readers tolerate these shapes; the writer raised TypeError after every Step ran,
+    leaving the run record at running."""
+    from services.llm_orchestrator.workflow_results import merge_results
+
+    _write(tmp_path / "job", json.dumps(earlier))
+
+    written = merge_results(tmp_path / "job", _run(["dock"], {"dock": {"n": 2}}), ["dock"], STEPS)
+
+    assert written["results"] == {"dock": {"n": 2}}
+    assert written["services_executed"] == ["dock"]
+
 def test_a_step_asked_for_but_not_finished_loses_its_earlier_result_and_needs_none(tmp_path):
     from services.llm_orchestrator.workflow_results import merge_results
 

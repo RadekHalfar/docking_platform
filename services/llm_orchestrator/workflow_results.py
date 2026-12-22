@@ -91,13 +91,16 @@ def merge_results(job_dir: Union[Path, str], results: Dict[str, Any], services: 
         on_disk = read_results(job_dir, strict=False)
         existing = dict(on_disk.raw) if on_disk else None
         if existing:
-            merged = dict(existing.get("results", {}))
+            # Read as the readers do: a field of the wrong type holds nothing.
+            earlier_results = existing.get("results")
+            merged = dict(earlier_results) if isinstance(earlier_results, Mapping) else {}
             merged.update(results["results"])
             this_run = set(results["services_executed"])
             for step in set(services) - this_run:
                 if step not in results["results"]:
                     merged.pop(step, None)
-            previously = set(existing.get("services_executed", [])) - set(services)
+            earlier_executed = existing.get("services_executed")
+            previously = (set(earlier_executed) if isinstance(earlier_executed, list) else set()) - set(services)
             results["results"] = merged
             results["services_executed"] = [s for s in step_names if s in this_run or s in previously]
             if not results.get("job_name") and existing.get("job_name"):

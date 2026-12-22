@@ -352,15 +352,19 @@ docking_platform/
 │
 ├── services/                    # MCP service implementations
 │   ├── rcsb_downloader/        # Protein/ligand download service (port 8001)
+│   │   ├── structure_source.py # RCSB's port (StructureSource), its adapter and the component-ID check
+│   │   └── structure_source_fake.py # In-memory StructureSource, for tests
 │   ├── ligand_preparer/        # Ligand prep + docked-pose->PDB/SDF/MOL2 conversion (port 8002)
 │   ├── protein_preparer/       # Protein preparation service (port 8003)
 │   ├── moldina_runner/         # Molecular docking service (port 8004)
+│   │   └── pose_table.py       # Reads Moldina's Mode table (parse_mode_table)
 │   └── llm_orchestrator/       # LLM-based workflow orchestration
 │       ├── llm_base.py         # The LLM port: client and model-server interfaces, typed errors
 │       ├── llm_adapters.py     # Provider implementations (Ollama/OpenAI/Anthropic/MetaCentrum/OpenAI-compatible)
 │       ├── llm_factory.py      # Provider registry and factory
 │       ├── llm_fake.py         # In-memory fakes of the LLM port, for tests
-│       ├── workflow_llm_parser.py    # LLM-facing extraction (parse/classify/extract updates)
+│       ├── intent.py           # What a chat message means, for both front ends: rules, then the LLM classifier
+│       ├── workflow_llm_parser.py    # LLM-facing extraction (parse, the LLM intent classifier, extract updates)
 │       ├── workflow_parser.py        # Stateful validation/enrichment (WorkflowParser)
 │       ├── workflow_definition.py    # Required-parameters-by-step, defaults
 │       ├── workflow_state_manager.py # Revisioned checkpoints, undo/restore, the run record

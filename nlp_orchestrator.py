@@ -51,6 +51,7 @@ from services.llm_orchestrator.interactive_session import (
     start_job,
 )
 from services.llm_orchestrator.job_comparator import preparation_warning, scope_warning
+from services.rcsb_downloader.structure_source import is_probable_component_id
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, VERBOSITY_NORMAL, VERBOSITY_MCP_DEMO
 from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
 from common.config import ConfigError, load_ligand_folder_roots, load_tool_service_settings
@@ -339,9 +340,8 @@ def _handle_search_ligand(
 
 
 def _is_probable_chem_comp_id(value: str) -> bool:
-    """Return True when *value* resembles an RCSB chem_comp identifier."""
-    token = (value or "").strip()
-    return bool(re.fullmatch(r"[A-Za-z0-9]{1,4}", token))
+    """True when *value* looks like an RCSB component ID, at most four characters here."""
+    return is_probable_component_id(value, max_length=4)
 
 
 def _search_and_select_ligand_id(

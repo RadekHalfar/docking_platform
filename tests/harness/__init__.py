@@ -171,7 +171,8 @@ def stubbed_tool_server(service: str, root: Path) -> Any:
     return server
 
 
-#: The RCSB replies recorded for Stage 22 (`docs/stages/22/acceptance.md`, "Recorded fixtures").
+#: Real RCSB replies, recorded once and kept byte for byte ("Recorded fixtures" in the
+#: acceptance page beside this folder says how to record them again).
 _RCSB_RECORDING = Path(__file__).resolve().parents[2] / "docs" / "stages" / "22" / "rcsb-fixtures"
 
 

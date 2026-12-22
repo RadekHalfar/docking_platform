@@ -1,5 +1,5 @@
-"""`services.rcsb_downloader.structure_source` and its fake: the parts the Stage 22 contract
-suite leaves open (messages, a 4xx that is not a 404, the fake's lookups)."""
+"""`services.rcsb_downloader.structure_source` and its fake: the parts the port's contract suite
+(`tests/contract/22/`) leaves open (messages, a 4xx that is not a 404, the fake's lookups)."""
 
 from __future__ import annotations
 

@@ -31,7 +31,7 @@ def downloaded_per_copy(paths: Sequence[str], ligand_ids: Sequence[str]) -> List
     The downloader names a ligand's file after its id (``<id>.sdf``), so a file whose stem
     matches no requested id is kept once.
 
-    Revisit (R5-1, docs/reviews/R5-2026-12-15.md): a ligand RCSB resolves from a name gets a
+    Revisit (R5-8, docs/reviews/R5-2026-12-15.md): a ligand RCSB resolves from a name gets a
     file named after the component, whose stem matches no requested id, so copies of that name
     collapse to one dock. Unreachable today -- the Workflow always sends
     ``enable_name_resolution: False`` -- so the fix (map query to component through the

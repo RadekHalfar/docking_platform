@@ -308,7 +308,7 @@ def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
                    {version, method, charges, ph_method, ph} under "ligand"
                    ("ph" only where a pH was applied; a field the job's
                    entries disagree on joins their values). A run
-                   from before either fix reads as version None on that side,
+                   without a recorded version reads as version None on that side,
                    so a cross-version comparison is visible whichever side
                    changed,
           "affinity_scope": per job, aligned with "jobs": "ligand",
@@ -348,9 +348,9 @@ def compare_jobs(job_dirs: List[str]) -> Dict[str, Any]:
         return name if isinstance(name, str) and name else Path(d).name
 
     job_names = [_name(d, data) for d, data in zip(job_dirs, per_job_data)]
-    # Two sessions named alike would share a column label: the GUI's table
-    # then read a pair of values as one cell and failed, and the best job
-    # per ligand couldn't say which of them it was.
+    # Two sessions named alike get distinct column labels: the GUI's table
+    # needs one cell per value, and the best job per ligand must say which
+    # of them it was.
     shared = {name for name in job_names if job_names.count(name) > 1}
     job_names = [
         f"{name} ({Path(d).name})" if name in shared else name for name, d in zip(job_names, job_dirs)

@@ -106,9 +106,9 @@ PARAM_INVALIDATION_MAP: Dict[str, FrozenSet[str]] = {
 # and CORE_PARAMS fails while one is in neither.
 PARAM_INVALIDATION_EXEMPT: FrozenSet[str] = frozenset()
 
-# File-based inputs invalidate exactly what their ID counterparts do --
-# without these, swapping ligand files only redocked the *old* prepared
-# ligands. Derived, so the alias table stays the one definition.
+# File-based inputs invalidate exactly what their ID counterparts do: a
+# swapped ligand file is fetched and prepared again before the dock.
+# Derived, so the alias table stays the one definition.
 for _id_param, _alternatives in REQUIRED_PARAMETER_ALTERNATIVES.items():
     for _alternative in _alternatives:
         PARAM_INVALIDATION_MAP[_alternative] = PARAM_INVALIDATION_MAP[_id_param]

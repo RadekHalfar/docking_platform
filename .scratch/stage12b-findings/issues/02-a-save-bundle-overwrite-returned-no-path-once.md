@@ -1,6 +1,6 @@
 # A save-bundle overwrite returned no bundle path once
 
-Status: open
+Status: closed (R9, `40d7f17`: both bundle renames retry while Windows reports the folder busy)
 Severity: medium (it reddened every full host run on Windows on 2026-12-14: three of three)
 
 ## Evidence

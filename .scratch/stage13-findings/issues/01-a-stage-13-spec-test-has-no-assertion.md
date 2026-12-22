@@ -1,6 +1,6 @@
 # A Stage 13 spec test has no assertion, so Stage 1's guard fails the host suite
 
-Status: open
+Status: closed (fixed by `36a11f2`, which added the assertions; found stale by R9)
 Severity: medium (the host suite is red until it is fixed)
 
 ## Evidence

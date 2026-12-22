@@ -1,6 +1,6 @@
 # A truncated LLM reply can be read as its inner object
 
-Status: open
+Status: closed (R9-21, `4f45a9b`: an object inside one that never closes is not taken for the reply)
 Severity: low
 
 ## Evidence

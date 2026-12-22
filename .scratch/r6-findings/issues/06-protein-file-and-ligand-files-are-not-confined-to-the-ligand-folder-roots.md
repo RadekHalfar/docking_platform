@@ -17,3 +17,6 @@ Found in: review R6, 2026-12-17 (security pass, N3).
 Apply the same roots to `protein_file` and `ligand_files`, and document it under "Untrusted
 input". Check the frozen checks that dock files from `tests/fixtures` (Stage 6b and others) first:
 the CLI's working-directory root covers them on the host, but not every harness runs from there.
+
+## Comments
+- 2026-12-22, R9 (R9-1, `f5e2d05`): Step 1 now refuses, before any copy, a local input whose extension is not a protein or ligand structure extension, on every route (the Redock path skipped the parser's check, so a settings file or `/proc/1/environ` reached the Job folder the GUI serves). Confining the files to allowed roots stays open here, for the owner.

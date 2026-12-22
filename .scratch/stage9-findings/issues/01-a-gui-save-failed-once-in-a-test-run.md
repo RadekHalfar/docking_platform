@@ -1,6 +1,6 @@
 # A GUI save failed once in a characterisation run, and not again
 
-Status: open (needs a reproduction)
+Status: closed (R9, `40d7f17`: the same root as stage12b-findings/02, a bundle rename Windows refused while busy; it now retries. Reopen if it recurs.)
 Found in: Stage 9 design, 2026-12-07, by the acceptance-author on the Windows host.
 Severity: unknown. If real, a user's save fails with an error and works when repeated; no data is lost.
 

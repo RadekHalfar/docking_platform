@@ -360,7 +360,10 @@ class TestWorkflowParser:
         assert parser.validate_protein_id("123") is False  # Too short
         assert parser.validate_protein_id("12345") is False  # Too long
         assert parser.validate_protein_id("AB-C") is False  # Invalid chars
-    
+        # R9-6: the parser's rule is the downloader's (`validate_pdb_id`): ASCII only.
+        assert parser.validate_protein_id("６ｌｕ７") is False  # full-width digits and letters
+        assert parser.validate_protein_id("ΑΒΓΔ") is False  # Greek letters
+
     def test_validate_coordinates(self):
         """Test coordinate validation."""
         parser = WorkflowParser()

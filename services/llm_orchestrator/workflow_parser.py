@@ -10,7 +10,7 @@ from typing import Dict, Any, List, Optional
 from common.docking_algorithm import normalize_docking_algorithm
 from common.docking_box import box_size_issue, center_issue
 from common.file_utils import LIGAND_EXTENSIONS
-from common.utils import whole_number
+from common.utils import validate_pdb_id, whole_number
 from services.llm_orchestrator.run_sources import replace_sources, resolve_sources
 from services.llm_orchestrator.workflow_definition import (
     REQUIRED_PARAMETERS_BY_STEP,
@@ -279,8 +279,9 @@ class WorkflowParser:
             )
     
     def validate_protein_id(self, protein_id: str) -> bool:
-        """Validate PDB ID format (4 characters)."""
-        return len(protein_id) == 4 and protein_id.isalnum()
+        """Whether *protein_id* is a PDB id, by the downloader's own rule
+        (:func:`common.utils.validate_pdb_id`: four ASCII letters or digits)."""
+        return validate_pdb_id(protein_id)
     
     def validate_coordinates(self, coords: Any) -> bool:
         """Whether *coords* is a valid Docking box center: three finite numbers."""

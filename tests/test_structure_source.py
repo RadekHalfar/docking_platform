@@ -303,3 +303,10 @@ def test_a_search_reply_with_an_unreadable_hit_is_a_bad_response(document):
 def test_the_file_urls_are_rcsbs():
     assert structure_url("6LU7", "pdb") == "https://files.rcsb.org/download/6LU7.pdb"
     assert component_url("HEM", "sdf") == "https://files.rcsb.org/ligands/view/HEM_ideal.sdf"
+
+
+def test_the_fakes_search_hits_are_normalised_as_the_adapters_are():
+    """Stripped and upper-cased, and a hit without an id dropped, as `RcsbStructureSource` reads RCSB."""
+    fake = FakeStructureSource(searches={"heme": [(" hem ", 1.0), ("", 0.9), ("hec", 0.5)]})
+
+    assert fake.search_components("heme") == [SearchHit("HEM", 1.0), SearchHit("HEC", 0.5)]

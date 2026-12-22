@@ -15,7 +15,7 @@ def test_files_inside_a_root_pass(tmp_path):
     inside = root / "uploads" / "rec.pdb"
     inside.write_text("x")
 
-    refuse_files_outside_roots([str(inside)], [root])
+    assert refuse_files_outside_roots([str(inside)], [root]) is None
 
 
 @pytest.mark.parametrize("spelling", ["plain", "dotdot"])

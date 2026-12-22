@@ -141,7 +141,7 @@ def test_local_protein_file_skips_rcsb_protein_id(tmp_path):
     protein_src.write_text("HEADER\n")
 
     tools = mock_tools()
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools, ligand_folder_roots=[tmp_path])
     calls = []
 
     def fake_call(service, tool_name, arguments, timeout=300):
@@ -175,7 +175,7 @@ def test_local_ligand_files_skip_rcsb_ligand_ids(tmp_path):
     ligand_src.write_text("$$$$\n")
 
     tools = mock_tools()
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools, ligand_folder_roots=[tmp_path])
     calls = []
 
     def fake_call(service, tool_name, arguments, timeout=300):
@@ -212,7 +212,7 @@ def test_mixed_local_and_remote_ligands_are_combined(tmp_path):
 
     output_base = tmp_path / "out"
     tools = mock_tools()
-    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools)
+    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools, ligand_folder_roots=[tmp_path])
     calls = []
 
     def fake_call(service, tool_name, arguments, timeout=300):
@@ -254,7 +254,7 @@ def test_local_protein_and_ligand_skip_mcp_download_entirely(tmp_path):
     ligand_src.write_text("$$$$\n")
 
     tools = mock_tools()
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools, ligand_folder_roots=[tmp_path])
     tools.call = Mock(side_effect=AssertionError("MCP should not be called"))
 
     workflow = {
@@ -278,7 +278,7 @@ def test_local_protein_copied_to_job_dir(tmp_path):
 
     output_base = tmp_path / "out"
     tools = mock_tools()
-    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools)
+    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools, ligand_folder_roots=[tmp_path])
     tools.call = Mock(return_value={"protein_path": None, "ligand_paths": []})
 
     workflow = {
@@ -298,7 +298,7 @@ def test_local_protein_copied_to_job_dir(tmp_path):
 
 def test_missing_local_protein_file_raises_runtime_error(tmp_path):
     tools = mock_tools()
-    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools)
+    orchestrator = WorkflowOrchestrator(output_base=str(tmp_path / "out"), tools=tools, ligand_folder_roots=[tmp_path])
     tools.call = Mock(return_value={"protein_path": None, "ligand_paths": []})
 
     workflow = {
@@ -329,7 +329,7 @@ def test_ligand_basename_collision_keeps_both_files(tmp_path):
 
     output_base = tmp_path / "out"
     tools = mock_tools()
-    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools)
+    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools, ligand_folder_roots=[tmp_path])
     tools.call = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
 
     workflow = {
@@ -359,7 +359,7 @@ def test_same_ligand_path_listed_twice_is_not_a_collision(tmp_path):
 
     output_base = tmp_path / "out"
     tools = mock_tools()
-    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools)
+    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools, ligand_folder_roots=[tmp_path])
     tools.call = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
 
     workflow = {
@@ -387,7 +387,7 @@ def test_distinct_ligand_basenames_are_unaffected(tmp_path):
 
     output_base = tmp_path / "out"
     tools = mock_tools()
-    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools)
+    orchestrator = WorkflowOrchestrator(output_base=str(output_base), tools=tools, ligand_folder_roots=[tmp_path])
     tools.call = Mock(return_value={"protein_path": "/app/downloads/6lu7.pdb", "ligand_paths": []})
 
     workflow = {

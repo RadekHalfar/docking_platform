@@ -96,3 +96,27 @@ def test_a_damaged_run_record_is_refused_with_no_status(tmp_path):
     session = _session(tmp_path)
     session.state_manager.run_record_file.write_text("{", encoding="utf-8")
     assert save_block(session) == SaveBlock("last_run_not_completed", status=None)
+
+
+def test_an_unreadable_latest_parameters_copy_is_refused_not_saved_unlabelled(tmp_path):
+    """R9-3: a run completed, then a change was not run, then the latest Parameters copy was
+    damaged. A fresh Session (a Load) must not be told it can save: the bundle would carry no
+    Parameters while its Poses came from an earlier Revision."""
+    from services.llm_orchestrator.interactive_session import save_session_results
+
+    sm = WorkflowStateManager(tmp_path / "job_x")
+    sm.save_parameters_checkpoint(dict(PARAMS), source="initial_parse")
+    run = sm.begin_run(["dock"])
+    sm.save_execution_state_checkpoint({"dock_output": "/out"}, step="dock")
+    sm.end_run(run, "completed", ["dock"], {"receptor": None, "ligand": None})
+    (sm.job_dir / "workflow_results.json").write_text(json.dumps({"status": "completed"}), encoding="utf-8")
+    sm.save_parameters_checkpoint({**PARAMS, "center": [9.0, 9.0, 9.0]}, source="interactive_update")
+    sm.parameters_file.write_text("{", encoding="utf-8")
+    session = InteractiveSession()
+    session.activate("job_x", sm)
+    session.refresh_pending()
+
+    assert save_block(session) is not None
+    saved = save_session_results(sm, "trial", "all")
+    assert saved["success"] is False and saved["bundle_path"] is None
+    assert not (sm.job_dir / "saved_results").exists() or not any((sm.job_dir / "saved_results").iterdir())

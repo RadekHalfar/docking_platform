@@ -479,13 +479,19 @@ class WorkflowStateManager:
 
         :meth:`recorded_pending_parameters`, or when the record cannot say:
         ``CORE_PARAMS`` (every Step) if no Step ran after the latest
-        Parameters were checkpointed or restored, else nothing.
+        Parameters were checkpointed or restored, else nothing. A latest
+        Parameters copy that exists but cannot be read names no Revision, so
+        what ran cannot be told: every Step is pending (the save gate fails
+        closed) until a change or an undo writes the copy again.
         """
         recorded = self.recorded_pending_parameters()
         if recorded is not None:
             return recorded
         revision = self.get_parameters_revision()
-        if revision is None or self._step_after(revision):
+        if revision is None:
+            unreadable = self.parameters_file.exists() and load_json_dict_or_none(self.parameters_file) is None
+            return set(CORE_PARAMS) if unreadable else set()
+        if self._step_after(revision):
             return set()
         return set(CORE_PARAMS)
 

@@ -417,12 +417,21 @@ def save_session_results(
             "artifacts": [],
             "error": "the session's parameters or results changed while the save was waiting; try again.",
         }
+    parameters = state_manager.load_latest_parameters()
+    if parameters is None:
+        # A bundle without its Parameters would label its Poses with nothing.
+        return {
+            "success": False,
+            "bundle_path": None,
+            "artifacts": [],
+            "error": "the job's current parameters cannot be read; undo to a revision or change a parameter, then run again.",
+        }
     return save_results_bundle(
         state_manager.job_dir,
         name,
         scope,
         state_manager.get_current_revision(),
-        state_manager.load_latest_parameters() or {},
+        parameters,
         overwrite=overwrite,
     )
 

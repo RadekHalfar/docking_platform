@@ -45,6 +45,10 @@ PICKER_MIN_BOX_SIZE = 1.0
 # (the component's own fallback), and what a click or a size step fills in
 # then -- so the box that was shown is the box that gets docked.
 PICKER_DEFAULT_BOX_SIZE = 20.0
+# The CLI proposes a different default box ([25, 30, 35] in its own constant),
+# so the two front ends suggest different boxes for the same protein. Make one
+# of them the rule once the owner has decided which front end's rule is the
+# rule for a command with nothing changed.
 
 PREP_SERVICES = ["get_input_files", "prepare_protein"]
 

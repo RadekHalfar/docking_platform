@@ -39,6 +39,11 @@ PLACEHOLDER = (
 
 
 def _read_text(path: Path) -> str:
+    # The path was confined before the read, but this open follows symlinks, so
+    # on a host where a second local user can write the shared output folder a
+    # link planted in between would send that file's text to the browser. Read
+    # it through ``results_view.open_job_file``, which opens once with
+    # O_NOFOLLOW, when the picker's read path is next touched.
     return path.read_bytes().decode("utf-8", errors="replace")
 
 

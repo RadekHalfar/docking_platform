@@ -18,3 +18,11 @@ Found in: review R6, 2026-12-17 (security pass, N5).
 ## Recommendation
 `max_file_size` on `ui.upload`; a ligands-per-call cap as `MAX_CO_DOCK_LIGANDS` does, and a
 molecules-per-SDF cap; catch `RecursionError` with the JSON parse error.
+
+## Comments
+
+Review R10 (2026-12-22): still open on the GUI side and now an owner decision (R10-20,
+`docs/reviews/R10-2026-12-22.md`). Uploads have no `max_file_size` or `max_files` and are read
+whole into memory (`ui_nice/setup_tab.py:162-177,479`), and the `ui` service has no
+`deploy.resources` (`docker-compose.yml:287-350`), which makes `docs/security.md:83` false for it.
+Recommended with the other caps in R12, in one pass over every service.

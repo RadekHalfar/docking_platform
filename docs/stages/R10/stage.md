@@ -47,3 +47,17 @@ None: a review stage has no acceptance folder.
 ## Acceptance findings
 
 ## Delivered
+- `docs/reviews/R10-2026-12-22.md`: the findings report — 50 findings (1 high, 12 medium, 37 low),
+  every one triaged, with the owner decisions in their own table and a clean pass reported as clean.
+- Every earlier finding that named these files re-verified by both main reviewers: nothing
+  regressed; five hold only partly; R3-5 is superseded by the run record.
+- Q3 demonstrated: the shared command table run against both front ends, plus one real Session
+  driven through the GUI in a headless browser and through the CLI in a throwaway stack. Identical
+  manifest, run record, checkpoints and byte-identical prepared files; the differences that remain
+  are R10-12 (the parity rule), R10-14 (unseeded docking), R10-15 and R10-16.
+- `nlp_orchestrator.py`'s responsibilities listed by hand (CF-9): its imports are clean apart from
+  R8-8, and three Session rules still live in it (R10-21).
+- Mutation testing over both halves of the module, with the survivors triaged and listed.
+- Eleven findings fixed test-first, one commit each: R10-1 to R10-11.
+- M3 is **not** declared done: its remaining gaps are Stage 23 (R10-21, R10-22, and R10-12 once the
+  owner has decided the parity rule).

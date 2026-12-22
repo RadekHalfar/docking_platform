@@ -121,8 +121,9 @@ class RCSBDownloader:
             cache_dir: Directory to cache downloaded files
             source: Where structures, components and searches come from; by default RCSB
                 (`RcsbStructureSource`)
-            http: Kept for one release: a `requests`-shaped client for the default RCSB source
-                (`RcsbStructureSource(http)`); ignored when *source* is given
+            http: A `requests`-shaped client for the default RCSB source
+                (`RcsbStructureSource(http)`), the seam tests answer RCSB's wire through;
+                ignored when *source* is given
         """
         self.cache_dir = cache_dir
         self.source: StructureSource = source if source is not None else RcsbStructureSource(http)

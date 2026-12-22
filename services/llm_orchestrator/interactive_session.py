@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import AbstractSet, Any, Dict, List, Optional, Set, cast
 
 from common.docking_stop import read_current_run, run_id_of
-from common.file_io import JsonFileError, _retry_while_busy, atomic_write_json, load_json_dict
+from common.file_io import JsonFileError, atomic_write_json, load_json_dict, retry_while_busy
 from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
 from common.utils import ensure_shared_directory, generate_job_id, sanitize_filename
@@ -201,8 +201,8 @@ def save_results_bundle(
         # Windows refuses a folder rename while another process (an indexer,
         # a virus scanner) holds a handle in it: wait that out.
         if bundle_dir.exists():
-            _retry_while_busy(lambda: bundle_dir.rename(replaced_dir))
-        _retry_while_busy(lambda: staging_dir.rename(bundle_dir))
+            retry_while_busy(lambda: bundle_dir.rename(replaced_dir))
+        retry_while_busy(lambda: staging_dir.rename(bundle_dir))
     except OSError as exc:
         # Filesystem boundary (disk full, permissions): report a failed save
         # instead of crashing the caller, leave no half-written bundle

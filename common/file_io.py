@@ -23,7 +23,7 @@ _WINDOWS_RETRY_POLL_SECONDS = 0.01
 _WINDOWS = os.name == "nt"
 
 
-def _retry_while_busy(action: Callable[[], object], retry_seconds: float = _WINDOWS_RETRY_SECONDS) -> None:
+def retry_while_busy(action: Callable[[], object], retry_seconds: float = _WINDOWS_RETRY_SECONDS) -> None:
     """Run *action*, retrying it while it raises PermissionError, for up to
     *retry_seconds*; the last PermissionError is raised."""
     deadline = time.monotonic() + retry_seconds
@@ -71,7 +71,7 @@ def atomic_write_bytes(
             os.fsync(fd)
         finally:
             os.close(fd)
-        _retry_while_busy(lambda: os.replace(tmp_path, output_path), retry_seconds)
+        retry_while_busy(lambda: os.replace(tmp_path, output_path), retry_seconds)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
@@ -308,7 +308,7 @@ class FileLock:
             self.lock_path.unlink(missing_ok=True)
 
         try:
-            _retry_while_busy(unlink)
+            retry_while_busy(unlink)
         except PermissionError as exc:
             # Raising here would replace any exception leaving the locked
             # section; the leftover holds our token and is broken as stale.

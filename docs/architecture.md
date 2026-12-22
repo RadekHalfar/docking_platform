@@ -86,7 +86,7 @@ Every `/mcp` request carries the shared secret (`MCP_SHARED_SECRET`) as a Bearer
 |---|---|---|---|
 | LLM providers (Ollama, OpenAI, Anthropic, OpenAI-compatible, MetaCentrum) | `services/llm_orchestrator/llm_adapters.py` | True external | `BaseLLMClient` (`llm_base.py`), 5 adapters, one `LLM_PROVIDERS` entry each, built by `llm_factory.create_llm_client`; `docs/adr/0002-llm-port.md` |
 | Ollama's model store | `ui/ollama_models.py` | True external | `ModelServer` (`llm_base.py`), 1 adapter, built by `llm_factory.create_model_server` |
-| RCSB PDB API | `services/rcsb_downloader/__init__.py` | True external | `StructureSource` (`services/rcsb_downloader/structure_source.py`), 1 adapter `RcsbStructureSource`, injected into `RCSBDownloader(source=...)`; the one module of the package that imports `requests` |
+| RCSB PDB API | `services/rcsb_downloader/structure_source.py` | True external | `StructureSource`, 1 adapter `RcsbStructureSource` (the one module of the package that imports `requests`); `RCSBDownloader` builds it by default, tests pass `source=` |
 | Tool services (MCP over HTTP) | orchestrator, CLI, GUI | Remote but owned | `ToolServices` (`common/tool_port.py`), 1 adapter `HttpToolServices` (`common/mcp_client.py`), injected into `WorkflowOrchestrator` |
 | Moldina binary, Open Babel, pdb2pqr | `moldina_runner`, `ligand_preparer`, `protein_preparer` | Local executable (in-image) | none; called through `subprocess` |
 | RDKit, Meeko, gemmi, dimorphite-dl, PROPKA (through pdb2pqr) | preparers | In-process | none (correct per A4) |

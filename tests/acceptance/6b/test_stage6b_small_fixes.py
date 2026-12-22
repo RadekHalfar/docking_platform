@@ -108,10 +108,17 @@ def test_every_mapped_parameter_invalidates_a_downstream_closed_set():
     fetches the protein and the ligands separately, so a key that maps it (`protein_id`,
     `ligand_ids` and its file alternatives) needs only the preparer of what it re-fetched, not
     the sibling preparer. At least one preparer must still follow it, and every Step below the
-    preparers stays fully closed."""
-    from services.llm_orchestrator.workflow_definition import PARAM_INVALIDATION_MAP, STEP_UPSTREAM
+    preparers stays fully closed.
 
-    downstream = {step: {s for s, ups in STEP_UPSTREAM.items() if step in ups} for step in STEP_UPSTREAM}
+    The Step dependencies are read from the step table `execute_workflow` runs
+    (`step_table.DEFAULT_STEPS`, each Step's `upstream`), where `visualize` reads both `dock` and
+    `prepare_protein` (amended 2026-12-22, R9-10: the check read a second table the runtime does
+    not use)."""
+    from services.llm_orchestrator.step_table import DEFAULT_STEPS
+    from services.llm_orchestrator.workflow_definition import PARAM_INVALIDATION_MAP
+
+    upstream = {step.name: set(step.upstream) for step in DEFAULT_STEPS}
+    downstream = {step: {s for s, ups in upstream.items() if step in ups} for step in upstream}
     for key, steps in PARAM_INVALIDATION_MAP.items():
         for step in steps:
             if step == "get_input_files":

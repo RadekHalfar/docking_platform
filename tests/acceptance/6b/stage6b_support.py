@@ -191,9 +191,10 @@ class SpyStateManager:
 
 def run_workflow(tmp_path: Path, parameters: Dict[str, Any], services: Optional[List[str]] = None,
                  overrides: Optional[Dict[str, Callable]] = None, protein_path_missing: bool = False,
-                 job_id: str = "job_6b"):
+                 job_id: str = "job_6b", orchestrator_kwargs: Optional[Dict[str, Any]] = None):
     """Run `execute_workflow` against the fake services (orchestrator from `harness.orchestrator`,
-    output base ``<tmp_path>/out``).
+    output base ``<tmp_path>/out``; *orchestrator_kwargs*, e.g. ``ligand_folder_roots``, pass
+    through to it).
 
     Returns ``(results, fake, messages, state_manager)``."""
     from services.llm_orchestrator.orchestrator import VERBOSITY_LOW
@@ -203,7 +204,7 @@ def run_workflow(tmp_path: Path, parameters: Dict[str, Any], services: Optional[
     output_base = tmp_path / "out"
     output_base.mkdir(parents=True, exist_ok=True)
     orchestrator = harness.orchestrator(output_base, fake.tools, verbosity=VERBOSITY_LOW,
-                                        on_message=messages.append)
+                                        on_message=messages.append, **dict(orchestrator_kwargs or {}))
     state_manager = SpyStateManager()
     workflow = {"services": list(services or ALL_STEPS), "parameters": dict(parameters)}
     results = orchestrator.execute_workflow(workflow, job_id=job_id, state_manager=state_manager)
@@ -225,3 +226,10 @@ def step_messages(fake: FakeServices, messages: List[str], step: str) -> List[st
 
 def job_dir(tmp_path: Path, job_id: str = "job_6b") -> Path:
     return tmp_path / "out" / job_id
+
+
+def uploads(tmp_path: Path) -> Path:
+    """Where the checks put local input files: the upload folder under the output base
+    (``<output base>/uploads``, where the GUI saves uploads), inside the allowed roots of every
+    orchestrator `run_workflow` builds."""
+    return tmp_path / "out" / "uploads"

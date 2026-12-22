@@ -4,6 +4,7 @@ Status: DONE (2026-12-05)
 Acceptance amended 2026-12-16: the three `_copy_local_inputs` characterisation checks are dropped (Stage 15 retires it) and the `waitress.serve` stand-ins accept further keyword arguments, for Stage 17's body limit (`/amend-acceptance 1 6 6b 12b 13`)
 Acceptance re-frozen 2026-12-16 (`/approve-stage 1 6 6b 12b 13`)
 Acceptance amended 2026-12-17: the ligand-folder check with one basename in two subfolders keeps its folder under the output base, where Stage 17's ligand-folder roots allow it (`/amend-acceptance 6b`)
+Acceptance amended 2026-12-22: a local `protein_file` or `ligand_files` input is accepted only inside the orchestrator's `ligand_folder_roots` (the output base with its uploads, `DOCKING_LIGAND_FOLDER_ROOTS`, the CLI's working directory), refused at Step 1 before anything is fetched or copied (A52–A55, review R9-1); A1–A10 and two characterisation pins keep their meaning with fixtures moved inside the output base; A22 reads the Step dependencies from `step_table.DEFAULT_STEPS` instead of `STEP_UPSTREAM` (review R9-10). Nothing removed or loosened (owner, `/amend-acceptance 6b yes`). Status stays DONE.
 Acceptance re-frozen 2026-12-17 (`/approve-stage 6b`)
 
 Kind: **defect** · Module: M2 · Closes: R0-22, R0-53, R0-55, R0-60, R0-63, R0-65, R0-67

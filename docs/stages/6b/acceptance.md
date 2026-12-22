@@ -22,8 +22,27 @@ characterisation waitress pin's stand-in `waitress.serve` accepts further keywor
 in `test_a_valid_environment_sizes_the_server_from_its_settings`, A14 and A18) accept `**kwargs`
 the same way; their assertions (`[5]`, `[5, 5]`) are unchanged. Nothing else changed.
 
-Spec-test folders: `tests/acceptance/6b/` (203 host checks, one of which runs only on Linux, and
-3 GUI-tier checks) and `tests/characterization/6b/` (53 checks over input copying, `common.config`,
+Amended 2026-12-22 (`/amend-acceptance 6b`, owner decisions R9-1 (b) and R9-10 (a) of review R9):
+- R9-1: a local `protein_file` or `ligand_files` entry is accepted only inside the roots a Ligand
+  folder may lie in (the orchestrator's `ligand_folder_roots`: the output base, which holds the
+  upload folder, then `DOCKING_LIGAND_FOLDER_ROOTS`, and for the CLI its working directory); a
+  file outside them is refused at `get_input_files` before anything is fetched or copied. New
+  checks A52–A55 in `test_stage6b_input_roots.py`. The EC1/EC2 checks of `test_stage6b_inputs.py`
+  (A1–A3, A5, A7b, A9, A10) now write their local files under `<output base>/uploads`
+  (`stage6b_support.uploads`) instead of elsewhere in the test's temp folder; what they assert is
+  unchanged (a ligand named `ATP.pdb` beside a protein `ATP.pdb` still docks). The two
+  `_copy_local_input` characterisation pins put their source and destination under the output
+  base, so they pin the same copy wherever the roots check sits. `stage6b_support.run_workflow`
+  takes `orchestrator_kwargs` (passed to `harness.orchestrator`).
+- R9-10: A22's closure check reads the Step dependencies from the step table `execute_workflow`
+  runs (`step_table.DEFAULT_STEPS`, each Step's `upstream`) instead of
+  `workflow_definition.STEP_UPSTREAM`, which the runtime does not use and may now be deleted. In
+  the running table `visualize` reads `prepare_protein` as well as `dock`; the map already plans
+  `visualize` with every key that plans `prepare_protein`, so the check's expectation holds. No
+  check depends on whether `STEP_UPSTREAM` still exists.
+
+Spec-test folders: `tests/acceptance/6b/` (212 host checks, three of which run only where a
+symbolic link can be made or only on Linux, and 3 GUI-tier checks) and `tests/characterization/6b/` (53 checks over input copying, `common.config`,
 `job_comparator`, `ui/job_history`, `ui/settings.load_settings` and the four status producers;
 all pass on today's code, on Windows and in the UI image on Linux). No port contract suite (no new
 port) and no eval set (no prompt, ranking or agent behaviour changes).
@@ -36,6 +55,10 @@ printed for a run with `partial` Steps). The 28 that already pass are negative c
 that must stay true (malformed listing content that does not break the listing today, the
 `except Exception` ceilings, the unchanged clean-run messages of the GUI, the orchestrator and the
 CLI partial rerun).
+
+On 2026-12-22 (amendment R9-1/R9-10), on the code of that day, the whole host set passes except
+the confinement checks of A52–A54 (5 on the Windows host, where the two symbolic-link cases
+skip; 7 in the UI image on Linux): a file outside the roots is copied and the run completes.
 
 Run them:
 
@@ -117,7 +140,7 @@ The GUI file belongs in the CI `gui-tier` job's file list and in the GUI-tier co
 | A19 | EC5 — `append_job_log` creates a missing Job folder with mode 0o777 under umask 022 | `tests/acceptance/6b/test_stage6b_small_fixes.py::test_append_job_log_creates_a_missing_job_folder_shared` (Linux only) | `S_IMODE == 0o777` |
 | A20 | EC5 — through `ensure_shared_directory` (every platform) | `…::test_append_job_log_goes_through_ensure_shared_directory` | `ensure_shared_directory` called with the Job folder |
 | A21 | EC6 — every key of `DEFAULT_PARAMETERS` and `CORE_PARAMS` mapped or exempt | `…::test_every_default_and_core_parameter_is_mapped_or_exempt` | none unaccounted; `PARAM_INVALIDATION_EXEMPT` is a frozenset disjoint from the map |
-| A22 | EC6 — the five keys plan their Steps and everything downstream | `…::test_changing_a_preparation_parameter_plans_its_steps_and_everything_downstream` (×5); `…::test_every_mapped_parameter_invalidates_a_downstream_closed_set` | `add_hydrogens` → ligands, protein, dock, visualize; `remove_waters` → protein, dock, visualize; `generate_3d`/`optimize` → ligands, dock, visualize; `formats` → all five; every map value downstream-closed, except that a key mapping `get_input_files` needs only the preparer of what it re-fetched (at least one preparer), so `protein_id` → no `prepare_ligands` and `ligand_ids`/`ligand_files`/`ligand_folder` → no `prepare_protein` stay minimal |
+| A22 | EC6 — the five keys plan their Steps and everything downstream | `…::test_changing_a_preparation_parameter_plans_its_steps_and_everything_downstream` (×5); `…::test_every_mapped_parameter_invalidates_a_downstream_closed_set` | `add_hydrogens` → ligands, protein, dock, visualize; `remove_waters` → protein, dock, visualize; `generate_3d`/`optimize` → ligands, dock, visualize; `formats` → all five; every map value downstream-closed over the running step table's `upstream` sets (`step_table.DEFAULT_STEPS`), except that a key mapping `get_input_files` needs only the preparer of what it re-fetched (at least one preparer), so `protein_id` → no `prepare_ligands` and `ligand_ids`/`ligand_files`/`ligand_folder` → no `prepare_protein` stay minimal |
 | A23 | EC7 — a damaged results file: listed among the failed, `damaged`, reason, WARNING | `tests/acceptance/6b/test_stage6b_tolerant_readers.py::test_a_damaged_results_file_is_listed_among_the_failed_marked_damaged` | failed entry with `damaged: True`, `first_error` "Results file is damaged: …"; the good Session still completed; a WARNING names the file or Session |
 | A24 | EC7 — `results: null` and other wrong nested types, an entry without `ligand_id`, a non-numeric affinity do not break the listing | `…::test_malformed_content_does_not_break_the_listing` (×9) | no exception; both Sessions listed |
 | A25 | EC7 — the Comparison leaves out an unreadable or missing job and lists it in `warnings`; logged | `…::test_the_comparison_leaves_out_a_job_it_cannot_read_and_says_so` | only the readable job is a column; a warning names each omitted folder; a WARNING record |
@@ -147,6 +170,10 @@ The GUI file belongs in the CI `gui-tier` job's file list and in the GUI-tier co
 | A48 | EC15 — no new `except Exception`; the `docking_box.json` catch gone | `tests/acceptance/6b/test_stage6b_throughout.py::test_no_new_broad_catch_in_a_file_this_stage_changes` (×21) | each changed file at or below today's count; `interactive_session.py`, `batch_status.py`, `step_outcome.py` at 0 |
 | A49 | EC15 — each narrowed catch logs what it swallows | A34, A35 (the two catches the design names); any other catch narrowed during the build: Manual review at close (`git diff stage-6b-start..HEAD` for `except` lines) | each narrowed handler logs at WARNING or above |
 | A50 | EC16 — characterisation stays green | `python3 -m pytest tests/characterization/6b -p no:cacheprovider` (53) | all pass |
+| A52 | R9-1 (b) — a local `protein_file` outside the allowed roots is refused before anything is fetched or copied, also when it only looks inside (`<output base>/uploads/../../elsewhere/…`, or a symbolic link under the upload folder pointing out) | `tests/acceptance/6b/test_stage6b_input_roots.py::test_a_local_protein_file_outside_the_allowed_roots_is_refused_before_anything_is_copied` (×3: plain, dotdot, symlink) | `status: failed`; an error names `secret.pdb`; no Tool called; no checkpoint; `get_input_files` not executed; no file under `<job>/local/`; the file's bytes in no file of the Job folder |
+| A53 | R9-1 (b) — one `ligand_files` entry outside the roots refuses the whole input | `…::test_a_local_ligand_file_outside_the_allowed_roots_is_refused_before_anything_is_copied` (×3) | as A52, naming `secret.sdf`; the allowed ligand and protein beside it are not copied either |
+| A54 | R9-1 (b) — the roots: the output base and its upload folder with no configuration; a folder `DOCKING_LIGAND_FOLDER_ROOTS` names; nothing beside it | `…::test_local_files_in_the_upload_folder_are_accepted`; `…::test_local_files_under_a_folder_named_in_docking_ligand_folder_roots_are_accepted`; `…::test_a_local_file_outside_a_configured_root_is_still_refused`; and A1–A3, A5, A7b, A9, A10 (their files lie under `<output base>/uploads`) | upload folder: `completed`, each file reaches preparation with its own content; named root (roots from `common.config.load_ligand_folder_roots(<output base>, {"DOCKING_LIGAND_FOLDER_ROOTS": <folder>})`): `completed`, the dock receives the ligand `ATP.pdb`'s and the protein's own content; a file beside the named root: refused as A52 |
+| A55 | R9-1 (b) — every route: the GUI, the CLI and a Redock all reach the copy through `execute_workflow`'s `get_input_files`, the route A52–A54 check | A52–A54 run `execute_workflow` directly, with no parser in front (as a Redock does); Manual: `grep -n "ligand_folder_roots" ui/orchestrator_bridge.py nlp_orchestrator.py` | both composition roots build the orchestrator with `load_ligand_folder_roots(...)` (the CLI adding its working directory) |
 | A51 | EC16 nlp import by hand (design) — `nlp_orchestrator.py` imports `outcome_notes` from `services.llm_orchestrator.step_outcome` only | Manual: `grep -n "step_outcome\|skipped_ligand_notes" nlp_orchestrator.py` | one import from `services.llm_orchestrator.step_outcome`; no `skipped_ligand_notes` |
 
 ## Harness needed
@@ -174,6 +201,11 @@ constructor or subclass, no port class, no `get_max_tool_runtime_seconds`,
     sends no `on_message` line of its own at `VERBOSITY_LOW`.
   - in characterisation (`_copy_local_input`, `normalize_path`), with `root = <tmp_path>/out`
     (created first) and `harness.fake_tools()`, which is never called.
+  - in `stage6b_support.run_workflow` with `orchestrator_kwargs={"ligand_folder_roots": roots}`
+    (A54, added 2026-12-22): `ligand_folder_roots` passes through to the orchestrator's
+    constructor, which takes it today. The checks rely on: with no `ligand_folder_roots` the
+    allowed roots are the output base only (the test's temp folder outside it and the working
+    directory are not roots); with them, exactly the given roots.
 - `harness.fake_tools(handlers=None, *, healthy=True)`: with no handlers (characterisation;
   never called).
 - `harness.probe_server(tools: Sequence[MCPTool], **settings) -> MCPServer`: called with
@@ -219,6 +251,7 @@ On the owner's stack, after the stage's images are built (`./docker_build.sh --t
 ```
 1. CLI (local files and RCSB ids combine there): with a copy of 6LU7 saved as ATP.pdb and any
    single-molecule SDF saved as ATP.sdf,
+   (<dir> under the CLI's working directory or a folder DOCKING_LIGAND_FOLDER_ROOTS names)
    python3 nlp_orchestrator.py --protein-file <dir>/ATP.pdb --ligand-files <dir>/ATP.sdf \
      "dock ligand ATP, centre 10 20 30, box 25 25 25"
    then open the Session in the GUI's Results.
@@ -226,6 +259,8 @@ On the owner's stack, after the stage's images are built (`./docker_build.sh --t
 3. A Workflow whose ligand list includes a salt the ligand preparer refuses
    (contracts/ligand-preparer/examples: sodium acetate as one SDF), run from the GUI, then the
    same request from the CLI: python3 nlp_orchestrator.py "dock ... into 6lu7".
+4. In the GUI chat, ask to dock a protein file outside the output base and the ligand-folder
+   roots (any readable .pdb outside them, e.g. "dock /tmp/x.pdb with ATP"), then type Redock.
 ```
 
 Expected:
@@ -240,6 +275,8 @@ Expected:
    "WORKFLOW COMPLETED WITH WARNINGS" and the run ends "completed with warnings" in the GUI and in
    the CLI summary; `workflow_results.json` still has
    `"status": "completed"`.
+4. Both runs fail at Step 1 naming the file; the Job folder holds no copy of it (`local/` is
+   empty or absent).
 
 ## Negative and edge cases
 
@@ -258,6 +295,11 @@ Expected:
   affinity a string, list or dict; all unreadable → `ValueError` (A25–A28).
 - Bundle: `docking_box.json` truncated, a JSON list, or not UTF-8 (A34).
 - A `partial` result that names nothing (A40, A42); a `skipped` pose conversion is ok (A40).
+- A local file outside the roots given plainly, through `..` from inside the output base, or as a
+  symbolic link inside the upload folder pointing out (A52, A53; the link case skips where links
+  cannot be made, e.g. the Windows host without the privilege).
+- One bad `ligand_files` entry beside a good one and a good protein: nothing is copied (A53).
+- A file beside a configured extra root (A54).
 - A clean run keeps "Workflow completed successfully!" in the GUI, "WORKFLOW COMPLETED
   SUCCESSFULLY" in the orchestrator and the success line of the CLI partial rerun (A42b, A43).
 
@@ -286,3 +328,27 @@ Expected:
   checked (A5, A8); content and order through a Workflow are checked only where stems clash
   (A3, A7b), and kept basenames without a clash only for one ligand and one protein (A2). The
   order of several clash-free local ligands and an empty list of local files are not pinned.
+- **The parser's own check of local files** (2026-12-22): `WorkflowParser` is not required to
+  check the roots; it checks a file's extension and existence only, as it checks only that a
+  Ligand folder exists. The roots are enforced where the Ligand folder's are, at
+  `get_input_files`, before any copy, which every route reaches (A55). A GUI or CLI user may
+  therefore confirm a Workflow that then fails at Step 1.
+- **The CLI's working-directory root**: the CLI adds `Path.cwd()` to the roots it passes (the
+  same tuple a Ligand folder uses); no host check runs the CLI through a Workflow with a local
+  file (the stage-12 CLI checks that pass `--protein-file` decline the run). The real-data run
+  (step 1) covers it.
+- **The GUI's roots**: `ui/orchestrator_bridge.py` builds its orchestrator with
+  `load_ligand_folder_roots(output_base)`; checked by reading it (A55), not through the GUI.
+
+## Conflicts with frozen checks
+
+Found 2026-12-22 (R9-1); not edited here, each needs its own `/amend-acceptance`:
+
+- Stage 13, `tests/acceptance/13/test_stage13_docker.py:129-130` (docker tier): a Workflow on
+  `harness.orchestrator(Path("/workspace/orchestrator_output"), ...)` with `protein_file`
+  `/workspace/tests/fixtures/mini_protein.pdb` and `ligand_files`
+  `["/workspace/tests/fixtures/benzene.sdf"]`, outside the output base (the default and only
+  root): it fails at Step 1 once the roots apply.
+- Stage 17, `tests/acceptance/17/test_stage17_docker.py:152` (docker tier): the same for
+  `protein_file` `/workspace/tests/fixtures/mini_protein.pdb`, beside a Ligand folder under the
+  output base.

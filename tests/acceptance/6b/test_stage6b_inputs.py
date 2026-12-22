@@ -3,6 +3,10 @@
 Hermetic: `execute_workflow` against the fake tool services of `stage6b_support`, plus the
 pure `allocate_ligand_inputs`.
 
+Local input files live in the upload folder under the output base (`stage6b_support.uploads`),
+inside the allowed roots (amended 2026-12-22, R9-1: local files are confined like a Ligand folder;
+see `test_stage6b_input_roots.py`). The allocator checks only name paths; they read no file.
+
     python3 -m pytest tests/acceptance/6b/test_stage6b_inputs.py -p no:cacheprovider
 """
 
@@ -11,7 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from stage6b_support import BOX, job_dir, read, run_workflow, same_path
+from stage6b_support import BOX, job_dir, read, run_workflow, same_path, uploads
 
 pytestmark = pytest.mark.acceptance
 
@@ -34,7 +38,7 @@ def test_a_local_and_a_downloaded_atp_both_reach_the_dock_distinctly(tmp_path):
     """EC1: "A local `ATP.sdf` and a downloaded ATP both reach the dock distinctly: the downloaded
     one keeps the ligand id `ATP`, the local one is docked as `ATP__2`, and the Step's message
     names the rename." """
-    local = _write(tmp_path / "mine" / "ATP.sdf", "LOCAL ATP\n")
+    local = _write(uploads(tmp_path) / "mine" / "ATP.sdf", "LOCAL ATP\n")
     params = {"protein_id": "6lu7", "ligand_ids": ["ATP"], "ligand_files": [str(local)], **BOX}
 
     results, fake, messages, _ = run_workflow(tmp_path, params)
@@ -61,8 +65,8 @@ def test_a_local_and_a_downloaded_atp_both_reach_the_dock_distinctly(tmp_path):
 def test_local_files_and_downloads_no_longer_share_a_folder(tmp_path):
     """EC1 via the design: RCSB downloads stay in `downloads/`, local files go to
     `local/protein/` and `local/ligands/`."""
-    local_ligand = _write(tmp_path / "mine" / "HEM.sdf", "LOCAL HEM\n")
-    local_protein = _write(tmp_path / "mine" / "rec.pdb", "LOCAL PROTEIN\n")
+    local_ligand = _write(uploads(tmp_path) / "mine" / "HEM.sdf", "LOCAL HEM\n")
+    local_protein = _write(uploads(tmp_path) / "mine" / "rec.pdb", "LOCAL PROTEIN\n")
     params = {"protein_file": str(local_protein), "ligand_ids": ["ATP"],
               "ligand_files": [str(local_ligand)], **BOX}
 
@@ -92,7 +96,7 @@ def test_two_local_ligands_sharing_a_stem_are_both_kept(tmp_path, files):
     """EC1: "Two local ligands from different folders sharing a stem (`a/x.sdf`, `b/x.mol2`) are
     handled the same way instead of one being refused at preparation" — the first keeps `x`,
     the second becomes `x__2`, each with its own content and extension."""
-    sources = [_write(tmp_path / "in" / rel, text + "\n") for rel, text in files]
+    sources = [_write(uploads(tmp_path) / "in" / rel, text + "\n") for rel, text in files]
     params = {"protein_id": "6lu7", "ligand_files": [str(p) for p in sources], **BOX}
 
     results, fake, _, _ = run_workflow(tmp_path, params, services=["get_input_files", "prepare_ligands"])
@@ -127,7 +131,7 @@ def test_a_ligand_folder_with_one_basename_in_two_subfolders_docks_both(tmp_path
 def test_the_same_local_file_listed_twice_still_maps_to_one_copy(tmp_path):
     """EC1 edge (design: "The same resolved source listed twice still maps to one destination,
     as today"): no `__2` for a file that is literally the same file."""
-    local = _write(tmp_path / "mine" / "HEM.sdf", "LOCAL HEM\n")
+    local = _write(uploads(tmp_path) / "mine" / "HEM.sdf", "LOCAL HEM\n")
     params = {"protein_id": "6lu7", "ligand_files": [str(local), str(local)], **BOX}
 
     results, _, _, _ = run_workflow(tmp_path, params, services=["get_input_files"])
@@ -191,7 +195,8 @@ def test_the_allocator_compares_stems_case_insensitively(tmp_path):
 def test_two_local_ligands_differing_only_by_case_are_both_kept(tmp_path):
     """EC1 through the Workflow: `a/ATP.sdf` and `b/atp.sdf` reach preparation as two ligands
     whose ids differ case-insensitively, each with its own content."""
-    sources = [_write(tmp_path / "in" / "a" / "ATP.sdf", "FROM A\n"), _write(tmp_path / "in" / "b" / "atp.sdf", "FROM B\n")]
+    sources = [_write(uploads(tmp_path) / "in" / "a" / "ATP.sdf", "FROM A\n"),
+               _write(uploads(tmp_path) / "in" / "b" / "atp.sdf", "FROM B\n")]
     params = {"protein_id": "6lu7", "ligand_files": [str(p) for p in sources], **BOX}
 
     results, fake, _, _ = run_workflow(tmp_path, params, services=["get_input_files", "prepare_ligands"])
@@ -245,8 +250,8 @@ def test_a_protein_and_a_ligand_named_alike_do_not_overwrite_each_other(tmp_path
     """EC2: "A protein and a ligand sharing a basename or a stem (`ATP.pdb` as protein, `ATP.sdf`
     or `ATP.pdb` as ligand) no longer collide: neither input copy nor prepared PDBQT overwrites
     the other, and the dock receives the ligand's own prepared file." """
-    protein = _write(tmp_path / "proteins" / "ATP.pdb", "PROTEIN ATOMS")
-    ligand = _write(tmp_path / "ligands" / ligand_name, "LIGAND ATOMS")
+    protein = _write(uploads(tmp_path) / "proteins" / "ATP.pdb", "PROTEIN ATOMS")
+    ligand = _write(uploads(tmp_path) / "ligands" / ligand_name, "LIGAND ATOMS")
     params = {"protein_file": str(protein), "ligand_files": [str(ligand)], **BOX}
 
     results, fake, _, _ = run_workflow(tmp_path, params)
@@ -270,8 +275,8 @@ def test_a_protein_and_a_ligand_named_alike_do_not_overwrite_each_other(tmp_path
 def test_receptor_preparation_writes_beside_not_over_the_prepared_ligands(tmp_path):
     """EC2 via the design: receptor preparation writes to `prepared/receptor/`, the ligands to
     `prepared/`."""
-    protein = _write(tmp_path / "proteins" / "ATP.pdb", "PROTEIN ATOMS")
-    ligand = _write(tmp_path / "ligands" / "ATP.sdf", "LIGAND ATOMS")
+    protein = _write(uploads(tmp_path) / "proteins" / "ATP.pdb", "PROTEIN ATOMS")
+    ligand = _write(uploads(tmp_path) / "ligands" / "ATP.sdf", "LIGAND ATOMS")
     params = {"protein_file": str(protein), "ligand_files": [str(ligand)], **BOX}
 
     run_workflow(tmp_path, params)

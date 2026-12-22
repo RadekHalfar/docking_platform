@@ -38,11 +38,13 @@ def _write(path: Path, text: str) -> Path:
 # ---------------------------------------------------------------------------
 # _copy_local_input, no clash
 # ---------------------------------------------------------------------------
+# The files lie under the output base (amended 2026-12-22, R9-1), inside the allowed roots, so
+# these pins hold wherever the roots check sits.
 
 def test_copy_local_input_copies_under_the_same_basename_and_returns_the_normalized_path(tmp_path):
     orchestrator = _orchestrator(tmp_path)
-    source = _write(tmp_path / "src" / "HEM.sdf", "HEM CONTENT\n")
-    dest = tmp_path / "dest"
+    source = _write(tmp_path / "out" / "uploads" / "HEM.sdf", "HEM CONTENT\n")
+    dest = tmp_path / "out" / "dest"
     dest.mkdir()
 
     returned = orchestrator._copy_local_input(str(source), dest)
@@ -54,11 +56,11 @@ def test_copy_local_input_copies_under_the_same_basename_and_returns_the_normali
 
 def test_copy_local_input_of_a_missing_file_raises_runtime_error(tmp_path):
     orchestrator = _orchestrator(tmp_path)
-    dest = tmp_path / "dest"
+    dest = tmp_path / "out" / "dest"
     dest.mkdir()
 
     with pytest.raises(RuntimeError, match="Local input file not found"):
-        orchestrator._copy_local_input(str(tmp_path / "nope.sdf"), dest)
+        orchestrator._copy_local_input(str(tmp_path / "out" / "uploads" / "nope.sdf"), dest)
 
 
 # ---------------------------------------------------------------------------

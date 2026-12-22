@@ -603,6 +603,22 @@ def test_a_manifest_missing_its_optional_keys_reads_as_empty_history(mgr, manife
     assert mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse") == 1
 
 
+@pytest.mark.parametrize("manifest", ["{}", '{"current_revision": 2}', '{"events": []}'])
+def test_a_manifest_missing_a_key_beside_checkpoints_is_corrupt_and_nothing_is_overwritten(mgr, manifest):
+    """R9-2: with Revisions on disk, a missing key is damage, not an empty history: reading it as
+    one would number the next Revision 1 and overwrite rev 1's checkpoint (or drop the events)."""
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    mgr.save_parameters_checkpoint({**PARAMS_A, "ligand_ids": ["ADP"]}, source="interactive_update")
+    first = mgr._checkpoint_path(1, "parameters").read_bytes()
+    mgr.manifest_file.write_text(manifest, encoding="utf-8")
+
+    with pytest.raises(CorruptJsonError) as caught:
+        mgr.save_parameters_checkpoint({**PARAMS_A, "ligand_ids": ["NEW"]}, source="interactive_update")
+    assert caught.value.path == mgr.manifest_file
+    assert mgr._checkpoint_path(1, "parameters").read_bytes() == first
+    assert mgr.manifest_file.read_text(encoding="utf-8") == manifest
+
+
 def test_the_bad_shape_errors_name_the_manifest_and_the_field(mgr):
     mgr.manifest_file.write_text('{"current_revision": "2", "events": []}', encoding="utf-8")
     with pytest.raises(CorruptJsonError) as caught:

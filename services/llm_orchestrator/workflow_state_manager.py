@@ -202,12 +202,18 @@ class WorkflowStateManager:
 
     def _load_manifest(self) -> Optional[Dict[str, Any]]:
         """The manifest, checked; None when it is missing and no checkpoint
-        exists (an empty history)."""
+        exists (an empty history). A manifest without ``current_revision`` or
+        ``events`` reads as an empty history only while no checkpoint exists:
+        beside checkpoints it is damage, and reading it as empty would number
+        the next Revision 1 over rev 1's checkpoint."""
         manifest = load_json_dict(self.manifest_file)
         if manifest is None:
             if self._available_revisions():
                 raise ManifestMissingError(self.job_dir)
             return None
+        absent = [key for key in ("current_revision", "events") if key not in manifest]
+        if absent and self._available_revisions():
+            raise CorruptJsonError(self.manifest_file, f"{' and '.join(absent)} missing beside checkpoints")
         manifest.setdefault("current_revision", 0)
         manifest.setdefault("events", [])
         current = manifest["current_revision"]

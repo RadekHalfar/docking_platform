@@ -320,7 +320,7 @@ adds mutation testing on each stage's changed files.
 | 20 | D5 — one Intent recognition module; ratchet to 0 (structural) | CLOSED | [stage](stages/20/stage.md) |
 | 21 | D7 — one Pose table parser (structural) | CLOSED | [stage](stages/21/stage.md) |
 | 22 | D8 — `StructureSource` port for RCSB (structural) | CLOSED | [stage](stages/22/stage.md) |
-| R8 | Review: Stages 20–22 (Tier 2) | NOT STARTED | [stage](stages/R8/stage.md) |
+| R8 | Review: Stages 20–22 (Tier 2) | IN PROGRESS | [stage](stages/R8/stage.md) |
 | R9 | Review: M2 orchestrator and state — Tier 3, the module's acceptance gate | NOT STARTED | [stage](stages/R9/stage.md) |
 | R10 | Review: M3 front ends — Tier 3, the module's acceptance gate | NOT STARTED | [stage](stages/R10/stage.md) |
 | R11 | Review: M1 tool services — Tier 3, the module's acceptance gate | NOT STARTED | [stage](stages/R11/stage.md) |

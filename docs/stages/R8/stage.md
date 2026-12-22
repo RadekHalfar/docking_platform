@@ -1,6 +1,6 @@
 # Stage R8 - Review: Stages 20-22 (Tier 2)
 
-Status: NOT STARTED
+Status: IN PROGRESS
 
 Tier: 2 - Covers: Stages 20, 21, 22 - Target range: R7's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.

@@ -2,9 +2,7 @@
 # docs/adr/0001-architecture-level.md; module map: docs/architecture.md.
 # Run: lint-imports (CI job `architecture` in .github/workflows/ci.yml).
 #
-# Ratchet: the baseline's violations (docs/reviews/R0-baseline-2026-12-01.md) were listed under
-# ignore_imports and deleted as refactoring stages fixed them; none is left. Adding an
-# ignore_imports line needs an ADR.
+# Ratchet: no ignore_imports line; adding one needs an ADR.
 #
 # nlp_orchestrator.py is a top-level module, not a package, so import-linter cannot take it
 # as a root; the CLI's imports are checked in review until it moves into a package.

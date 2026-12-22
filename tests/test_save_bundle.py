@@ -183,6 +183,31 @@ def test_save_bundle_overwrite_allowed(job_dir):
     assert meta["parameters"]["ligand_ids"] == ["HEM"]
 
 
+
+def test_an_overwrite_waits_out_a_folder_windows_reports_busy(job_dir, monkeypatch):
+    """R9-13 (.scratch/stage12b-findings/issues/02): Windows refused the staging folder's rename
+    once ("Access is denied") while another process held a handle in it; the save then failed.
+    A rename refused as busy is retried."""
+    import common.file_io as file_io
+
+    monkeypatch.setattr(file_io, "_WINDOWS_RETRY_POLL_SECONDS", 0)
+    save_results_bundle(job_dir, "replaceable", "all", 1, PARAMS)
+    real_rename = Path.rename
+    refused: list = []
+
+    def rename(self, target):
+        if self.name.endswith(".partial") and len(refused) < 2:
+            refused.append(self)
+            raise PermissionError(5, "Access is denied", str(self))
+        return real_rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", rename)
+    r = save_results_bundle(job_dir, "replaceable", "all", 2, {**PARAMS, "ligand_ids": ["HEM"]}, overwrite=True)
+
+    assert r["success"] is True, r["error"]
+    assert len(refused) == 2
+    assert json.loads((Path(r["bundle_path"]) / "metadata.json").read_text())["source_revision"] == 2
+
 def test_save_bundle_invalid_name_rejected(job_dir):
     result = save_results_bundle(job_dir, "../escape", "all", 1, PARAMS)
     assert result["success"] is False

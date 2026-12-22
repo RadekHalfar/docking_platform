@@ -23,7 +23,7 @@ _WINDOWS_RETRY_POLL_SECONDS = 0.01
 _WINDOWS = os.name == "nt"
 
 
-def _retry_while_busy(action: Callable[[], None], retry_seconds: float = _WINDOWS_RETRY_SECONDS) -> None:
+def _retry_while_busy(action: Callable[[], object], retry_seconds: float = _WINDOWS_RETRY_SECONDS) -> None:
     """Run *action*, retrying it while it raises PermissionError, for up to
     *retry_seconds*; the last PermissionError is raised."""
     deadline = time.monotonic() + retry_seconds

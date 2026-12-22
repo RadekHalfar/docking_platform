@@ -174,12 +174,27 @@ def _is_list(value: Any) -> bool:
     return isinstance(value, list)
 
 
-def _is_number_or_string(value: Any) -> bool:
-    return isinstance(value, (int, float, str)) and not isinstance(value, bool)
+def _is_number(value: Any) -> bool:
+    """A number, or text that reads as one ("16", "6.5"); a word is not."""
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, (int, float)):
+        return True
+    if isinstance(value, str):
+        try:
+            float(value)
+        except ValueError:
+            return False
+        return True
+    return False
 
 
 def _is_bool(value: Any) -> bool:
     return isinstance(value, bool)
+
+
+def _is_mapping(value: Any) -> bool:
+    return isinstance(value, dict)
 
 
 _PARAMETER_SHAPES: Dict[str, Callable[[Any], bool]] = {
@@ -187,15 +202,22 @@ _PARAMETER_SHAPES: Dict[str, Callable[[Any], bool]] = {
     **dict.fromkeys(("ligand_ids", "ligand_files"), _is_text_list),
     **dict.fromkeys(("center", "box_size"), _is_list),
     **dict.fromkeys(
-        ("ph", "exhaustiveness", "cpu", "population", "num_modes", "energy_range"), _is_number_or_string
+        ("ph", "exhaustiveness", "cpu", "population", "num_modes", "energy_range", "max_workers"), _is_number
     ),
-    "co_dock": _is_bool,
+    **dict.fromkeys(("co_dock", "parallel", "add_hydrogens", "remove_waters", "generate_3d", "optimize"), _is_bool),
+    "formats": _is_mapping,
 }
 
 
 def _well_shaped_parameters(parameters: Any) -> Dict[str, Any]:
     """*parameters* without the values whose shape is wrong, as if the LLM
-    had not given them; whether a value is valid is WorkflowParser's concern."""
+    had not given them; whether a value is valid is WorkflowParser's concern.
+
+    Revisit (R9-4, docs/reviews/R9-2026-12-22.md): a key with no shape here
+    is kept, so an invented key is saved as a Revision, stays pending and
+    plans an empty Rerun, and an unknown key reaches the Tool calls. Fix:
+    drop keys outside DEFAULT_PARAMETERS and CORE_PARAMS. Trigger: the
+    owner's /amend-acceptance 12 (its EC2 check keeps an unknown key)."""
     if not isinstance(parameters, dict):
         return {}
     kept: Dict[str, Any] = {}

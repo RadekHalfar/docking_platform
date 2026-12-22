@@ -141,3 +141,22 @@ def test_the_follow_up_prompt_holds_the_current_ligands():
     client = _client({})
     parse_followup_with_llm(client, "that", {"ligand_ids": ["XYZ"]}, [])
     assert "Current ligand_ids: ['XYZ']" in client.calls[0][0]
+
+
+@pytest.mark.parametrize("key,value", [
+    ("exhaustiveness", "high"), ("max_workers", "many"), ("ph", "acidic"), ("parallel", "false"),
+    ("add_hydrogens", "yes"), ("formats", "x"),
+])
+def test_a_value_of_the_wrong_kind_is_dropped_as_if_not_given(key, value):
+    """R9-5: a word where a number or a yes/no belongs used to pass and fail the run at the dock
+    (`int("many")`), or read as true (`bool("false")`)."""
+    reply = {"parameter_updates": {key: value, "num_modes": 9}}
+
+    assert extract_updates_from_command_with_llm(_client(reply), "set it") == {"num_modes": 9}
+
+
+def test_a_number_written_as_text_is_still_kept():
+    reply = {"parameter_updates": {"exhaustiveness": "16", "ph": "6.5", "max_workers": 4, "parallel": True}}
+
+    assert extract_updates_from_command_with_llm(_client(reply), "set it") == {
+        "exhaustiveness": "16", "ph": "6.5", "max_workers": 4, "parallel": True}

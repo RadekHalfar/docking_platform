@@ -31,3 +31,6 @@ Source: `docs/reviews/R0-baseline-2026-12-01.md` · 16 findings (4 high, 3 low, 
   and R0-30.
 - 2026-12-04, R2 (R2-44): recorded here. R0-45 (no RCSB port, fake or typed errors) is the only
   finding still open; Stage 22 (`StructureSource` port) owns it.
+- 2026-12-22: Stage 22 built the `StructureSource` port, `RcsbStructureSource`, `FakeStructureSource`
+  and the contract suite `tests/contract/22/`; the downloader's tests no longer patch `requests`.
+  R0-45 closes when the owner accepts the batch (review R8).

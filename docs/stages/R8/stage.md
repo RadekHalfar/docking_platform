@@ -1,6 +1,7 @@
 # Stage R8 - Review: Stages 20-22 (Tier 2)
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-22)
+Accepted 2026-12-22 (`/accept-stage R8 accepted`, which accepts the batch 20 21 22 too)
 
 Tier: 2 - Covers: Stages 20, 21, 22 - Target range: R7's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.
@@ -102,7 +103,7 @@ e28aeec docs(llm): only the CLI splits chained commands (R8-25)
 a8825dd fix(gui): an undo name that is not a number asks which revision (R8-1)
 602a2e7 docs(R8): review report
 ```
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-22)
 
 ## Acceptance findings
 

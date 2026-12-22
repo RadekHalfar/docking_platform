@@ -1,6 +1,7 @@
 # Stage 20 — D5: one Intent recognition module; ratchet to 0
 
-Status: CLOSED (2026-12-18)
+Status: DONE (2026-12-22)
+Accepted 2026-12-22 (with review R8)
 Batch: 20 21 22 → review R8
 Design approved 2026-12-18 (`/approve-stage 20 21 22`; no owner notes: each fork in "Forks (owner, at approval)" as recommended: 1(a) the GUI keeps `parse_message` for Intents it has no handler for; 2 the GUI makes the classifier call)
 
@@ -451,7 +452,7 @@ c412da3 docs(20): working notes after slice 3; the Stage 11/12 amendment decided
 23a1be1 test(harness): cli_turn and gui_turn, one chat message through each front end
 eb47b55 docs(20): detailed design
 ```
-Status: CLOSED (a stage of a batch)
+Status: DONE (2026-12-22), accepted with review R8
 
 ## Acceptance findings
 

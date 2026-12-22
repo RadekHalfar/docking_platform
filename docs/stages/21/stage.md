@@ -1,6 +1,7 @@
 # Stage 21 — D7: one Pose table parser
 
-Status: CLOSED (2026-12-18)
+Status: DONE (2026-12-22)
+Accepted 2026-12-22 (with review R8)
 Batch: 20 21 22 → review R8
 Design approved 2026-12-18 (`/approve-stage 20 21 22`; no owner notes: each fork in "Forks (owner, at approval)" as recommended: 1 a cut-off table sets `truncated` and logs a warning; 2 fixtures copied from the owner's run folders)
 Acceptance amended 2026-12-18: `tests/characterization/21/char21_support.py::parse` calls `parse_mode_table(text).as_result()` instead of the deleted `MoldinaRunner._parse_moldina_stdout`; docstrings, the fixtures README and acceptance.md's "Conflicts" note follow; no assertion, fixture or expected result changed (owner, /amend-acceptance 4 21).
@@ -312,7 +313,7 @@ d372dfc test(acceptance): amend stage 4
 8861cef feat(moldina): one Mode table parser
 4ee759a test(harness): a Moldina stand-in that prints a given table, a preparer that records its modes
 ```
-Status: CLOSED (a stage of a batch)
+Status: DONE (2026-12-22), accepted with review R8
 
 ## Acceptance findings
 

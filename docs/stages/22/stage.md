@@ -1,6 +1,7 @@
 # Stage 22 — D8: `StructureSource` port for RCSB
 
-Status: CLOSED (2026-12-22)
+Status: DONE (2026-12-22)
+Accepted 2026-12-22 (with review R8)
 Batch: 20 21 22 → review R8
 Design approved 2026-12-18 (`/approve-stage 20 21 22`; no owner notes: each fork in "Forks (owner, at approval)" as recommended: 1 Stage 4 amended and re-frozen 2026-12-18 (`a2efdd7`, `cb82b5f`); 2 R0-79 stays in Future Work)
 
@@ -331,7 +332,7 @@ b27ea55 feat(rcsb): the StructureSource port, its RCSB adapter and an in-memory 
 d9aa534 test(harness): the real RCSB downloader server on a given downloader
 d29a542 docs(22): detailed design
 ```
-Status: CLOSED (a stage of a batch)
+Status: DONE (2026-12-22), accepted with review R8
 
 ## Acceptance findings
 

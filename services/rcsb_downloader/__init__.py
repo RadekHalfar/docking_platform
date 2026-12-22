@@ -27,7 +27,9 @@ from .structure_source import (
     RcsbStructureSource,
     StructureSource,
     StructureSourceError,
+    component_url,
     is_probable_component_id,
+    structure_url,
 )
 
 logger = logging.getLogger(__name__)
@@ -281,7 +283,7 @@ class RCSBDownloader:
         
         # Construct URL
         pdb_id_upper = pdb_id.upper()
-        url = f"{self.BASE_URL}/{pdb_id_upper}.{file_format}"
+        url = structure_url(pdb_id_upper, file_format)
         
         # Determine save path
         ensure_directory(save_dir)
@@ -345,7 +347,7 @@ class RCSBDownloader:
 
         # Construct URL (RCSB ligand expo)
         ligand_id_upper = ligand_id.upper()
-        url = f"{self.LIGAND_URL}/{ligand_id_upper}_ideal.{file_format}"
+        url = component_url(ligand_id_upper, file_format)
         
         # Determine save path
         ensure_directory(save_dir)

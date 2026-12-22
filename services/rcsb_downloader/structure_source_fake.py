@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .structure_source import FILES_URL, LIGANDS_URL, NotFound, SearchHit, StructureSourceError
+from .structure_source import NotFound, SearchHit, StructureSourceError, component_url, structure_url
 
 
 class FakeStructureSource:
@@ -41,10 +41,10 @@ class FakeStructureSource:
         return list(self.searches.get(query, []))
 
     def fetch_structure(self, pdb_id: str, fmt: str) -> bytes:
-        return self._fetch(self.structures, pdb_id, fmt, f"{FILES_URL}/{pdb_id}.{fmt}")
+        return self._fetch(self.structures, pdb_id, fmt, structure_url(pdb_id, fmt))
 
     def fetch_component(self, component_id: str, fmt: str) -> bytes:
-        return self._fetch(self.components, component_id, fmt, f"{LIGANDS_URL}/{component_id}_ideal.{fmt}")
+        return self._fetch(self.components, component_id, fmt, component_url(component_id, fmt))
 
     def _fetch(self, files: Mapping[str, bytes], identifier: str, fmt: str, url: str) -> bytes:
         self._raise_if_failing(identifier)

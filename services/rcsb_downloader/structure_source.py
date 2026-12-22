@@ -26,6 +26,16 @@ DEFAULT_SEARCH_URL = "https://search.rcsb.org/rcsbsearch/v2/query"
 _COMPONENT_ID = re.compile(r"[A-Za-z0-9]+")
 
 
+def structure_url(pdb_id: str, fmt: str) -> str:
+    """RCSB's URL of entry *pdb_id* as a *fmt* file (``pdb`` or ``cif``)."""
+    return f"{FILES_URL}/{pdb_id}.{fmt}"
+
+
+def component_url(component_id: str, fmt: str) -> str:
+    """RCSB's URL of the ideal coordinates of component *component_id* as a *fmt* file."""
+    return f"{LIGANDS_URL}/{component_id}_ideal.{fmt}"
+
+
 def is_probable_component_id(value: Optional[str], *, max_length: int = 5) -> bool:
     """True when *value*, surrounding space aside, is 1 to *max_length* ASCII letters or digits:
     the shape of an RCSB chemical component ID (RCSB issues five-character IDs once the
@@ -167,10 +177,10 @@ class RcsbStructureSource:
         return _hits(document, url)
 
     def fetch_structure(self, pdb_id: str, fmt: str) -> bytes:
-        return self._get(f"{FILES_URL}/{pdb_id}.{fmt}")
+        return self._get(structure_url(pdb_id, fmt))
 
     def fetch_component(self, component_id: str, fmt: str) -> bytes:
-        return self._get(f"{LIGANDS_URL}/{component_id}_ideal.{fmt}")
+        return self._get(component_url(component_id, fmt))
 
     def _get(self, url: str) -> bytes:
         try:

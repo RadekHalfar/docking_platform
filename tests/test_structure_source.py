@@ -13,6 +13,8 @@ from services.rcsb_downloader.structure_source import (
     SearchHit,
     SourceUnavailable,
     StructureSourceError,
+    component_url,
+    structure_url,
 )
 from services.rcsb_downloader.structure_source_fake import FakeStructureSource
 
@@ -296,3 +298,8 @@ def test_a_search_reply_with_an_unreadable_hit_is_a_bad_response(document):
 
     assert caught.value.url == SEARCH
     assert str(caught.value).startswith("search reply has an unreadable result_set: ")
+
+
+def test_the_file_urls_are_rcsbs():
+    assert structure_url("6LU7", "pdb") == "https://files.rcsb.org/download/6LU7.pdb"
+    assert component_url("HEM", "sdf") == "https://files.rcsb.org/ligands/view/HEM_ideal.sdf"

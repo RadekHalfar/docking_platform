@@ -20,7 +20,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 - Root cause and fix: R9-1 (`f31799a`) confines local `protein_file`/`ligand_files` to the allowed roots (the output base by default). The test wrote its protein to `tmp_path/local.pdb`, beside the orchestrator's output base `tmp_path/output`. It runs only in the chemistry image, so the host suite after R9-1 skipped it and the fix pass missed it. The test now writes the file to `tmp_path/output/uploads/`, where uploads land; its assertions are unchanged. Fixing the test, not the code: the refusal is the intended R9-1 behaviour.
 - Files: `tests/test_mcp_contract.py`
 - Regression test: the failing test itself, now green in the chemistry image
-- Verified by: the CI `chemistry` file list in `mcp-ligand-preparer-test:r9` (`--fail-on-skip`): 240 passed; host suite (see close)
+- Verified by: the CI `chemistry` file list in `mcp-ligand-preparer-test:r9` (`--fail-on-skip`): 240 passed; full host suite `python3 -m pytest -q -p no:cacheprovider`: 8234 passed, 170 skipped, exit 0; gitleaks over `3642ceb..HEAD`: no leaks
 - Commits: `d9559b2`
 - Resolves: the red `chemistry` job named in the plan's Next step
 - Left unfixed: none

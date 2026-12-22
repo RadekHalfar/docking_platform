@@ -49,7 +49,8 @@ A Ligand folder must lie inside an allowed root: the output base, the CLI's work
 directory, or a folder named in `DOCKING_LIGAND_FOLDER_ROOTS` (comma-separated). A folder
 anywhere else, or one with a file that links outside those roots, fails the Workflow before
 anything is read. A folder may hold at most 1000 ligand files; more fails the Workflow and
-the message gives the count.
+the message gives the count. A local protein file or ligand file given by path follows the same
+roots.
 
 Inside a Docker container, mount the folder, allow it, and point `--ligand-folder` at the
 mounted path:

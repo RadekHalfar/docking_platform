@@ -27,9 +27,10 @@ of LLM settings, and the Settings dialog says so.
   `[A-Za-z0-9._-]` (`common.utils.sanitize_filename`), so two names never meet and no name holds a
   path separator, `:` or NUL; a PDB id is exactly four ASCII letters or digits, a component id one
   to five.
-- A Workflow's Ligand folder must lie under the output base or a folder named in the
-  comma-separated `DOCKING_LIGAND_FOLDER_ROOTS` (the CLI adds its working directory), and may hold
-  at most 1000 ligand files; anything else fails the Step before a file is copied.
+- A Workflow's Ligand folder, local protein file and local ligand files must lie under the output
+  base (uploads included) or a folder named in the comma-separated `DOCKING_LIGAND_FOLDER_ROOTS`
+  (the CLI adds its working directory), followed through symbolic links and `..`; a Ligand folder
+  may hold at most 1000 ligand files. Anything else fails the Step before a file is copied.
 - The results viewer reads and offers only files inside the result's own Job folder
   (`<output base>/<job_id>`); `common.path_utils.from_container_path` gives `None` for a path
   outside both its roots.

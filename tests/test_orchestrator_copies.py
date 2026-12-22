@@ -106,7 +106,8 @@ def test_a_job_log_line_that_cannot_be_written_does_not_lose_the_run(tmp_path, m
         return real_append(job_dir, level, message)
 
     monkeypatch.setattr(orchestrator_module, "append_job_log", append)
-    protein = tmp_path / "rec.pdb"
+    protein = tmp_path / "out" / "uploads" / "rec.pdb"
+    protein.parent.mkdir(parents=True)
     protein.write_text("ATOM\n", encoding="utf-8")
 
     result, job = _get_input_files(tmp_path, {"protein_file": str(protein)})

@@ -16,8 +16,26 @@ class LigandFolderError(ValueError):
     """A Ligand folder outside its allowed roots, or holding more ligand files than the cap."""
 
 
+class InputOutsideRootsError(ValueError):
+    """A local input file outside the allowed roots."""
+
+
 def _inside(path: Path, roots: Sequence[Path]) -> bool:
     return any(path.is_relative_to(root) for root in roots)
+
+
+def refuse_files_outside_roots(paths: Sequence[str], roots: Sequence[Union[str, Path]]) -> None:
+    """Raise :class:`InputOutsideRootsError` for the first of *paths* that does not resolve
+    (symbolic links followed, ``..`` collapsed) inside one of *roots*: the rule a Ligand folder
+    follows, applied to local protein and ligand files before anything is copied."""
+    resolved_roots = [Path(os.path.realpath(root)) for root in roots]
+    for path in paths:
+        if not _inside(Path(os.path.realpath(path)), resolved_roots):
+            raise InputOutsideRootsError(
+                f"Local input file {path} is outside the allowed roots "
+                f"({', '.join(str(root) for root in resolved_roots) or 'none'}); it was not copied. "
+                "Upload it, or add its folder to DOCKING_LIGAND_FOLDER_ROOTS"
+            )
 
 
 def scan_ligand_folder(

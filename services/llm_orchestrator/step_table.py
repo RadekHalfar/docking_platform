@@ -23,7 +23,7 @@ from common.docking_stop import (
     run_file_path,
     write_current_run,
 )
-from common.file_utils import DEFAULT_MAX_LIGAND_FILES, scan_ligand_folder
+from common.file_utils import DEFAULT_MAX_LIGAND_FILES, refuse_files_outside_roots, scan_ligand_folder
 from common.tool_port import ToolServices
 from common.utils import ensure_shared_directory
 from services.llm_orchestrator.ligand_inputs import (
@@ -271,8 +271,10 @@ def get_input_files(context: StepContext) -> Dict[str, Any]:
     else:
         local_ligand_files = sources.ligand_files
         _refuse_non_structure_files(local_ligand_files)
+        refuse_files_outside_roots(local_ligand_files, context.ligand_folder_roots)
     if local_protein_file:
         _refuse_non_structure_files([local_protein_file])
+        refuse_files_outside_roots([local_protein_file], context.ligand_folder_roots)
     remote_ligand_ids = sources.ligand_ids
 
     needs_remote_protein = not local_protein_file

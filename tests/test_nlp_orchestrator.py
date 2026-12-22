@@ -583,7 +583,9 @@ def test_handle_set_protein_geometry_center(tmp_path):
             "results": {
                 "prepare_protein": {
                     "prepared_proteins": [
-                        {"pdb_path": "/app/orchestrator_output/job_geo/prepared/6lu7_prepared.pdb"}
+                        {"id": "6lu7",
+                         "input_path": "/app/orchestrator_output/job_geo/downloads/6lu7.pdb",
+                         "pdb_path": "/app/orchestrator_output/job_geo/prepared/6lu7_prepared.pdb"}
                     ]
                 }
             }
@@ -615,7 +617,9 @@ def test_handle_set_protein_geometry_box_size(tmp_path):
             "results": {
                 "prepare_protein": {
                     "prepared_proteins": [
-                        {"pdb_path": "/app/orchestrator_output/job_geo2/prepared/6lu7_prepared.pdb"}
+                        {"id": "6lu7",
+                         "input_path": "/app/orchestrator_output/job_geo2/downloads/6lu7.pdb",
+                         "pdb_path": "/app/orchestrator_output/job_geo2/prepared/6lu7_prepared.pdb"}
                     ]
                 }
             }
@@ -628,6 +632,42 @@ def test_handle_set_protein_geometry_box_size(tmp_path):
     assert changed == {"box_size"}
     params = state_manager.load_latest_parameters()
     assert params["box_size"] == [11.0, 22.0, 33.0]
+
+
+def test_handle_set_protein_geometry_refuses_the_protein_before_a_change(tmp_path, capsys):
+    """The protein changed after the run that prepared this receptor: centring
+    on it would dock the new protein in the previous protein's box."""
+    local_root = Path(tmp_path) / "orchestrator_output"
+    prepared_pdb = local_root / "job_geo3" / "prepared" / "6lu7_prepared.pdb"
+    prepared_pdb.parent.mkdir(parents=True, exist_ok=True)
+    prepared_pdb.write_text(_mini_protein_pdb_text())
+
+    session = InteractiveSession()
+    state_manager = WorkflowStateManager(local_root / "job_geo3")
+    state_manager.save_parameters_checkpoint({"protein_id": "6lu7"}, source="initial_parse")
+    session.activate(
+        "job_geo3",
+        state_manager,
+        last_results={
+            "results": {
+                "prepare_protein": {
+                    "prepared_proteins": [
+                        {"id": "6lu7",
+                         "input_path": "/app/orchestrator_output/job_geo3/downloads/6lu7.pdb",
+                         "pdb_path": "/app/orchestrator_output/job_geo3/prepared/6lu7_prepared.pdb"}
+                    ]
+                }
+            }
+        },
+    )
+    session.change_parameters({"protein_id": "1hsg"})
+    capsys.readouterr()
+
+    changed = cli._handle_set_protein_geometry("center", session, Mock(output_base=local_root))
+
+    assert changed == set()
+    assert "No prepared protein yet" in capsys.readouterr().out
+    assert "center" not in (state_manager.load_latest_parameters() or {})
 
 
 def test_handle_set_protein_geometry_file_missing_on_disk(tmp_path):

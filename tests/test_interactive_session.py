@@ -98,6 +98,60 @@ def test_resolve_pdb_path_happy_path():
     )
 
 
+def _prepared(entry: dict) -> dict:
+    return {"results": {"prepare_protein": {"prepared_proteins": [entry]}}}
+
+
+def test_resolve_pdb_path_refuses_a_receptor_of_another_protein_id():
+    last_results = _prepared(
+        {"id": "6LU7", "input_path": "/app/orchestrator_output/job_1/downloads/6LU7.pdb",
+         "pdb_path": "/app/orchestrator_output/job_1/prepared/6LU7_prepared.pdb"}
+    )
+    assert resolve_prepared_protein_pdb_path(last_results, protein_id="1HSG") is None
+
+
+def test_resolve_pdb_path_takes_the_receptor_of_the_same_protein_id():
+    last_results = _prepared(
+        {"id": "6LU7", "input_path": "/app/orchestrator_output/job_1/downloads/6LU7.pdb",
+         "pdb_path": "/app/orchestrator_output/job_1/prepared/6LU7_prepared.pdb"}
+    )
+    assert (
+        resolve_prepared_protein_pdb_path(last_results, protein_id="6lu7")
+        == "/app/orchestrator_output/job_1/prepared/6LU7_prepared.pdb"
+    )
+
+
+def test_resolve_pdb_path_refuses_a_receptor_of_another_protein_file():
+    last_results = _prepared(
+        {"id": "mine", "input_path": "/app/orchestrator_output/job_1/downloads/mine.pdb",
+         "pdb_path": "/app/orchestrator_output/job_1/prepared/mine_prepared.pdb"}
+    )
+    assert resolve_prepared_protein_pdb_path(last_results, protein_file="/data/other.pdb") is None
+
+
+def test_resolve_pdb_path_takes_the_receptor_of_the_same_protein_file():
+    last_results = _prepared(
+        {"id": "mine", "input_path": "/app/orchestrator_output/job_1/downloads/mine.pdb",
+         "pdb_path": "/app/orchestrator_output/job_1/prepared/mine_prepared.pdb"}
+    )
+    assert (
+        resolve_prepared_protein_pdb_path(last_results, protein_file="/data/mine.pdb")
+        == "/app/orchestrator_output/job_1/prepared/mine_prepared.pdb"
+    )
+
+
+def test_resolve_pdb_path_refuses_a_receptor_whose_source_is_unknown():
+    """A result from before the preparer recorded its source: with a protein
+    asked for, an unlabelled receptor cannot be shown to be of that protein."""
+    last_results = _prepared(
+        {"pdb_path": "/app/orchestrator_output/job_1/prepared/6LU7_prepared.pdb"}
+    )
+    assert resolve_prepared_protein_pdb_path(last_results, protein_id="6LU7") is None
+    assert resolve_prepared_protein_pdb_path(last_results) == (
+        "/app/orchestrator_output/job_1/prepared/6LU7_prepared.pdb"
+    )
+
+
 # ---------------------------------------------------------------------------
 # InteractiveSession.activate
 # ---------------------------------------------------------------------------

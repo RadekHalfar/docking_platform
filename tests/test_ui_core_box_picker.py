@@ -178,6 +178,35 @@ def test_find_receptor_none_when_nothing_loaded_or_file_gone(state, tmp_path):
     assert box_picker.find_receptor_pdb(state, tmp_path) is None
 
 
+def test_find_receptor_refuses_a_receptor_of_the_protein_before_a_change(state, tmp_path, receptor):
+    """The protein changed after the run that prepared this receptor: reading
+    it would centre the box on the previous protein."""
+    state.interactive_session.last_results = {
+        "status": "completed",
+        "results": {"prepare_protein": {"prepared_proteins": [
+            {"id": "6LU7", "input_path": "/app/orchestrator_output/job_1/downloads/6LU7.pdb",
+             "pdb_path": str(receptor)},
+        ]}},
+    }
+    state.form["input_mode"] = "rcsb"
+    state.form["param_protein_id"] = "6LU7"
+    assert box_picker.find_receptor_pdb(state, tmp_path) == receptor
+
+    state.form["param_protein_id"] = "1HSG"
+    assert box_picker.find_receptor_pdb(state, tmp_path) is None
+
+
+def test_find_receptor_refuses_a_picked_receptor_of_another_protein(state, tmp_path, receptor):
+    state.box_picker_receptor_pdb = str(receptor)
+    state.box_picker_receptor_protein = "6LU7"
+    state.form["input_mode"] = "rcsb"
+    state.form["param_protein_id"] = "6LU7"
+    assert box_picker.find_receptor_pdb(state, tmp_path) == receptor
+
+    state.form["param_protein_id"] = "1HSG"
+    assert box_picker.find_receptor_pdb(state, tmp_path) is None
+
+
 def test_find_receptor_maps_the_services_mount_onto_output_base(state, tmp_path):
     (tmp_path / "job_x").mkdir()
     (tmp_path / "job_x" / "r.pdb").write_text("x")

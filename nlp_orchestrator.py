@@ -229,7 +229,14 @@ def _handle_set_protein_geometry(
     extract" branch, an informational no-op rather than a chain-halting
     failure.
     """
-    raw_path = resolve_prepared_protein_pdb_path(session.last_results)
+    # The protein the Parameters now name, so a receptor prepared from the
+    # protein before a change is not read for the one asked for.
+    current = (session.state_manager.load_latest_parameters() or {}) if session.state_manager else {}
+    raw_path = resolve_prepared_protein_pdb_path(
+        session.last_results,
+        protein_id=current.get("protein_id"),
+        protein_file=current.get("protein_file"),
+    )
     if not raw_path:
         print("No prepared protein yet. Run a workflow through protein preparation first, then ask again.")
         return set()

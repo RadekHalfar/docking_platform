@@ -117,6 +117,9 @@ class GuiSession:
     # A save-as name clash awaiting Overwrite / Save as: {"job_id", "name", "scope", "suggested"}.
     save_conflict: Optional[dict] = None
     box_picker_receptor_pdb: Optional[str] = None
+    # The protein that receptor was prepared from (an ID or a file name), so a
+    # geometry command cannot read it for a protein it is not of.
+    box_picker_receptor_protein: Optional[str] = None
     box_picker_error: Optional[str] = None
     # Geometry chat commands ("center", "box_size") waiting for a receptor
     # prep job, in the order given; None when nothing is waiting.

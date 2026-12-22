@@ -50,8 +50,34 @@ def compute_changed_params(old: Optional[Dict[str, Any]], new: Dict[str, Any]) -
     return set(changed_parameter_keys(with_default_parameters(old), with_default_parameters(new)))
 
 
-def resolve_prepared_protein_pdb_path(last_results: Optional[Dict[str, Any]]) -> Optional[str]:
+def receptor_is_of(entry: Dict[str, Any], protein_id: Optional[str], protein_file: Optional[str]) -> bool:
+    """Whether a ``prepared_proteins`` entry was prepared from this protein
+    source. The preparer records the source it read as ``id`` (the file's
+    stem) and ``input_path``; a local file keeps its name when it is copied
+    into the job folder, so both sources are matched by name."""
+    wanted = protein_id or (Path(protein_file).name if protein_file else None)
+    if not wanted:
+        return True
+    stem = Path(str(wanted)).stem.casefold()
+    names = {
+        str(entry[key]).strip() for key in ("id", "input_path") if entry.get(key)
+    }
+    return any(Path(name).stem.casefold() == stem for name in names)
+
+
+def resolve_prepared_protein_pdb_path(
+    last_results: Optional[Dict[str, Any]],
+    *,
+    protein_id: Optional[str] = None,
+    protein_file: Optional[str] = None,
+) -> Optional[str]:
     """Return the prepared receptor PDB path from a workflow results dict.
+
+    With *protein_id* or *protein_file* given, a receptor prepared from
+    another protein is refused (None), so a geometry command cannot read
+    the previous protein's receptor after the protein changed. A receptor
+    whose own source the result does not record is refused too: it cannot
+    be shown to be of the protein asked for.
 
     *last_results* is the ``workflow_results.json``-shaped dict
     (``InteractiveSession.last_results`` / a GUI bridge's ``get_result()``):
@@ -70,7 +96,10 @@ def resolve_prepared_protein_pdb_path(last_results: Optional[Dict[str, Any]]) ->
     proteins = prepared.get("prepared_proteins") or []
     if not proteins:
         return None
-    return proteins[0].get("pdb_path")
+    entry = proteins[0]
+    if (protein_id or protein_file) and not receptor_is_of(entry, protein_id, protein_file):
+        return None
+    return entry.get("pdb_path")
 
 
 # ---------------------------------------------------------------------------

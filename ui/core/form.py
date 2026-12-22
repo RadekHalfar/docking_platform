@@ -282,6 +282,14 @@ def _mode_source(state) -> dict:
     }
 
 
+def protein_source(state) -> tuple[Optional[str], Optional[str]]:
+    """``(protein_id, protein_file)`` of the current input mode, unchecked --
+    which protein the form is about, for a reader that must not act on
+    another protein's file (``ui.core.box_picker.find_receptor_pdb``)."""
+    source = _mode_source(state)
+    return source.get("protein_id"), source.get("protein_file")
+
+
 def run_source(state) -> dict:
     """The source Parameters a run uses: the set keys of the current input
     mode (:data:`MODE_SOURCES`), and nothing a hidden mode left behind.
@@ -442,6 +450,7 @@ def clear_box_picker_state(state) -> None:
     it shouldn't fire against a different job.
     """
     state.box_picker_receptor_pdb = None
+    state.box_picker_receptor_protein = None
     state.pending_geometry_targets = None
     state.box_picker_error = None
 

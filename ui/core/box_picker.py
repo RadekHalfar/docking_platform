@@ -18,13 +18,17 @@ from common.config import ConfigError
 from common.path_utils import from_container_path
 from common.pdb_geometry import read_protein_geometry
 from common.utils import generate_job_id
-from services.llm_orchestrator.interactive_session import resolve_prepared_protein_pdb_path
+from services.llm_orchestrator.interactive_session import (
+    receptor_is_of,
+    resolve_prepared_protein_pdb_path,
+)
 from services.llm_orchestrator.workflow_parser import WorkflowParser
 from ui.core.form import (
     BOX_FORM_KEYS,
     apply_parsed_params,
     clear_box_picker_state,
     form_ph,
+    protein_source,
     read_box_fields,
     run_parameters,
     run_source,
@@ -140,9 +144,20 @@ def find_receptor_pdb(state, output_base: Path) -> Optional[Path]:
     picker and results viewer already read from. Returns ``None`` if
     neither is available or the file is no longer on disk.
     """
+    protein_id, protein_file = protein_source(state)
     raw_path = state.box_picker_receptor_pdb
+    if raw_path and not receptor_is_of(
+        {"id": state.box_picker_receptor_protein}, protein_id, protein_file
+    ):
+        # Loaded for the protein before the form's: reading it would compute
+        # the box from the wrong protein.
+        raw_path = None
     if not raw_path:
-        raw_path = resolve_prepared_protein_pdb_path(state.interactive_session.last_results)
+        raw_path = resolve_prepared_protein_pdb_path(
+            state.interactive_session.last_results,
+            protein_id=protein_id,
+            protein_file=protein_file,
+        )
 
     if not raw_path:
         return None
@@ -225,6 +240,8 @@ def process_box_picker_bridge(
         pdb_path = resolve_prepared_protein_pdb_path(result)
         if pdb_path:
             state.box_picker_receptor_pdb = pdb_path
+            entry = result.get("results", {}).get("prepare_protein", {}).get("prepared_proteins", [{}])[0]
+            state.box_picker_receptor_protein = entry.get("id") or entry.get("input_path")
             local_path = from_container_path(pdb_path, output_base)
             for target in pending_targets:
                 if local_path is None:

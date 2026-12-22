@@ -149,9 +149,11 @@ every ligand of the call in the same Docking box at once — a repeated ligand I
 and reports **one** affinity for the whole assembly, which is not comparable with a per-ligand
 affinity. It is one process, so it is bounded by `MAX_CO_DOCK_LIGANDS` (default 4) and refused
 when its time estimate is past `MAX_JOB_RUNTIME_SECONDS`
-([MOLDINA_DOCKING.md](MOLDINA_DOCKING.md#co-docking-co_dock)). Batch Processing (a ligand folder)
-never co-docks: a folder with co-dock switched on is refused, so screening keeps one comparable
-affinity per ligand.
+([MOLDINA_DOCKING.md](MOLDINA_DOCKING.md#co-docking-co_dock)). A Ligand folder (the CLI's
+`--ligand-folder`, or one named in chat) is never co-docked: a folder with co-dock switched on is
+refused, so screening keeps one comparable affinity per ligand. A GUI Batch Processing drop sends
+the files themselves, so co-dock there is bounded by `MAX_CO_DOCK_LIGANDS` like any other set of
+ligand files.
 
 ### Optional parallel docking
 
@@ -178,8 +180,8 @@ These are also the values the GUI reads to size its parallel-worker control — 
 The GUI's Advanced expander has a **"Parallel ligand docking"** checkbox and a **"Max
 parallel workers"** number input. Its maximum is `moldina-runner`'s configured
 `limits.cpus` above (`ui/worker_cap.py::detect_moldina_worker_cap()`, which parses
-`docker-compose.yml` directly — bind-mounted into the `ui` container alongside the rest
-of the repo). It follows the server's own rule: a fractional limit is rounded down but
+`docker-compose.yml` directly — bind-mounted into the `ui` container read-only, beside the
+code packages the GUI runs). It follows the server's own rule: a fractional limit is rounded down but
 never below 1 (`'0.5'` → 1), and the result is never above the machine's core count
 (`cpus: '10'` on a 4-core host → 4). In Vina mode the maximum is that limit divided by
 **CPUs per ligand** (`ui/worker_cap.py::max_workers_for()`, the server's own clamp below),

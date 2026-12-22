@@ -918,7 +918,7 @@ def _run_interactive_loop(
     ligand_files: Optional[List[str]] = None,
     ligand_folder: Optional[str] = None,
 ) -> int:
-    """Run phase-1 interactive session loop with persistent active job context."""
+    """Run the interactive session loop with persistent active job context."""
     session = InteractiveSession()
 
     print("=" * 80)
@@ -1209,7 +1209,7 @@ An LLM provider's API key goes in LLM_API_KEY (.env under Docker Compose), never
         "--verbose",
         choices=["low", "normal", "mcp_demo"],
         default="low",
-        help="Verbosity level: 'low' (minimal, step summaries only), 'normal' (show service logs), 'mcp_demo' (full MCP JSON-RPC demonstration)"
+        help="Verbosity level: 'low' (minimal, step summaries only), 'normal' (show service logs), 'mcp_demo' (every Tool call and its full result)"
     )
     parser.add_argument(
         "--clarification-mode",

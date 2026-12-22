@@ -23,47 +23,27 @@ python nlp_orchestrator.py "Download 6lu7 and ATP, prepare and dock"
 python nlp_orchestrator.py --verbose low "Download 6lu7 and ATP, prepare and dock"
 ```
 
-**Output Example** (one call: the Tool call the orchestrator makes, then the Tool's result):
+**Output Example** (the step lines; the Tool calls themselves are MCP Demo mode's):
 ```
 📥 STEP 1: Getting input files...
+   ✅ Got protein (RCSB download) and 1 ligand(s) (RCSB download)
 
-................................................................................
-📡 MCP Client → Server (rcsb_downloader)
-................................................................................
+🧪 STEP 2: Preparing ligands...
+   ✅ Prepared 1 of 1 ligand(s)
 
-Tool call:
-{
-  "service": "rcsb_downloader",
-  "tool": "download_structures",
-  "arguments": {
-    "protein_id": "6lu7",
-    "ligand_ids": ["ATP"],
-    "formats": {
-      "protein": "pdb",
-      "ligand": "sdf"
-    },
-    "save_dir": "/app/orchestrator_output/job_20261029_070450_7a1a17/downloads"
-  }
-}
-────────────────────────────────────────────────────────────────────────────────
+🧬 STEP 3: Preparing protein...
+   ✅ Prepared the receptor (Meeko, charges: gasteiger, pH 7.4 applied)
 
-................................................................................
-📡 MCP Server (rcsb_downloader) → Client
-................................................................................
+⚗️ STEP 4: Docking...
+   ✅ Docked 1 ligand(s), best affinity -8.9 kcal/mol
 
-Result:
-{
-  "status": "ok",
-  "protein_path": "/app/orchestrator_output/job_20261029_070450_7a1a17/downloads/6LU7.pdb",
-  "ligand_paths": ["/app/orchestrator_output/job_20261029_070450_7a1a17/downloads/ATP.sdf"],
-  ...
-}
-────────────────────────────────────────────────────────────────────────────────
+🖼️ STEP 5: Generating visualization...
+   ✅ Wrote 15 pose(s)
+
+================================================================================
+WORKFLOW COMPLETED SUCCESSFULLY
+================================================================================
 ```
-
-A refused call shows `Error:` with the service's code and message instead of `Result:`. On the
-wire each call is a JSON-RPC 2.0 `tool_call` request with an id `<tool>-<8 hex digits>` and the
-shared secret; [API.md](API.md) shows the envelope.
 
 **Features:**
 - Clean, emoji-based step indicators
@@ -109,50 +89,47 @@ python nlp_orchestrator.py --verbose normal "Download 6lu7 and ATP, prepare and 
 python nlp_orchestrator.py --verbose mcp_demo "Download 6lu7 and ATP, prepare and dock"
 ```
 
-**Output Example:**
+**Output Example** (one call: the Tool call the orchestrator makes, then the Tool's result):
 ```
 📥 STEP 1: Getting input files...
 
 ................................................................................
-📡 MCP Client → Server (http://rcsb-downloader:8001)
+📡 MCP Client → Server (rcsb_downloader)
 ................................................................................
 
-JSON-RPC:
+Tool call:
 {
-  "jsonrpc": "2.0",
-  "id": "orchestrator_job_20261029_070450_7a1a17_3f9c2a1b",
-  "method": "tool_call",
-  "params": {
-    "name": "download_structures",
-    "arguments": {
-      "protein_id": "6lu7",
-      "ligand_ids": ["ATP"],
-      "formats": {
-        "protein": "pdb",
-        "ligand": "sdf"
-      },
-      "save_dir": "/workspace/orchestrator_output/job_20261029_070450_7a1a17/downloads"
-    }
-  }
-}
-................................................................................
-📡 MCP Server (http://rcsb-downloader:8001) → Client
-................................................................................
-
-JSON-RPC:
-{
-  "jsonrpc": "2.0",
-  "id": "orchestrator_job_20261029_070450_7a1a17_3f9c2a1b",
-  "result": {
-    "protein_path": "/app/orchestrator_output/job_20261029_070450_7a1a17/downloads/6LU7.pdb",
-    "ligand_paths": ["/app/orchestrator_output/job_20261029_070450_7a1a17/downloads/ATP.sdf"],
-    "sources": {"protein": "https://files.rcsb.org/download/6LU7.pdb", "ligands": ["..."]},
-    "checksums": {"protein": "...", "ligands": ["..."]},
-    "status": "ok"
+  "service": "rcsb_downloader",
+  "tool": "download_structures",
+  "arguments": {
+    "protein_id": "6lu7",
+    "ligand_ids": ["ATP"],
+    "formats": {
+      "protein": "pdb",
+      "ligand": "sdf"
+    },
+    "save_dir": "/app/orchestrator_output/job_20261029_070450_7a1a17/downloads"
   }
 }
 ────────────────────────────────────────────────────────────────────────────────
+
+................................................................................
+📡 MCP Server (rcsb_downloader) → Client
+................................................................................
+
+Result:
+{
+  "status": "ok",
+  "protein_path": "/app/orchestrator_output/job_20261029_070450_7a1a17/downloads/6LU7.pdb",
+  "ligand_paths": ["/app/orchestrator_output/job_20261029_070450_7a1a17/downloads/ATP.sdf"],
+  ...
+}
+────────────────────────────────────────────────────────────────────────────────
 ```
+
+A refused call shows `Error:` with the service's code and message instead of `Result:`. On the
+wire each call is a JSON-RPC 2.0 `tool_call` request with an id `<tool>-<8 hex digits>` and the
+shared secret; [API.md](API.md) shows the envelope.
 
 **Features:**
 - Every Tool call the orchestrator makes, with its full arguments
@@ -224,18 +201,19 @@ python nlp_orchestrator.py --verbose mcp_demo --interactive
   (or to the `on_message` sink a caller passes `WorkflowOrchestrator`; the GUI's
   `OrchestratorBridge` passes its run's log queue)
 - **Normal**: Standard Python logging with INFO level
-- **MCP Demo**: Suppresses all logging (`VerbosityFilter` drops every record) and prints the step lines plus the formatted JSON-RPC messages instead
+- **MCP Demo**: Suppresses all logging (`VerbosityFilter` drops every record) and prints the step lines plus one formatted block per Tool call and per reply instead
 
 The three integer constants (`VERBOSITY_LOW = 0`, `VERBOSITY_NORMAL = 1`, `VERBOSITY_MCP_DEMO = 2`) are
 defined once in `services/llm_orchestrator/orchestrator.py` and imported by `nlp_orchestrator.py` —
 there is no duplication.
 
 ### Log Filtering
-The verbosity system uses a custom `VerbosityFilter` in `nlp_orchestrator.py` that:
-- Filters messages by logger name
-- Controls log level dynamically
-- Preserves normal logging for CLI messages
-- Adds formatted JSON output for MCP demo mode
+The verbosity system uses a custom `VerbosityFilter` in `nlp_orchestrator.py` that drops records
+by logger name and verbosity, and nothing else:
+- **Low**: keeps only `__main__`'s own records, so the step lines stay and the services' logging goes
+- **Normal**: keeps every record
+- **MCP Demo**: drops every record; the step lines and the Tool-call blocks are written by
+  `WorkflowOrchestrator` through its `on_message` sink, not by logging
 
 ### Service Logging
 Logging is configured only by a process's entry point, never on import or in a constructor:

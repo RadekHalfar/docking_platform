@@ -55,6 +55,13 @@ class Intent(_IntentKeys, total=False):
 _NEW_REQUEST = re.compile(r"^new\s+\S", re.IGNORECASE)
 _THEN = re.compile(r"\bthen\b", re.IGNORECASE)
 
+# A save prefix that names a scope; any other save prefix saves everything.
+_SAVE_SCOPES = {
+    "save visualization": "visualization",
+    "save viz": "visualization",
+    "save docking": "docking",
+}
+
 _SAVE_PREFIXES = (
     "save results",
     "save docking",
@@ -206,12 +213,7 @@ def deterministic_intent(text: str) -> Optional[Intent]:
         match = re.match(r"^undo\s+(?:to\s+)?(?:rev(?:ision)?\s*)?#?(\d+)\s*$", t)
         return {"intent": "undo_revision", "name": match.group(1) if match else None}
 
-    _SAVE_SCOPE_MAP = {
-        "save visualization": "visualization",
-        "save viz": "visualization",
-        "save docking": "docking",
-    }
-    save_scope = next((scope for prefix, scope in _SAVE_SCOPE_MAP.items() if t.startswith(prefix)), None)
+    save_scope = next((scope for prefix, scope in _SAVE_SCOPES.items() if t.startswith(prefix)), None)
     if save_scope is not None or any(t.startswith(p) for p in _SAVE_PREFIXES):
         scope = save_scope or "all"
         match = re.search(r"\bas\s+(\S+)", text, re.IGNORECASE)

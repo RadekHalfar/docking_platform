@@ -330,6 +330,19 @@ async def test_llm_failure_is_the_reply(user: User, page, monkeypatch):
     assert element(user, "chat-input").enabled
 
 
+async def test_a_failure_while_acting_on_the_intent_is_the_reply(user: User, page, monkeypatch):
+    def fail(*args, **kwargs):
+        raise ValueError("no such revision")
+
+    monkeypatch.setattr("ui.core.chat._act_on", fail)
+    await user.open("/")
+
+    await send_chat(user, page, "show history")
+
+    assert page.chat_texts()[-1] == "Sorry, I couldn't parse that: no such revision"
+    assert element(user, "chat-input").enabled
+
+
 # ---------------------------------------------------------------------------
 # The run log
 # ---------------------------------------------------------------------------

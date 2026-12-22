@@ -131,11 +131,18 @@ class ChatView:
             return
         finally:
             self.parsing = False
-        if chat.submit(
-            state, message, controller.output_base, controller.bridge_factory,
-            apply_geometry=controller.apply_geometry, run_save=controller.run_save,
-            run_docking=controller.run_docking, intent=intent, context=context,
-        ):
+        try:
+            handled = chat.submit(
+                state, message, controller.output_base, controller.bridge_factory,
+                apply_geometry=controller.apply_geometry, run_save=controller.run_save,
+                run_docking=controller.run_docking, intent=intent, context=context,
+            )
+        except Exception as exc:
+            # The GUI's boundary for acting on the Intent (submit has posted the message).
+            chat.parse_failed(state, exc)
+            controller.sync()
+            return
+        if handled:
             controller.sync()
             return
 

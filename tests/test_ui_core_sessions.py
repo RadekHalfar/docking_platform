@@ -304,6 +304,14 @@ def test_history_chat_reply(state, tmp_path, job):
     assert sessions.history_chat_reply(state, {"intent": "undo_revision", "name": "1"}).startswith("Restored revision 1.")
 
 
+@pytest.mark.parametrize("name", ["last", "two", "2.0", "", " ", "\u00b2"])
+def test_an_undo_name_that_is_not_a_revision_number_asks_which(state, tmp_path, job, name):
+    """The LLM classifier's undo name is free text; only digits name a revision."""
+    sessions.resume_session(state, job, tmp_path)
+
+    assert "Which revision?" in sessions.history_chat_reply(state, {"intent": "undo_revision", "name": name})
+
+
 def test_format_history_markdown_escapes_and_flags():
     assert sessions.format_history_markdown([]) == "No revisions recorded yet."
     table = sessions.format_history_markdown([

@@ -287,7 +287,8 @@ def revision_panel_data(state_manager) -> tuple[str, Optional[int], list[int]]:
 
 
 def history_chat_reply(state, intent: dict) -> str:
-    """The reply to a deterministic ``show history`` / ``undo [N]`` chat command."""
+    """The reply to a ``show history`` / ``undo [N]`` Intent. An undo whose name is not digits
+    (the LLM classifier's name is free text) asks which revision."""
     session = state.interactive_session
     if intent["intent"] == "show_history":
         if not session.has_active_job():
@@ -298,6 +299,7 @@ def history_chat_reply(state, intent: dict) -> str:
             + f"\n\nParameters are currently at revision **{current}**. "
             "Type `undo <revision>` to restore one."
         )
-    if intent.get("name") is None:
+    name = str(intent.get("name") or "").strip()
+    if not (name.isascii() and name.isdigit()):
         return "Which revision? e.g. `undo 3` — type `show history` to list them."
-    return undo_to_revision(state, int(intent["name"]))
+    return undo_to_revision(state, int(name))

@@ -142,9 +142,12 @@ Do not add explanations, only return the JSON."""
 
 def extract_json_object(raw: str, *keys: str) -> Optional[Dict[str, Any]]:
     """The JSON object in a reply that may hold other text, braces included:
-    the first object with one of *keys*, else the first object, else None."""
+    the first object with one of *keys*, else the first object, else None.
+    An object inside one that never closes (a reply cut off) is not taken
+    for the first object."""
     decoder = json.JSONDecoder()
     first: Optional[Dict[str, Any]] = None
+    inside_unclosed = False
     start = (raw or "").find("{")
     while start != -1:
         try:
@@ -153,10 +156,13 @@ def extract_json_object(raw: str, *keys: str) -> Optional[Dict[str, Any]]:
             break  # nested beyond any real reply, and so from every later brace
         except ValueError:
             end = start + 1
+            # More braces open than close from here on: the object starting
+            # here never ends, and every later one lies inside it.
+            inside_unclosed = inside_unclosed or raw.count("{", start) > raw.count("}", start)
         else:
             if any(key in found for key in keys):
                 return found
-            if first is None:
+            if first is None and not inside_unclosed:
                 first = found
         start = raw.find("{", end)
     return first

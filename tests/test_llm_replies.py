@@ -37,6 +37,17 @@ def test_without_the_needed_key_the_first_object_is_read():
     assert classify_session_intent(_client('{"a": 1} {"b": 2}'), "frobnicate")["intent"] == "unknown"
 
 
+
+def test_an_object_inside_an_unclosed_one_is_not_the_reply():
+    """R9-21 (.scratch/stage12-findings/issues/03): a reply cut off before its outer object closed
+    has no reply object; its inner object is not one."""
+    from services.llm_orchestrator.workflow_llm_parser import extract_json_object
+
+    truncated = '{"services": ["dock"], "parameters": {"ph": 6}'
+
+    assert extract_json_object(truncated, "services") is None
+    assert extract_json_object("Here: {oops} " + '{"a": 1}', "services") == {"a": 1}
+
 def test_a_nested_object_is_not_taken_for_the_reply():
     """``parameters`` here is a word inside another object, not the follow-up's own key."""
     reply = {"note": {"parameters": {"ph": 1}}}

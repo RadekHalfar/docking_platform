@@ -147,7 +147,7 @@ def test_a_search_404_is_not_found_and_a_non_json_body_is_a_bad_response():
         RcsbStructureSource(http=_Http((200, b"<html>maintenance</html>")), search_url=SEARCH).search_components("urea")
 
     assert missing.value.url == unreadable.value.url == SEARCH
-    assert str(unreadable.value)
+    assert "Expecting value" in str(unreadable.value)
 
 
 class _OddReply:
@@ -271,3 +271,13 @@ def test_an_unusable_body_names_the_url_it_came_from(tmp_path):
         RCSBDownloader(source=fake).download_protein("6LU7", str(tmp_path))
 
     assert "from https://files.rcsb.org/download/6LU7.pdb is not usable" in str(caught.value)
+
+
+def test_a_missing_protein_names_the_entry_and_the_404(tmp_path):
+    from common.tool_errors import MCPToolError
+    from services.rcsb_downloader import RCSBDownloader
+
+    with pytest.raises(MCPToolError) as caught:
+        RCSBDownloader(source=FakeStructureSource()).download_protein("0000", str(tmp_path))
+
+    assert str(caught.value) == "Failed to download 0000: 404 Not Found: https://files.rcsb.org/download/0000.pdb"

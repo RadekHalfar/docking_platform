@@ -1,6 +1,6 @@
 # Stage 22 — D8: `StructureSource` port for RCSB
 
-Status: IN PROGRESS
+Status: CLOSED (2026-12-22)
 Batch: 20 21 22 → review R8
 Design approved 2026-12-18 (`/approve-stage 20 21 22`; no owner notes: each fork in "Forks (owner, at approval)" as recommended: 1 Stage 4 amended and re-frozen 2026-12-18 (`a2efdd7`, `cb82b5f`); 2 R0-79 stays in Future Work)
 
@@ -224,8 +224,120 @@ Stage 4's helpers already inject through `RCSBDownloader(http=...)` (amended bef
 - Port contract suite: needed — `tests/contract/22/` (`StructureSource`: fake plus live adapter)
 - Eval set: not needed
 
-## Close report
+## Close report (2026-12-22)
+
+**Delivered:** RCSB now sits behind a port. `StructureSource` (`services/rcsb_downloader/structure_source.py`)
+has three methods (`search_components`, `fetch_structure`, `fetch_component`) and typed errors
+under `StructureSourceError` (`NotFound`, `SourceUnavailable`, `BadResponse`), each carrying its URL.
+- `RcsbStructureSource` is the one module of the package that imports `requests`. It keeps today's
+  URLs, payloads, search fallback and timeout.
+- `FakeStructureSource` answers from plain maps. The contract suite `tests/contract/22/` checks both.
+- `RCSBDownloader(cache_dir, *, source=None, http=None)` reaches RCSB only through its source. The
+  body checks, the cache and the replies stay in the downloader. `http=` is kept for one release.
+- `is_probable_component_id` is the one component-ID check: five characters for the downloader,
+  four for the CLI.
+- No test patches `requests` inside the downloader any more.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `1 failed, 8145 passed, 168 skipped, 244 deselected in 2045.40s` at `1ea0035`.
+- The one failure was Stage 19b's comment rule: a harness comment named a stage. It was fixed in
+  `c7a0a10` (a comment only).
+- At `7da104a`: Stage 19b's comment checks plus Stage 22's spec tests → `132 passed`, and
+  `tests/test_structure_source.py` → `30 passed`.
+- Spec tests: `tests/acceptance/22` + `tests/characterization/22` + `tests/contract/22` → `125 passed`
+  (host, sockets blocked).
+- Live tier: `tests/acceptance/22/test_stage22_live.py tests/contract/22 -m integration` → `11 passed`
+  (RCSB, about a dozen requests).
+- Stage 4's acceptance and characterisation, `tests/contract/14`, the CLI suites (Stages 8, 10, 11
+  and `tests/test_nlp_orchestrator.py`) and `tests/test_integration.py` → green (`1029 passed`
+  beside the three docs checks, which turned green once the docs were edited).
+- `pre-commit run --all-files`: all Passed · `lint-imports` (container): 8 kept, 0 broken ·
+  `tools/check_contracts.py`: all valid · ratchet: `ruff_baseline=106 importlinter_ignores=0`.
+Spec files unchanged since approval (`git diff stage-22-start..HEAD -- tests/acceptance/22
+tests/characterization/22 tests/contract/22 docs/stages/22/acceptance.md docs/stages/22/rcsb-fixtures` is empty).
+**Rewires:** none. · **Harness:** `tests/harness/__init__.py` +51: `rcsb_downloader_server`,
+`structure_source_fixtures`, `fake_structure_source` and `structure_source_error`, all plain
+calls. No `harness-ok` lines were added.
+**Build mode:** in this session · main-session compactions: not measured.
+**Mutation testing:** `tools/mutate.sh --tag r7 services/rcsb_downloader/structure_source.py services/rcsb_downloader/structure_source_fake.py services/rcsb_downloader/__init__.py`.
+- Score: 698 killed, 74 survived (of 772, 90.4%). The first run gave 662 and 110. mutmut runs the
+  unit tier only, so the acceptance and contract suites' kills do not count here.
+- Not covered: none.
+- Triage of the changed functions:
+  - Killed by new tests (`e3e3cbf`, `7da104a`): the port's error kinds, messages and URLs; the
+    500 boundary; the missing score; the environment's search URL; a 204 with a body; the
+    downloader's use of its `source`; the missing-protein and unusable-body messages.
+  - Equivalent:
+    - `is_probable_component_id` 7: `0 <= len`, but an empty token fails the regex anyway.
+    - `_typed` 11: `getattr` without a default, but every `requests` exception has `.response`.
+    - `search_components` 1: the first `failure` value is always overwritten before the raise.
+    - `_top_hit` 3, 5, 6: the row count does not change the top hit, because the cache holds the
+      full list.
+    - `download_protein` 2 and `download_ligand` 2: an upper-case default format that is
+      lower-cased.
+  - Log text: `_search_top_hit` 2, `download_protein` 39 and 64, `download_ligand` 36 and 63.
+  - Unchanged lines in changed functions: `search_ligands` 1, 6, 8, 9 (the cache key);
+    `download_protein` 34; `download_ligand` 1, 14, 15.
+- Elsewhere (`download_structures`' unchanged body, the body validator, the atomic write): 52,
+  counts only.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| RCSB's `mol` component format always 404s: `HEM_ideal.mol` → `404 1200` (A2b, 2026-12-22) | RCSB's URL, kept by the adapter | The manual probe | As the issue says: drop `mol` or fetch it another way, in the next change to ligand formats | `.scratch/stage4-findings/issues/01` (unchanged) |
+| `http=` on `RCSBDownloader` is kept for one release | `services/rcsb_downloader/__init__.py` | Design | Remove it once `tests/service_stubs.RcsbHttp` and the characterisation build their downloader with `source=` (a rewire of the characterisation then) | Future Work, at R8 |
+| R2-32's other half: the per-ligand loop carries an error across three branches | `download_structures` | Close sweep | As the row says | Plan row (narrowed) |
+
+Fixed: R0-45 (the issue file has a comment, and it closes at acceptance), R5-17 (row removed),
+R3-25's shape-check half, and R2-32's top-hit half.
+
+**3. Docs updated:**
+- `docs/architecture.md`: the `StructureSource` port row, and RCSB's dependency row names the port.
+- `docs/plan.md`: R5-17 removed; R2-32 and R0-79 narrowed or re-triggered.
+- `.scratch/r0-baseline/issues/02`: a comment.
+- Stale names swept: no `_is_probable_chem_comp_id` (downloader), `_search_top_hit` docstring or
+  "tests mock `requests`" left in the docs. `RCSB_SEARCH_URL` is still described correctly (read
+  when the service builds its source).
+- GLOSSARY: no new domain term. The port's names are code names, listed in the architecture page.
+
+**4. Acceptance run sheet:**
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A2 | The same checks pass against RCSB (about ten requests); the unreachable check posts to `http://127.0.0.1:9/…` and gets `SourceUnavailable`; the two unreachable-fetch checks run on the scripted implementations only | `tests/contract/22 -m integration`: the `rcsb-live` checks passed (9, together with A12's 2: `11 passed`) |
+| A2b | The status and size printed go into the close report (`.scratch/stage4-findings/issues/01` reports a 404) | `404 1200` |
+| A8 | Green (frozen Stage 14 checks over `harness.stubbed_tool_server`, whose RCSB stand-in goes through `http=`) | `tests/contract/14`: green (in the full suite and in the affected-set run) |
+| A12 | Candidates for "urea" = the recorded ten IDs in order, top `URE` score 1.0; 6LU7's checksum = MD5 of the recording (`875bd3a3c92676dd30e700addf617789`) | `test_stage22_live.py -m integration`: 2 passed |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/22 tests/characterization/22 tests/contract/22 -p no:cacheprovider` → `125 passed` · acceptance files unchanged since approval: yes
+
+**5. Real-data example:** `python3 -m pytest tests/acceptance/22/test_stage22_live.py tests/contract/22 -m integration -p no:cacheprovider`
+→ `11 passed, 33 deselected in 8.93s`. Through the real adapter, `search_ligands("urea")` gives
+today's ten candidates (top `URE`, 1.0), and `download_structures(protein_id="6LU7")` gives the
+recorded file's checksum. The fake half (A11) passes in the host tier with the socket guard installed.
+
+**6. Secrets scan:** gitleaks 8.18 `detect --log-opts="stage-22-start..HEAD"` → no leaks found; the
+diff grep hits only plan text and words such as "keys".
+
+**7. Commits in this stage:**
+```
+7da104a test(rcsb): pin the unreadable-search and missing-protein messages
+e3e3cbf test(rcsb): pin the port's error kinds, messages and URLs, and the downloader's source
+c7a0a10 test(harness): the recorded-RCSB comment names no stage
+1ea0035 docs(22): StructureSource in the port tables; R5-17 closed, R2-32 and R0-79 narrowed
+10f430c refactor(cli): the ligand-ID check is the shared one, four characters at most
+c8cb190 refactor(rcsb): the downloader reaches RCSB only through its StructureSource
+b27ea55 feat(rcsb): the StructureSource port, its RCSB adapter and an in-memory fake
+d9aa534 test(harness): the real RCSB downloader server on a given downloader
+d29a542 docs(22): detailed design
+```
+Status: CLOSED (a stage of a batch)
 
 ## Acceptance findings
 
 ## Delivered
+Stage 22 gave RCSB the `StructureSource` port. It has a real adapter, an in-memory fake fed from
+recorded replies, typed errors, and a contract suite that runs on the host tier and live. The
+downloader reaches RCSB only through it, and the CLI and downloader share one component-ID
+check. Nothing in the tool replies changed. For R8: `http=` is kept for one release, and the
+`mol` format still 404s on RCSB's side.

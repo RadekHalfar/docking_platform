@@ -43,7 +43,7 @@ None: a review stage has no acceptance folder.
 
 ## Close report
 The review report is the close report: `docs/reviews/R9-2026-12-22.md` (summary, findings, owner decisions, results by pass, mechanical runs).
-- Full suite: the run at `1be8437` gave 8217 passed, 1 failed, 168 skipped. The failure was Stage 10's check that Undo and `restore_revision` fail alike; the R9-19 fix had broken it, and `8ce738f` fixed it. The final run at HEAD is below.
+- Full suite: the run at `1be8437` gave 8217 passed, 1 failed, 168 skipped. The failure was Stage 10's check that Undo and `restore_revision` fail alike; the R9-19 fix had broken it, and `8ce738f` fixed it. The final run at `6fb23f5` gave 8223 passed, 168 skipped, 0 failed. Its exit code was 1 only because the repo-write guard saw `docs/stages/23/stage.md` appear mid-run; that file was written by hand during the close, not by a test.
 - Spec tests: R9 has none. `git diff stage-R9-start..HEAD -- tests/acceptance tests/characterization tests/contract` is empty: no spec file changed, no rewires. Harness: unchanged.
 - Lint, types, architecture: pre-commit passed on every R9 commit (ruff, import-linter, mypy). Ratchet: 106 → 106, import-linter exceptions 0 → 0. Contracts: valid. CI guard: clean.
 - Mutation: R9-38 in the report. 7654 mutants: 5482 killed, 967 survived, 1178 not checked. Four survivor gaps were fixed with tests (`98fb5c5`, `38c1f94`); the rest are classed and deferred to Stage 23.

@@ -91,3 +91,25 @@ def test_a_local_input_of_a_kind_no_step_reads_is_refused_before_it_is_copied(tm
         assert result["status"] == "failed"
         assert "settings.json" in " ".join(map(str, result["errors"]))
         assert not list(folder.rglob("settings.json"))
+
+
+def test_a_job_log_line_that_cannot_be_written_does_not_lose_the_run(tmp_path, monkeypatch):
+    """R9-16: job.log is a log. A failed append ("Workflow finished", after every Step ran) used to
+    escape execute_workflow before the results were merged, losing the run's work."""
+    import services.llm_orchestrator.orchestrator as orchestrator_module
+
+    real_append = orchestrator_module.append_job_log
+
+    def append(job_dir, level, message):
+        if message.startswith(("Workflow finished", "get_input_files completed")):
+            raise TimeoutError("job.log lock busy")
+        return real_append(job_dir, level, message)
+
+    monkeypatch.setattr(orchestrator_module, "append_job_log", append)
+    protein = tmp_path / "rec.pdb"
+    protein.write_text("ATOM\n", encoding="utf-8")
+
+    result, job = _get_input_files(tmp_path, {"protein_file": str(protein)})
+
+    assert result["status"] == "completed", result["errors"]
+    assert (job / "workflow_results.json").is_file()

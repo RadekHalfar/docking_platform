@@ -43,6 +43,17 @@ from services.llm_orchestrator.workflow_state_manager import WorkflowStateManage
 
 logger = logging.getLogger(__name__)
 
+
+def _job_log(job_dir: Path, level: str, message: str) -> None:
+    """One job.log line. job.log is a log: a line that cannot be written (a
+    busy lock, a full disk) is logged here and the run goes on, as a
+    Revision's line is (``WorkflowStateManager._commit_revision``); raising
+    would end the run before its results and its end are recorded."""
+    try:
+        append_job_log(job_dir, level, message)
+    except OSError as exc:
+        logger.warning("job.log line not written (%s): %s", exc, message)
+
 # Verbosity levels (match nlp_orchestrator.py)
 VERBOSITY_LOW = 0       # Minimal output (step summaries only)
 VERBOSITY_NORMAL = 1    # Normal output (current behavior)
@@ -162,7 +173,7 @@ class WorkflowOrchestrator:
                             {"code": e.code, "message": e.message}, after="\n")
             logger.error(str(e))
             if job_dir is not None:
-                append_job_log(
+                _job_log(
                     job_dir, "ERROR",
                     f"MCP call failed: {tool} @ {service} "
                     f"(after {time.time() - call_start:.1f}s): {e}",
@@ -171,7 +182,7 @@ class WorkflowOrchestrator:
         _demo_block(f"📡 MCP Server ({service}) → Client", "Result", result, after="\n")
 
         if job_dir is not None:
-            append_job_log(
+            _job_log(
                 job_dir, "INFO",
                 f"MCP call: {tool} @ {service} completed in {time.time() - call_start:.1f}s",
             )
@@ -260,7 +271,7 @@ class WorkflowOrchestrator:
         logger.info(f"Starting workflow execution: {self.current_job_id}")
         logger.info(f"Services to execute: {services}")
         workflow_start = time.time()
-        append_job_log(job_dir, "INFO", f"Starting workflow execution: job_id={self.current_job_id} "
+        _job_log(job_dir, "INFO", f"Starting workflow execution: job_id={self.current_job_id} "
                                         f"job_name={job_name or '(none)'} services={services}")
         try:
             # First, so a run that cannot be recorded does not run: its Steps
@@ -273,8 +284,8 @@ class WorkflowOrchestrator:
             logger.error(f"Workflow execution failed: {e}")
             results["status"] = "failed"
             results["errors"].append(str(e))
-            append_job_log(job_dir, "ERROR", traceback.format_exc())
-        append_job_log(job_dir, "INFO", f"Workflow finished: job_id={self.current_job_id} "
+            _job_log(job_dir, "ERROR", traceback.format_exc())
+        _job_log(job_dir, "INFO", f"Workflow finished: job_id={self.current_job_id} "
                                         f"status={results['status']} elapsed={time.time() - workflow_start:.1f}s")
 
         if run.recorder is not None and run.run_number is None and results_path(job_dir).exists():
@@ -383,11 +394,11 @@ class WorkflowOrchestrator:
         self._step_print(f"   \u26a0\ufe0f {summary} ({qualifier}):")
         for note in outcome.notes:
             self._step_print(f"      - {note}")
-            append_job_log(job_dir, "WARNING", f"{step}: {note}")
+            _job_log(job_dir, "WARNING", f"{step}: {note}")
 
     @staticmethod
     def _log_step_done(run: _Run, step: str, started: float, detail: str) -> None:
-        append_job_log(run.job_dir, "INFO", f"{step} completed in {time.time() - started:.1f}s: {detail}")
+        _job_log(run.job_dir, "INFO", f"{step} completed in {time.time() - started:.1f}s: {detail}")
 
     def _announce_end(self, run: _Run) -> None:
         """The run's status and closing line, once every listed Step ran or the run was cancelled."""

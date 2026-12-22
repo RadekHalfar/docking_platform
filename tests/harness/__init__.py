@@ -511,7 +511,7 @@ def cli_turn(text: str, *, llm_replies: Sequence[Any] = (), job_active: bool) ->
     answers = iter((text,))
 
     def scripted_input(_prompt: str = "") -> str:
-        for answer in answers:
+        for answer in answers:  # harness-ok: the one typed message, then end of input as the terminal gives it
             return answer
         raise EOFError
 
@@ -531,7 +531,7 @@ def cli_turn(text: str, *, llm_replies: Sequence[Any] = (), job_active: bool) ->
                                   cli.CLARIFICATION_MODE_HYBRID)
     output = printed.getvalue()
     kinds = events + [kind for marker, kind in _CLI_PRINTED.items() if marker in output]  # harness-ok: names the replies the dispatch printed
-    return Turn(next(iter(intents), None), "+".join(kinds) or "none", output)
+    return Turn(next(iter(intents), None), "+".join(kinds) or "none", output)  # harness-ok: "none" names a turn with no reply
 
 
 #: The GUI's two revision replies (`sessions.history_chat_reply`), by the Intent they answer.
@@ -579,7 +579,7 @@ def gui_turn(text: str, *, llm_replies: Sequence[Any] = (), job_active: bool, ll
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, contextlib.ExitStack() as stack:
         root = Path(tmp)
         state = GuiSession(worker_cap=WorkerCap(10, "compose"))
-        state.llm_client = {True: FakeLLMClient(llm_replies), False: None}[llm]
+        state.llm_client = {True: FakeLLMClient(llm_replies), False: None}[llm]  # harness-ok: the test asks for a GUI with or without an LLM
         if job_active:  # harness-ok: the test asks for a Session with or without an active Job
             sessions.resume_session(state, {"job_id": TURN_JOB_ID, "job_dir": str(_turn_job(root).job_dir),
                                             "job_name": ""}, root)
@@ -591,5 +591,5 @@ def gui_turn(text: str, *, llm_replies: Sequence[Any] = (), job_active: bool, ll
                               run_save=_stand_in(events, "save", None),
                               run_docking=_stand_in(events, "run", None))
         output = state.messages[-1]["content"]
-    kind = "+".join(events) or {True: "no_llm", False: "parse"}[handled]
+    kind = "+".join(events) or {True: "no_llm", False: "parse"}[handled]  # harness-ok: names what submit did when no handler was recorded
     return Turn(next(iter(intents), None), kind, output)

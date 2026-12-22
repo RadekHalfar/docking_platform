@@ -121,3 +121,153 @@ def test_every_error_kind_is_a_structure_source_error_with_a_url():
         error = kind("message", url="https://x.test/")
         assert isinstance(error, StructureSourceError) and error.url == "https://x.test/"
         assert str(error) == "message"
+
+
+@pytest.mark.parametrize("value, expected", [("A", True), ("", False), ("ABCDE", True), ("ABCDEF", False)])
+def test_component_ids_are_one_to_max_length_characters(value, expected):
+    from services.rcsb_downloader.structure_source import is_probable_component_id
+
+    assert is_probable_component_id(value) is expected
+
+
+@pytest.mark.parametrize("status, kind", [(499, BadResponse), (500, SourceUnavailable), (403, BadResponse)])
+def test_the_status_decides_the_kind_and_the_error_keeps_message_and_url(status, kind):
+    url = "https://files.rcsb.org/download/6LU7.pdb"
+
+    with pytest.raises(kind) as caught:
+        RcsbStructureSource(http=_Http((status, b"x"))).fetch_structure("6LU7", "pdb")
+
+    assert caught.value.url == url and f"{status}" in str(caught.value)
+
+
+def test_a_search_404_is_not_found_and_a_non_json_body_is_a_bad_response():
+    with pytest.raises(NotFound) as missing:
+        RcsbStructureSource(http=_Http((404, b"gone")), search_url=SEARCH).search_components("urea")
+    with pytest.raises(BadResponse) as unreadable:
+        RcsbStructureSource(http=_Http((200, b"<html>maintenance</html>")), search_url=SEARCH).search_components("urea")
+
+    assert missing.value.url == unreadable.value.url == SEARCH
+    assert str(unreadable.value)
+
+
+class _OddReply:
+    """A reply from a client that is not `requests`: its `json()` raises a plain ValueError."""
+
+    status_code, content = 200, b"?"
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        raise ValueError("no JSON here")
+
+
+def test_a_reply_whose_json_fails_with_value_error_is_a_bad_response():
+    class Http:
+        def post(self, url, json=None, timeout=None):  # noqa: A002
+            return _OddReply()
+
+    with pytest.raises(BadResponse) as caught:
+        RcsbStructureSource(http=Http(), search_url=SEARCH).search_components("urea")
+
+    assert caught.value.url == SEARCH
+    assert str(caught.value) == "search reply is not JSON: no JSON here"
+
+
+def test_a_search_reply_that_is_not_an_object_names_its_start():
+    document = "[" + ", ".join(["1"] * 200) + "]"
+
+    with pytest.raises(BadResponse) as caught:
+        RcsbStructureSource(http=_Http((200, document.encode())), search_url=SEARCH).search_components("urea")
+
+    assert caught.value.url == SEARCH
+    assert str(caught.value) == f"search reply is not a JSON object: {str([1] * 200)[:200]}"
+
+
+def test_a_hit_without_a_score_scores_zero():
+    hits = RcsbStructureSource(http=_Http((200, b'{"result_set": [{"identifier": "URE"}]}')),
+                               search_url=SEARCH).search_components("urea")
+
+    assert hits == [SearchHit("URE", 0.0)]
+
+
+def test_a_204_is_no_hits_whatever_its_body():
+    assert RcsbStructureSource(http=_Http((204, b"ignored")), search_url=SEARCH).search_components("urea") == []
+
+
+def test_an_http_error_without_a_reply_names_an_empty_body():
+    with pytest.raises(SourceUnavailable) as caught:
+        RcsbStructureSource(http=_Http(requests.HTTPError("boom")), search_url=SEARCH).search_components("urea")
+
+    assert str(caught.value) == "boom; response="
+
+
+def test_a_long_reply_body_is_cut_to_400_characters():
+    with pytest.raises(SourceUnavailable) as caught:
+        RcsbStructureSource(http=_Http((503, b"b" * 500)), search_url=SEARCH).search_components("urea")
+
+    assert str(caught.value).endswith("; response=" + "b" * 400)
+
+
+def test_the_search_url_comes_from_the_environment_when_not_given(monkeypatch):
+    monkeypatch.setenv("RCSB_SEARCH_URL", "https://mirror.test/query")
+
+    assert RcsbStructureSource().search_url == "https://mirror.test/query"
+
+
+def test_the_timeout_goes_with_every_request():
+    seen = []
+
+    class Http:
+        def post(self, url, json=None, timeout=None):  # noqa: A002
+            seen.append(timeout)
+            return _response(url, 204)
+
+        def get(self, url, timeout=None):
+            seen.append(timeout)
+            return _response(url, 200, b"body")
+
+    source = RcsbStructureSource(http=Http(), search_url=SEARCH, timeout=7)
+    source.search_components("urea")
+    source.fetch_component("HEM", "sdf")
+
+    assert seen == [7, 7]
+
+
+def test_the_fakes_not_found_names_the_url():
+    with pytest.raises(NotFound) as caught:
+        FakeStructureSource().fetch_component("ATP", "sdf")
+
+    assert str(caught.value) == "404 Not Found: https://files.rcsb.org/ligands/view/ATP_ideal.sdf"
+
+
+def test_the_downloader_asks_the_source_it_is_given(tmp_path):
+    from services.rcsb_downloader import RCSBDownloader
+
+    fake = FakeStructureSource(searches={"urea": [("URE", 1.0)]})
+
+    assert RCSBDownloader(cache_dir=str(tmp_path), source=fake, http=_Http(AssertionError("wire used"))).source is fake
+    assert RCSBDownloader(source=fake).search_ligands("urea")[0]["component_id"] == "URE"
+
+
+def test_a_protein_the_source_cannot_deliver_names_the_entry_and_the_reason(tmp_path):
+    from common.tool_errors import MCPToolError
+    from services.rcsb_downloader import RCSBDownloader
+
+    fake = FakeStructureSource(fail={"6LU7": SourceUnavailable("connection refused", url="https://x.test/")})
+
+    with pytest.raises(MCPToolError) as caught:
+        RCSBDownloader(source=fake).download_protein("6LU7", str(tmp_path))
+
+    assert str(caught.value) == "Failed to download 6LU7: connection refused"
+
+
+def test_an_unusable_body_names_the_url_it_came_from(tmp_path):
+    from services.rcsb_downloader import InvalidStructureBody, RCSBDownloader
+
+    fake = FakeStructureSource(structures={"6LU7.pdb": b"HEADER only\n"})
+
+    with pytest.raises(InvalidStructureBody) as caught:
+        RCSBDownloader(source=fake).download_protein("6LU7", str(tmp_path))
+
+    assert "from https://files.rcsb.org/download/6LU7.pdb is not usable" in str(caught.value)

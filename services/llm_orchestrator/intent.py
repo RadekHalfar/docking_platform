@@ -24,6 +24,7 @@ from .workflow_llm_parser import classify_intent_with_llm, extract_json_object
 
 __all__ = [
     "Intent",
+    "asks_for_a_chain",
     "recognize_intent",
     "split_commands",
     "deterministic_intent",
@@ -50,6 +51,9 @@ class Intent(_IntentKeys, total=False):
     scope: str
     rerun: bool
 
+
+_NEW_REQUEST = re.compile(r"^new\s+\S", re.IGNORECASE)
+_THEN = re.compile(r"\bthen\b", re.IGNORECASE)
 
 _SAVE_PREFIXES = (
     "save results",
@@ -213,7 +217,7 @@ def deterministic_intent(text: str) -> Optional[Intent]:
         match = re.search(r"\bas\s+(\S+)", text, re.IGNORECASE)
         return {"intent": "save_results", "name": match.group(1) if match else None, "scope": scope}
 
-    if re.match(r"^new\s+\S", text, re.IGNORECASE):
+    if _NEW_REQUEST.match(text):
         return {"intent": "new_workflow", "name": None}
 
     search_match = re.match(
@@ -407,16 +411,24 @@ def recognize_intent(text: str, *, llm_client: Optional[BaseLLMClient], job_acti
     return deterministic_intent(text)
 
 
+def asks_for_a_chain(text: str, *, job_active: bool) -> bool:
+    """Whether *text* says "then" where it may chain commands: during an active Job, and not in a
+    ``new <request>`` (one natural-language request)."""
+    stripped = text.strip()
+    return job_active and not _NEW_REQUEST.match(stripped) and bool(_THEN.search(stripped))
+
+
 def split_commands(text: str, *, llm_client: Optional[BaseLLMClient], job_active: bool) -> List[str]:
     """*text* cut into the commands it chains, in order; ``[text]`` when it is one.
 
     Only during an active Job, and never for ``new <request>`` (one natural-language request). The
-    deterministic cut comes first; when it finds none and the text says "then", the LLM is asked
-    (bare "and" is too common in single commands to spend a call on)."""
+    deterministic cut comes first; when it finds none and the text says "then"
+    (:func:`asks_for_a_chain`), the LLM is asked (bare "and" is too common in single commands to
+    spend a call on)."""
     stripped = text.strip()
-    if not job_active or re.match(r"^new\s+\S", stripped, re.IGNORECASE):
+    if not job_active or _NEW_REQUEST.match(stripped):
         return [stripped]
     segments = split_command_sequence(stripped)
-    if len(segments) == 1 and llm_client is not None and re.search(r"\bthen\b", stripped, re.IGNORECASE):
+    if len(segments) == 1 and llm_client is not None and asks_for_a_chain(stripped, job_active=job_active):
         segments = llm_split_command_sequence(llm_client, stripped)
     return segments

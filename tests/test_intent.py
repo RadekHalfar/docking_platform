@@ -8,6 +8,7 @@ import json
 import pytest
 
 from services.llm_orchestrator.intent import (
+    asks_for_a_chain,
     deterministic_intent,
     llm_split_command_sequence,
     recognize_intent,
@@ -167,3 +168,16 @@ def test_a_failed_llm_split_is_logged_with_the_text_and_the_error(caplog):
     llm_split_command_sequence(FakeLLMClient([LLMTransportError("gone")]), "state then help")
 
     assert [r.getMessage() for r in caplog.records] == ["LLM command-sequence split failed for 'state then help': gone"]
+
+
+@pytest.mark.parametrize("text, job_active, expected", [
+    ("set exhaustiveness to 16 then rerun", True, True),
+    ("Rerun THEN save", True, True),
+    ("set exhaustiveness to 16 then rerun", False, False),
+    ("new dock 6lu7 then save it", True, False),
+    ("set exhaustiveness to 16 and rerun", True, False),
+    ("thenceforth rerun", True, False),
+])
+def test_asks_for_a_chain(text, job_active, expected):
+    """The one rule for "this message may chain commands": a Job, not `new …`, and a "then"."""
+    assert asks_for_a_chain(text, job_active=job_active) is expected

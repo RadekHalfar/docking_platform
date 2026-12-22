@@ -39,6 +39,7 @@ _SOURCES = {
     'Intent': 'intent',
     'recognize_intent': 'intent',
     'split_commands': 'intent',
+    'asks_for_a_chain': 'intent',
     'deterministic_intent': 'intent',
     'classify_session_intent': 'intent',
     'split_command_sequence': 'intent',

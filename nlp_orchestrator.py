@@ -7,7 +7,6 @@ import sys
 import os
 import logging
 import argparse
-import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set
 
@@ -30,6 +29,7 @@ from services.llm_orchestrator import (
     extract_updates_from_command_with_llm,
     recognize_intent,
     split_commands,
+    asks_for_a_chain,
     timestamped_bundle_name,
     validate_bundle_name,
     compare_jobs,
@@ -947,9 +947,7 @@ def _run_interactive_loop(
                     ligand_folder,
                 )
                 continue
-            if job_active and re.search(r"\bthen\b", user_input, re.IGNORECASE) and not re.match(
-                r"^new\s+\S", user_input, re.IGNORECASE
-            ):
+            if asks_for_a_chain(user_input, job_active=job_active):
                 print(
                     "Note: treating this as a single command — chain complete "
                     "commands with 'and'/'then', e.g. 'state and save results as trial_a'."

@@ -244,3 +244,15 @@ def test_a_job_with_a_run_going_is_not_prunable(tmp_path, now):
     prunable = {job["job_id"] for job in find_prunable_jobs(str(tmp_path), older_than_days=30)}
 
     assert prunable == {ended}
+
+
+def test_a_stray_file_or_an_undated_name_does_not_stop_the_scan(tmp_path, now):
+    """Entries that are not dated Job folders are skipped, and every real Job
+    after them in the listing is still considered."""
+    (tmp_path / "job_0").write_text("a stray file, not a Job folder")
+    (tmp_path / "job_00000000").mkdir()  # a folder whose name holds no date
+    old = [_make_job(tmp_path, now - timedelta(days=d), suffix=f"j{d}") for d in (10, 11, 12)]
+
+    found = {job["job_id"] for job in find_prunable_jobs(str(tmp_path), older_than_days=5)}
+
+    assert found == set(old)

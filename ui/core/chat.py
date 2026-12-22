@@ -280,6 +280,12 @@ def _context_changed(before: tuple, now: tuple) -> bool:
     return workflow is not workflow_now or session is not session_now or job_id != job_id_now
 
 
+def _triple(value) -> bool:
+    """Whether a box value is the three the reply reads: the parser's shape
+    check allows a shorter list, and names it in ``missing_required``."""
+    return isinstance(value, (list, tuple)) and len(value) == 3
+
+
 def apply_parsed_message(state, parsed: dict, named: set, *, context: Optional[tuple] = None) -> None:
     """Validate a :func:`parse_message` result, apply the parameters the
     message named to the form, and post the "Got it!" reply.
@@ -308,7 +314,11 @@ def apply_parsed_message(state, parsed: dict, named: set, *, context: Optional[t
         p["docking_algorithm"] = selected_docking_algorithm(state)
         missing.remove("docking_algorithm")
         named.discard("docking_algorithm")
-    apply_parsed_params(state, {k: v for k, v in p.items() if k in named})
+    # A value the parser named as missing is malformed (a box of two numbers,
+    # say): applying it would change the form and the Parameters for a message
+    # the reply then asks the user to complete.
+    applied = {k: v for k, v in p.items() if k in named and k not in missing}
+    apply_parsed_params(state, applied)
     switched = follow_named_source(state, named)
 
     lines = ["Got it! Here's what I extracted:"]
@@ -320,10 +330,10 @@ def apply_parsed_message(state, parsed: dict, named: set, *, context: Optional[t
         lines.append(f"- Ligand folder: {code_span(str(p['ligand_folder']))}")
     # The box elements are echoed as they came: the shape check requires a
     # list of three, not that each is a number, so they go in as text.
-    if p.get("center"):
+    if _triple(p.get("center")):
         c = [plain_text(str(v)) for v in p["center"]]
         lines.append(f"- Center: ({c[0]}, {c[1]}, {c[2]})")
-    if p.get("box_size"):
+    if _triple(p.get("box_size")):
         b = [plain_text(str(v)) for v in p["box_size"]]
         lines.append(f"- Box size: ({b[0]}, {b[1]}, {b[2]})")
     if "docking_algorithm" in named:

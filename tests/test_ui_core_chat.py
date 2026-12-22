@@ -307,6 +307,26 @@ def test_unknown_algorithm_keeps_the_selection_and_says_so(state):
     assert "Docking algorithm 'genetic' is not recognised, so Vina (Monte Carlo) stays selected." in reply
 
 
+def test_a_box_of_fewer_than_three_numbers_is_not_applied(state):
+    """The parser names such a box in missing_required: it must not reach the
+    form or the Parameters, and the reply must say what is still needed
+    instead of failing halfway through."""
+    state.form["param_center_x"] = "1.0"
+
+    chat.apply_parsed_message(
+        state,
+        {"services": ["dock"], "parameters": {"protein_id": "6LU7", "center": [1, 2]},
+         "missing_required": ["center"]},
+        {"protein_id", "center"},
+    )
+
+    assert "center" not in state.params
+    assert state.form["param_center_x"] == "1.0"
+    reply = state.messages[-1]["content"]
+    assert "- Center:" not in reply
+    assert "Still needed:" in reply and "center" in reply
+
+
 def test_an_llm_value_echoed_back_is_shown_as_text(state):
     """The reply echoes what the model sent: an unrecognised algorithm is kept
     as it came, and a box element may be any value the shape check allowed."""

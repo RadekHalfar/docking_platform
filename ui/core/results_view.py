@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path, PurePosixPath
@@ -331,6 +332,35 @@ def resolve_job_file(output_base: Path, job_id: str, rel_path: str) -> Optional[
     if path.relative_to(job_dir).parts[0] == SAVED_RESULTS_DIRNAME:
         return None
     return path if path.is_file() else None
+
+
+def open_job_file(output_base: Path, job_id: str, rel_path: str) -> Optional[int]:
+    """An open read-only file descriptor for the file the download route may
+    serve, or None -- :func:`resolve_job_file`'s checks, and then one open of
+    that very path.
+
+    The route used to hand the path to the response, which opened it a second
+    time: between the check and that open, anyone able to write the job folder
+    (its mode is 0o777) could swap the file for a link to a file outside it,
+    and the response would serve the link's target. ``O_NOFOLLOW`` refuses a
+    final component that is a link, and the descriptor is then read instead of
+    the path, so what is served is what was checked.
+    """
+    path = resolve_job_file(output_base, job_id, rel_path)
+    if path is None:
+        return None
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:  # gone, swapped for a link, or no longer readable
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("not a regular file")
+    except OSError:
+        os.close(fd)
+        return None
+    return fd
 
 
 def job_file_url(output_base: Path, job_id: str, path: Path) -> Optional[str]:

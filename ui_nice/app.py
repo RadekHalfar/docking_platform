@@ -4,7 +4,7 @@ the repo root on ``PYTHONPATH`` (the container sets ``/workspace``).
 Serves the page at ``/``, a ``/health`` route for the compose
 healthcheck, and the Results tab's downloads at ``/files/<job_id>/<path>``
 streamed from disk, and only files inside that
-session's directory (``ui.core.results_view.resolve_job_file``). A request
+session's directory (``ui.core.results_view.open_job_file``). A request
 whose ``Host`` header names no allowed host (``localhost``, ``127.0.0.1``,
 ``::1`` and ``DOCKING_ALLOWED_HOSTS``; port and case ignored) is refused with
 HTTP 400 on every route, so a page on another site cannot reach the GUI
@@ -19,13 +19,13 @@ import os
 from pathlib import Path
 
 from fastapi import HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import StreamingResponse
 from nicegui import app, ui
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from common.config import gui_host_patterns, load_allowed_hosts, load_tool_service_settings
 from common.mcp_client import HttpToolServices
-from ui.core.results_view import DOWNLOAD_ROUTE, resolve_job_file
+from ui.core.results_view import DOWNLOAD_ROUTE, open_job_file
 from ui.core.state import GuiSession
 from ui.settings import build_llm_client, load_settings
 from ui.worker_cap import detect_moldina_worker_cap
@@ -59,11 +59,28 @@ def health() -> dict:
 
 
 @app.get(DOWNLOAD_ROUTE + "/{job_id}/{rel_path:path}")
-def download(job_id: str, rel_path: str) -> FileResponse:
-    path = resolve_job_file(OUTPUT_BASE, job_id, rel_path)
-    if path is None:
+def download(job_id: str, rel_path: str) -> StreamingResponse:
+    # Served from the descriptor the check opened, not from the path again:
+    # see ui.core.results_view.open_job_file.
+    fd = open_job_file(OUTPUT_BASE, job_id, rel_path)
+    if fd is None:
         raise HTTPException(status_code=404, detail="Not found")
-    return FileResponse(path, filename=path.name)
+    size = os.fstat(fd).st_size
+    name = Path(rel_path).name
+
+    def chunks():
+        with os.fdopen(fd, "rb") as handle:
+            while chunk := handle.read(64 * 1024):
+                yield chunk
+
+    return StreamingResponse(
+        chunks(),
+        media_type="application/octet-stream",
+        headers={
+            "content-length": str(size),
+            "content-disposition": f'attachment; filename="{name}"',
+        },
+    )
 
 
 @ui.page("/", title=PAGE_TITLE)

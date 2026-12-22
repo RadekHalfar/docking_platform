@@ -2,6 +2,7 @@
 OUTPUT_BASE. Result paths use the MCP services' own mount
 (``/app/orchestrator_output/...``), as real workflow results do."""
 import json
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -281,6 +282,42 @@ def test_resolve_job_file_refuses_a_symlink_pointing_out(files):
     except OSError:
         pytest.skip("symlinks not available here")
     assert results_view.resolve_job_file(files, JOB_ID, "escape.txt") is None
+
+
+def test_open_job_file_reads_the_file_it_checked(files):
+    fd = results_view.open_job_file(files, JOB_ID, "job.log")
+    assert fd is not None
+    try:
+        assert os.read(fd, 4096)
+    finally:
+        os.close(fd)
+
+
+def test_open_job_file_refuses_a_file_swapped_for_a_symlink_after_the_check(files, monkeypatch):
+    """The download route checks the path and then opens it: a second local
+    user who can write the job folder (its mode is 0o777) could swap the file
+    for a link to the settings file in between, and the open must refuse it."""
+    target = files / JOB_ID / "swapped.json"
+    target.write_text("{}")
+    link_source = files / "secret.txt"
+
+    real_open = os.open
+
+    def swap_then_open(path, flags, *args, **kwargs):
+        if str(path) == str(target.resolve()):
+            target.unlink()
+            try:
+                target.symlink_to(link_source)
+            except OSError:
+                pytest.skip("symlinks not available here")
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", swap_then_open)
+
+    fd = results_view.open_job_file(files, JOB_ID, "swapped.json")
+    if fd is not None:
+        os.close(fd)
+    assert fd is None
 
 
 def test_job_file_url_quotes_the_path_and_refuses_one_outside(files):

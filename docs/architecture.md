@@ -46,7 +46,7 @@ inside the GUI process or the CLI process.
 | `services/llm_orchestrator/` | What a chat message means for both front ends (`intent`: the rules, then the LLM classifier), request parsing (LLM), Workflow execution (the Steps are the rows of `step_table.DEFAULT_STEPS`, run by one loop in `orchestrator`; a services list that would leave an earlier result stale is refused before anything runs; ligand ids and renames in `ligand_inputs`), the one reader of a Step's result and of how a run ended (`step_outcome`), the rules of a Session for both front ends (`interactive_session`), the one rule for which inputs may be docked together (`run_sources`), Revisions, Reruns, Comparison, Job clean-up | — (library) | `common`; requests |
 | `ui/` | Framework-free GUI core (`ui/core/`), the bridge that runs the orchestrator in a thread, Job history, settings, result charts | — (library) | `common`, `services.llm_orchestrator`; pandas, plotly, yaml |
 | `ui_nice/` | NiceGUI web front end | `app.py` (HTTP, port 3000) | `ui`, `ui.core`, `common` (the orchestrator only through `ui.core`); nicegui, fastapi, starlette (the Host check) |
-| `nlp_orchestrator.py` | Command-line front end: questions, wording and the interactive loop over the Session module | `main()` (CLI) | `common`, `services.llm_orchestrator` |
+| `nlp_orchestrator.py` | Command-line front end: questions, wording and the interactive loop over the Session module | `main()` (CLI) | `common`, `services.llm_orchestrator`, `services.rcsb_downloader.structure_source` (the component-ID shape check, `is_probable_component_id`; it loads `requests`; import-linter cannot check the top-level CLI) |
 | `installer/` | One-file installer: installs Docker, builds images, starts the stack | `install.py` (CLI) | stdlib only |
 | Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common`, `services.llm_orchestrator` (`benchmark_docking.py` reads a Job's results through `workflow_results`); requests, playwright |
 | `tools/` | Development tooling: the **Throwaway stack** harness, lint ratchet, contract checker, CI guard, requirement locks, mutation runner, the redocking validation tools (`redocking.py`, `redocking_run.py`), the status-page builder (not part of any image) | CLI | `common` (`pdb_geometry`, `mcp_client`, `batch_status`, `config`, for the redocking tools); stdlib, jsonschema, pyyaml; rdkit (redocking, in the `chem-runner` container only); docker CLI |
@@ -65,6 +65,7 @@ flowchart TD
   ui --> common
   cli[nlp_orchestrator.py] --> orch
   cli --> common
+  cli -. is_probable_component_id .-> rcsb
   orch --> common
   rcsb[services.rcsb_downloader] --> common
   lig[services.ligand_preparer] --> common

@@ -632,3 +632,35 @@ def test_what_a_killed_save_left_behind_does_not_block_its_name(job_dir):
 
     assert save_results_bundle(job_dir, "trial_a", "all", 1, PARAMS)["success"] is True
     assert not (job_dir / "saved_results" / "trial_a" / "half.txt").exists()
+
+
+def test_a_failed_first_save_reports_only_the_write_error(job_dir, monkeypatch):
+    """With no earlier bundle there is nothing to put back, so the error says
+    only that the write failed, never that a previous bundle was kept."""
+    def _disk_full(src, dst, *args, **kwargs):
+        Path(dst).mkdir()
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("services.llm_orchestrator.interactive_session.shutil.copytree", _disk_full)
+
+    result = save_results_bundle(job_dir, "trial_a", "all", 1, PARAMS)
+
+    assert result == {"success": False, "bundle_path": None, "artifacts": [],
+                      "error": "Could not write bundle: [Errno 28] No space left on device"}
+
+
+@pytest.mark.parametrize("missing", ["center", "box_size"])
+def test_parameters_without_a_whole_box_copy_the_jobs_box_file_unchanged(job_dir, missing):
+    on_disk = (job_dir / "docking_box.json").read_bytes()
+    parameters = {k: v for k, v in PARAMS.items() if k != missing}
+
+    result = save_results_bundle(job_dir, "half_box", "all", 2, parameters)
+
+    assert (Path(result["bundle_path"]) / "docking_box.json").read_bytes() == on_disk
+
+
+def test_the_metadata_timestamp_is_utc(job_dir):
+    result = save_results_bundle(job_dir, "when", "all", 1, PARAMS)
+
+    meta = json.loads((Path(result["bundle_path"]) / "metadata.json").read_text())
+    assert meta["timestamp"].endswith("+00:00")

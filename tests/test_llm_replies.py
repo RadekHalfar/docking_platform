@@ -171,3 +171,17 @@ def test_a_number_written_as_text_is_still_kept():
 
     assert extract_updates_from_command_with_llm(_client(reply), "set it") == {
         "exhaustiveness": "16", "ph": "6.5", "max_workers": 4, "parallel": True}
+
+
+def test_a_reply_without_json_is_logged_by_its_length_not_its_text(caplog):
+    """The reply is untrusted text (it may echo the user's message or a secret it was shown):
+    the log says how long it was, not what it said."""
+    reply = "I cannot help with that. secret-token-123"
+
+    with caplog.at_level("ERROR"), pytest.raises(LLMReplyError):
+        _parse(reply)
+    with caplog.at_level("ERROR"), pytest.raises(LLMReplyError):
+        parse_followup_with_llm(_client(reply), "that", {}, [])
+
+    assert "secret-token-123" not in caplog.text
+    assert caplog.text.count(f"({len(reply)} characters)") == 2

@@ -268,7 +268,7 @@ def parse_workflow_with_llm(llm_client: BaseLLMClient, user_input: str) -> Dict[
 
     parsed = extract_json_object(response, "services")
     if parsed is None:
-        logger.error(f"No JSON found in response: {response}")
+        logger.error("No JSON found in the LLM reply (%d characters)", len(response or ""))
         raise LLMReplyError("No JSON found in LLM response")
 
     services = parsed.get("services")
@@ -378,7 +378,7 @@ def parse_followup_with_llm(
 
     parsed = extract_json_object(response, "parameters", "services_add")
     if parsed is None:
-        logger.error(f"No JSON found in follow-up response: {response}")
+        logger.error("No JSON found in the follow-up LLM reply (%d characters)", len(response or ""))
         raise LLMReplyError("No JSON found in LLM response")
 
     parameters = _well_shaped_parameters(parsed.get("parameters"))

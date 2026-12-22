@@ -1,7 +1,8 @@
 """What a chat message means: the one Intent recognition both front ends call.
 
 An Intent is ``{"intent": <name>, "name": <argument or None>}``, plus ``scope`` for
-``save_results`` and ``rerun`` for ``set_docking_algorithm``. :func:`recognize_intent` decides it
+``save_results`` (the classifier adds it to every Intent) and ``rerun`` for
+``set_docking_algorithm``. :func:`recognize_intent` decides it
 in two tiers: the deterministic rules (:func:`deterministic_intent`, regexes in a fixed order),
 then, during an active Job and only when no rule matches, the LLM classifier
 (:func:`classify_session_intent`). :func:`split_commands` cuts a chained command ("state and
@@ -45,8 +46,10 @@ class _IntentKeys(TypedDict):
 
 
 class Intent(_IntentKeys, total=False):
-    """What a message means. ``scope`` (save_results: docking, visualization or all) and
-    ``rerun`` (set_docking_algorithm: redock after switching) are present only for those."""
+    """What a message means. ``scope`` (save_results: docking, visualization or all) is set by
+    the rules only for save_results and by the LLM classifier for every Intent it returns
+    (``all`` unless it read another); ``rerun`` (set_docking_algorithm: redock after switching) is
+    present only for that."""
 
     scope: str
     rerun: bool

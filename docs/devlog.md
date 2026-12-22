@@ -15,7 +15,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 -->
 
 ### 2026-12-22 — fix-r9-chemistry-local-protein: the contract test's local protein sits under the output base
-- Status: AWAITING ACCEPTANCE
+- Status: Accepted 2026-12-22
 - Trigger: CI run 51143897579 (push of R9's acceptance, `0f844f5`) failed in the `chemistry` job only: `tests/test_mcp_contract.py::test_a_local_protein_sends_no_protein_id_to_the_downloader` got `Local input file …/local.pdb is outside the allowed roots` instead of no errors. Reproduced in `mcp-ligand-preparer-test:r9` (1 failed, 29 passed).
 - Root cause and fix: R9-1 (`f31799a`) confines local `protein_file`/`ligand_files` to the allowed roots (the output base by default). The test wrote its protein to `tmp_path/local.pdb`, beside the orchestrator's output base `tmp_path/output`. It runs only in the chemistry image, so the host suite after R9-1 skipped it and the fix pass missed it. The test now writes the file to `tmp_path/output/uploads/`, where uploads land; its assertions are unchanged. Fixing the test, not the code: the refusal is the intended R9-1 behaviour.
 - Files: `tests/test_mcp_contract.py`

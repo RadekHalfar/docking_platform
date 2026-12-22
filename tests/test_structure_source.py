@@ -281,3 +281,18 @@ def test_a_missing_protein_names_the_entry_and_the_404(tmp_path):
         RCSBDownloader(source=FakeStructureSource()).download_protein("0000", str(tmp_path))
 
     assert str(caught.value) == "Failed to download 0000: 404 Not Found: https://files.rcsb.org/download/0000.pdb"
+
+
+@pytest.mark.parametrize("document", [
+    b'{"result_set": ["URE"]}',
+    b'{"result_set": {"identifier": "URE"}}',
+    b'{"result_set": [{"identifier": "URE", "score": "high"}]}',
+    b'{"result_set": [{"identifier": "URE", "score": [1]}]}',
+    b'{"result_set": 7}',
+])
+def test_a_search_reply_with_an_unreadable_hit_is_a_bad_response(document):
+    with pytest.raises(BadResponse) as caught:
+        RcsbStructureSource(http=_Http((200, document)), search_url=SEARCH).search_components("urea")
+
+    assert caught.value.url == SEARCH
+    assert str(caught.value).startswith("search reply has an unreadable result_set: ")

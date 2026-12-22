@@ -109,11 +109,18 @@ def _typed(error: requests.RequestException, url: str, message: str) -> Structur
 def _hits(document: Any, url: str) -> List[SearchHit]:
     if not isinstance(document, dict):
         raise BadResponse(f"search reply is not a JSON object: {str(document)[:200]}", url=url)
+    result_set = document.get("result_set") or []
+    unreadable = f"search reply has an unreadable result_set: {str(result_set)[:200]}"
+    if not isinstance(result_set, list):
+        raise BadResponse(unreadable, url=url)
     hits = []
-    for entry in document.get("result_set") or []:
-        identifier = str(entry.get("identifier", "")).strip().upper()
-        if identifier:
-            hits.append(SearchHit(component_id=identifier, score=float(entry.get("score") or 0.0)))
+    try:
+        for entry in result_set:
+            identifier = str(entry.get("identifier", "")).strip().upper()
+            if identifier:
+                hits.append(SearchHit(component_id=identifier, score=float(entry.get("score") or 0.0)))
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise BadResponse(unreadable, url=url) from exc
     return hits
 
 

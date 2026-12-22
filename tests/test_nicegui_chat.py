@@ -343,6 +343,19 @@ async def test_a_failure_while_acting_on_the_intent_is_the_reply(user: User, pag
     assert element(user, "chat-input").enabled
 
 
+async def test_a_failure_while_recognising_the_intent_leaves_the_chat_usable(user: User, page, monkeypatch):
+    def fail(state, message):
+        raise RuntimeError("classifier exploded")
+
+    monkeypatch.setattr("ui.core.chat.recognize", fail)
+    await user.open("/")
+
+    await send_chat(user, page, "hello there")
+
+    assert page.chat_texts()[-1] == "Sorry, I couldn't parse that: classifier exploded"
+    assert element(user, "chat-input").enabled
+
+
 # ---------------------------------------------------------------------------
 # The run log
 # ---------------------------------------------------------------------------

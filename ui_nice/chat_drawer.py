@@ -125,6 +125,7 @@ class ChatView:
             intent = await run.io_bound(chat.recognize, state, message)
         except Exception as exc:
             # The GUI's boundary for the recognition, as for the parse below.
+            self.parsing = False  # before the sync, which enables the input from it
             state.messages.append({"role": "user", "content": message})
             chat.parse_failed(state, exc)
             controller.sync()

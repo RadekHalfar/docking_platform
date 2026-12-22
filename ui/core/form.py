@@ -545,8 +545,11 @@ def params_summary(state) -> Optional[str]:
     try:
         resolve_sources(source)
     except SourceError as exc:
+        # The problem text names the IDs it refuses, which an LLM may have
+        # extracted: the summary is markdown, so it goes in as text.
         warnings[exc.field] = (
-            f"⚠️ {_FORM_CONTRADICTIONS[exc.field]} — clear one" if _contradicts(exc) else f"⚠️ {exc.problem}"
+            f"⚠️ {_FORM_CONTRADICTIONS[exc.field]} — clear one" if _contradicts(exc)
+            else f"⚠️ {plain_text(exc.problem)}"
         )
     if not state.params and not source and not any(
         str(form.get(k, "")).strip() for k in BOX_FORM_KEYS

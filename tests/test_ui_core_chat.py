@@ -305,6 +305,22 @@ def test_unknown_algorithm_keeps_the_selection_and_says_so(state):
     assert state.parser.parsed_workflow["parameters"]["docking_algorithm"] == "vina"
     reply = state.messages[-1]["content"]
     assert "Docking algorithm 'genetic' is not recognised, so Vina (Monte Carlo) stays selected." in reply
+
+
+def test_an_llm_value_echoed_back_is_shown_as_text(state):
+    """The reply echoes what the model sent: an unrecognised algorithm is kept
+    as it came, and a box element may be any value the shape check allowed."""
+    chat.apply_parsed_message(
+        state,
+        {"services": ["dock"], "parameters": {
+            "docking_algorithm": "[click](http://e.t)",
+            "center": ["![x](i.png)", 2, 3],
+        }},
+        {"docking_algorithm", "center"},
+    )
+
+    reply = state.messages[-1]["content"]
+    assert r"\[click\]" in reply and r"!\[x\]" in reply
     assert "docking_algorithm" not in reply.split("Still needed:")[-1]
 
 

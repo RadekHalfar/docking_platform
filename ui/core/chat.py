@@ -318,17 +318,19 @@ def apply_parsed_message(state, parsed: dict, named: set, *, context: Optional[t
         lines.append(f"- Ligands: **{', '.join(plain_text(str(i)) for i in p['ligand_ids'])}**")
     if p.get("ligand_folder"):
         lines.append(f"- Ligand folder: {code_span(str(p['ligand_folder']))}")
+    # The box elements are echoed as they came: the shape check requires a
+    # list of three, not that each is a number, so they go in as text.
     if p.get("center"):
-        c = p["center"]
+        c = [plain_text(str(v)) for v in p["center"]]
         lines.append(f"- Center: ({c[0]}, {c[1]}, {c[2]})")
     if p.get("box_size"):
-        b = p["box_size"]
+        b = [plain_text(str(v)) for v in p["box_size"]]
         lines.append(f"- Box size: ({b[0]}, {b[1]}, {b[2]})")
     if "docking_algorithm" in named:
         lines.append(f"- Algorithm: **{docking_algorithm_label(p['docking_algorithm'])}**")
     if unknown_algorithm is not None:
         lines.append(
-            f"- Docking algorithm '{unknown_algorithm}' is not recognised, so "
+            f"- Docking algorithm '{plain_text(str(unknown_algorithm))}' is not recognised, so "
             f"{docking_algorithm_label(p['docking_algorithm'])} stays selected. "
             "Use Moldina (PSO) or Vina (Monte Carlo)."
         )

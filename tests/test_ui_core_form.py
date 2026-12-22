@@ -115,6 +115,21 @@ def test_a_ligand_given_twice_is_refused_but_still_shown(state):
     assert form.mode_for_source({"protein_id": "6lu7", "ligand_ids": ["ATP", "ATP"]}) == "rcsb"
 
 
+def test_a_repeated_ligand_id_is_shown_as_text_in_the_warning(state):
+    """The refusal names the IDs, which an LLM may have extracted: the summary
+    is markdown, so a link or an image in one must reach the page as text."""
+    hostile = "[click](http://e.t)"
+    state.form.update(
+        input_mode="rcsb", param_protein_id="6lu7",
+        param_ligand_ids_text=f"{hostile}, {hostile}",
+    )
+
+    line = _summary_line(form.params_summary(state), "Ligands")
+
+    assert r"\[click\]" in line  # the brackets are escaped, so markdown draws no link
+    assert "click" in line
+
+
 def test_a_protein_id_with_a_protein_file_alone_fits_no_mode():
     assert form.mode_for_source({"protein_id": "6lu7", "protein_file": "/u/r.pdb"}) is None
 

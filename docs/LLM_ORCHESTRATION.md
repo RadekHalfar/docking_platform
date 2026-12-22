@@ -340,8 +340,9 @@ vocabulary (e.g. `"new Download 6lu7 and ADP, prepare and dock"`).
 #### Intent classification for follow-up commands
 
 Both front ends recognise a message with one module, `services/llm_orchestrator/intent.py`
-(`recognize_intent`, and `split_commands` for chains), so the same message has the same intent in
-the CLI and in the GUI chat. Each front end decides only what it does with it: the CLI acts on
+(`recognize_intent`), so the same message has the same intent in the CLI and in the GUI chat. The
+CLI also cuts a chained message into its commands with `split_commands`; the GUI takes a message as
+one command. Each front end decides only what it does with it: the CLI acts on
 every intent below; the GUI acts on history, undo, save, the geometry and algorithm commands and a
 bare run, and gives anything else to its parameter parse. When a job is active, every command is
 classified into one of these intents before dispatch:

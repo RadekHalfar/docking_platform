@@ -730,7 +730,12 @@ class WorkflowStateManager:
 
         def build() -> _RevisionFiles:
             # Raises ValueError for an unknown Revision and CorruptJsonError
-            # for a damaged one, before anything is written.
+            # for a damaged one, before anything is written. Only a Revision
+            # the history lists: a checkpoint file it does not (an orphan, one
+            # copied in) never became one.
+            listed = {e.get("revision") for e in self._read_manifest()["events"] if isinstance(e, dict)}
+            if revision not in listed:
+                raise ValueError(f"Revision {revision} is not in the Job's history.")
             restored.update(self.load_checkpoint(revision))
             payloads: Dict[str, Dict[str, Any]] = {}
             if restored["parameters"] is not None:

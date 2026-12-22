@@ -619,6 +619,23 @@ def test_a_manifest_missing_a_key_beside_checkpoints_is_corrupt_and_nothing_is_o
     assert mgr.manifest_file.read_text(encoding="utf-8") == manifest
 
 
+
+def test_a_checkpoint_file_the_history_does_not_list_is_not_restored(mgr):
+    """R9-19: a stray rev_7 file (an orphan, or one copied in) was promoted to the latest
+    Parameters and recorded as an undo; only a Revision of the history can be restored."""
+    import json as _json
+
+    mgr.save_parameters_checkpoint(PARAMS_A, source="initial_parse")
+    mgr.save_parameters_checkpoint({**PARAMS_A, "ligand_ids": ["ADP"]}, source="interactive_update")
+    mgr._checkpoint_path(7, "parameters").write_text(_json.dumps(
+        {"revision": 7, "timestamp": "t", "source": "stray", "parameters": {**PARAMS_A, "ligand_ids": ["EVIL"]}}),
+        encoding="utf-8")
+
+    with pytest.raises(ValueError, match="7"):
+        mgr.restore_revision(7)
+    assert [r["revision"] for r in mgr.list_revisions()] == [1, 2]
+    assert mgr.load_latest_parameters()["ligand_ids"] == ["ADP"]
+
 def test_the_bad_shape_errors_name_the_manifest_and_the_field(mgr):
     mgr.manifest_file.write_text('{"current_revision": "2", "events": []}', encoding="utf-8")
     with pytest.raises(CorruptJsonError) as caught:

@@ -1,6 +1,7 @@
 # Stage R9 - Review: M2 orchestrator and state (Tier 3)
 
-Status: AWAITING ACCEPTANCE
+Status: DONE (2026-12-22)
+Accepted 2026-12-22 (`/accept-stage R9 accepted`; M2 not declared done: its remaining gaps are Stage 23)
 
 Tier: 3 - Module gate for M2 orchestrator and state:
 `services/llm_orchestrator/`, `common/file_io`, `common/job_log`, `common/param_diff`,

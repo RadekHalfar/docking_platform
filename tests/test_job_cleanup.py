@@ -227,3 +227,20 @@ def test_discard_reports_a_removal_error_as_false(tmp_path, monkeypatch, caplog)
     monkeypatch.setattr("shutil.rmtree", refuse)
     assert discard_unstarted_job(sm.job_dir) is False
     assert [r.getMessage() for r in caplog.records] == [f"Could not remove the unstarted Job folder {sm.job_dir}: denied"]
+
+
+def test_a_job_with_a_run_going_is_not_prunable(tmp_path, now):
+    """R9-18: a GUI rerun of a Job older than the kept ones must not lose its folder mid-run;
+    an ended run, or none, leaves the Job prunable."""
+    from services.llm_orchestrator.job_cleanup import find_prunable_jobs
+    from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
+
+    running = _make_job(tmp_path, now - timedelta(days=40), "run001")
+    ended = _make_job(tmp_path, now - timedelta(days=41), "end001")
+    WorkflowStateManager(tmp_path / running).begin_run(["dock"])
+    sm = WorkflowStateManager(tmp_path / ended)
+    sm.end_run(sm.begin_run(["dock"]), "completed", ["dock"], {"receptor": None, "ligand": None})
+
+    prunable = {job["job_id"] for job in find_prunable_jobs(str(tmp_path), older_than_days=30)}
+
+    assert prunable == {ended}

@@ -13,6 +13,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from common.file_io import load_json_dict_or_none
+
 from .workflow_state_manager import WorkflowStateManager
 
 # job_id format: job_YYYYMMDD_HHMMSS_<hex> (see common.utils.generate_job_id).
@@ -39,6 +41,15 @@ def _job_timestamp(job_id: str) -> Optional[datetime]:
         return None
 
 
+def _run_going(job_dir: Path) -> bool:
+    """Whether the Job's latest recorded run has not ended (going, or
+    interrupted): a front end may still be writing into the folder. Read
+    without opening a state manager, which would write to the Job."""
+    record = load_json_dict_or_none(job_dir / "run_record.json")
+    runs = record.get("runs") if record else None
+    return bool(runs) and isinstance(runs, list) and isinstance(runs[-1], dict) and runs[-1].get("status") == "running"
+
+
 def find_prunable_jobs(
     output_base: str,
     keep_last: Optional[int] = None,
@@ -50,7 +61,9 @@ def find_prunable_jobs(
     passed in. At least one of keep_last/older_than_days is required --
     calling this with neither returns an empty list rather than treating
     "no filters" as "everything", so a caller can never accidentally nuke
-    the whole directory by forgetting to pass a filter.
+    the whole directory by forgetting to pass a filter. A Job whose latest
+    run has not ended is never a candidate, and does not count toward
+    *keep_last*.
     """
     if keep_last is None and older_than_days is None:
         return []
@@ -64,7 +77,7 @@ def find_prunable_jobs(
         if not job_dir.is_dir():
             continue
         timestamp = _job_timestamp(job_dir.name)
-        if timestamp is None:
+        if timestamp is None or _run_going(job_dir):
             continue
         dated.append((job_dir, timestamp))
 

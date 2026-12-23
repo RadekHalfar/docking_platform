@@ -4,8 +4,9 @@ with only that stand-in on `PATH` (the host tier refuses a real `docker` process
 Not a test module: `harness.stub_docker` and `harness.run_build_script` wire it.
 
 The stub logs one JSON object per invocation, `{"argv": [...], "cwd": "..."}`, appended in one
-`write` to an `O_APPEND` file so concurrent invocations (PowerShell's `Start-Job`) never
-interleave, and exits 1 when an argument (`\\` read as `/`) contains one of `fail_on`.
+`write` behind a lock file so concurrent invocations (PowerShell's `Start-Job`) neither interleave
+nor overwrite each other, and exits 1 when an argument (`\\` read as `/`) contains one of
+`fail_on`.
 """
 
 from __future__ import annotations
@@ -21,16 +22,33 @@ from typing import List, Sequence
 REPO = Path(__file__).resolve().parents[1]
 
 _LOGGER = """\
-import json, os, sys
+import json, os, sys, time
 LOG = {log!r}
 FAIL_ON = {fail_on!r}
 argv = sys.argv[1:]
 line = json.dumps({{"argv": argv, "cwd": os.getcwd()}}) + "\\n"
-fd = os.open(LOG, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+
+# One writer at a time: Windows turns an O_APPEND write into a seek and a write, so without this
+# two concurrent invocations can take the same offset and one line overwrites the other. After the
+# deadline the line is written anyway, so a stale lock cannot fail the script under test.
+lock = None
+deadline = time.time() + 60
+while time.time() < deadline:
+    try:
+        lock = os.open(LOG + ".lock", os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+        break
+    except OSError:  # held, or (on Windows) held and being deleted right now
+        time.sleep(0.005)
 try:
-    os.write(fd, line.encode("utf-8"))
+    fd = os.open(LOG, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        os.write(fd, line.encode("utf-8"))
+    finally:
+        os.close(fd)
 finally:
-    os.close(fd)
+    if lock is not None:
+        os.close(lock)
+        os.unlink(LOG + ".lock")
 sys.exit(1 if any(f in a.replace("\\\\", "/") for a in argv for f in FAIL_ON) else 0)
 """
 

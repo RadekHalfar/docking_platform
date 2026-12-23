@@ -1769,3 +1769,25 @@ class TestProcessSeam:
         assert [cmd[0] for cmd in commands] == ['/usr/bin/Moldina']
         assert result["status"] == "ok", result
         assert result["results"][0]["best_affinity"] == -6.1
+
+
+class TestAMissingBinaryReachesTheCaller:
+    """A service built without Moldina (or without WSL) must say so in its reply: the envelope
+    keeps an `MCPToolError`'s message and answers anything else with an opaque reference."""
+
+    def test_the_reply_names_the_missing_binary(self, tmp_path):
+        from common.tool_errors import MCPToolError
+        from services.moldina_runner.server import MoldinaRunnerServer
+
+        server = MoldinaRunnerServer(port=0, host="127.0.0.1", cache_dir=str(tmp_path),
+                                     settings=ServerSettings(), shared_secret="s" * 32)
+        server.setup_tools()
+        handler = server.tools["run_docking"].handler
+
+        with patch("services.moldina_runner.server.MoldinaRunner",
+                   side_effect=RuntimeError("Moldina not found. Please install Moldina in WSL/Linux.")):
+            with pytest.raises(MCPToolError, match="Moldina not found"):
+                handler(receptor_path=str(tmp_path / "r.pdbqt"),
+                        ligand_paths=[str(tmp_path / "l.pdbqt")],
+                        output_dir=str(tmp_path / "out"),
+                        center=[0.0, 0.0, 0.0], box_size=[20.0, 20.0, 20.0])

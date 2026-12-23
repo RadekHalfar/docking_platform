@@ -13,6 +13,7 @@ from common.mcp_base import MCPServer
 from common.config import ServerSettings
 from common.mcp_bootstrap import build_service_arg_parser, configure_service_logging, load_server_config, resolve_port
 from common.mcp_tooling import build_tool_parameters, register_mcp_tool
+from common.tool_errors import MCPToolError
 from services.moldina_runner import MoldinaRunner
 logger = logging.getLogger(__name__)
 
@@ -76,7 +77,10 @@ class MoldinaRunnerServer(MCPServer):
                     )
                 except RuntimeError as e:
                     logger.error(f"Failed to initialize MoldinaRunner: {e}")
-                    raise
+                    # A Tool refusal keeps its message in the reply; a plain RuntimeError
+                    # would reach the caller as an opaque "internal error (ref ...)", leaving
+                    # a mis-built image's absent binary readable only in the container log.
+                    raise MCPToolError(str(e)) from e
             
             # run_moldina_docking takes tuples; JSON brings lists. Anything
             # else goes through unchanged, so the runner refuses it naming the

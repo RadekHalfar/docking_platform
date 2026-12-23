@@ -441,12 +441,15 @@ ENVELOPE_ERRORS = [
      "Invalid params: name must be a string"),
     (json.dumps(_call(name="echo", arguments={"message": "m", "b": 1, "a": 2})), True, 200, -32602, "7",
      "Unknown parameter(s): b, a"),  # in the order the request names them
+    # A body nested past the interpreter's recursion limit: json raises RecursionError, not
+    # ValueError, and an unparseable body is a parse error whatever the parser raised.
+    ("[" * 20000 + "]" * 20000, True, 400, -32700, None, "Parse error: Invalid JSON"),
 ]
 
 
 @pytest.mark.parametrize("body, with_secret, status, code, reply_id, message", ENVELOPE_ERRORS,
                          ids=["no-secret", "bad-json", "array", "jsonrpc", "method", "params", "arguments",
-                              "no-name", "name-not-a-string", "unknown-names"])
+                              "no-name", "name-not-a-string", "unknown-names", "nested-past-the-limit"])
 def test_each_envelope_error_has_its_status_code_id_and_message(test_server, body, with_secret, status, code,
                                                                  reply_id, message):
     client = test_server.app.test_client()

@@ -195,7 +195,9 @@ class MCPServer(ABC):
             ), 401
         try:
             data = json.loads(incoming.get_data(as_text=True))
-        except ValueError:
+        except (ValueError, RecursionError):
+            # RecursionError, not ValueError, is what a body nested past the interpreter's limit
+            # raises; either way the body did not parse, which is a parse error and not ours.
             return self._error_response(None, Codes.PARSE_ERROR, "Parse error: Invalid JSON"), 400
         if not isinstance(data, dict):
             return self._error_response(

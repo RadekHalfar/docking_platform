@@ -96,12 +96,22 @@ class ThrowawayStack:
         try:
             self._compose("up", "-d", "--no-build", "--wait", *self.services, check=True, timeout=UP_TIMEOUT_S)
         except BaseException:
-            self.down()
+            self._down_keeping_the_first_error()
             raise
         return self
 
     def down(self) -> None:
-        self._compose("down", "-v", "--remove-orphans", timeout=600)
+        """Remove the project's containers, network and volumes; raises when compose fails, so a
+        stack that could not be removed is never left behind without a word."""
+        self._compose("down", "-v", "--remove-orphans", check=True, timeout=600)
+
+    def _down_keeping_the_first_error(self) -> None:
+        """`down` while another exception is already propagating: a failed teardown is printed,
+        naming the project, so it cannot replace the error that caused it."""
+        try:
+            self.down()
+        except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+            print(f"warning: could not remove throwaway stack {self.project}: {exc}", file=sys.stderr)
 
     def running_services(self) -> list[str]:
         return self._compose("ps", "--services", "--status", "running").stdout.split()
@@ -136,8 +146,11 @@ class ThrowawayStack:
     def __enter__(self) -> ThrowawayStack:
         return self.up()
 
-    def __exit__(self, *exc) -> None:
-        self.down()
+    def __exit__(self, exc_type, exc, tb) -> None:
+        if exc_type is None:
+            self.down()
+        else:
+            self._down_keeping_the_first_error()
 
 
 def owner_containers(runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> dict[str, str]:
@@ -199,7 +212,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     stack = ThrowawayStack(args.project)
     if args.command == "down":
-        stack.down()
+        try:
+            stack.down()
+        except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+            print(f"{stack.project}: {exc}", file=sys.stderr)
+            return 1
         return 0
     # Judged against every service the project created, so one that has exited is reported
     # rather than left out of the list.

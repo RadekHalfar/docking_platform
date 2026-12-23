@@ -85,6 +85,50 @@ def test_the_context_manager_runs_down_when_the_body_raises():
     assert runner.calls[-1][-3:] == ["down", "-v", "--remove-orphans"]
 
 
+def test_a_failed_down_raises_naming_the_project():
+    runner = Runner({" down ": (1, "volume in use")})
+    with pytest.raises(RuntimeError, match=PROJECT):
+        _stack(runner).down()
+
+
+def test_a_failed_down_does_not_replace_the_bodys_exception(capsys):
+    runner = Runner({" down ": (1, "volume in use")})
+    with pytest.raises(KeyError), _stack(runner):
+        raise KeyError("boom")
+    assert PROJECT in capsys.readouterr().err
+
+
+def test_a_timed_out_down_does_not_replace_the_bodys_exception(capsys):
+    def runner(argv, **kwargs):
+        if "down" in argv:
+            raise subprocess.TimeoutExpired(argv, 600)
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+    with pytest.raises(KeyError), _stack(runner):
+        raise KeyError("boom")
+    assert PROJECT in capsys.readouterr().err
+
+
+def test_a_failed_up_keeps_its_own_error_when_the_teardown_fails_too():
+    runner = Runner({" up -d": (1, "port taken"), " down ": (1, "volume in use")})
+    with pytest.raises(RuntimeError, match="port taken"):
+        _stack(runner).up()
+
+
+def test_cli_down_exits_1_when_the_teardown_fails(capsys):
+    runner = Runner({" down ": (1, "volume in use")})
+    original = harness.ThrowawayStack.__init__
+
+    def with_runner(self, *args, **kwargs):
+        original(self, *args, **{**kwargs, "runner": runner})
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(harness.ThrowawayStack, "__init__", with_runner)
+        code = harness.main(["down", "--project", PROJECT])
+    assert code == 1
+    assert PROJECT in capsys.readouterr().err
+
+
 def test_url_reads_the_published_port():
     runner = Runner({" port ": (0, "127.0.0.1:49213\n")})
     assert _stack(runner).url("moldina-runner") == "http://127.0.0.1:49213"

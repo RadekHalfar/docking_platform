@@ -195,6 +195,7 @@ def stub_moldina_runner(cache_dir: str, *, stdout: str = MODE_TABLE, stderr: str
     *poses* poses (default: two, matching `MODE_TABLE`), each a `MODEL` holding the ligand file's
     text, instead of running the binary; command building, run files, progress, the log and the
     result are the real ones."""
+    from common.config import ServerSettings
     from services.moldina_runner import MoldinaRunner, _ProcessResult
 
     scores = _pose_scores(poses)
@@ -205,6 +206,9 @@ def stub_moldina_runner(cache_dir: str, *, stdout: str = MODE_TABLE, stderr: str
             self.is_windows = False
             self.wsl_distro = ""
             self.moldina_path = "moldina"
+            # The real runner reads its settings to bound a co-dock, so the stub carries the
+            # defaults rather than leaving `run_docking(co_dock=True)` to raise.
+            self._settings = ServerSettings()
 
         def _run_process(self, cmd: List[str], stop_check: Callable[[], bool]) -> Any:
             out = cmd[cmd.index("--out") + 1]

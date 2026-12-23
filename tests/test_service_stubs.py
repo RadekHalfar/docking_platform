@@ -62,3 +62,25 @@ def test_the_stub_preparer_records_the_modes_its_pose_step_is_handed(tmp_path):
 
     assert converted["errors"] == []
     assert preparer.tagged_modes == [modes]
+
+
+def test_the_stub_runner_can_co_dock(tmp_path):
+    """The real runner reads its settings to bound a co-dock, so a stub without them answers
+    an `AttributeError` instead of docking the assembly."""
+    runner = service_stubs.stub_moldina_runner(str(tmp_path / "runner"))
+    ligands = tmp_path / "ligands"
+    ligands.mkdir()
+    paths = []
+    for name in ("LIG", "COF"):
+        path = ligands / f"{name}.pdbqt"
+        path.write_text("ROOT\nENDROOT\nTORSDOF 0\n", encoding="utf-8")
+        paths.append(str(path))
+
+    result = runner.run_moldina_docking(
+        receptor_path=str(tmp_path / "receptor.pdbqt"), ligand_paths=paths,
+        output_dir=str(tmp_path / "docking_results"), center=(0.0, 0.0, 0.0),
+        box_size=(20.0, 20.0, 20.0), co_dock=True,
+    )
+
+    assert result["co_dock"] is True
+    assert result["total"] == 1, result

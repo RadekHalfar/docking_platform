@@ -67,3 +67,13 @@ def skipped_pose_error(ligand_id: Any, pose_path: Any) -> Dict[str, Any]:
     else:
         reason = f"the pose file {pose_path} does not exist"
     return {"ligand_id": ligand_id, "error": reason}
+
+
+def unusable_ligand_id_error(ligand_id: Any) -> Dict[str, Any]:
+    """The error entry for a `ligand_id` that cannot name this entry's pose files.
+
+    One entry's bad id is that entry's failure: without this the whole call raises and every
+    other ligand's poses are lost with it.
+    """
+    return {"ligand_id": ligand_id,
+            "error": f"not a usable file name: {ligand_id!r}, so its poses cannot be named"}

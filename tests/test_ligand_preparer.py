@@ -931,3 +931,29 @@ def test_same_named_sdf_and_pdbqt_do_not_overwrite_each_other(preparer, tmp_path
     assert "would overwrite the prepared ligand" in result["errors"][0]["error"]
     # The first ligand's prepared file is the one on disk.
     assert (out_dir / "lig.pdbqt").read_text() != LIGAND_PDBQT
+
+
+@pytest.mark.parametrize("bad_id", [None, "", ".", ".."], ids=["none", "empty", "dot", "dotdot"])
+def test_convert_docked_poses_names_an_unusable_ligand_id_and_keeps_the_others(
+    preparer, tmp_path, bad_id
+):
+    """An id that cannot become a file name is one entry's problem: the others' poses must
+    still be converted, not lost with the whole call."""
+    good = tmp_path / "GOOD_out.pdbqt"
+    good.write_text(
+        "MODEL 1\nATOM      1  C   LIG A   1       0.000   0.000   0.000  1.00  0.00     0.000 C\nENDMDL\n"
+    )
+    bad = tmp_path / "BAD_out.pdbqt"
+    bad.write_text(good.read_text())
+    pose_results = [
+        {"ligand_id": bad_id, "output_path": str(bad), "modes": []},
+        {"ligand_id": "GOOD", "output_path": str(good), "modes": []},
+    ]
+
+    with patch.object(preparer, "_write_poses_meeko", return_value="meeko"):
+        result = preparer.convert_docked_poses(pose_results, str(tmp_path / "viz"))
+
+    assert [entry["ligand_id"] for entry in result["converted"]] == ["GOOD"]
+    assert len(result["errors"]) == 1
+    assert result["errors"][0]["ligand_id"] == bad_id
+    assert "file name" in result["errors"][0]["error"]

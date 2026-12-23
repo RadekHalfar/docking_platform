@@ -48,6 +48,7 @@ from services.ligand_preparer.status import (
     empty_request_error,
     pose_status,
     skipped_pose_error,
+    unusable_ligand_id_error,
 )
 
 logger = logging.getLogger(__name__)
@@ -599,7 +600,13 @@ class LigandPreparer:
                 continue
 
             modes = pose.get("modes") or []
-            clean_id = sanitize_filename(ligand_id)
+            try:
+                clean_id = sanitize_filename(ligand_id)
+            except (TypeError, ValueError):
+                # One entry's unusable id is that entry's failure; raising here would lose
+                # every other ligand's poses with the whole call.
+                errors.append(unusable_ligand_id_error(ligand_id))
+                continue
             output_paths = {
                 fmt: os.path.join(output_dir, f"{clean_id}_poses.{fmt}") for fmt in formats
             }

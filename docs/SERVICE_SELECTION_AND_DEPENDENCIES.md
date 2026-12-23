@@ -69,21 +69,22 @@ User: "Show results of docking"
     "protein": "pdb",            // or "cif" ("mmcif" is accepted); prepare_protein reads both
     "ligand": "sdf"              // or "mol"
   },
-  "save_dir": "/app/downloads"    // Output directory
+  "save_dir": "/app/orchestrator_output/job_6lu7/downloads"    // Output directory
 }
 ```
 
 **Outputs:**
 ```json
 {
-  "protein_path": "/app/downloads/6lu7.pdb",
+  "protein_path": "/app/orchestrator_output/job_6lu7/downloads/6lu7.pdb",
   "ligand_paths": [
-    "/app/downloads/ATP.sdf",
-    "/app/downloads/HEM.sdf"
+    "/app/orchestrator_output/job_6lu7/downloads/ATP.sdf",
+    "/app/orchestrator_output/job_6lu7/downloads/HEM.sdf"
   ],
   "sources": {...},
   "checksums": {...},
   "failed_ligands": [],           // {"ligand_id", "error"} per ligand not downloaded
+  "name_resolutions": [],         // {"query", "component_id", "via"} per name resolved by search
   "status": "ok"
 }
 ```
@@ -100,10 +101,10 @@ User: "Show results of docking"
 ```json
 {
   "ligand_paths": [                    // From get_input_files service
-    "/app/downloads/ATP.sdf",
-    "/app/downloads/HEM.sdf"
+    "/app/orchestrator_output/job_6lu7/downloads/ATP.sdf",
+    "/app/orchestrator_output/job_6lu7/downloads/HEM.sdf"
   ],
-  "output_dir": "/app/prepared",       // Where to save prepared files
+  "output_dir": "/app/orchestrator_output/job_6lu7/prepared",       // Where to save prepared files
   "ph": 7.4,                           // Protonation pH (default)
   "add_hydrogens": true,               // Add explicit hydrogens
   "generate_3d": true,                 // Generate 3D conformer
@@ -117,9 +118,9 @@ User: "Show results of docking"
   "prepared_ligands": [
     {
       "id": "ATP",
-      "input_path": "/app/downloads/ATP.sdf",
-      "pdb_path": "/app/prepared/ATP_prepared.pdb",
-      "pdbqt_path": "/app/prepared/ATP.pdbqt",
+      "input_path": "/app/orchestrator_output/job_6lu7/downloads/ATP.sdf",
+      "pdb_path": "/app/orchestrator_output/job_6lu7/prepared/ATP_prepared.pdb",
+      "pdbqt_path": "/app/orchestrator_output/job_6lu7/prepared/ATP.pdbqt",
       "rotatable_bonds": 5,              // the written PDBQT's TORSDOF; null if it has none
       "conversion_method": "meeko",      // or "openbabel" (labelled fallback), "provided"
       "preparation_version": 2,
@@ -153,9 +154,9 @@ User: "Show results of docking"
 ```json
 {
   "protein_paths": [                   // From get_input_files service
-    "/app/downloads/6lu7.pdb"
+    "/app/orchestrator_output/job_6lu7/downloads/6lu7.pdb"
   ],
-  "output_dir": "/app/prepared/receptor", // The orchestrator keeps the receptor apart from the ligands
+  "output_dir": "/app/orchestrator_output/job_6lu7/prepared/receptor", // The orchestrator keeps the receptor apart from the ligands
   "ph": 7.4,                           // Protonation pH
   "add_hydrogens": true,               // Add explicit hydrogens
   "remove_waters": true                // Remove water molecules
@@ -168,12 +169,12 @@ User: "Show results of docking"
   "prepared_proteins": [
     {
       "id": "6lu7",
-      "input_path": "/app/downloads/6lu7.pdb",
-      "pdb_path": "/app/prepared/receptor/6lu7_prepared.pdb",
-      "pdbqt_path": "/app/prepared/receptor/6lu7.pdbqt",
+      "input_path": "/app/orchestrator_output/job_6lu7/downloads/6lu7.pdb",
+      "pdb_path": "/app/orchestrator_output/job_6lu7/prepared/receptor/6lu7_prepared.pdb",
+      "pdbqt_path": "/app/orchestrator_output/job_6lu7/prepared/receptor/6lu7.pdbqt",
       "initial_atoms": 2367,
       "final_atoms": 4897,
-      "conversion_method": "manual_rigid",
+      "conversion_method": "meeko_polymer",
       ...
     }
   ],
@@ -192,12 +193,12 @@ User: "Show results of docking"
 **Input Parameters:**
 ```json
 {
-  "receptor_path": "/app/prepared/receptor/6lu7.pdbqt", // From protein preparation
+  "receptor_path": "/app/orchestrator_output/job_6lu7/prepared/receptor/6lu7.pdbqt", // From protein preparation
   "ligand_paths": [                                // From ligand preparation
-    "/app/prepared/ATP.pdbqt",
-    "/app/prepared/HEM.pdbqt"
+    "/app/orchestrator_output/job_6lu7/prepared/ATP.pdbqt",
+    "/app/orchestrator_output/job_6lu7/prepared/HEM.pdbqt"
   ],
-  "output_dir": "/app/docking_results",
+  "output_dir": "/app/orchestrator_output/job_6lu7/docking_results",
   "center": [12.3, 34.5, -5.6],                   // Search box center [x,y,z] (REQUIRED)
   "box_size": [20.0, 20.0, 20.0],                 // Search box size [x,y,z] (REQUIRED)
   "docking_algorithm": "moldina",                  // "moldina" (PSO) or "vina"
@@ -224,7 +225,7 @@ User: "Show results of docking"
   "results": [
     {
       "ligand_id": "ATP",
-      "output_path": "/app/docking_results/ATP_out.pdbqt",
+      "output_path": "/app/orchestrator_output/job_6lu7/docking_results/ATP_out.pdbqt",
       "log_path": null,              // Moldina's log is ATP_moldina_output.log
       "best_affinity": -8.5,
       "num_modes_found": 15,
@@ -240,7 +241,7 @@ User: "Show results of docking"
     },
     {
       "ligand_id": "HEM",
-      "output_path": "/app/docking_results/HEM_out.pdbqt",
+      "output_path": "/app/orchestrator_output/job_6lu7/docking_results/HEM_out.pdbqt",
       "best_affinity": -7.2,
       "num_modes_found": 15,
       ...
@@ -267,7 +268,7 @@ parse per ligand, restoring proper bond orders.
   "pose_results": [                                // From docking (run_docking's results)
     {
       "ligand_id": "ATP",
-      "output_path": "/app/docking_results/ATP_out.pdbqt",
+      "output_path": "/app/orchestrator_output/job_6lu7/docking_results/ATP_out.pdbqt",
       "modes": [{"mode": 1, "affinity": -8.5, "rmsd_lb": 0.0, "rmsd_ub": 0.0}]
     }
   ],

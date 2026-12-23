@@ -344,7 +344,7 @@ rule for every defect stage rather than owned by one stage.
 
 | Issue | Where | Found in | Recommendation |
 |---|---|---|---|
-| R0-78, accepted as a documented risk: `MoldinaRunner` is built lazily without a lock, so two threads can both probe | `services/moldina_runner/server.py:57-66` | R0 | Leave: the duplicate work is a benign double probe. Revisit only if construction gains a side effect |
+| R0-78, accepted as a documented risk: `MoldinaRunner` is built lazily without a lock, so two threads can both probe | `run_docking_handler` in `services/moldina_runner/server.py` | R0 | Leave: the duplicate work is a benign double probe. Revisit only if construction gains a side effect |
 
 # Future Work
 | Item | Reason deferred | Trigger to revisit | Links |
@@ -430,7 +430,7 @@ rule for every defect stage rather than owned by one stage.
 | Exact peak memory per benchmark configuration via cgroup `memory.peak` | Caption-only today | The per-worker memory figure starts deciding a limit | archive; `benchmark_docking.py` |
 | Engine-neutral names for `moldina-runner`, `MCP_MOLDINA_RUNNER_URL`, `*_moldina_output.log` | Churn across compose, config, orchestrator and installer | A second docking engine is added, or the contracts are versioned past v1 | archive (Phase 15) |
 | Vina-only options (`--scoring`, `--seed`, `--min_rmsd`, `--max_evals`) | Out of scope by decision; the binary already supports them | Someone needs a non-default scoring function, or Stage 5 needs seed control to stabilise a number | archive (Phase 15); Stage 5 |
-| `parameters.txt` records a `cpu` that PSO ignores | The file faithfully records the command line; nothing reads it programmatically | Someone is misled by it | archive (Phase 15) |
+| `parameters_<run_id>.txt` records a `cpu` that PSO ignores | The file faithfully records the command line; nothing reads it programmatically | Someone is misled by it | archive (Phase 15) |
 | Configurable padding percentage via chat | Unrequested scope; the signature already accepts `padding_fraction` | The owner asks for it | archive (Phase 12) |
 | One module-level `runner` fixture in `tests/test_moldina_runner.py` (six copies) | No defect behind it | The file is restructured, or a seventh copy is about to be added | archive (Phase 15) |
 | Cross-container MCP service log aggregation into `job.log` | Needs a shared writer in every service and cross-container append coordination; per-ligand docking logs cover the failures actually seen | A failure is traced that the per-ligand logs cannot explain | archive (Phase 11) |

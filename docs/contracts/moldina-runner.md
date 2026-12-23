@@ -131,6 +131,12 @@ when it is absent.
   `max_workers` at once, clamped to the container's CPU budget. A co-dock call is one process
   holding every ligand, bounded by `MAX_CO_DOCK_LIGANDS` and by its time estimate against
   `MAX_JOB_RUNTIME_SECONDS`.
+- **Clamping**: a search number outside its range is brought into range rather than refused,
+  and the reply does not say so -- `population` to 5-5000, `exhaustiveness` to 1-64,
+  `num_modes` to 1-50, `energy_range` to 0.1-1000, and `cpu` to the container's CPU budget.
+  `parameters_<run_id>.txt` records the values the dock actually used; `workers` is the one
+  clamp the reply reports. A number an algorithm ignores (`cpu` under PSO, `population` under
+  Vina) is likewise not reported as ignored.
 - **Time, ids and units**: `run_id` matches `^[A-Za-z0-9_-]{1,64}$`. Affinities are
   kcal/mol, coordinates and box sizes ångström, `started_at` ISO-8601 UTC, `checksum` MD5.
 

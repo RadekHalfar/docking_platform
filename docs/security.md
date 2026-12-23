@@ -40,7 +40,8 @@ A Tool's path arguments (`save_dir`, `output_dir`, `receptor_path`, `ligand_path
 `protein_paths`, `pose_results[].output_path`) are confined by the service before its handler
 runs (`common/path_confinement.py`). A service's *path roots* are `/app/orchestrator_output`,
 `/app/demo_output` and `/app/cache/validation`, or the `os.pathsep`-separated folders in
-`MCP_PATH_ROOTS`; a *work folder* is a first-level folder under a path root (a Job folder). Each
+`MCP_PATH_ROOTS`; a *work folder* is any first-level folder under a path root -- a Job folder, and also a
+shared folder such as `uploads/`, which is not tied to one Job. Each
 path must be absolute and resolve, with symbolic links followed and `..` collapsed, to a work
 folder or a path below one, and all paths of one call must lie in the same work folder. A path that
 does not exist yet is judged by where it would be. Otherwise the call is answered -32602 naming the

@@ -88,7 +88,8 @@ the rule is not served and is replaced by a fresh download.
 | `-32000 Tool execution failed: Invalid PDB ID ...` / `Failed to download ...` / `... is not usable: ...` | the protein could not be downloaded | stop the workflow |
 
 ## Security
-The tool makes outbound HTTPS calls to `files.rcsb.org` and `search.rcsb.org` only, with a
+The tool makes outbound HTTPS calls to `files.rcsb.org` and to the search host only (the
+search host is `RCSB_SEARCH_URL`, default `search.rcsb.org`), with a
 PDB id of exactly four ASCII letters or digits and a component id of one to five in the URL. It
 writes under `save_dir` and its cache folder. It holds no credentials. The caller is
 authenticated by the envelope's shared secret ([mcp-envelope](mcp-envelope.md)). `save_dir` is

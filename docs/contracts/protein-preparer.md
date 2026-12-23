@@ -46,7 +46,7 @@ envelope around it, with the error codes, is [mcp-envelope](mcp-envelope.md).
 | `ph_applied` | boolean | whether `ph` really changed the protonation |
 | `ph_method` | `"propka"` / `null` | what applied it |
 | `preparation_version` | integer | see below |
-| `dropped_residues` | array | non-standard residues removed from the receptor |
+| `dropped_residues` | array | the **names** of non-standard residues removed from the receptor; compared by name, so a residue removed from one chain only, or one sharing a name with a kept residue, is not listed |
 | `warnings` | array | non-fatal notes: an unhonoured `keep_residues`, a disambiguated output name |
 | `fallback_reason` | string | present only on `manual_rigid`: the typed failure that caused the fallback |
 | `tool_versions` | object | the chemistry stack that produced this receptor |

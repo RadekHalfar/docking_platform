@@ -5,7 +5,7 @@
 | Version | 1.2.0 |
 | Status | active |
 | Producer (owner) | `common/mcp_base` (`MCPServer`), in all four Tool services |
-| Consumers | the orchestrator, the CLI and the GUI through the tool-call port's HTTP adapter (`common/mcp_client.HttpToolServices`); `benchmark_docking.py` and the redocking tools through `common/mcp_client.call_mcp_tool`; any MCP client |
+| Consumers | the orchestrator, the CLI and the GUI through the tool-call port's HTTP adapter (`common/mcp_client.HttpToolServices`); `benchmark_docking.py`, `example_complete_workflow.py`, `example_prepare_ligand.py` and the redocking tools through `common/mcp_client.call_mcp_tool`; any MCP client |
 | Format | JSON-RPC 2.0 over HTTP, described in JSON Schema 2020-12 |
 | Machine-readable definition | `contracts/mcp-envelope/mcp-envelope.v1.schema.json`: `$defs.request` and `$defs.response` |
 | Examples | `contracts/mcp-envelope/examples/` (`<definition>.<case>.json`) |

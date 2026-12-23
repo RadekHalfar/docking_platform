@@ -277,9 +277,9 @@ response = requests.post(
         "params": {
             "name": "run_docking",
             "arguments": {
-                "receptor_path": "protein.pdbqt",
-                "ligand_paths": ["ligand1.pdbqt", "ligand2.pdbqt"],
-                "output_dir": "./results",
+                "receptor_path": "/app/orchestrator_output/my_job/protein.pdbqt",
+                "ligand_paths": ["/app/orchestrator_output/my_job/ligand1.pdbqt", "/app/orchestrator_output/my_job/ligand2.pdbqt"],
+                "output_dir": "/app/orchestrator_output/my_job/results",
                 "center": [10.5, 20.3, -5.2],
                 "box_size": [25, 30, 35],
                 "cpu": 1,

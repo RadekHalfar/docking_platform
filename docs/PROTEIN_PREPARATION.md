@@ -286,8 +286,8 @@ python -m services.protein_preparer.server --port 8003
 **Parameters:**
 ```json
 {
-    "protein_paths": ["1crn.pdb", "3hb5.pdb"],
-    "output_dir": "./prepared",
+    "protein_paths": ["/app/orchestrator_output/my_job/1crn.pdb", "/app/orchestrator_output/my_job/3hb5.pdb"],
+    "output_dir": "/app/orchestrator_output/my_job/prepared",
     "ph": 7.4,
     "add_hydrogens": true,
     "remove_waters": true,

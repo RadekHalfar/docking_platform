@@ -1,6 +1,6 @@
 # Stage A — chemistry output integrity
 
-Status: partly fixed: everything but R0-45 is closed by Stages 2, 3 and 4; R0-45 stays with Stage 22
+Status: closed (all 16 findings fixed; R0-45 by Stage 22)
 Source: `docs/reviews/R0-baseline-2026-12-01.md` · 16 findings (4 high, 3 low, 9 medium)
 
 | ID | Sev | Finding (file:line) | Recommendation |
@@ -34,3 +34,7 @@ Source: `docs/reviews/R0-baseline-2026-12-01.md` · 16 findings (4 high, 3 low, 
 - 2026-12-22: Stage 22 built the `StructureSource` port, `RcsbStructureSource`, `FakeStructureSource`
   and the contract suite `tests/contract/22/`; the downloader's tests no longer patch `requests`.
   R0-45 closes when the owner accepts the batch (review R8).
+- 2026-12-23, review R11: R0-45 re-verified as fixed against the finished module (the port, its
+  adapter, the fake and `tests/contract/22` are in place and the fake is swapped end to end), so
+  every finding of this issue is closed. R0-1, R0-2, R0-3, R0-9, R0-23 to R0-30, R0-76 and R0-77
+  were re-verified as holding fixed by both reviewers of the module gate.

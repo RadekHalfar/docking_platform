@@ -1,6 +1,6 @@
 # HEM cannot be prepared: RDKit rejects the RCSB ideal SDF
 
-Status: ready-for-human (owner: take it into Stage 3's design, or decide HEM is out of scope)
+Status: closed (fixed by Stage 3)
 Found in: Stage 1 build, 2026-12-01 (the live Stop test asked for 8 ligands; 7 reached docking)
 Severity: medium — reported honestly (no false success), but a common cofactor cannot be docked,
 and Stage 3's planned real-data example assumes it can.
@@ -32,3 +32,12 @@ having no valid molecules.
 Stage 3 (ligand preparation integrity), at design time: either a documented path that prepares
 metal-containing ligands (e.g. reading with partial sanitization and Meeko's metal handling), or an
 explicit "unsupported: contains a metal" error and a changed real-data example.
+
+## Resolution
+Stage 3 took it into its design: the preparer reads an SDF without sanitization and repairs a
+metal-ligated ligand's charges (`repair_metal_ligated_charges`), and EC7 pins the outcome --
+today's `HEM_ideal.sdf` prepares, its PDBQT types the iron `Fe`, the result records
+`repairs: ["metal_ligated_charge"]`, and the atom types and `TORSDOF` are pinned at pH 7.4 and
+pH 2.0 (`tests/acceptance/3/test_stage3_ligand_chemistry.py`
+`test_the_metal_coordinated_ligand_prepares_with_its_iron_typed`). Re-verified in review R11:
+the chemistry tier passes on image tag `r11`, 240 checks, no skips.

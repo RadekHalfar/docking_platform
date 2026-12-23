@@ -355,7 +355,11 @@ docking_platform/
 │   │   ├── structure_source.py # RCSB's port (StructureSource), its adapter and the component-ID check
 │   │   └── structure_source_fake.py # In-memory StructureSource, for tests
 │   ├── ligand_preparer/        # Ligand prep + docked-pose->PDB/SDF/MOL2 conversion (port 8002)
+│   │   ├── chemistry.py        # Protonation, 3D embedding and metal-charge repair (RDKit, dimorphite)
+│   │   └── status.py           # What a ligand batch reports, and its error entries
 │   ├── protein_preparer/       # Protein preparation service (port 8003)
+│   │   ├── receptor.py         # The trustworthy receptor path: pdb2pqr/PROPKA then Meeko's Polymer
+│   │   └── naming.py           # Output names, and disambiguation when two inputs share a stem
 │   ├── moldina_runner/         # Molecular docking service (port 8004)
 │   │   └── pose_table.py       # Reads Moldina's Mode table (parse_mode_table)
 │   └── llm_orchestrator/       # LLM-based workflow orchestration

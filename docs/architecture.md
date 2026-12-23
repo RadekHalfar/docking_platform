@@ -1,7 +1,7 @@
 # Architecture
 
-This file describes the code as it is. Refactoring candidates are in
-`docs/reviews/R0-baseline-2026-12-01.md`.
+This file describes the code as it is. Refactoring candidates are the Future Work rows in
+`docs/plan.md`.
 
 ## Level
 L3: separately deployed tool services, each in its own runtime, talking MCP JSON-RPC over
@@ -25,6 +25,7 @@ flowchart LR
   lig -- subprocess --> obabel[[Open Babel, optional]]
   prot -- subprocess --> pqr[[pdb2pqr + PROPKA]]
   orch -. shared volume .- out[(OUTPUT_BASE<br/>job folders)]
+  rcsb -. shared volume .- out
   lig -. shared volume .- out
   prot -. shared volume .- out
   mold -. shared volume .- out
@@ -38,7 +39,7 @@ inside the GUI process or the CLI process.
 ## Modules
 | Module | Purpose | Inbound adapters | Depends on (real imports) |
 |---|---|---|---|
-| `common/` | Shared kernel: MCP server base and client, JSON file I/O and locks, path mapping, PDB geometry, docking algorithm names, the Docking box rule, the `ok`/`partial`/`failed` batch rule (`batch_status`), server config with its bounds, path confinement of Tool arguments (`path_confinement`), the Tool refusal (`tool_errors`) | — | stdlib, flask, waitress, pydantic, requests, urllib3 |
+| `common/` | Shared kernel: MCP server base and client, JSON file I/O and locks, path mapping, PDB geometry, docking algorithm names, the Docking box rule, the `ok`/`partial`/`failed` batch rule (`batch_status`), server config with its bounds, path confinement of Tool arguments (`path_confinement`), the Tool refusal (`tool_errors`), the per-run docking files and the cross-container stop signal (`docking_stop`), the docking time budget (`docking_budget`) | — | stdlib, flask, waitress, pydantic, requests, urllib3 |
 | `services/rcsb_downloader/` | Tools `search_ligands`, `download_structures` | `server.py` (MCP) | `common`; requests |
 | `services/ligand_preparer/` | Tools `prepare_ligands`, `convert_docked_poses` | `server.py` (MCP) | `common`; rdkit, meeko, dimorphite-dl; obabel (subprocess) |
 | `services/protein_preparer/` | Tool `prepare_proteins` | `server.py` (MCP) | `common`; rdkit, gemmi, meeko; pdb2pqr with propka (subprocess) |
@@ -51,7 +52,7 @@ inside the GUI process or the CLI process.
 | Top-level scripts | `benchmark_*.py`, `example_*.py`, `docker_build.*` | CLI | `common`, `services.llm_orchestrator` (`benchmark_docking.py` reads a Job's results through `workflow_results`); requests, playwright |
 | `tools/` | Development tooling: the **Throwaway stack** harness, lint ratchet, contract checker, CI guard, requirement locks, mutation runner, the redocking validation tools (`redocking.py`, `redocking_run.py`), the status-page builder (not part of any image) | CLI | `common` (`pdb_geometry`, `mcp_client`, `batch_status`, `config`, for the redocking tools); stdlib, jsonschema, pyyaml; rdkit (redocking, in the `chem-runner` container only); docker CLI |
 
-Module-level import graph (from an AST scan of every tracked `.py` file outside `tests/` and `evals/`, 2026-12-01, re-checked 2026-12-15, 2026-12-17 and 2026-12-18; no cycles; `.importlinter` does not cover `tools`). The eval sets (`evals/<id>/`) import `services.llm_orchestrator`, as tests do:
+Module-level import graph (from an AST scan of every tracked `.py` file outside `tests/` and `evals/`; no cycles; `.importlinter` does not cover `tools`). The eval sets (`evals/<id>/`) import `services.llm_orchestrator`, as tests do:
 
 ```mermaid
 flowchart TD

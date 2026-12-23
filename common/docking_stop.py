@@ -24,9 +24,8 @@ share a Docking box, a progress file or a stop flag.
   while docking: no further ligands start, and running Moldina processes are
   killed. Nobody deletes a flag; a new run has a new id.
 
-Revisit (R2-20, docs/reviews/R2-2026-12-04.md): this protocol is a file contract between
-three deployed parts, documented only in the moldina-runner contract. R5 decides whether it
-joins the job-folder contract.
+This protocol is a file contract between three deployed parts; the files it writes are listed
+in ``docs/contracts/job-folder.md`` and their meaning in ``docs/contracts/moldina-runner.md``.
 
 Job folders written before run ids existed use fixed names
 (``docking_progress.json``, ``center.txt``, ``STOP_REQUESTED``); readers fall

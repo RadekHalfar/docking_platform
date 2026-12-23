@@ -100,6 +100,47 @@ def test_running_services_come_from_compose_ps():
     assert _stack(runner).running_services() == ["rcsb-downloader", "moldina-runner"]
 
 
+def test_project_services_include_stopped_ones():
+    runner = Runner({"ps -a --services": (0, "rcsb-downloader\nmoldina-runner\n")})
+    assert _stack(runner).project_services() == ["rcsb-downloader", "moldina-runner"]
+
+
+def test_cli_health_reports_a_stopped_service_and_exits_1(capsys):
+    """A service the project created but that no longer runs is not healthy: health must not
+    report the stack from the services that still run (R12 C-1)."""
+    replies = {"ps -a --services": (0, "rcsb-downloader\nmoldina-runner\n"),
+               "--status running": (0, "rcsb-downloader\n")}
+    runner = Runner(replies)
+    original = harness.ThrowawayStack.__init__
+
+    def with_runner(self, *args, **kwargs):
+        original(self, *args, **{**kwargs, "runner": runner})
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(harness.ThrowawayStack, "__init__", with_runner)
+        code = harness.main(["health", "--project", PROJECT])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "rcsb-downloader: healthy" in out
+    assert "moldina-runner: UNHEALTHY (not running)" in out
+
+
+def test_cli_health_exits_0_when_every_created_service_runs_healthy(capsys):
+    replies = {"ps -a --services": (0, "rcsb-downloader\n"),
+               "--status running": (0, "rcsb-downloader\n")}
+    runner = Runner(replies)
+    original = harness.ThrowawayStack.__init__
+
+    def with_runner(self, *args, **kwargs):
+        original(self, *args, **{**kwargs, "runner": runner})
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(harness.ThrowawayStack, "__init__", with_runner)
+        code = harness.main(["health", "--project", PROJECT])
+    assert code == 0
+    assert capsys.readouterr().out == "rcsb-downloader: healthy\n"
+
+
 @pytest.mark.parametrize("name", ["docking_platform", "dockingtest", "xdockingtest-1"])
 def test_a_name_without_the_prefix_is_refused(name):
     with pytest.raises(ValueError):

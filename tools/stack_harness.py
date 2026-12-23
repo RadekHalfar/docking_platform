@@ -106,6 +106,10 @@ class ThrowawayStack:
     def running_services(self) -> list[str]:
         return self._compose("ps", "--services", "--status", "running").stdout.split()
 
+    def project_services(self) -> list[str]:
+        """Every service this project has a container for, whatever its state."""
+        return self._compose("ps", "-a", "--services").stdout.split()
+
     def health(self, service: str) -> bool:
         probe = f"http://localhost:{PORTS[service]}/health"
         return self._compose("exec", "-T", service, "curl", "-sf", probe).returncode == 0
@@ -197,14 +201,24 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "down":
         stack.down()
         return 0
-    running = [s for s in stack.running_services() if s in PORTS]
-    if not running:
+    # Judged against every service the project created, so one that has exited is reported
+    # rather than left out of the list.
+    created = [s for s in stack.project_services() if s in PORTS]
+    running = set(stack.running_services())
+    if not running.intersection(created):
         print(f"{stack.project}: no running services", file=sys.stderr)
         return 1
-    states = {s: stack.health(s) for s in running}
-    for service, ok in states.items():
-        print(f"{service}: {'healthy' if ok else 'UNHEALTHY'}")
-    return 0 if all(states.values()) else 1
+    healthy = True
+    for service in created:
+        if service not in running:
+            print(f"{service}: UNHEALTHY (not running)")
+            healthy = False
+        elif stack.health(service):
+            print(f"{service}: healthy")
+        else:
+            print(f"{service}: UNHEALTHY")
+            healthy = False
+    return 0 if healthy else 1
 
 
 if __name__ == "__main__":

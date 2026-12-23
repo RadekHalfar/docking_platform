@@ -24,6 +24,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 - Commits: `f3615a5`
 - Resolves: R10's acceptance finding (the red `test (windows-latest)` job named in the plan's Next step)
 - Left unfixed: none from this fix. R10-45 (the box picker reads the prepared receptor by path, following symlinks) is the same threat on the picker's read path and stays deferred in `.scratch/r6-findings/issues/05`, with its trigger comment on `_read_text` in `ui_nice/box_picker_panel.py`.
+- CI after the acceptance push (`c347bb0`, run 51311448691): the `test (windows-latest)` run of `tests/test_ui_core_results_view.py` passed, so the fix is proven on Windows. The same job failed on an unrelated test, `tests/acceptance/19/test_stage19_build_scripts.py::test_parallel_jobs_build_from_the_scripts_folder` (`assert 5 == 6`): `.scratch/ci-hygiene/issues/02-windows-parallel-build-test-misses-one-service-build.md`.
 
 ### 2026-12-22 — fix-r9-chemistry-local-protein: the contract test's local protein sits under the output base
 - Status: Accepted 2026-12-22

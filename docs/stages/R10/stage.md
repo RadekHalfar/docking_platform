@@ -142,7 +142,16 @@ ea991d9 fix(session): a geometry command refuses a receptor of another protein (
 Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
-None: accepted as triaged on 2026-12-23. The nine owner decisions (R10-12 to R10-20) stay open
+CI on the accepted commit (`7977672`, run 51290487194) is red in one job: `test (windows-latest)`,
+`tests/test_ui_core_results_view.py::test_open_job_file_refuses_a_file_swapped_for_a_symlink_after_the_check`
+→ `assert 11 is None`. Windows has no `O_NOFOLLOW`, so `open_job_file` follows a link swapped in
+after the check and returns a descriptor; the runner may create symlinks, so the test runs there
+where it skips on the owner's machine and on Linux it passes. The route is safe in the Linux
+container the GUI ships in, and unsafe when `ui_nice` is run directly on Windows. The fix is to
+confirm after the open that the descriptor is the file the check saw (`os.fstat` against
+`os.lstat`), which also holds where `O_NOFOLLOW` is missing. Needs `/approve-fix`.
+
+Otherwise accepted as triaged on 2026-12-23. The nine owner decisions (R10-12 to R10-20) stay open
 and feed Stage 23 and R12; they are carried in the plan's "Next step".
 
 ## Delivered

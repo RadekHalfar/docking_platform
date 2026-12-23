@@ -408,9 +408,17 @@ class RCSBDownloader:
             ``"search_after_not_found"`` for an id-shaped token such as
             "urea" that RCSB did not have (only with name resolution on).
         """
+        # The envelope validates argument names, not their declared types, so the shapes are
+        # checked here: a `ligand_ids` string would be read one character at a time (each is
+        # component-id-shaped, so "MK1" would fetch the components M, K and 1) and a `formats`
+        # list would reach `.get` and answer an opaque internal error.
+        if ligand_ids is not None and isinstance(ligand_ids, (str, bytes)):
+            raise ValueError("ligand_ids must be a list of component ids, not a string")
+        if formats is not None and not isinstance(formats, dict):
+            raise ValueError("formats must be an object with 'protein' and/or 'ligand' keys")
         ligand_ids = ligand_ids or []
         formats = formats or {}
-        
+
         protein_format = formats.get("protein", "pdb")
         ligand_format = formats.get("ligand", "sdf")
 

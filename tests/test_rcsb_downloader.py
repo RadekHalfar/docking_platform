@@ -833,3 +833,22 @@ def test_a_ligand_downloads_as_sdf_by_default(tmp_path, sample_sdf_content):
     downloader = _offline(tmp_path, components={"ATP.sdf": sample_sdf_content})
 
     assert downloader.download_ligand("ATP", str(tmp_path / "out"))["file_path"].endswith("ATP.sdf")
+
+
+class TestTheArgumentShapesAreRefusedByName:
+    """`ligand_ids` is a list and `formats` a mapping. The envelope checks argument names, not
+    their declared types, so a string or a list arriving here would be read element by element
+    -- `"MK1"` as the three components M, K and 1 -- or crash with an opaque reference."""
+
+    def test_ligand_ids_as_a_string_is_refused_not_read_per_character(self, downloader, tmp_path):
+        with patch.object(WIRE, "get") as mock_get:
+            with pytest.raises(ValueError, match="ligand_ids must be a list"):
+                downloader.download_structures(ligand_ids="MK1", save_dir=str(tmp_path))
+            mock_get.assert_not_called()
+
+    def test_formats_as_a_list_is_refused_naming_the_argument(self, downloader, tmp_path):
+        with patch.object(WIRE, "get") as mock_get:
+            with pytest.raises(ValueError, match="formats must be an object"):
+                downloader.download_structures(protein_id="1ABC", formats=["pdb"],
+                                               save_dir=str(tmp_path))
+            mock_get.assert_not_called()

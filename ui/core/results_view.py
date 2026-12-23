@@ -344,7 +344,9 @@ def open_job_file(output_base: Path, job_id: str, rel_path: str) -> Optional[int
     (its mode is 0o777) could swap the file for a link to a file outside it,
     and the response would serve the link's target. ``O_NOFOLLOW`` refuses a
     final component that is a link, and the descriptor is then read instead of
-    the path, so what is served is what was checked.
+    the path, so what is served is what was checked. Windows has no such flag,
+    so the descriptor is also compared with the path it came from: a link, or
+    any other file put there in between, is not the file that was opened.
     """
     path = resolve_job_file(output_base, job_id, rel_path)
     if path is None:
@@ -355,8 +357,14 @@ def open_job_file(output_base: Path, job_id: str, rel_path: str) -> Optional[int
     except OSError:  # gone, swapped for a link, or no longer readable
         return None
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        opened = os.fstat(fd)
+        if not stat.S_ISREG(opened.st_mode):
             raise OSError("not a regular file")
+        on_disk = os.lstat(path)
+        if stat.S_ISLNK(on_disk.st_mode):
+            raise OSError("the path is a link")
+        if (on_disk.st_dev, on_disk.st_ino) != (opened.st_dev, opened.st_ino):
+            raise OSError("the path is not the file that was opened")
     except OSError:
         os.close(fd)
         return None

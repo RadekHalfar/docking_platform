@@ -320,6 +320,32 @@ def test_open_job_file_refuses_a_file_swapped_for_a_symlink_after_the_check(file
     assert fd is None
 
 
+def test_open_job_file_refuses_the_swap_where_o_nofollow_is_missing(files, monkeypatch):
+    """Windows has no ``O_NOFOLLOW``, so the refusal cannot rest on that flag
+    alone: the descriptor has to be checked against the path that was read."""
+    monkeypatch.delattr(os, "O_NOFOLLOW", raising=False)
+    target = files / JOB_ID / "swapped.json"
+    target.write_text("{}")
+
+    real_open = os.open
+
+    def swap_then_open(path, flags, *args, **kwargs):
+        if str(path) == str(target.resolve()):
+            target.unlink()
+            try:
+                target.symlink_to(files / "secret.txt")
+            except OSError:
+                pytest.skip("symlinks not available here")
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", swap_then_open)
+
+    fd = results_view.open_job_file(files, JOB_ID, "swapped.json")
+    if fd is not None:
+        os.close(fd)
+    assert fd is None
+
+
 def test_job_file_url_quotes_the_path_and_refuses_one_outside(files):
     root = files / JOB_ID
     assert results_view.job_file_url(files, JOB_ID, root / "visualization" / "a b.png") == (

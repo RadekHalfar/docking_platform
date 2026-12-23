@@ -61,6 +61,19 @@ def test_compute_protein_center_and_box_zero_padding(mini_protein_pdb):
     assert box_size == [10.0, 20.0, 30.0]
 
 
+def test_compute_protein_center_is_rounded_to_three_decimals():
+    """Coordinates carry three decimals, so a midpoint carries four. The centre is
+    rounded to three, the same width the box values are shown at."""
+    pdb_text = (
+        "ATOM      1  CA  ALA A   1       1.001   1.001   1.001  1.00  0.00           C\n"
+        "ATOM      2  CA  ALA A   2       2.002   2.002   2.002  1.00  0.00           C\n"
+    )
+
+    center, _ = compute_protein_center_and_box(pdb_text)
+
+    assert center == [1.501, 1.501, 1.501]
+
+
 def test_compute_protein_center_and_box_empty_raises():
     with pytest.raises(ValueError, match="No ATOM records"):
         compute_protein_center_and_box("HEADER    ONLY A HETATM RECORD\nEND\n")
@@ -274,6 +287,54 @@ class TestAtomNameColumns:
         )
 
         assert parse_pdb_atom_line(line).atom_name == "1HD1"
+
+
+class TestFixedColumnBoundaries:
+    """The residue-number and coordinate columns, pinned where a neighbouring column is
+    filled: with blanks on both sides a slice one column too wide or too narrow reads the
+    same value, so only a packed line tells the boundaries apart."""
+
+    def test_a_four_digit_residue_number_keeps_its_first_digit(self):
+        """Residue numbers reach 9999, filling columns 23-26 with no leading blank."""
+        line = (
+            "ATOM      1  CA  ALA A1234       1.000   2.000   3.000  1.00  0.00           C"
+        )
+
+        assert parse_pdb_atom_line(line).res_num == "1234"
+
+    def test_an_insertion_code_is_not_read_as_part_of_the_residue_number(self):
+        """Column 27 is the insertion code: trypsin's 184A is residue 184, not "184A"."""
+        line = (
+            "ATOM      1  CA  GLY A 184A      1.000   2.000   3.000  1.00  0.00           C"
+        )
+
+        assert parse_pdb_atom_line(line).res_num == "184"
+
+    def test_an_alternate_location_is_not_read_as_part_of_the_atom_name(self):
+        """Column 17 is the alternate-location indicator, not the name's fifth column."""
+        line = (
+            "ATOM      1  CA ALA  A   1       1.000   2.000   3.000  1.00  0.00           C"
+        )
+
+        assert parse_pdb_atom_line(line).atom_name == "CA"
+
+    def test_a_negative_coordinate_keeps_the_sign_in_column_31(self):
+        line = (
+            "ATOM      1  CA  ALA A   1    -123.456   2.000   3.000  1.00  0.00           C"
+        )
+
+        assert parse_pdb_atom_line(line).x == pytest.approx(-123.456)
+
+    def test_coordinates_written_without_a_separating_blank_stay_apart(self):
+        """Wide values fill all eight columns, so x, y and z touch. A slice that reaches
+        into the next field cannot parse as a number, and the record would be dropped."""
+        line = (
+            "ATOM      1  CA  ALA A   1    -123.456-123.456-123.456  1.00  0.00           C"
+        )
+        record = parse_pdb_atom_line(line)
+
+        assert record is not None
+        assert (record.x, record.y, record.z) == pytest.approx((-123.456, -123.456, -123.456))
 
 
 class TestElementColumnBoundaries:

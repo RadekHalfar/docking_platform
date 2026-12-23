@@ -120,6 +120,19 @@ class TestBaseline:
         assert "b.py: F401" in out.stderr
         assert (repo / "ruff.toml").read_text(encoding="utf-8") == RUFF
 
+    def test_an_empty_report_does_not_empty_a_table(self, repo):
+        """ruff run with the table switched on reports nothing for the baselined pairs; taking
+        that as "every violation is fixed" would empty the table and redden lint (R12-3)."""
+        out = _run(repo, "baseline", stdin="[]")
+        assert out.returncode == 1
+        assert "per-file-ignores" in out.stderr
+        assert (repo / "ruff.toml").read_text(encoding="utf-8") == RUFF
+
+    def test_initial_may_write_an_empty_table(self, repo):
+        out = _run(repo, "baseline", "--initial", stdin="[]")
+        assert out.returncode == 0, out.stderr
+        assert ratchet.count_ruff_pairs((repo / "ruff.toml").read_text(encoding="utf-8")) == 0
+
     def test_a_comment_naming_the_table_is_not_the_table(self):
         text = "# the baseline is [lint.per-file-ignores] below\n[lint]\nselect = []\n\n" + RUFF.split("\n\n", 1)[1]
         out = ratchet.replace_table(text, ratchet.render_table({"x.py": {"F401"}}))

@@ -5,9 +5,11 @@
     python3 tools/ratchet.py check --base <ref>
         compare HEAD with <ref>; exit 1 naming each count that grew, 2 on an unknown ref;
         a count whose file does not exist at <ref> has no baseline there and is not compared
-    ruff check --output-format json . | python3 tools/ratchet.py baseline [--initial]
-        rewrite ruff.toml's [lint.per-file-ignores] from the report; without --initial it
-        refuses (exit 1) to add a (file, rule) pair the table does not already hold
+    ruff check --output-format json --exit-zero --config 'lint.per-file-ignores = {}' . \
+        | python3 tools/ratchet.py baseline [--initial]
+        rewrite ruff.toml's [lint.per-file-ignores] from the report (taken with the table switched
+        off); without --initial it refuses (exit 1) to add a (file, rule) pair the table does not
+        already hold, or to empty a table from a report with no violations
 
 The ruff baseline is the number of (file, rule) pairs in ruff.toml's per-file-ignores; the
 import-linter count is the number of non-comment entries under `ignore_imports`.
@@ -148,6 +150,13 @@ def cmd_baseline(initial: bool) -> int:
     text = ruff_path.read_text(encoding="utf-8") if ruff_path.exists() else "[lint]\n"
     current = {p: set(r) for p, r in tomllib.loads(text).get("lint", {}).get("per-file-ignores", {}).items()}
     wanted = _pairs_from_report(json.load(sys.stdin), root)
+    if current and not wanted and not initial:
+        # ruff honours the table it is asked to regenerate, so a report taken with the table
+        # switched on is empty; writing it would drop every pair and fail lint everywhere.
+        print("ratchet: the report has no violations, so it would empty the whole table; run ruff "
+              "with the table switched off (--config 'lint.per-file-ignores = {}'), or pass "
+              "--initial if every violation really is fixed", file=sys.stderr)
+        return 1
     added = sorted(f"{p}: {r}" for p, rules in wanted.items() for r in rules - current.get(p, set()))
     if added and not initial:
         print("ratchet: the baseline may only shrink; new violations to fix:", file=sys.stderr)

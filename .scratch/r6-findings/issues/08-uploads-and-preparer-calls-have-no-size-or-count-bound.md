@@ -26,3 +26,13 @@ Review R10 (2026-12-22): still open on the GUI side and now an owner decision (R
 whole into memory (`ui_nice/setup_tab.py:162-177,479`), and the `ui` service has no
 `deploy.resources` (`docker-compose.yml:287-350`), which makes `docs/security.md:83` false for it.
 Recommended with the other caps in R12, in one pass over every service.
+
+## Comments
+- 2026-12-23, review R11: three more unbounded inputs belong to this issue, all reachable only with
+  the shared secret. `box_size` has no upper bound at all (`common/docking_box.py:35-40` says so),
+  and Moldina's grid memory grows with the box volume, so `[1e6, 1e6, 1e6]` should drive the runner
+  into its 8 GB limit (not demonstrated: the binary was not run). `download_structures.ligand_ids`
+  has no count cap, and each entry is one RCSB GET plus possibly a search
+  (`services/rcsb_downloader/__init__.py:412-475`). `prepare_proteins.protein_paths` has no count
+  cap either (`services/protein_preparer/__init__.py:625`). The RCSB search also asks for every hit
+  and caches it for the life of the process (`.scratch/r11-findings/issues/04`).

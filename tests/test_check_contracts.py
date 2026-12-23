@@ -169,3 +169,70 @@ def test_a_case_named_after_no_definition_is_reported_not_checked_against_the_wh
 
     assert check_contracts.check(tmp_path) == [
         "contracts/c/examples/alpa.typo.json: /: no definition 'alpa' in c.v1.schema.json's $defs"]
+
+
+# R12-12: the exit code the CI job relies on, and every contract checked after one fails.
+
+def test_main_exits_1_and_prints_every_failure_for_the_root_it_is_given(tmp_path, capsys):
+    _put(tmp_path, "contracts/c/c.v1.schema.json", SCHEMA)
+    _put(tmp_path, "contracts/c/examples/bad.json", {"n": "one"})
+    assert check_contracts.main([str(tmp_path)]) == 1
+    out = capsys.readouterr().out
+    assert out.startswith("contracts/c/examples/bad.json: /n: ")
+    assert "all valid" not in out
+
+
+def test_main_exits_0_and_says_so_for_a_valid_root(tmp_path, capsys):
+    _put(tmp_path, "contracts/c/c.v1.schema.json", SCHEMA)
+    _put(tmp_path, "contracts/c/examples/ok.json", {"n": 1})
+    assert check_contracts.main([str(tmp_path)]) == 0
+    assert capsys.readouterr().out == f"contracts: all valid under {tmp_path.resolve()}\n"
+
+
+def test_a_contract_without_a_schema_does_not_stop_the_next_contract(tmp_path):
+    _put(tmp_path, "contracts/a/examples/ok.json", {"n": 1})
+    _put(tmp_path, "contracts/b/b.v1.schema.json", SCHEMA)
+    _put(tmp_path, "contracts/b/examples/bad.json", {"n": "one"})
+    failures = check_contracts.check(tmp_path)
+    assert len(failures) == 2 and failures[1].startswith("contracts/b/examples/bad.json"), failures
+
+
+def test_an_invalid_schema_does_not_stop_the_next_version_or_contract(tmp_path):
+    _put(tmp_path, "contracts/a/a.v1.schema.json", {"$schema": DRAFT, "type": 7})
+    _put(tmp_path, "contracts/a/a.v2.schema.json", SCHEMA)
+    _put(tmp_path, "contracts/a/examples/bad.json", {"n": "one"})
+    _put(tmp_path, "contracts/b/b.v1.schema.json", {"$schema": DRAFT, "type": 7})
+    _put(tmp_path, "contracts/b/examples/ok.json", {"n": 1})
+    failures = check_contracts.check(tmp_path)
+    assert [f.split(":")[0] for f in failures] == [
+        "contracts/a/a.v1.schema.json", "contracts/a/examples/bad.json", "contracts/b/b.v1.schema.json"], failures
+
+
+def test_a_bad_pin_does_not_stop_the_next_contract(tmp_path):
+    for name in ("a", "b"):
+        _put(tmp_path, f"contracts/{name}/{name}.v1.schema.json", SCHEMA)
+        _put(tmp_path, f"contracts/{name}/examples/ok.json", {"n": 1})
+        _put(tmp_path, f"tests/fixtures/contracts/{name}/copy.json", {"n": 1})
+    _put(tmp_path, "tests/fixtures/contracts/a/PINNED_VERSION", "9\n")
+    failures = check_contracts.check(tmp_path)
+    assert len(failures) == 2, failures
+    assert failures[0].startswith("tests/fixtures/contracts/a/PINNED_VERSION: pins v9, but contracts/a has v1")
+    assert failures[1].startswith("tests/fixtures/contracts/b/PINNED_VERSION: missing")
+
+
+def test_a_missing_pin_does_not_stop_the_next_contract(tmp_path):
+    for name in ("a", "b"):
+        _put(tmp_path, f"contracts/{name}/{name}.v1.schema.json", SCHEMA)
+        _put(tmp_path, f"contracts/{name}/examples/ok.json", {"n": 1})
+    _put(tmp_path, "tests/fixtures/contracts/a/copy.json", {"n": 1})
+    _put(tmp_path, "tests/fixtures/contracts/b/PINNED_VERSION", "1\n")
+    _put(tmp_path, "tests/fixtures/contracts/b/copy.json", {"n": "one"})
+    failures = check_contracts.check(tmp_path)
+    assert len(failures) == 2 and failures[1].startswith("tests/fixtures/contracts/b/copy.json"), failures
+
+
+def test_a_consumer_only_contract_is_reported_as_having_no_schema(tmp_path):
+    _put(tmp_path, "contracts/c/c.v1.schema.json", SCHEMA)
+    _put(tmp_path, "contracts/c/examples/ok.json", {"n": 1})
+    _put(tmp_path, "tests/fixtures/contracts/z/copy.json", {"n": 1})
+    assert check_contracts.check(tmp_path) == ["contracts/z: no schema `z.v1.schema.json`".replace("v1", "v<N>")]

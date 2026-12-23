@@ -627,3 +627,164 @@ def test_a_docker_problem_is_printed_with_every_line_indented(mock_problem, tmp_
 
     assert install.main(["--compose-file", str(compose_file)]) == 1
     assert "  first line\n  second line\n" in capsys.readouterr().out
+
+
+# --- R12: the secret's exact shape, the Windows daemon start, the tag from .env, OS errors ---------
+
+HEX64 = r"MCP_SHARED_SECRET=[0-9a-f]{64}"
+
+
+class TestEnvSecretShape:
+    def test_a_new_env_holds_exactly_one_line_with_64_hex_characters(self, tmp_path):
+        import re
+
+        assert install.ensure_env_secret(tmp_path) is True
+        text = (tmp_path / ".env").read_text(encoding="utf-8")
+        assert re.fullmatch(HEX64 + r"\n", text), text
+
+    def test_the_other_lines_are_kept_exactly_and_the_secret_goes_last(self, tmp_path):
+        import re
+
+        env_file = tmp_path / ".env"
+        env_file.write_text("LLM_PROVIDER=none\nLLM_BASE_URL=http://h/?a=b\n# note\n", encoding="utf-8")
+
+        assert install.ensure_env_secret(tmp_path) is True
+        text = env_file.read_text(encoding="utf-8")
+        assert re.fullmatch(r"LLM_PROVIDER=none\nLLM_BASE_URL=http://h/\?a=b\n# note\n" + HEX64 + r"\n", text), text
+
+    def test_an_empty_secret_line_is_replaced_not_kept_beside_the_new_one(self, tmp_path):
+        env_file = tmp_path / ".env"
+        env_file.write_text("MCP_SHARED_SECRET=\nLLM_PROVIDER=none\n", encoding="utf-8")
+
+        assert install.ensure_env_secret(tmp_path) is True
+        lines = env_file.read_text(encoding="utf-8").splitlines()
+        assert [line for line in lines if line.startswith("MCP_SHARED_SECRET")] == [lines[-1]]
+        assert lines[0] == "LLM_PROVIDER=none"
+
+    def test_a_set_secret_is_reported_as_not_written(self, tmp_path):
+        env_file = tmp_path / ".env"
+        env_file.write_text("MCP_SHARED_SECRET=" + "k" * 40 + "\n", encoding="utf-8")
+        assert install.ensure_env_secret(tmp_path) is False
+
+
+class TestWeakEnvSecretWarning:
+    """A secret the services will refuse (under 32 characters, or quotes around nothing) is kept,
+    since the installer never replaces a secret, but main says so before Docker is touched."""
+
+    @pytest.mark.parametrize("value", ['""', "''", "short", '"' + "k" * 31 + '"'])
+    def test_a_value_the_services_refuse_is_named(self, tmp_path, value):
+        (tmp_path / ".env").write_text(f"MCP_SHARED_SECRET={value}\n", encoding="utf-8")
+        assert install.weak_env_secret(tmp_path) is True
+
+    @pytest.mark.parametrize("value", ["k" * 32, '"' + "k" * 32 + '"'])
+    def test_a_usable_value_is_not(self, tmp_path, value):
+        (tmp_path / ".env").write_text(f"MCP_SHARED_SECRET={value}\n", encoding="utf-8")
+        assert install.weak_env_secret(tmp_path) is False
+
+    def test_a_missing_file_is_not(self, tmp_path):
+        assert install.weak_env_secret(tmp_path) is False
+
+    def test_main_warns_and_keeps_the_value(self, tmp_path, monkeypatch, capsys):
+        compose = tmp_path / "docker-compose.yml"
+        compose.write_text("services: {}\n", encoding="utf-8")
+        (tmp_path / ".env").write_text('MCP_SHARED_SECRET=""\n', encoding="utf-8")
+        monkeypatch.setattr(install, "docker_problem", lambda os_name: "stop here")
+
+        assert install.main(["--compose-file", str(compose)]) == 1
+
+        assert f"  Warning: {install.WEAK_SECRET_MESSAGE}\n" in capsys.readouterr().out
+        assert (tmp_path / ".env").read_text(encoding="utf-8") == 'MCP_SHARED_SECRET=""\n'
+
+
+class TestStartDockerDaemon:
+    def test_windows_launches_docker_desktop_from_program_files(self, tmp_path, monkeypatch):
+        exe = tmp_path / "Docker" / "Docker" / "Docker Desktop.exe"
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b"")
+        monkeypatch.setenv("ProgramFiles", str(tmp_path))
+        launched = []
+        monkeypatch.setattr(install.subprocess, "Popen", lambda argv: launched.append(argv))
+
+        install.start_docker_daemon("windows")
+
+        assert launched == [[str(exe)]]
+
+    def test_windows_without_docker_desktop_launches_nothing(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("ProgramFiles", str(tmp_path))
+        launched = []
+        monkeypatch.setattr(install.subprocess, "Popen", lambda argv: launched.append(argv))
+
+        install.start_docker_daemon("windows")
+
+        assert launched == []
+
+    def test_mac_opens_the_docker_app_and_linux_launches_nothing(self, monkeypatch):
+        launched = []
+        monkeypatch.setattr(install.subprocess, "Popen", lambda argv: launched.append(argv))
+
+        install.start_docker_daemon("mac")
+        install.start_docker_daemon("linux")
+
+        assert launched == [["open", "-a", "Docker"]]
+
+
+class TestBaseTagFromEnvFile:
+    """Compose reads DOCKING_IMAGE_TAG from the shell, else from .env beside the compose file; the
+    base must carry the tag the services are then built FROM."""
+
+    def _build(self, tmp_path, monkeypatch):
+        calls = []
+        monkeypatch.setattr(install.subprocess, "run", lambda argv, check, cwd: calls.append(argv))
+        compose = tmp_path / "docker-compose.yml"
+        compose.write_text("services: {}", encoding="utf-8")
+        install.build_images(str(compose))
+        return calls[0]
+
+    def test_the_env_file_tag_is_used_when_the_shell_has_none(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("DOCKING_IMAGE_TAG", raising=False)
+        (tmp_path / ".env").write_text("LLM_PROVIDER=none\nDOCKING_IMAGE_TAG=v2\n", encoding="utf-8")
+        assert "mcp-docking-base:v2" in self._build(tmp_path, monkeypatch)
+
+    def test_the_shell_wins_over_the_env_file(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("DOCKING_IMAGE_TAG", "shell")
+        (tmp_path / ".env").write_text("DOCKING_IMAGE_TAG=v2\n", encoding="utf-8")
+        assert "mcp-docking-base:shell" in self._build(tmp_path, monkeypatch)
+
+    def test_an_empty_env_file_value_means_latest(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("DOCKING_IMAGE_TAG", raising=False)
+        (tmp_path / ".env").write_text("DOCKING_IMAGE_TAG=\n", encoding="utf-8")
+        assert "mcp-docking-base:latest" in self._build(tmp_path, monkeypatch)
+
+
+class TestDockerMissingMidway:
+    """docker gone from PATH after the checks (a half-finished install) is a message, not a traceback."""
+
+    @patch("installer.install.is_docker_running", return_value=True)
+    @patch("installer.install.is_docker_installed", return_value=True)
+    @patch("installer.install.docker_problem", return_value=None)
+    def test_a_build_that_cannot_start_docker_is_a_message(self, _p, _i, _r, tmp_path, monkeypatch, capsys):
+        compose = tmp_path / "docker-compose.yml"
+        compose.write_text("services: {}", encoding="utf-8")
+
+        def run(argv, check, cwd):
+            raise FileNotFoundError(2, "No such file or directory", "docker")
+        monkeypatch.setattr(install.subprocess, "run", run)
+
+        assert install.main(["--compose-file", str(compose)]) == 1
+        out = capsys.readouterr().out
+        assert "  Building the images failed: " in out
+
+    @patch("installer.install.build_images")
+    @patch("installer.install.is_docker_running", return_value=True)
+    @patch("installer.install.is_docker_installed", return_value=True)
+    @patch("installer.install.docker_problem", return_value=None)
+    def test_a_start_that_cannot_run_docker_is_a_message(self, _p, _i, _r, _b, tmp_path, monkeypatch, capsys):
+        compose = tmp_path / "docker-compose.yml"
+        compose.write_text("services: {}", encoding="utf-8")
+
+        def run(argv, check, cwd):
+            raise PermissionError(13, "Permission denied", "docker")
+        monkeypatch.setattr(install.subprocess, "run", run)
+
+        assert install.main(["--compose-file", str(compose)]) == 1
+        assert "'docker compose up' failed" in capsys.readouterr().out

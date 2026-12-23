@@ -281,7 +281,8 @@ def build_images(compose_file: str) -> None:
     # land two directories up instead of one.
     resolved = str(Path(compose_file).resolve())
     folder = str(Path(resolved).parent)
-    tag = os.environ.get("DOCKING_IMAGE_TAG") or "latest"
+    # Compose takes the tag from the shell first, then from the .env beside the compose file.
+    tag = os.environ.get("DOCKING_IMAGE_TAG") or _env_file_value(Path(folder), "DOCKING_IMAGE_TAG") or "latest"
     subprocess.run(
         ["docker", "build", "-f", str(Path(folder) / "docker" / "base.Dockerfile"),
          "-t", f"mcp-docking-base:{tag}", folder],
@@ -396,6 +397,43 @@ def ensure_env_secret(install_dir: Path) -> bool:
     return True
 
 
+def _env_file_value(install_dir: Path, name: str) -> str:
+    """The value of *name* in ``<install_dir>/.env`` (surrounding quotes removed), or "" when the
+    file or the line is missing."""
+    env_file = Path(install_dir) / ".env"
+    try:
+        text = env_file.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    value = ""
+    for line in text.splitlines():
+        key, sep, rest = line.partition("=")
+        if sep and key.strip() == name:
+            value = rest.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    return value
+
+
+#: The services refuse a shared secret shorter than this (``common/config.py``); the installer is
+#: stdlib-only, so the number is written here too.
+MIN_SECRET_LENGTH = 32
+
+WEAK_SECRET_MESSAGE = (
+    f"MCP_SHARED_SECRET in .env is shorter than {MIN_SECRET_LENGTH} characters, so the services will "
+    "refuse to start. Replace it, or delete the line and run the installer again to generate one."
+)
+
+
+def weak_env_secret(install_dir: Path) -> bool:
+    """True when ``<install_dir>/.env`` sets ``MCP_SHARED_SECRET`` to a value the services refuse
+    (quotes around nothing, or fewer than 32 characters). The installer never replaces a secret
+    that is set (``ensure_env_secret``), so it says so instead."""
+    if not (Path(install_dir) / ".env").exists():
+        return False
+    return len(_env_file_value(install_dir, SECRET_VARIABLE)) < MIN_SECRET_LENGTH
+
+
 ENV_SHARED_MESSAGE = (
     ".env is readable by other users on this machine, and it holds the shared secret. "
     "Make it private: chmod 600 .env"
@@ -477,6 +515,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"  Wrote a new {SECRET_VARIABLE} into {install_dir / '.env'}.")
     if env_file_readable_by_others(install_dir):
         print(f"  Warning: {ENV_SHARED_MESSAGE}")
+    if weak_env_secret(install_dir):
+        print(f"  Warning: {WEAK_SECRET_MESSAGE}")
     move_settings_file(install_dir)
 
     os_name = detect_os()
@@ -509,7 +549,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     print("[3/5] Building platform images (first run ~5 min)...")
     try:
         build_images(compose_file)
-    except subprocess.CalledProcessError as exc:
+    except (subprocess.CalledProcessError, OSError) as exc:
         print(f"  Building the images failed: {exc}")
         print("  Make sure you're running this from inside a full clone of the repo "
               "(the Dockerfiles must be present alongside docker-compose.yml).")
@@ -518,7 +558,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     print("[4/5] Starting services...")
     try:
         start_services(compose_file)
-    except subprocess.CalledProcessError as exc:
+    except (subprocess.CalledProcessError, OSError) as exc:
         print(f"  'docker compose up' failed: {exc}")
         print("  Run 'docker compose logs' (or check for a port/container-name "
               "conflict with an existing stack) to debug.")

@@ -150,7 +150,7 @@ where it skips on the owner's machine and on Linux it passes. The route is safe 
 container the GUI ships in, and unsafe when `ui_nice` is run directly on Windows. The fix is to
 confirm after the open that the descriptor is the file the check saw (`os.fstat` against
 `os.lstat`), which also holds where `O_NOFOLLOW` is missing. Fixed in
-`fix-results-view-nofollow` (`f3615a5`, `docs/devlog.md`).
+`fix-results-view-nofollow` (`f3615a5`, `docs/devlog.md`), accepted 2026-12-23.
 
 Otherwise accepted as triaged on 2026-12-23. The nine owner decisions (R10-12 to R10-20) stay open
 and feed Stage 23 and R12; they are carried in the plan's "Next step".

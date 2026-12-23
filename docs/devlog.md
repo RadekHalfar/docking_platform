@@ -15,7 +15,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 -->
 
 ### 2026-12-23 — fix-results-view-nofollow: a download is refused when the path is not the file that was opened
-- Status: AWAITING ACCEPTANCE
+- Status: Accepted 2026-12-23
 - Trigger: CI run 51290487194 (push of R10's acceptance, `7977672`) failed in the `test (windows-latest)` job only: `tests/test_ui_core_results_view.py::test_open_job_file_refuses_a_file_swapped_for_a_symlink_after_the_check` → `assert 11 is None`. The test skips where symlinks cannot be created, which is this Windows host, and passes on Linux, so only the Windows runner ran it to its end.
 - Root cause and fix: `open_job_file` rested its refusal on `O_NOFOLLOW`, read as `getattr(os, "O_NOFOLLOW", 0)`. Windows has no such flag, so the term was `0` and the open followed a link swapped in between the confinement check and the open, returning a descriptor for a file outside the job folder. The open now also compares the descriptor with the path it came from: a link (`S_ISLNK` on the `lstat`) or any other file (a different device and inode than the `fstat`) is refused. Checking the descriptor rather than adding a second `islink` test before the open is what closes the race itself: the comparison happens after the file is already open, so nothing can change underneath it.
 - Files: `ui/core/results_view.py`, `tests/test_ui_core_results_view.py`

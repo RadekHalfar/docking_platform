@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import random
 import re
 import time
 import uuid
@@ -18,15 +19,24 @@ logger = logging.getLogger(__name__)
 # or a writer replacing it at that moment) and unlinking a file a waiter has
 # open both raise PermissionError for a moment; on Linux the first attempt
 # succeeds. Such a call is retried for this long before the error stands.
-_WINDOWS_RETRY_SECONDS = 0.2
+# Several writers on one path keep each other busy for tens of milliseconds
+# at a time, and longer on a loaded host, so the window is seconds rather
+# than the one refusal it takes on an idle one.
+_WINDOWS_RETRY_SECONDS = 2.0
 _WINDOWS_RETRY_POLL_SECONDS = 0.01
+_WINDOWS_RETRY_MAX_POLL_SECONDS = 0.04
 _WINDOWS = os.name == "nt"
 
 
 def retry_while_busy(action: Callable[[], object], retry_seconds: float = _WINDOWS_RETRY_SECONDS) -> None:
     """Run *action*, retrying it while it raises PermissionError, for up to
-    *retry_seconds*; the last PermissionError is raised."""
+    *retry_seconds*; the last PermissionError is raised.
+
+    Each wait is half again as long as the one before, up to a cap, and
+    jittered, so writers that collide do not go on retrying in lockstep.
+    """
     deadline = time.monotonic() + retry_seconds
+    wait = _WINDOWS_RETRY_POLL_SECONDS
     while True:
         try:
             action()
@@ -34,7 +44,8 @@ def retry_while_busy(action: Callable[[], object], retry_seconds: float = _WINDO
         except PermissionError:
             if time.monotonic() >= deadline:
                 raise
-            time.sleep(_WINDOWS_RETRY_POLL_SECONDS)
+            time.sleep(wait * (0.5 + random.random()))
+            wait = min(wait * 1.5, _WINDOWS_RETRY_MAX_POLL_SECONDS)
 
 
 def atomic_write_bytes(

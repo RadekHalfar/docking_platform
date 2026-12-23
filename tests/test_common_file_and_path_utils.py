@@ -574,6 +574,49 @@ def test_a_longer_retry_window_outlasts_a_reader_holding_the_target(tmp_path, mo
     assert load_json_dict(target) == {"status": "completed"}
 
 
+def test_the_default_retry_window_outlasts_a_target_held_for_a_while(tmp_path, monkeypatch):
+    """A caller that names no window gets one long enough for a busy target: eight writers on one
+    path make Windows refuse a replace repeatedly, and a write must not fail because of it."""
+    from common.file_io import atomic_write_json
+
+    target = tmp_path / "workflow_results.json"
+    real_replace = os.replace
+    refusals = []
+
+    def refused_for_a_while(src, dst):
+        if len(refusals) < 25:
+            refusals.append(dst)
+            raise PermissionError(13, "Access is denied")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", refused_for_a_while)
+    atomic_write_json(target, {"status": "completed"})
+
+    assert load_json_dict(target) == {"status": "completed"}
+    assert len(refusals) == 25
+
+
+def test_each_retry_waits_longer_than_the_last_up_to_a_cap(tmp_path, monkeypatch):
+    """Writers that retry in lockstep keep colliding, so the wait grows (jittered) to a cap."""
+    import common.file_io as file_io
+
+    waits = []
+    monkeypatch.setattr(file_io.time, "sleep", waits.append)
+    attempts = []
+
+    def busy():
+        attempts.append(1)
+        if len(attempts) < 12:
+            raise PermissionError(13, "Access is denied")
+
+    file_io.retry_while_busy(busy, 10.0)
+
+    assert len(waits) == 11
+    assert waits[0] < waits[-1], waits
+    assert max(waits) <= file_io._WINDOWS_RETRY_MAX_POLL_SECONDS * 1.5, waits
+    assert len(set(waits)) > 1, waits
+
+
 def test_a_lock_in_an_unwritable_folder_fails_at_once_off_windows(tmp_path, monkeypatch):
     import common.file_io as file_io
 

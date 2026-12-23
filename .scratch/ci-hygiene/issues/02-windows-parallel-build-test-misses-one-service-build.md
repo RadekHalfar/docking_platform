@@ -1,6 +1,6 @@
 # The Windows host tier loses one service build of the parallel PowerShell build
 
-Status: open (diagnosed; needs a fix)
+Status: closed — fixed in `cf310c6` (`fix-docker-stub-append-race`, `docs/devlog.md`)
 Severity: medium (reddens the Windows host tier; no shipped code involved)
 Found in: CI run 51311448691, `test (windows-latest)`, 2026-12-23.
 

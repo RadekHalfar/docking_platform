@@ -566,9 +566,9 @@
       "title": "Hardening the orchestrator and state",
       "status": "todo",
       "plain": "Review R9 found gaps that need a planned stage: refusing a second run on a Job while one is going, keeping only parameters the system knows, and one place for the rules of a run.",
-      "testSummary": "Designed once you have decided review R9's open questions.",
+      "testSummary": "Designed once review R10's open questions are decided too (R9's were decided on 23 December).",
       "steps": [
-        "Wait for the stage's design, once you have decided review R9's four open questions."
+        "Wait for the stage's design, after reviews R10 to R12."
       ]
     }
   ]

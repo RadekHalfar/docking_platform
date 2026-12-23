@@ -56,10 +56,27 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# Every build runs in this script's folder (the repository root), wherever it is started from.
+cd "$(dirname "$0")" || exit 1
+
+ALL_SERVICES=("base" "rcsb-downloader" "ligand-preparer" "protein-preparer" "moldina-runner" "ui")
+
 # Default to building all services
 if [ ${#SERVICES[@]} -eq 0 ]; then
-    SERVICES=("base" "rcsb-downloader" "ligand-preparer" "protein-preparer" "moldina-runner" "ui")
+    SERVICES=("${ALL_SERVICES[@]}")
 fi
+
+# An unknown name is refused before anything is built.
+for service in "${SERVICES[@]}"; do
+    case " ${ALL_SERVICES[*]} " in
+        *" $service "*) ;;
+        *)
+            echo -e "${RED}Unknown service: $service${NC}"
+            echo -e "${YELLOW}Available services: ${ALL_SERVICES[*]}${NC}"
+            exit 1
+            ;;
+    esac
+done
 
 # Every service builds FROM mcp-docking-base:<tag>, so the base is built first, once, whenever a
 # service is built (named or not); the rest keep their order, each once.

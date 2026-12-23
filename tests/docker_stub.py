@@ -127,8 +127,10 @@ def _tools_dir(stub_dir: Path) -> List[str]:
     return [str(tools)]
 
 
-def run_script(script: str, args: Sequence[str], stub_dir: Path, timeout: float = 300) -> subprocess.CompletedProcess:
-    """Run *script* from the repository root with `PATH` = the stub, then the shell's own tools."""
+def run_script(script: str, args: Sequence[str], stub_dir: Path, timeout: float = 300,
+               cwd: Path = REPO) -> subprocess.CompletedProcess:
+    """Run *script* from *cwd* (default the repository root) with `PATH` = the stub, then the
+    shell's own tools."""
     path = Path(script) if Path(script).is_absolute() else REPO / script
     if path.suffix.lower() == ".ps1":
         argv = [*_powershell(), str(path), *args]
@@ -137,7 +139,7 @@ def run_script(script: str, args: Sequence[str], stub_dir: Path, timeout: float 
     env = dict(os.environ)
     env["PATH"] = os.pathsep.join([str(stub_dir), *_tools_dir(Path(stub_dir))])
     env["MSYS_NO_PATHCONV"] = "1"
-    return subprocess.run(argv, cwd=str(REPO), env=env, capture_output=True, text=True,
+    return subprocess.run(argv, cwd=str(cwd), env=env, capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=timeout, check=False)
 
 

@@ -78,6 +78,9 @@ $allServices = @{
 }
 
 # Determine which services to build
+# `-Services a,b` from a PowerShell prompt arrives as two strings, through `powershell -File` as
+# one string "a,b": split both forms on commas.
+$Services = @($Services | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($Services.Count -eq 0) {
     $servicesToBuild = $allServices.Keys | Sort-Object
 } else {
@@ -102,8 +105,9 @@ foreach ($service in $servicesToBuild) {
     }
 }
 
-if ($needsBase -and -not ($servicesToBuild -contains "base")) {
-    $servicesToBuild = @("base") + $servicesToBuild
+# The base goes first, once, whenever a service builds FROM it (named or not), as in the .sh.
+if ($needsBase -or ($servicesToBuild -contains "base")) {
+    $servicesToBuild = @("base") + @($servicesToBuild | Where-Object { $_ -ne "base" })
 }
 
 Write-Host "Building services: $($servicesToBuild -join ', ')" -ForegroundColor Green

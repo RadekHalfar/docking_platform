@@ -14,6 +14,17 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 - Commits: <short SHAs>
 -->
 
+### 2026-12-23 — fix-results-view-nofollow: a download is refused when the path is not the file that was opened
+- Status: AWAITING ACCEPTANCE
+- Trigger: CI run 51290487194 (push of R10's acceptance, `7977672`) failed in the `test (windows-latest)` job only: `tests/test_ui_core_results_view.py::test_open_job_file_refuses_a_file_swapped_for_a_symlink_after_the_check` → `assert 11 is None`. The test skips where symlinks cannot be created, which is this Windows host, and passes on Linux, so only the Windows runner ran it to its end.
+- Root cause and fix: `open_job_file` rested its refusal on `O_NOFOLLOW`, read as `getattr(os, "O_NOFOLLOW", 0)`. Windows has no such flag, so the term was `0` and the open followed a link swapped in between the confinement check and the open, returning a descriptor for a file outside the job folder. The open now also compares the descriptor with the path it came from: a link (`S_ISLNK` on the `lstat`) or any other file (a different device and inode than the `fstat`) is refused. Checking the descriptor rather than adding a second `islink` test before the open is what closes the race itself: the comparison happens after the file is already open, so nothing can change underneath it.
+- Files: `ui/core/results_view.py`, `tests/test_ui_core_results_view.py`
+- Regression test: `test_open_job_file_refuses_the_swap_where_o_nofollow_is_missing` — it deletes `os.O_NOFOLLOW`, which is the Windows condition, so the same path can be run and watched on Linux
+- Verified by: the new test reproduced the CI failure before the fix in `mcp-docking-ui-test:r10` (`assert 11 is None`, the assertion CI reported) and passes after it; `tests/test_ui_core_results_view.py` in that image: 51 passed, no skips; host tier `tests/test_ui_core_results_view.py tests/test_ui_results_rendering.py tests/acceptance/16 tests/acceptance/12b`: 421 passed, 8 skipped; full host suite `python3 -m pytest -q -p no:cacheprovider`: 8261 passed, 172 skipped, 244 deselected, exit 0; `gitleaks detect --log-opts="stage-R10-done..HEAD"`: 3 commits, no leaks. The three symlink tests still skip on this Windows host, which cannot create symlinks; the Windows runner is where that half is proven, so CI on this fix is its check.
+- Commits: `f3615a5`
+- Resolves: R10's acceptance finding (the red `test (windows-latest)` job named in the plan's Next step)
+- Left unfixed: none from this fix. R10-45 (the box picker reads the prepared receptor by path, following symlinks) is the same threat on the picker's read path and stays deferred in `.scratch/r6-findings/issues/05`, with its trigger comment on `_read_text` in `ui_nice/box_picker_panel.py`.
+
 ### 2026-12-22 — fix-r9-chemistry-local-protein: the contract test's local protein sits under the output base
 - Status: Accepted 2026-12-22
 - Trigger: CI run 51143897579 (push of R9's acceptance, `0f844f5`) failed in the `chemistry` job only: `tests/test_mcp_contract.py::test_a_local_protein_sends_no_protein_id_to_the_downloader` got `Local input file …/local.pdb is outside the allowed roots` instead of no errors. Reproduced in `mcp-ligand-preparer-test:r9` (1 failed, 29 passed).

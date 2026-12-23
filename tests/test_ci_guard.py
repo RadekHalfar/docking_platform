@@ -38,3 +38,41 @@ def test_the_github_token_passes(tmp_path):
 
 def test_this_repositorys_workflows_pass():
     assert ci_guard.check(REPO / ".github" / "workflows") == []
+
+
+# R12-11: the forms the guard used to miss.
+
+def test_a_paid_provider_set_inside_a_run_line_is_found(tmp_path):
+    found = _findings(tmp_path, "jobs:\n  t:\n    steps:\n      - run: LLM_PROVIDER=openai python -m pytest\n")
+    assert found == ["w.yml: jobs.t.steps[0].run sets LLM_PROVIDER=openai (only none or ollama in CI)"]
+
+
+def test_a_provider_passed_to_docker_with_e_is_found(tmp_path):
+    assert _findings(tmp_path, "jobs:\n  t:\n    steps:\n      - run: docker run -e LLM_PROVIDER=anthropic img\n")
+
+
+def test_a_local_provider_inside_a_run_line_passes(tmp_path):
+    assert _findings(tmp_path, "jobs:\n  t:\n    steps:\n      - run: LLM_PROVIDER=none python -m pytest\n") == []
+
+
+def test_an_llm_variable_bound_to_any_secret_is_found(tmp_path):
+    found = _findings(tmp_path, "env:\n  LLM_API_KEY: ${{ secrets.MODEL_TOKEN }}\n")
+    assert found == ["w.yml: env.LLM_API_KEY is bound to a secret or variable"]
+
+
+def test_an_llm_variable_bound_to_a_repository_variable_is_found(tmp_path):
+    assert _findings(tmp_path, "env:\n  LLM_API_KEY: ${{ vars.KEY }}\n")
+
+
+def test_allow_paid_llm_is_found_as_a_key_and_in_a_run_line(tmp_path):
+    assert _findings(tmp_path, "env:\n  ALLOW_PAID_LLM: '1'\n")
+    assert _findings(tmp_path, "jobs:\n  t:\n    steps:\n      - run: ALLOW_PAID_LLM=1 python -m pytest\n")
+
+
+def test_a_provider_named_secret_is_found(tmp_path):
+    for name in ("GROQ_TOKEN", "MISTRAL", "GEMINI_KEY", "LLM_TOKEN", "METACENTRUM_TOKEN"):
+        assert _findings(tmp_path, f"env:\n  X: ${{{{ secrets.{name} }}}}\n"), name
+
+
+def test_an_unrelated_secret_still_passes(tmp_path):
+    assert _findings(tmp_path, "env:\n  CODECOV: ${{ secrets.CODECOV_UPLOAD }}\n") == []

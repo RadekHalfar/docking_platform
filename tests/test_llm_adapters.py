@@ -462,8 +462,8 @@ def test_llm_env_wiring_health_smoke():
 
     if not is_llm_configured(provider) or not endpoint or not model:
         pytest.skip("LLM_PROVIDER/LLM_ENDPOINT/LLM_MODEL not set; skipping runtime wiring smoke test")
-    if provider not in FREE_LLM_PROVIDERS and os.getenv("ALLOW_PAID_LLM") != "1":
-        pytest.skip(f"{provider} is a paid provider; set ALLOW_PAID_LLM=1 to call it")
+    if provider not in FREE_LLM_PROVIDERS and (os.getenv("ALLOW_PAID_LLM") != "1" or os.getenv("CI")):
+        pytest.skip(f"{provider} is a paid provider; set ALLOW_PAID_LLM=1 to call it (never in CI)")
 
     client = create_llm_client(provider=provider, endpoint=endpoint, model=model)
     assert client.check_health() is True, f"{provider} at {endpoint} is configured but unhealthy"

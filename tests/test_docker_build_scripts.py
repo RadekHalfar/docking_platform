@@ -94,3 +94,17 @@ def test_the_stub_runs_a_script_from_the_folder_it_is_given(tmp_path):
 
     assert done.returncode == 0, done.stderr
     assert Path(done.stdout.strip()).name == "here"
+
+
+def test_mutate_sh_leaves_the_env_file_and_gui_settings_out_of_its_copy(tmp_path):
+    """The mutation container has a network and runs the whole suite: the secret, the LLM key and
+    the GUI's remembered key must not be in the tree it copies (R12-13)."""
+    log = docker_stub.write_stub(tmp_path / "bin")
+
+    docker_stub.run_script("tools/mutate.sh", ["--tag", "probe", "common/http_retry.py"], tmp_path / "bin",
+                           timeout=120)
+
+    [entry] = [e for e in docker_stub.read_log(log) if e["argv"][:1] == ["run"]]
+    script = next(a for a in entry["argv"] if "tar -C /src" in a)
+    for excluded in ("--exclude=./.env ", "--exclude=./ui_settings "):
+        assert excluded in script, script

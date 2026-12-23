@@ -27,9 +27,11 @@ done
 read -r -d '' script <<SCRIPT || true
 set -e
 mkdir /work
-# Copy without the large ignored folders: reading them over a Docker Desktop bind mount takes hours.
+# Copy without the large ignored folders (reading them over a Docker Desktop bind mount takes hours)
+# and without the files holding the shared secret and LLM keys: this container has a network.
 tar -C /src --exclude=./.git --exclude=./mutants --exclude=./orchestrator_output --exclude=./cache \
-    --exclude=./demo_output --exclude='*/__pycache__'${unstarted} -cf - . | tar -C /work -xf -
+    --exclude=./demo_output --exclude=./.env --exclude=./ui_settings \
+    --exclude='*/__pycache__'${unstarted} -cf - . | tar -C /work -xf -
 cd /work
 # The paths arrive as this script's arguments, never as shell text, and are written as a TOML list.
 python -c 'import json, pathlib, re, sys; p = pathlib.Path("pyproject.toml"); p.write_text(re.sub(r"(?m)^paths_to_mutate = .*\$", lambda m: "paths_to_mutate = " + json.dumps(sys.argv[1:]), p.read_text()))' "\$@"

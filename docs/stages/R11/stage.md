@@ -1,6 +1,7 @@
 # Stage R11 - Review: M1 tool services (Tier 3)
 
-Status: AWAITING ACCEPTANCE (2026-12-23)
+Status: DONE (2026-12-23)
+Accepted 2026-12-23
 
 Tier: 3 - Module gate for M1 tool services:
 the four services (`rcsb_downloader`, `ligand_preparer`, `protein_preparer`,
@@ -170,7 +171,24 @@ ca00e99 fix(architecture): the transport-free contract covers every logic module
 
 Status: AWAITING ACCEPTANCE.
 
-## Acceptance findings
+## Acceptance findings (2026-12-23)
+None: accepted as triaged, with no finding overturned.
+
+The acceptance test re-ran the real-data row twice on the `r11` images: redocking validation
+`15 passed in 141.07s` and `15 passed in 192.12s` (168.8 s of docking against a 600 s budget), and
+the live contract tier `tests/contract/14 -m "docker or integration"` → `7 passed in 46.82s`.
+
+| Complex | PSO RMSD, 3 repeats (gate 2.0 Å) | PSO top affinity, median | Baseline median | Vina RMSD | Vina affinity |
+|---|---|---|---|---|---|
+| 1HSG / MK1 | 0.519, 0.914, 0.586 | −10.2 | −10.3 | 0.403 | −11.54 (baseline −11.5) |
+| 6W63 / X77 | 1.245, 1.379, 1.390 (best mode 1.094, 1.130, 1.390) | −7.9 | −7.4 | 6.196, best mode 1.437 (ungated) | −7.841 (baseline −7.946) |
+| 1STP / BTN | 0.448, 0.510, 0.991 | −6.4 | −5.7 | 0.800 | −7.45 (baseline −7.37) |
+
+The review's one affinity drift (1STP at −6.8) did not recur. Every receptor took
+`meeko_polymer`/`amber`/`propka`, every ligand `meeko`/`dimorphite-dl` with no fallback, every
+pose came back through Meeko, each native ligand was dropped from its own receptor, no pose was an
+echo. The owner's `mcp-*` stack and both watched folders were untouched and no throwaway project
+was left behind.
 
 ## Delivered
 The Tier-3 gate for M1 ran in full mode over the module's whole path: `stage-R11-start` (`92c9cb2`)

@@ -39,12 +39,22 @@ modules =
 [importlinter:contract:tool-logic-is-transport-free]
 name = Tool service logic does not depend on the HTTP server
 type = forbidden
+# Module by module, not as packages: each service's `server.py` is its inbound adapter and is
+# the one module allowed to speak HTTP, so the package as a whole cannot be the source. Every
+# other module of the four packages is listed here, and a new logic module must be added.
 as_packages = False
 source_modules =
     services.rcsb_downloader
+    services.rcsb_downloader.structure_source
+    services.rcsb_downloader.structure_source_fake
     services.ligand_preparer
+    services.ligand_preparer.chemistry
+    services.ligand_preparer.status
     services.protein_preparer
+    services.protein_preparer.naming
+    services.protein_preparer.receptor
     services.moldina_runner
+    services.moldina_runner.pose_table
 forbidden_modules =
     flask
     waitress

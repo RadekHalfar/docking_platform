@@ -15,7 +15,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 -->
 
 ### 2026-12-23 — fix-atomic-write-retry-budget: a busy target gets a retry window that outlasts it
-- Status: AWAITING ACCEPTANCE
+- Status: Accepted 2026-12-23
 - Trigger: CI run 51324889650 (push of `fix-docker-stub-append-race`, `faf9e48`) failed in the `test (windows-latest)` job only: `tests/acceptance/6/test_stage6_atomic_write.py::test_eight_threads_writing_one_path_leave_one_whole_payload` → 4 of 400 writes raised `PermissionError(13, 'Access is denied')`. The same family as `.scratch/stage9-findings/issues/01`, closed with "reopen if it recurs", at a different call site.
 - Root cause and fix: `atomic_write_bytes` retries a replace Windows refuses while the target is busy, but the window was `_WINDOWS_RETRY_SECONDS = 0.2` and every wait was a flat 10 ms, so eight writers on one path retried in lockstep and kept refusing each other. Instrumenting the retry loop inside the real test on this host showed 22% of calls contended, waits reaching 0.156 s and up to 9 attempts — just under the window, which is why it failed intermittently rather than always, and why a loaded runner crosses it. The window is now 2.0 s, the value `services/moldina_runner` had already chosen for the same reason, and each wait is half again as long as the one before up to a 40 ms cap, jittered by ±50%, so colliding writers spread out instead of retrying together.
 - Files: `common/file_io.py`, `tests/test_common_file_and_path_utils.py`

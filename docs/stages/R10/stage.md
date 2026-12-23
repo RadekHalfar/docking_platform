@@ -1,6 +1,7 @@
 # Stage R10 - Review: M3 front ends (Tier 3)
 
-Status: AWAITING ACCEPTANCE (2026-12-22)
+Status: DONE (2026-12-23)
+Accepted 2026-12-23
 
 Tier: 3 - Module gate for M3 front ends:
 `ui/`, `ui/core/`, `ui_nice/`, `nlp_orchestrator.py`.
@@ -141,6 +142,8 @@ ea991d9 fix(session): a geometry command refuses a receptor of another protein (
 Status: AWAITING ACCEPTANCE
 
 ## Acceptance findings
+None: accepted as triaged on 2026-12-23. The nine owner decisions (R10-12 to R10-20) stay open
+and feed Stage 23 and R12; they are carried in the plan's "Next step".
 
 ## Delivered
 - `docs/reviews/R10-2026-12-22.md`: the findings report — 50 findings (1 high, 12 medium, 37 low),

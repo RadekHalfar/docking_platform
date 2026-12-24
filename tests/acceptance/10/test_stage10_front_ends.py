@@ -253,13 +253,21 @@ def test_a_step_a_cli_rerun_did_not_finish_no_longer_counts_as_executed(cli):
 
 
 def test_a_cli_rerun_keeps_what_the_job_was_asked_to_run(cli):
-    """Design table: "the merged result, keeping the CLI's `services_planned`"."""
+    """Design table: "the merged result"; the Rerun of a pending change runs the Steps that change
+    invalidates and the merged result is the Session's.
+
+    Amended for Stage 23's one rerun rule (`/amend-acceptance 10`): with nothing left pending, a
+    second bare `rerun` plans nothing instead of every Step (R10-12, R10-16), and the CLI's
+    hand-assembled `services_planned` is gone from `nlp_orchestrator.py` (R10-21), so what the Job
+    was asked to run is read from what it ran and left to rerun, not from that key."""
     cli_new(cli)
     cli.change(center=NEW_CENTER)
     assert cli.rerun() == DOCK
 
-    assert cli.session.last_results["services_planned"] == ALL_STEPS
     assert cli.session.last_results["status"] == "completed"
+    assert cli.session.last_results["services_executed"] == ALL_STEPS
+    assert cli.pending == set()
+    assert cli.rerun() is None
 
 
 # ---------------------------------------------------------------------------

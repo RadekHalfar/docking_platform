@@ -142,9 +142,13 @@ def test_a_plan_is_a_frozen_dataclass():
     ({"ph", "center"}, ["prepare_ligands", "prepare_protein", "dock", "visualize"]),
 ])
 def test_a_plan_is_the_steps_a_change_invalidates_in_order_and_writes_nothing(session, changed, steps):
+    """`steps` and `missing`, not the whole plan: an empty plan also carries the `reason` why
+    (Stage 23, `/amend-acceptance 10`), which `tests/acceptance/23` pins."""
     before = _files(session)
 
-    assert session.plan_rerun(changed) == module.RerunPlan(steps=steps, missing=[])
+    plan = session.plan_rerun(changed)
+
+    assert (plan.steps, plan.missing) == (steps, [])
     assert _files(session) == before and session.pending_changed_params == set()
 
 
@@ -156,7 +160,7 @@ def test_a_plan_adds_what_is_pending(session):
 
 
 @pytest.mark.parametrize("last, changed, steps", [
-    (None, set(), ALL_STEPS),
+    (None, set(), []),
     ({"status": "failed", "services_executed": ALL_STEPS[:3]}, set(), DOCK),
     ({"status": "cancelled", "services_executed": ALL_STEPS[:3]}, {"protein_id"}, PROTEIN_STEPS),
     ({"status": "cancelled", "services_executed": [], "services_planned": ALL_STEPS}, {"center"}, ALL_STEPS),
@@ -165,10 +169,15 @@ def test_a_plan_adds_what_is_pending(session):
     ({"status": "completed", "services_executed": ["get_input_files", "prepare_protein"]}, {"center"}, []),
     ({"status": "completed", "services_executed": ["get_input_files", "prepare_protein"],
       "services_planned": ["get_input_files", "prepare_protein"]}, {"protein_id"}, ["get_input_files", "prepare_protein"]),
-], ids=["no result", "failed", "stopped and changed", "declined", "failed with a plan", "never ran the dock",
-        "only its own Steps"])
+], ids=["no result of the completed run", "failed", "stopped and changed", "declined",
+        "failed with a plan", "never ran the dock", "only its own Steps"])
 def test_a_plan_adds_the_unfinished_steps_and_never_one_the_job_was_not_asked_for(session, last, changed, steps):
-    """Design table: "the run's plan if known, else every Step"."""
+    """The run's plan if known, else the run record's: the Steps the last run was asked for and did
+    not finish, plus the Steps the change invalidates, and never one the Job was not asked for.
+
+    Amended for Stage 23's one rerun rule (`/amend-acceptance 10`): with nothing changed since the
+    Job's completed run, a plan is empty whether or not this Session holds the run's result. The
+    CLI's fallback to every Step (`CORE_PARAMS`) is gone (R10-12, R10-16)."""
     session.last_results = last
 
     assert session.plan_rerun(changed).steps == steps
@@ -209,14 +218,21 @@ def test_only_a_completed_run_clears_pending_and_its_result_is_the_last(session,
     assert session.last_results == result
 
 
-def test_record_run_keeps_the_earlier_plan(session):
+def test_record_run_makes_the_merged_result_the_last_and_leaves_nothing_to_rerun(session):
+    """The ended run's merged result becomes `last_results`, and after a completed run with nothing
+    changed the next plan is empty (Stage 23's one rerun rule).
+
+    Amended (`/amend-acceptance 10`, was `test_record_run_keeps_the_earlier_plan`): that an earlier
+    `services_planned` survives `record_run` is no longer pinned here. R10-21 takes the CLI's
+    `services_planned`/`last_results` assembly away, and Stage 23 gives "what has not run" one home
+    in the Session module, so where the Job's asked-for Steps are kept is the builder's."""
     session.last_results = {"status": "failed", "services_executed": [], "services_planned": ["get_input_files"]}
 
     session.record_run({"status": "completed", "services_executed": ["get_input_files"], "results": {}, "errors": []})
 
-    assert session.last_results["services_planned"] == ["get_input_files"]
     assert session.last_results["status"] == "completed"
     assert session.last_results["services_executed"] == ["get_input_files"]
+    assert session.plan_rerun().steps == []
 
 
 # ---------------------------------------------------------------------------

@@ -1,5 +1,10 @@
-"""Stage 10, what the front ends may name, define and import: EC2, EC8, EC9, EC10. Comments and
-docstrings do not count.
+"""Stage 10, what the front ends may name and import: EC2, EC8, EC9's private imports, EC10.
+Comments and docstrings do not count.
+
+EC9's other two checks -- the allow-list of what `nlp_orchestrator.py` may define and its line cap --
+are gone (`/amend-acceptance 10`): they were a proxy for "the CLI holds no Session rule", and Stage 23
+replaces them with a check that names those rules
+(`tests/acceptance/23/test_stage23_structure.py::test_the_cli_holds_no_session_rule`, R10-34).
 
     python3 -m pytest tests/acceptance/10/test_stage10_source.py -p no:cacheprovider
 """
@@ -19,18 +24,6 @@ FRONT_ENDS = [CLI, *sorted((REPO / "ui").rglob("*.py")), *sorted((REPO / "ui_nic
 
 RULES = ["compute_rerun_steps", "missing_required_params", "compute_changed_params", "save_parameters_checkpoint",
          "restore_revision", "steps_to_redo", "save_results_bundle", "generate_job_id", "discard_unstarted_job"]
-
-CLI_MAY_DEFINE = set("""
-    VerbosityFilter configure_cli_logging _reconfigure_streams _print_interactive_help _change_parameters
-    _handle_update_parameters _handle_set_protein_geometry _unrecognised_algorithm_message
-    _handle_set_docking_algorithm _rerun_pending _hint_rerun _handle_search_ligand _is_probable_chem_comp_id
-    _search_and_select_ligand_id _auto_resolve_named_ligands_for_workflow _execute_partial_rerun
-    _print_outcome_notes _print_run_outcome _handle_show_history _handle_undo_revision _print_save_refusal
-    _handle_save_results _dispatch_intent _run_command_chain _run_interactive_loop _format_comparison_table
-    _run_compare_command _run_cleanup_jobs_command main _local_input_problems _check_health _ask_yes_no
-    _parse_coordinate_triplet _print_clarification_state _collect_missing_parameters_hybrid _docking_box_offer
-    _collect_missing_parameters _end_unstarted_new process_workflow
-""".split())
 
 
 def _tree(path):
@@ -88,21 +81,6 @@ def test_both_front_ends_read_geometry_through_the_one_reader():
                 for node in ast.walk(_tree(path)) if isinstance(node, ast.ImportFrom)
                 and node.module == "common.pdb_geometry" and "read_protein_geometry" in [a.name for a in node.names]]
     assert imported == ["nlp_orchestrator.py", "ui/core/box_picker.py"]
-
-
-def test_the_cli_defines_only_what_the_design_lists():
-    """EC9: "defines no function or class outside the list in "Public interface""."""
-    tree = _tree(CLI)
-    kinds = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-    methods = {id(n) for c in ast.walk(tree) if isinstance(c, ast.ClassDef) for n in c.body}
-    defined = {n.name for n in ast.walk(tree) if isinstance(n, kinds) and id(n) not in methods}
-
-    assert defined - CLI_MAY_DEFINE == set()
-
-
-def test_the_cli_has_at_most_1760_lines():
-    """EC9."""
-    assert len(CLI.read_text(encoding="utf-8").splitlines()) <= 1760
 
 
 def test_the_cli_imports_no_private_name_but_the_two_allowed():

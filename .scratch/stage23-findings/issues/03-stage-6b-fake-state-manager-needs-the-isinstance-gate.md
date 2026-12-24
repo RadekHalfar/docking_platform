@@ -1,6 +1,6 @@
 # Stage 6b's fake state manager needs the `isinstance` gate A35 forbids
 
-Status: ready-for-human (owner chose to add 6b to the amendment, `/amend-acceptance 14 12 6b`, on 2026-12-24; waiting for the command)
+Status: ready-for-agent (spec amended 2026-12-24 by `/amend-acceptance 14 12 6b`; waits for the re-freeze `/approve-stage 14 12 6b`)
 Severity: low (A35 stays red; the gate works)
 Found in: Stage 23, 2026-12-24, full host suite after slice 8 (the smells).
 

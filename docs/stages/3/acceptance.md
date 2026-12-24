@@ -91,6 +91,37 @@ host checks end, and what the provided-PDBQT characterisation observes.**
   passes (36), and a scratch mutant whose `provided` path runs `_prepare_mol` fails at that
   assertion. All other assertions of the test are unchanged.
 
+**Amended 2026-12-24 (`/amend-acceptance 3`) — what an unreadable SDF record does to the ids
+after it.** Forced by Stage 24's approved contract, exit criterion 4 (R11-4): "every SDF
+record RDKit cannot read gets one `errors` entry carrying its position in the file, and the
+records after it keep their ids". Stage 3's characterisation pinned the defect that criterion
+removes, so one check is re-pinned to Stage 24's promise and one is added for the half of the
+rule Stage 24 leaves alone. Stage 3 stays **done**; both rows are red until Stage 24 is built,
+which is expected — they define what "behaviour unchanged" means for this file from Stage 24 on.
+
+### Conflicts with frozen checks
+
+| Frozen check | What Stage 24 contradicts | Resolution |
+|---|---|---|
+| `tests/characterization/3/test_ligand_preparer_unchanged.py::test_an_unparseable_record_inside_an_sdf_is_skipped_during_parsing` | It pinned today's silent drop: `errors == []`, and the third record of `tests/fixtures/multi_ligand_with_unparseable.sdf` reported as `multi_ligand_with_unparseable_2` — the id of the record before it. Stage 24's EC4 requires `multi_ligand_with_unparseable_1` and `_3`, one `errors` entry naming the file and record 2, and `status: "partial"` | Renamed to `test_an_unreadable_record_is_reported_and_the_records_after_it_keep_their_ids` and re-pinned to EC4: the two ids, `molecule_index` `[1, 3]` and `molecule_count` `[3, 3]` as file positions, `total_ligands: 2` with `failed: 1`, `status: "partial"`, and exactly one `errors` entry that names the file and the position `2`. The position is looked for in the entry with the input path removed, so a `2` in a directory name cannot stand in for the record number; the wording itself is left free, as Stage 24's own checks leave it (`tests/acceptance/24/stage24_support.py::check_one_unreadable_record`). Observed through `prepare_ligands` rather than `prepare_ligands_from_file`, because `status` lives on the batch interface |
+
+Added at the same time, because a rule with two halves needs both pinned:
+`test_an_sdf_whose_every_record_is_unreadable_is_still_a_named_failure` — a file built from two
+copies of that fixture's malformed record prepares nothing, reports `status: "failed"` and
+carries `No valid molecules in <path>`, which is EC4's "still fails as today" and is today's
+behaviour, so it is a true characterisation pin on both sides of Stage 24.
+
+Nothing else of Stage 3's is touched. Checked row by row against the new rule:
+`test_one_failing_record_does_not_abort_the_rest_of_the_file` (a record that *reads* and then
+fails to prepare: already reported with its position, `errors` already non-empty),
+`test_every_record_of_a_multi_molecule_sdf_is_read` and
+`test_a_multi_molecule_sdf_expands_into_one_ligand_per_record` (a clean three-record file,
+which EC4 leaves reading exactly as before), `test_read_ligand_refuses_a_file_with_no_valid_molecule`
+and A18 (`C::test_a_sanitization_failure_stays_a_typed_failure_from_read_ligand`, a
+single-record unsanitizable SDF — EC4's "still fails as today" case) all stay true and stay as
+they are. No check of Stage 3's was removed, loosened or given a wider tolerance, and A1–A36
+are otherwise the frozen checks.
+
 Executable checks live in `tests/acceptance/3/` (all marked `acceptance`; the image-budget
 ones that inspect an image also carry `docker`, the two that read only the repository are
 host tier, and the real dock carries `image`). Five tiers, because the ligand pipeline
@@ -154,7 +185,7 @@ File names below are relative to `tests/acceptance/3/`; `C` =
 | A23 | EC9 "the Comparison view warns when rows differ in **ligand** preparation as well as receptor preparation" — the data side | `V::test_compare_jobs_distinguishes_runs_that_differ_only_in_ligand_preparation`, `V::test_compare_jobs_still_distinguishes_a_receptor_only_difference`, `V::test_compare_jobs_of_two_runs_of_this_pipeline_is_uniform`, `V::test_compare_jobs_tolerates_a_job_with_no_prepare_ligands_step`, `V::test_compare_jobs_reads_the_step_result_not_the_runs_timestamp` | two jobs with the **same** receptor side and different ligand sides give different `preparation` entries, naming `dimorphite-dl` and version 2; a receptor-only difference still differs; two runs of this pipeline are equal; a results file with no `prepare_ligands` step still compares and the affinity table is unaffected; the version is read from the step, not the run (the merged-`workflow_results.json` trap) |
 | A24 | EC9 "the Comparison view warns ..." — the rendered banner and the GUI | `G::test_the_banner_warns_when_only_the_ligand_preparation_differs`, `G::test_the_banner_still_warns_when_only_the_receptor_preparation_differs`, `G::test_a_comparison_that_is_not_mixed_shows_no_warning[both-this-pipeline, both-pre-stage, no-preparation-steps]`, `G::test_a_hand_built_comparison_without_preparation_data_still_renders`, `G::test_the_banner_escapes_what_it_shows`, `G::test_the_ligand_preparation_warning_is_visible_in_the_gui`, `G::test_no_warning_is_mounted_for_a_uniform_comparison` | a ligand-only difference produces a warning whose text names the **ligand** and HTML that says "preparation" and warns; a receptor-only difference still names the receptor; uniform, both-pre-stage, no-step and hand-built comparisons contain none of "warn/⚠/not comparable/differ(ent)" and still render the table; a `<script>` in a method name is escaped; in the running GUI `compare-version-warning` is mounted, visible and mentions the ligand beside `compare-table`, and absent for a uniform comparison |
 | A25 | EC10 "The mutable default `formats: list = None` is gone (`Optional[List[str]] = None` with the tuple built inside)" | `V::test_the_mcp_handler_has_no_mutable_default`, `V::test_the_handler_still_accepts_no_formats_and_a_subset`, `V::test_the_mcp_tools_declare_what_they_return` | `server.py` no longer matches `formats: list = None` and does match `formats: Optional[List[str]] = None`; the registered handler passes no `formats` when none was asked for and `("pdb",)` when one was; both tools are registered with a `returns=` map naming `preparation_version`, `charges`, `ph_applied`, `ph_method` and `repairs` |
-| A26 | EC11 "Characterisation tests over the rest of `ligand_preparer` stay green" | `V::test_the_characterisation_set_for_this_stage_exists`; Manual: the chemistry run below | `tests/characterization/3/` holds modules naming `ligand_preparer` and `convert_docked_poses`; the chemistry run is green — 36 tests, measured against today's code at `stage-3-start` |
+| A26 | EC11 "Characterisation tests over the rest of `ligand_preparer` stay green" | `V::test_the_characterisation_set_for_this_stage_exists`; Manual: the chemistry run below | `tests/characterization/3/` holds modules naming `ligand_preparer` and `convert_docked_poses`; the chemistry run is green — 37 tests (36 measured against today's code at `stage-3-start`, plus the one the 2026-12-24 amendment above adds; its two unreadable-record rows are red until Stage 24 is built) |
 | A26b | The spec tests are the owner's contract, "frozen at approval, changed only after the owner types `/amend-acceptance`" | `V::test_only_an_amendment_may_change_the_spec_tests_while_the_stage_builds` | once `stage-3-start` is tagged: every commit in `stage-3-start..HEAD` touching `tests/acceptance/3`, `tests/characterization/3` or this file has a subject matching `test(acceptance)!?:`, and `git status --porcelain` over those paths is empty. The whole range is checked, so a `fix:` cannot hide under a later amendment |
 | A27 | EC12 image budget (CF-5): "`mcp-ligand-preparer` is no larger than **1 958 000 000** bytes ... and its `pip freeze` is unchanged against `:stage2`"; the other four "do not grow at all" | `I::test_the_ligand_preparer_stays_under_its_stated_ceiling`, `I::test_the_ligand_preparer_adds_no_dependency`, `I::test_the_four_other_images_do_not_grow_at_all[mcp-docking-ui, mcp-moldina-runner, mcp-protein-preparer, mcp-rcsb-downloader]` (docker) | `docker image inspect --format {{.Size}}` ≤ 1 958 000 000 (baseline 1 946 135 551, so the growth this stage is charged with is code only); `pip freeze` adds no package and changes no version of a package present on both sides against `:stage2` (a removed package is allowed: later stages slim the runtime images, Stage 18 drops the test tooling); each of the four others ≤ its `stage-2-done` size (1 948 145 264 / 1 484 443 112 / 1 503 442 522 / 1 759 000 392 — the amendment above records how these were measured and why they are not the `:stage2` images' sizes). Measured with `DOCKING_IMAGE_TAG=stage3`: all six pass, and the four fail when the baselines are lowered by a single byte |
 | A27c | EC12 read as what it says — that **this stage** grows none of the four — so that a baseline measured from the wrong build cannot present itself as a code defect again | `I::test_the_four_other_images_own_layers_do_not_grow[the same four]` (docker), `I::test_the_baselines_of_the_four_images_are_a_like_for_like_measurement`, `I::test_no_commit_of_this_stage_touches_what_those_four_images_copy` (host tier, so a plain `pytest` runs them) | each image's size **minus** the `mcp-docking-base` image of the same tag — its own layers — is no larger than at the baseline tag, so an inherited base change can neither be charged to this stage nor hide growth in it (measured identical across `:stage2` and `:stage3`: 463 721 714 / 19 562 / 19 018 972 / 274 576 842); every repository path those images copy, read from the `COPY`/`ADD` lines of their Dockerfiles and `docker/base.Dockerfile` rather than from a hand-kept list, is the same git object at `stage-2-done` as at the stage's end revision; and `git log stage-3-start..<end>` over those paths is empty. The end revision is `stage-3-done` once tagged and `HEAD` while the stage is open, and the Dockerfiles are read at it (the R1-33 amendment above), so a later work item's commit is not charged to this stage. The first failure names the image, the second the path that moved, the third the commit |
@@ -231,7 +262,9 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace \
   -m image -p no:cacheprovider
 ```
 
-Expected: step 1 green with 0 skipped. Step 2 prints `status: "partial"`, `successful: 1`,
+Expected: step 1 green with 0 skipped — with the one exception the 2026-12-24 amendment
+records: until Stage 24 is built, `tests/characterization/3`'s two unreadable-record rows fail
+there, on the ids (`..._2` instead of `..._3`) and on the missing `errors` entry. Step 2 prints `status: "partial"`, `successful: 1`,
 `failed: 1`, an error naming `sodium_acetate` with its tool and reason, **no**
 `sodium_acetate.pdbqt` (or a non-empty one), and a HEM entry with
 `repairs: ["metal_ligated_charge"]`, `rotatable_bonds: 8` (the default pH 7.4 ionises haem's
@@ -305,6 +338,12 @@ pin and has no `dimorphite_dl` module, so every protonation check fails there wi
   the chemistry is routed through.
 - An input committed with CRLF → A30's `git ls-files --eol` check rather than a confusing
   chemistry failure.
+- An SDF of three records whose second RDKit cannot read → two ligands keeping their file
+  positions (`_1`, `_3`), one named `errors` entry and `partial`, never a silent drop that
+  renumbers the third record as the second (the 2026-12-24 amendment). An SDF whose **every**
+  record is unreadable → still `failed` with `No valid molecules in <path>`, so the fix cannot
+  turn a wholly unreadable file into an empty `partial`. A clean file keeps the ids, indexes
+  and `ok` it has today.
 
 ## Not covered
 
@@ -333,6 +372,11 @@ pin and has no `dimorphite_dl` module, so every protonation check fails there wi
   (hydrogen counts, formal charges, atom types, `TORSDOF`) are what these checks assert, and
   no byte-exact golden file is used — deliberately, because this pipeline runs an MMFF
   optimisation.
+- **The wording of the unreadable-record `errors` entry.** The amended characterisation
+  requires the entry to name the file and the record's position; which field carries it and
+  how the sentence reads are the build's choice, as Stage 24's own checks leave them. Nor does
+  it pin what `sdf_title` or the per-record `tool` says for the lost record — EC4 promises
+  neither.
 - **A sanitization failure *inside* `prepare_molecule`.** `SDMolSupplier` drops unsanitizable
   records, so no file input can reach that branch; A18 checks the reachable interface
   (`read_ligand`), as EC8 now states.

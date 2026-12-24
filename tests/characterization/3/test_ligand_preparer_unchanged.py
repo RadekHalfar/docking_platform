@@ -28,12 +28,27 @@ Deliberately **not** pinned — the defects this stage fixes:
   of a missing pose file (R0-76), both pinned by the acceptance set as new behaviour.
 
 Measured against the code at `stage-3-start` in `mcp-ligand-preparer:stage2`, 2026-12-02.
+
+Amended 2026-12-24 (`/amend-acceptance 3`), for Stage 24's EC4 (R11-4): what an SDF record
+RDKit cannot read does to the ids of the records after it is **no longer** pinned as today's
+silent drop. The frozen
+`test_an_unparseable_record_inside_an_sdf_is_skipped_during_parsing` pinned the defect itself
+(`errors == []`, and the third record reported under the second's id); it is replaced by
+`test_an_unreadable_record_is_reported_and_the_records_after_it_keep_their_ids`, which pins
+the behaviour Stage 24 promises, and by
+`test_an_sdf_whose_every_record_is_unreadable_is_still_a_named_failure`, which pins the half
+of the rule Stage 24 leaves alone. Both are **red until Stage 24 is built**, by design: Stage 3
+stays done, and the amendment records what "behaviour unchanged" now means for this file.
+Everything else in this module is unchanged — a record that reads but fails to *prepare* is
+still reported with its position in the file, as it is today
+(`test_one_failing_record_does_not_abort_the_rest_of_the_file`).
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -203,17 +218,69 @@ def test_a_multi_molecule_sdf_expands_into_one_ligand_per_record(preparer, tmp_p
     assert [result["sdf_title"] for result in results] == ["benzene", None, "methane"]
 
 
-def test_an_unparseable_record_inside_an_sdf_is_skipped_during_parsing(preparer, tmp_path):
-    """`SDMolSupplier` drops a malformed record, so the file yields the records it can read
-    and the ids are numbered over those — not over the file's record positions."""
-    results, errors = preparer.prepare_ligands_from_file(
-        str(FIXTURES / "multi_ligand_with_unparseable.sdf"), str(tmp_path / "prepared")
-    )
+def test_an_unreadable_record_is_reported_and_the_records_after_it_keep_their_ids(
+    preparer, tmp_path
+):
+    """One record RDKit cannot read is a named loss, and it does not renumber the rest.
 
-    assert errors == []
-    assert [result["id"] for result in results] == [
-        "multi_ligand_with_unparseable_1", "multi_ligand_with_unparseable_2"
-    ]
+    Re-pinned under `/amend-acceptance 3` for Stage 24's EC4 (R11-4), which is what forced
+    this amendment: the frozen version pinned the defect — the malformed record dropped
+    silently with `errors == []`, and the third record reported as
+    `multi_ligand_with_unparseable_2`, an id that belongs to the record before it. The
+    behaviour from Stage 24 on, for this three-record file whose second record is unreadable:
+    two prepared ligands with ids `<stem>_1` and `<stem>_3`, one `errors` entry naming the
+    file and record 2, `status: "partial"`, and `molecule_index` / `molecule_count` read as
+    file positions and the file's record count.
+
+    Observed through `prepare_ligands`, the batch interface, because that is where `status`
+    lives; the frozen version called `prepare_ligands_from_file`, which reports no status.
+    """
+    source = FIXTURES / "multi_ligand_with_unparseable.sdf"
+    stem = source.stem
+
+    result = preparer.prepare_ligands([str(source)], output_dir=str(tmp_path / "prepared"))
+
+    prepared = result["prepared_ligands"]
+    assert [entry["id"] for entry in prepared] == [f"{stem}_1", f"{stem}_3"], prepared
+    assert [entry["molecule_index"] for entry in prepared] == [1, 3], prepared
+    assert [entry["molecule_count"] for entry in prepared] == [3, 3], prepared
+    assert result["status"] == "partial", result["status"]
+    assert result["total_ligands"] == 2 and result["failed"] == 1, result
+
+    # Exactly one entry, naming the file and the position of the record that was lost. The
+    # wording is the build's to choose (Stage 24's own checks leave it free), so the position
+    # is looked for in the entry with the input path taken out of it — a `2` in a directory
+    # name cannot stand in for the record number.
+    [entry] = result["errors"]
+    text = " ".join(str(value) for value in entry.values())
+    assert source.name in text, entry
+    position = text.replace(str(source), " ").replace(str(source.parent), " ")
+    assert re.search(r"(?<![0-9])2(?![0-9])", position), entry
+
+
+def test_an_sdf_whose_every_record_is_unreadable_is_still_a_named_failure(preparer, tmp_path):
+    """The unchanged half of the same rule (Stage 24's EC4: "An SDF whose every record is
+    unreadable still fails as today"): no prepared ligand, `status: "failed"`, and
+    `No valid molecules in <path>` naming the file — not an empty `partial` of two losses.
+
+    The malformed record is taken from the fixture above, so this pins the same reader.
+    """
+    record = (
+        (FIXTURES / "multi_ligand_with_unparseable.sdf")
+        .read_text(encoding="utf-8")
+        .split("$$$$\n")[1]
+        .lstrip("\n")
+    )
+    path = write(tmp_path / "all_bad.sdf", f"{record}$$$$\n{record}$$$$\n")
+
+    result = preparer.prepare_ligands([path], output_dir=str(tmp_path / "prepared"))
+
+    assert result["prepared_ligands"] == []
+    assert result["status"] == "failed", result["status"]
+    assert any(
+        f"No valid molecules in {path}" in str(entry.get("error") or "")
+        for entry in result["errors"]
+    ), result["errors"]
 
 
 def test_one_failing_record_does_not_abort_the_rest_of_the_file(preparer, tmp_path):

@@ -21,10 +21,12 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, FrozenSet, List, Optional
 
 from tests import harness
 
+#: Which Tool each Step calls, as the fake services answer it (the fake's own knowledge of the
+#: Tool behind a Step; the Step names are the step table's, read through `workflow_steps`).
 TOOL_OF_STEP = {
     "get_input_files": "download_structures",
     "prepare_ligands": "prepare_ligands",
@@ -32,7 +34,6 @@ TOOL_OF_STEP = {
     "dock": "run_docking",
     "visualize": "convert_docked_poses",
 }
-ALL_STEPS = ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"]
 BOX = {"center": [10.0, 20.0, 30.0], "box_size": [25.0, 25.0, 25.0]}
 
 #: The refused-salt error, verbatim from `contracts/ligand-preparer/examples/prepare_ligands.partial.json`.
@@ -42,6 +43,62 @@ SALT_ERROR = (
 )
 #: The receptor fallback reason, verbatim from `contracts/protein-preparer/examples/prepare_proteins.fallback.json`.
 FALLBACK_REASON = "pdb2pqr exited 1: RuntimeError"
+
+
+# ---------------------------------------------------------------------------
+# The Step facts the checks read (amended 2026-12-24): each fact is read where the product keeps
+# it, so a check pins the fact and not the place. The step table `execute_workflow` runs
+# (`step_table.DEFAULT_STEPS`) is the one table; where a fact is not in it yet, the reader falls
+# back to today's name in `workflow_definition` and asks for nothing new.
+# ---------------------------------------------------------------------------
+
+def workflow_steps() -> List[str]:
+    """The Workflow's Step names, in the order a run takes them.
+
+    From the step table `execute_workflow` runs (`step_table.DEFAULT_STEPS`), the same table A22's
+    closure check reads.
+    """
+    from services.llm_orchestrator.step_table import DEFAULT_STEPS
+
+    return [step.name for step in DEFAULT_STEPS]
+
+
+def step_label(step: str) -> str:
+    """The Step's label: what `outcome_notes` puts before each of that Step's notes.
+
+    From the step table's row for *step* where the row carries a label, otherwise from
+    `workflow_definition.STEP_LABELS`. The fact is one label per Step, wherever it is written.
+    """
+    from services.llm_orchestrator.step_table import DEFAULT_STEPS
+
+    for row in DEFAULT_STEPS:
+        if row.name == step:
+            label = getattr(row, "label", None)
+            if isinstance(label, str) and label:
+                return label
+            break
+    from services.llm_orchestrator.workflow_definition import STEP_LABELS
+
+    return STEP_LABELS[step]
+
+
+def parameter_steps() -> Dict[str, FrozenSet[str]]:
+    """Which Steps each Parameter affects: one entry per Parameter the product accounts for.
+
+    From the parameter table where it holds the fact (`workflow_definition.PARAMETERS`, each
+    spec's `steps`), otherwise from `PARAM_INVALIDATION_MAP` together with
+    `PARAM_INVALIDATION_EXEMPT`, whose keys affect no Step on purpose. A Parameter with no entry
+    here is one no table accounts for; an entry with no Step is a deliberate "changes no Step's
+    output".
+    """
+    from services.llm_orchestrator import workflow_definition
+
+    table = getattr(workflow_definition, "PARAMETERS", None)
+    if table:
+        return {name: frozenset(spec.steps) for name, spec in table.items()}
+    affected = {name: frozenset(steps) for name, steps in workflow_definition.PARAM_INVALIDATION_MAP.items()}
+    affected.update({name: frozenset() for name in workflow_definition.PARAM_INVALIDATION_EXEMPT})
+    return affected
 
 
 def same_path(a: Any, b: Any) -> bool:
@@ -206,7 +263,7 @@ def run_workflow(tmp_path: Path, parameters: Dict[str, Any], services: Optional[
     orchestrator = harness.orchestrator(output_base, fake.tools, verbosity=VERBOSITY_LOW,
                                         on_message=messages.append, **dict(orchestrator_kwargs or {}))
     state_manager = SpyStateManager()
-    workflow = {"services": list(services or ALL_STEPS), "parameters": dict(parameters)}
+    workflow = {"services": list(services or workflow_steps()), "parameters": dict(parameters)}
     results = orchestrator.execute_workflow(workflow, job_id=job_id, state_manager=state_manager)
     return results, fake, messages, state_manager
 

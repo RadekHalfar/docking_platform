@@ -41,6 +41,39 @@ Amended 2026-12-22 (`/amend-acceptance 6b`, owner decisions R9-1 (b) and R9-10 (
   `visualize` with every key that plans `prepare_protein`, so the check's expectation holds. No
   check depends on whether `STEP_UPSTREAM` still exists.
 
+Amended 2026-12-24 (`/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`, for Stage 23's R9-33 "Step
+facts derived from the step table"): the checks that restated a Step fact as a literal, or read it
+from the place it is written today, now read it from the one table that holds it, so they pin the
+fact and not its home. `stage6b_support` gained three readers — `workflow_steps()` (the Step names
+in the order a run takes them, from `step_table.DEFAULT_STEPS`), `step_label(step)` (the label
+`outcome_notes` prefixes a note with: the step table's row where the row carries one, otherwise
+`workflow_definition.STEP_LABELS`) and `parameter_steps()` (the Steps each Parameter affects: the
+parameter table's `steps` where `workflow_definition.PARAMETERS` holds it, otherwise
+`PARAM_INVALIDATION_MAP` together with `PARAM_INVALIDATION_EXEMPT`, whose keys affect no Step on
+purpose). What changed, row by row:
+- A21 reads the account through `parameter_steps()`: every key of `DEFAULT_PARAMETERS` and
+  `CORE_PARAMS` still has to have the Steps it affects written down (possibly none, deliberately).
+  Its two assertions about today's shape — `PARAM_INVALIDATION_EXEMPT` being a `frozenset` and
+  being disjoint from `PARAM_INVALIDATION_MAP` — are gone: with one table a Parameter cannot be
+  both mapped and exempt, so there is nothing left to state. In their place A21 now asserts the
+  derived fact: no Parameter of the defaults or the core set names a Step the step table does not
+  hold.
+- A22's per-key plans (`NEW_KEYS_PLAN`) are unchanged — they are EC6's promise, hand-derived from
+  where the Steps read each parameter — but the "asked for every Step" services list now comes from
+  `workflow_steps()`, and the map-wide closure check walks `parameter_steps()` and asserts that
+  every Step a Parameter affects is a Step of the table.
+- A41's expected lines are built from `workflow_steps()` and `step_label()` instead of
+  `WORKFLOW_STEPS` and `STEP_LABELS` read directly.
+- `stage6b_support.ALL_STEPS` (the five names written out) is gone: `run_workflow` asks for
+  `workflow_steps()` when a check names no services list, and the two five-Step literals in
+  `test_stage6b_step_outcomes.py` (the CLI's parsed `services`, and a past run's
+  `services_executed`) read the same way.
+Nothing else changed: the per-Step rows of EC11/EC12 still name the Step they are about
+(`interpret_step("prepare_ligands", …)` and the like), `TOOL_OF_STEP` stays the fake's own map of
+the Tool behind each Step, and A44's carve-out still names `step_outcome.py` as the one home of the
+interpreter's message text (no `"partial"` literal lives there today, so moving the interpreter's
+per-Step notes onto the table's rows does not break it).
+
 Spec-test folders: `tests/acceptance/6b/` (212 host checks, three of which run only where a
 symbolic link can be made or only on Linux, and 3 GUI-tier checks) and `tests/characterization/6b/` (53 checks over input copying, `common.config`,
 `job_comparator`, `ui/job_history`, `ui/settings.load_settings` and the four status producers;
@@ -109,7 +142,12 @@ The GUI file belongs in the CI `gui-tier` job's file list and in the GUI-tier co
 8. **Case-insensitive stems** (EC1): the checks compare ids and destinations with `.lower()`; they
    accept `atp__2` or `ATP__2` for the suffixed id, since the criterion fixes the clash, not the
    case of the suffixed id. The orchestrator's end line is read from the same `on_message` lines.
-9. **EC13's literal check** walks the AST of every `.py` in `services/` and `tools/` for a string
+9. **The Step facts** a check needs (the Step names and their order, a Step's label, the Steps a
+   Parameter affects) are read through `stage6b_support`'s `workflow_steps()`, `step_label()` and
+   `parameter_steps()`, each taking the fact from the one table that holds it (2026-12-24). A check
+   therefore pins the fact, not the module it is written in; the Step a check is *about* (EC11's
+   `interpret_step("dock", …)`, EC6's five keys) is still named in the check.
+10. **EC13's literal check** walks the AST of every `.py` in `services/` and `tools/` for a string
    constant exactly equal to `"partial"`; `services/llm_orchestrator/step_outcome.py` is the
    carve-out ("outside the interpreter's message text"). Docstrings mentioning `"partial"` inside
    longer text are not literals equal to it.
@@ -139,8 +177,8 @@ The GUI file belongs in the CI `gui-tier` job's file list and in the GUI-tier co
 | A18 | EC4 — valid values behave as today, bounds inclusive | `…::test_valid_values_are_accepted_inclusive_of_the_bounds` (×4); `…::test_a_valid_environment_sizes_the_server_from_its_settings`; `…::test_the_import_time_thread_constants_are_gone`; characterisation A44 | defaults 3600/8/4; edges accepted; the settings loaded from `MCP_SERVER_THREADS=3`, `MCP_HEALTH_RESERVE_THREADS=2`, `MAX_JOB_RUNTIME_SECONDS=90` give a `harness.probe_server` whose `settings` are 3/2/90 and whose `run()` gives waitress 5 threads, and the RCSB downloader's `main()` under that environment serves with 5 threads (read at startup); module constants gone |
 | A19 | EC5 — `append_job_log` creates a missing Job folder with mode 0o777 under umask 022 | `tests/acceptance/6b/test_stage6b_small_fixes.py::test_append_job_log_creates_a_missing_job_folder_shared` (Linux only) | `S_IMODE == 0o777` |
 | A20 | EC5 — through `ensure_shared_directory` (every platform) | `…::test_append_job_log_goes_through_ensure_shared_directory` | `ensure_shared_directory` called with the Job folder |
-| A21 | EC6 — every key of `DEFAULT_PARAMETERS` and `CORE_PARAMS` mapped or exempt | `…::test_every_default_and_core_parameter_is_mapped_or_exempt` | none unaccounted; `PARAM_INVALIDATION_EXEMPT` is a frozenset disjoint from the map |
-| A22 | EC6 — the five keys plan their Steps and everything downstream | `…::test_changing_a_preparation_parameter_plans_its_steps_and_everything_downstream` (×5); `…::test_every_mapped_parameter_invalidates_a_downstream_closed_set` | `add_hydrogens` → ligands, protein, dock, visualize; `remove_waters` → protein, dock, visualize; `generate_3d`/`optimize` → ligands, dock, visualize; `formats` → all five; every map value downstream-closed over the running step table's `upstream` sets (`step_table.DEFAULT_STEPS`), except that a key mapping `get_input_files` needs only the preparer of what it re-fetched (at least one preparer), so `protein_id` → no `prepare_ligands` and `ligand_ids`/`ligand_files`/`ligand_folder` → no `prepare_protein` stay minimal |
+| A21 | EC6 — every key of `DEFAULT_PARAMETERS` and `CORE_PARAMS` has the Steps it affects written down (possibly none, deliberately) | `…::test_every_default_and_core_parameter_is_mapped_or_exempt` | none unaccounted in `stage6b_support.parameter_steps()`; no key names a Step the step table does not hold |
+| A22 | EC6 — the five keys plan their Steps and everything downstream | `…::test_changing_a_preparation_parameter_plans_its_steps_and_everything_downstream` (×5); `…::test_every_mapped_parameter_invalidates_a_downstream_closed_set` | `add_hydrogens` → ligands, protein, dock, visualize; `remove_waters` → protein, dock, visualize; `generate_3d`/`optimize` → ligands, dock, visualize; `formats` → all five; every Parameter's Steps (`stage6b_support.parameter_steps()`) are Steps of the running step table and downstream-closed over its `upstream` sets (`step_table.DEFAULT_STEPS`), except that a key affecting `get_input_files` needs only the preparer of what it re-fetched (at least one preparer), so `protein_id` → no `prepare_ligands` and `ligand_ids`/`ligand_files`/`ligand_folder` → no `prepare_protein` stay minimal |
 | A23 | EC7 — a damaged results file: listed among the failed, `damaged`, reason, WARNING | `tests/acceptance/6b/test_stage6b_tolerant_readers.py::test_a_damaged_results_file_is_listed_among_the_failed_marked_damaged` | failed entry with `damaged: True`, `first_error` "Results file is damaged: …"; the good Session still completed; a WARNING names the file or Session |
 | A24 | EC7 — `results: null` and other wrong nested types, an entry without `ligand_id`, a non-numeric affinity do not break the listing | `…::test_malformed_content_does_not_break_the_listing` (×9) | no exception; both Sessions listed |
 | A25 | EC7 — the Comparison leaves out an unreadable or missing job and lists it in `warnings`; logged | `…::test_the_comparison_leaves_out_a_job_it_cannot_read_and_says_so` | only the readable job is a column; a warning names each omitted folder; a WARNING record |
@@ -159,7 +197,7 @@ The GUI file belongs in the CI `gui-tier` job's file list and in the GUI-tier co
 | A38 | EC10 — empty `provider`/`endpoint` still fall back | `…::test_a_saved_empty_provider_or_endpoint_still_falls_back` | env values kept |
 | A39 | EC11 — the interpreter names each problem kind | `tests/acceptance/6b/test_stage6b_step_outcomes.py::test_a_refused_ligand_is_named_with_its_reason`, `…failed_ligand_batch…`, `…receptor_fallback_reason…`, `…failed_dock_ligand…`, `…download_failures_name_resolutions_and_renames…`, `…pose_conversion_error…` | `status` from the result; `ok` False; each name and reason in the notes |
 | A40 | EC11 — `partial` naming nothing gets one line; ok/skipped has none; status not re-decided | `…::test_a_partial_result_that_names_nothing_still_gets_one_line` (×3); `…::test_an_ok_result_has_no_notes` (×6); `…::test_the_interpreter_reads_the_status_it_does_not_redecide_it` | one note containing "partial"; `ok` True, `notes == ()`; an `ok` result stays `ok` |
-| A41 | EC11 — `outcome_notes`: "<Step label>: <note>", Workflow order, `[]` when nothing | `…::test_outcome_notes_are_labelled_and_in_workflow_order`; `…::test_outcome_notes_is_empty_for_nothing_to_say` | equals the per-Step notes prefixed with `STEP_LABELS`, in `WORKFLOW_STEPS` order |
+| A41 | EC11 — `outcome_notes`: "<Step label>: <note>", Workflow order, `[]` when nothing | `…::test_outcome_notes_are_labelled_and_in_workflow_order`; `…::test_outcome_notes_is_empty_for_nothing_to_say` | equals the per-Step notes, each prefixed with that Step's label (`stage6b_support.step_label`), in the step table's Workflow order (`stage6b_support.workflow_steps`) |
 | A42 | EC11 — the orchestrator prints no ✅ for a Step that is not ok; ⚠️, `partial` and every name instead; stored `status` stays `completed` | `…::test_a_step_that_is_not_ok_prints_a_warning_naming_its_problems_not_success` (×6: ligands, receptor, dock, dock naming nothing, poses, download) | as stated; the other ok Steps still print ✅ |
 | A42b | EC11 — the orchestrator's end line reads `WORKFLOW COMPLETED WITH WARNINGS` when the run has a note | `…::test_a_run_with_notes_ends_workflow_completed_with_warnings`; `…::test_a_clean_run_still_ends_workflow_completed_successfully` | with a `partial` dock: "WORKFLOW COMPLETED WITH WARNINGS", no "WORKFLOW COMPLETED SUCCESSFULLY"; clean run: the reverse |
 | A43 | EC12 — GUI outcome message and Results view, both CLI post-run summaries, through `outcome_notes`; "completed with warnings" | `…::test_the_gui_outcome_message_lists_every_note_and_ends_with_warnings`, `…without_notes_is_unchanged`, `…::test_the_results_view_reads_the_notes_through_outcome_notes`, `…::test_the_cli_post_run_summary_lists_every_note_and_ends_with_warnings`, `…::test_the_cli_partial_rerun_summary_lists_every_note_and_ends_with_warnings`, `…::test_the_cli_partial_rerun_summary_without_notes_still_succeeds`, `…::test_skipped_ligand_notes_is_gone`; GUI tier `test_stage6b_gui.py::test_the_results_view_shows_each_outcome_note` | every `outcome_notes` line in the GUI reply, the Results view, the `process_workflow` summary and the `_execute_partial_rerun` summary; "completed with warnings", not "completed successfully"; a clean run's GUI reply and partial-rerun summary unchanged |
@@ -339,6 +377,10 @@ Expected:
   (step 1) covers it.
 - **The GUI's roots**: `ui/orchestrator_bridge.py` builds its orchestrator with
   `load_ligand_folder_roots(output_base)`; checked by reading it (A55), not through the GUI.
+- **That the Step facts are written only once** (2026-12-24): the amended checks read each fact
+  from the one table that holds it, so they pass whether or not a second copy still exists. "Step
+  facts are derived from the step table" is Stage 23's EC9, which its acceptance leaves unchecked
+  (`docs/stages/23/acceptance.md`, Gaps 8).
 
 ## Conflicts with frozen checks
 

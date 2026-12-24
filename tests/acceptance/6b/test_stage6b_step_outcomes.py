@@ -19,7 +19,16 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from stage6b_support import BOX, FALLBACK_REASON, SALT_ERROR, job_dir, run_workflow, step_messages
+from stage6b_support import (
+    BOX,
+    FALLBACK_REASON,
+    SALT_ERROR,
+    job_dir,
+    run_workflow,
+    step_label,
+    step_messages,
+    workflow_steps,
+)
 
 pytestmark = pytest.mark.acceptance
 
@@ -201,17 +210,19 @@ def _run_results(**steps) -> dict:
 
 
 def test_outcome_notes_are_labelled_and_in_workflow_order():
-    """Interface: `outcome_notes(results)` gives "<Step label>: <note>" lines, Workflow order."""
+    """Interface: `outcome_notes(results)` gives "<Step label>: <note>" lines, Workflow order.
+
+    Workflow order and each Step's label are read through `stage6b_support` (amended 2026-12-24,
+    R9-33): the order is the step table's, the label the Step's own, wherever each is written."""
     from services.llm_orchestrator.step_outcome import interpret_step, outcome_notes
-    from services.llm_orchestrator.workflow_definition import STEP_LABELS, WORKFLOW_STEPS
 
     # Inserted out of Workflow order on purpose.
     results = _run_results(dock=DOCK_PARTIAL, get_input_files=DOWNLOAD_WITH_NOTES, prepare_ligands=LIGANDS_PARTIAL,
                            prepare_protein=PROTEIN_OK, visualize=POSES_OK)
 
     expected = [
-        f"{STEP_LABELS[step]}: {note}"
-        for step in WORKFLOW_STEPS if step in results["results"]
+        f"{step_label(step)}: {note}"
+        for step in workflow_steps() if step in results["results"]
         for note in interpret_step(step, results["results"][step]).notes
     ]
     assert outcome_notes(results) == expected
@@ -397,7 +408,7 @@ def test_the_cli_post_run_summary_lists_every_note_and_ends_with_warnings(monkey
     from services.llm_orchestrator import WorkflowParser
     from services.llm_orchestrator.step_outcome import outcome_notes
 
-    parsed = {"services": ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"],
+    parsed = {"services": workflow_steps(),
               "parameters": {"protein_id": "6lu7", "ligand_ids": ["ATP"], **BOX}}
     monkeypatch.setattr(cli, "parse_workflow_with_llm", lambda *a, **k: parsed)
     monkeypatch.setattr("builtins.input", lambda _prompt="": "y")
@@ -424,7 +435,7 @@ def _partial_rerun_output(monkeypatch, tmp_path, capsys, rerun_result) -> str:
     state_manager.save_parameters_checkpoint({"protein_id": "6lu7", "ligand_ids": ["ATP"], **BOX}, source="test")
     session.activate("job_rerun", state_manager, last_results={
         "status": "completed",
-        "services_executed": ["get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"],
+        "services_executed": workflow_steps(),
         "results": {},
     })
     orchestrator = Mock()

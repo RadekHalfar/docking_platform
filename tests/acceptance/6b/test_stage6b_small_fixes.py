@@ -3,6 +3,10 @@
 Hermetic: temp folders, `compute_rerun_steps` over the checked-in tables, `load_settings` with
 `SETTINGS_FILE` pointed at a temp file.
 
+The Step facts EC6's checks need -- the Workflow's Step names and order, and the Steps a Parameter
+affects -- are read through `stage6b_support` (`workflow_steps`, `parameter_steps`), which takes
+each from the one table that holds it.
+
     python3 -m pytest tests/acceptance/6b/test_stage6b_small_fixes.py -p no:cacheprovider
 """
 
@@ -14,6 +18,7 @@ import stat
 import sys
 
 import pytest
+from stage6b_support import parameter_steps, workflow_steps
 
 pytestmark = pytest.mark.acceptance
 
@@ -63,23 +68,25 @@ def test_append_job_log_goes_through_ensure_shared_directory(tmp_path, monkeypat
 
 def test_every_default_and_core_parameter_is_mapped_or_exempt():
     """EC6: "Every key of `DEFAULT_PARAMETERS` and `CORE_PARAMS` is in `PARAM_INVALIDATION_MAP`
-    or in `PARAM_INVALIDATION_EXEMPT`, checked by a test over the defaults"."""
-    from services.llm_orchestrator.workflow_definition import (
-        CORE_PARAMS,
-        DEFAULT_PARAMETERS,
-        PARAM_INVALIDATION_EXEMPT,
-        PARAM_INVALIDATION_MAP,
-    )
+    or in `PARAM_INVALIDATION_EXEMPT`, checked by a test over the defaults".
 
-    assert isinstance(PARAM_INVALIDATION_EXEMPT, frozenset)
+    Read as the fact: every Parameter of the defaults and the core set has the Steps it affects
+    written down (possibly none, deliberately), and names no Step the step table does not hold
+    (amended 2026-12-24: `stage6b_support.parameter_steps` reads the fact wherever the product
+    keeps it, so the check no longer requires the two tables of today)."""
+    from services.llm_orchestrator.workflow_definition import CORE_PARAMS, DEFAULT_PARAMETERS
+
+    affected = parameter_steps()
     keys = set(DEFAULT_PARAMETERS) | set(CORE_PARAMS)
-    unaccounted = sorted(k for k in keys if k not in PARAM_INVALIDATION_MAP and k not in PARAM_INVALIDATION_EXEMPT)
+    unaccounted = sorted(k for k in keys if k not in affected)
     assert unaccounted == [], unaccounted
-    assert not (set(PARAM_INVALIDATION_EXEMPT) & set(PARAM_INVALIDATION_MAP))
+    steps = set(workflow_steps())
+    unknown = sorted((key, sorted(set(affected[key]) - steps)) for key in keys if set(affected[key]) - steps)
+    assert unknown == [], unknown
 
 
-#: Hand-derived from where `orchestrator.execute_workflow` reads each parameter today, closed
-#: downstream over `get_input_files -> prepare_* -> dock -> visualize`.
+#: Hand-derived from where the Workflow's Steps read each parameter, closed downstream over
+#: `get_input_files -> prepare_* -> dock -> visualize`.
 NEW_KEYS_PLAN = {
     "add_hydrogens": ["prepare_ligands", "prepare_protein", "dock", "visualize"],  # read by both preparers
     "remove_waters": ["prepare_protein", "dock", "visualize"],
@@ -92,12 +99,14 @@ NEW_KEYS_PLAN = {
 @pytest.mark.parametrize("key", sorted(NEW_KEYS_PLAN))
 def test_changing_a_preparation_parameter_plans_its_steps_and_everything_downstream(key):
     """EC6: "changing `add_hydrogens`, `remove_waters`, `generate_3d`, `optimize` or `formats`
-    plans the Steps that read it and all downstream Steps"."""
+    plans the Steps that read it and all downstream Steps".
+
+    The Job asked for every Step of the Workflow: its Step names come from the step table
+    (amended 2026-12-24)."""
     from services.llm_orchestrator.rerun_planner import compute_rerun_steps
-    from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
 
     assert compute_rerun_steps({key}) == NEW_KEYS_PLAN[key]
-    assert compute_rerun_steps({key}, original_services=list(WORKFLOW_STEPS)) == NEW_KEYS_PLAN[key]
+    assert compute_rerun_steps({key}, original_services=workflow_steps()) == NEW_KEYS_PLAN[key]
 
 
 def test_every_mapped_parameter_invalidates_a_downstream_closed_set():
@@ -113,14 +122,15 @@ def test_every_mapped_parameter_invalidates_a_downstream_closed_set():
     The Step dependencies are read from the step table `execute_workflow` runs
     (`step_table.DEFAULT_STEPS`, each Step's `upstream`), where `visualize` reads both `dock` and
     `prepare_protein` (amended 2026-12-22, R9-10: the check read a second table the runtime does
-    not use)."""
+    not use). The Steps each Parameter affects are read the same way, wherever the product writes
+    them (amended 2026-12-24, R9-33)."""
     from services.llm_orchestrator.step_table import DEFAULT_STEPS
-    from services.llm_orchestrator.workflow_definition import PARAM_INVALIDATION_MAP
 
     upstream = {step.name: set(step.upstream) for step in DEFAULT_STEPS}
     downstream = {step: {s for s, ups in upstream.items() if step in ups} for step in upstream}
-    for key, steps in PARAM_INVALIDATION_MAP.items():
+    for key, steps in parameter_steps().items():
         for step in steps:
+            assert step in upstream, (key, step, sorted(upstream))
             if step == "get_input_files":
                 assert downstream[step] & set(steps), (key, step, sorted(steps))
             else:

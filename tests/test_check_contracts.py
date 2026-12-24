@@ -171,7 +171,7 @@ def test_a_case_named_after_no_definition_is_reported_not_checked_against_the_wh
         "contracts/c/examples/alpa.typo.json: /: no definition 'alpa' in c.v1.schema.json's $defs"]
 
 
-# R12-12: the exit code the CI job relies on, and every contract checked after one fails.
+# The exit code the CI job relies on, and every contract checked after one fails.
 
 def test_main_exits_1_and_prints_every_failure_for_the_root_it_is_given(tmp_path, capsys):
     _put(tmp_path, "contracts/c/c.v1.schema.json", SCHEMA)

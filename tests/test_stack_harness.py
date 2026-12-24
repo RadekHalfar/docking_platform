@@ -151,7 +151,7 @@ def test_project_services_include_stopped_ones():
 
 def test_cli_health_reports_a_stopped_service_and_exits_1(capsys):
     """A service the project created but that no longer runs is not healthy: health must not
-    report the stack from the services that still run (R12 C-1)."""
+    report the stack from the services that still run."""
     replies = {"ps -a --services": (0, "rcsb-downloader\nmoldina-runner\n"),
                "--status running": (0, "rcsb-downloader\n")}
     runner = Runner(replies)

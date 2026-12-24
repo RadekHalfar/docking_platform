@@ -122,7 +122,7 @@ class TestBaseline:
 
     def test_an_empty_report_does_not_empty_a_table(self, repo):
         """ruff run with the table switched on reports nothing for the baselined pairs; taking
-        that as "every violation is fixed" would empty the table and redden lint (R12-3)."""
+        that as "every violation is fixed" would empty the table and redden lint."""
         out = _run(repo, "baseline", stdin="[]")
         assert out.returncode == 1
         assert "per-file-ignores" in out.stderr

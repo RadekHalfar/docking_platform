@@ -629,7 +629,7 @@ def test_a_docker_problem_is_printed_with_every_line_indented(mock_problem, tmp_
     assert "  first line\n  second line\n" in capsys.readouterr().out
 
 
-# --- R12: the secret's exact shape, the Windows daemon start, the tag from .env, OS errors ---------
+# --- The secret's exact shape, the Windows daemon start, the tag from .env, OS errors ------------
 
 HEX64 = r"MCP_SHARED_SECRET=[0-9a-f]{64}"
 

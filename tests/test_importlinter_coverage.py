@@ -54,7 +54,7 @@ def _tool_modules() -> set:
 
 
 def test_every_tool_logic_module_is_a_source_of_the_transport_contract():
-    """The same hole as the orchestrator lists, for the Tool services (R12-14)."""
+    """The same rule as for the orchestrator lists, for the Tool services."""
     config = configparser.ConfigParser()
     config.read(REPO / ".importlinter", encoding="utf-8")
     listed = set(config[f"importlinter:contract:{TRANSPORT_CONTRACT}"]["source_modules"].split())

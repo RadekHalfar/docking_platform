@@ -40,7 +40,7 @@ def test_this_repositorys_workflows_pass():
     assert ci_guard.check(REPO / ".github" / "workflows") == []
 
 
-# R12-11: the forms the guard used to miss.
+# Paid providers and LLM keys written in other forms.
 
 def test_a_paid_provider_set_inside_a_run_line_is_found(tmp_path):
     found = _findings(tmp_path, "jobs:\n  t:\n    steps:\n      - run: LLM_PROVIDER=openai python -m pytest\n")

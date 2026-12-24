@@ -548,4 +548,19 @@ of the stages it reaches. Slices 1-3 come first: most of the 56 amended rows wai
   is already running"). The "failed" there is wrong, but changing the bridge's interface would
   ripple into the GUI-tier fakes; polish for the next GUI stage. A13's CLI half waits on slice 2
   (a CLI opened on a Job whose only run is still going says "No previous workflow execution").
-  Next: slice 2.
+- 2026-12-24, slice 2 (one rerun rule) done. `plan_rerun` takes what a run did and its status
+  from the Session's last result, else the Job's merged `workflow_results.json`, else the run
+  record's latest run. It takes what that run was asked for from a recorded plan, else the record's
+  latest run, else every Step, and nothing is left after a completed run. When the record can say
+  what is pending, the record decides and the Session's set follows it (A17). An empty plan carries
+  `EmptyPlan` (`NOTHING_CHANGED`, `NO_STEP_AFFECTED`), and each front end words it: the GUI keeps
+  its frozen "No parameter changes detected — nothing to redock.". Stage 10's frozen table still
+  sets `last_results` by hand (with `services_planned`), so the Session's own result is read first;
+  the CLI no longer writes that key. The after-`new` activations moved into `NewJob`
+  (`activate_declined`, `activate_ran`), because A18 forbids a `last_results=` argument in the CLI.
+  The CLI still reads `workflow_results.json` itself after a run that raised (frozen Stage 14 row:
+  the CLI imports from `workflow_results`). The GUI's "dock with vina" says "already" when the form
+  already selects it. The picker's placeholder is `DEFAULT_BOX_SIZE` (fork 1). `steps_saved` comes
+  from the merged `services_executed` and the scope (the fake Tools write no visualization files,
+  so the bundle's folders cannot say), and the saved-bundle contract is 1.1.0. Spec set: 52 passed,
+  65 failed. Next: slice 3 (the parameter table).

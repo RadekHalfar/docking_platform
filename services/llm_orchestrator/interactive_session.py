@@ -26,6 +26,7 @@ from .job_comparator import preparation_of_job
 from .rerun_planner import compute_rerun_steps, missing_required_params
 from .run_sources import replace_sources, resolve_sources
 from .workflow_definition import (
+    STEP_LABELS,
     WORKFLOW_STEPS,
     get_ligand_display_names,
     get_protein_display_name,
@@ -262,6 +263,7 @@ def save_results_bundle(
         "success": True,
         "bundle_path": str(bundle_dir),
         "artifacts": included,
+        "steps_saved": steps_saved(job_dir, scope),
         "error": None,
     }
 
@@ -336,6 +338,31 @@ def _copy_run_outputs(src: Path, dst: Path, ligands: Optional[Set[str]]) -> bool
     return True
 
 
+#: The Steps whose results each save scope keeps.
+SCOPE_STEPS: Dict[str, frozenset] = {
+    "all": frozenset(WORKFLOW_STEPS),
+    "docking": frozenset(WORKFLOW_STEPS) - {"visualize"},
+    "visualization": frozenset({"visualize"}),
+}
+
+
+def steps_saved(job_dir: Path, scope: str) -> List[str]:
+    """The Steps a bundle of *scope* saves, in Workflow order: those whose results the Job's
+    ``workflow_results.json`` holds (``services_executed``, merged over its runs) and the scope
+    keeps. A Job that never visualized saves no visualization, whatever the scope says."""
+    on_disk = read_results(job_dir, strict=False)
+    executed = (on_disk.raw if on_disk else {}).get("services_executed")
+    ran = set(executed) if isinstance(executed, list) else set()
+    return [step for step in WORKFLOW_STEPS if step in ran and step in SCOPE_STEPS.get(scope, frozenset())]
+
+
+def describe_steps_saved(steps: List[str]) -> str:
+    """The line both front ends print after a save: the Steps it saved, by their labels."""
+    if not steps:
+        return "Steps saved: none (the job has no step results yet)."
+    return "Steps saved: " + ", ".join(STEP_LABELS[step] for step in steps) + "."
+
+
 def _write_bundle_contents(
     job_dir: Path,
     bundle_dir: Path,
@@ -407,6 +434,7 @@ def _write_bundle_contents(
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "scope": scope,
         "artifacts": included,
+        "steps_saved": steps_saved(job_dir, scope),
         "parameters": parameters,
         # Which receptor pipeline produced the affinities in this bundle (None for a run
         # that predates versioning), and the full receptor and ligand provenance beside
@@ -423,14 +451,23 @@ class NoParametersError(ValueError):
     """An undo to a Revision that has no Parameters to restore."""
 
 
+class EmptyPlan(StrEnum):
+    """Why a Rerun plan holds no Step. Each front end words every reason."""
+
+    NOTHING_CHANGED = "nothing_changed"
+    NO_STEP_AFFECTED = "no_step_affected"
+
+
 @dataclass(frozen=True)
 class RerunPlan:
     """What a Rerun would do: ``steps`` in Workflow order (none: nothing to
     run) and the required Parameters they are ``missing``, as
-    :func:`missing_required_params` words them."""
+    :func:`missing_required_params` words them. An empty plan says why
+    (``reason``); one with Steps has none."""
 
     steps: List[str]
     missing: List[str]
+    reason: Optional[EmptyPlan] = None
 
 
 def save_session_results(
@@ -574,22 +611,64 @@ class InteractiveSession:
         same Job may have changed or run something since.
 
         Steps the last run was asked for and did not finish run again whatever
-        changed: they have no output to reuse. A run that did not complete and
-        records no plan (a Job loaded from disk) was asked for every Step. A
-        Step the Job was never asked for is never added.
+        changed: they have no output to reuse (a failed run resumes from the
+        Step that failed). What a run that did not complete was asked for is
+        its recorded plan, else the run record's latest run, else every Step;
+        a Job that never ran was asked for every Step. A Step the Job was
+        never asked for is never added.
+
+        When the run record can say what is pending, it decides, and this
+        Session's own set is brought in line with it: a change another
+        Session has run since is not planned again. An empty plan carries
+        its ``reason``.
         """
         sm = cast(WorkflowStateManager, self.state_manager)
-        last = self.last_results or {}
+        last = self._last_run()
         executed = list(last.get("services_executed") or [])
-        asked = last.get("services_planned") or ([] if last.get("status") == "completed" else WORKFLOW_STEPS)
+        unfinished = set(self._asked(last, sm)) - set(executed)
         # An interrupted run left no result to see here; its Steps run again too.
-        unfinished = {s for s in asked if s not in executed} | set(sm.steps_to_redo())
-        pending = self.pending_changed_params | (sm.recorded_pending_parameters() or set())
-        invalidated = compute_rerun_steps(set(changed) | pending, original_services=executed)
+        unfinished |= set(sm.steps_to_redo())
+        recorded = sm.recorded_pending_parameters()
+        if recorded is not None:
+            self.pending_changed_params = set(recorded)
+        wanted = set(changed) | self.pending_changed_params
+        invalidated = compute_rerun_steps(wanted, original_services=executed)
         steps = [s for s in WORKFLOW_STEPS if s in unfinished or s in invalidated]
         if parameters is None:
             parameters = sm.load_latest_parameters() or {}
-        return RerunPlan(steps=steps, missing=missing_required_params(steps, parameters))
+        reason = None
+        if not steps:
+            reason = EmptyPlan.NO_STEP_AFFECTED if wanted else EmptyPlan.NOTHING_CHANGED
+        return RerunPlan(steps=steps, missing=missing_required_params(steps, parameters), reason=reason)
+
+    def _last_run(self) -> Dict[str, Any]:
+        """The last run's result: this Session's own, else the Job's
+        ``workflow_results.json`` (merged over its runs, so what every Step
+        ran from), else the run record's latest run (a first run that has not
+        ended); ``{}`` for a Job that never ran."""
+        if self.last_results:
+            return self.last_results
+        sm = cast(WorkflowStateManager, self.state_manager)
+        on_disk = read_results(sm.job_dir, strict=False)
+        if on_disk:
+            return dict(on_disk.raw)
+        runs = sm.list_runs()
+        if not runs:
+            return {}
+        latest = runs[-1]
+        return {"status": latest["status"], "services_executed": latest["services_executed"],
+                "services_planned": latest["services"]}
+
+    @staticmethod
+    def _asked(last: Dict[str, Any], sm: WorkflowStateManager) -> List[str]:
+        """What the last run was asked for: nothing left after a completed
+        one; else its plan, the run record's latest run, or every Step."""
+        if last.get("status") == "completed":
+            return list(last.get("services_planned") or [])
+        if last.get("services_planned"):
+            return list(last["services_planned"])
+        runs = sm.list_runs()
+        return list(runs[-1]["services"]) if runs else list(WORKFLOW_STEPS)
 
     def record_run(self, results: Dict[str, Any]) -> None:
         """Record a run's end: *results*, the merged result ``execute_workflow``
@@ -672,6 +751,20 @@ class NewJob:
     def activate(self, session: InteractiveSession, last_results: Optional[Dict[str, Any]] = None) -> None:
         """Put *session* on this Job."""
         session.activate(self.job_id, self.state_manager, last_results=last_results)
+
+    def activate_declined(self, session: InteractiveSession) -> None:
+        """Put *session* on this Job after its run was declined at the
+        confirmation: nothing ran, so a later Rerun plans every Step."""
+        self.activate(session, last_results={"status": "cancelled", "services_executed": [], "results": {}})
+
+    def activate_ran(self, session: InteractiveSession, results: Optional[Dict[str, Any]] = None) -> None:
+        """Put *session* on this Job once its run started: *results* is what
+        the run returned (or, when it raised, what it left in the Job's
+        ``workflow_results.json``); None or empty reads as a failed run that
+        ran nothing."""
+        results = results or {"status": "failed", "services_executed": [], "results": {}}
+        self.activate(session)
+        session.record_run(results)
 
     def discard(self, session: Optional[InteractiveSession] = None) -> None:
         """Remove the Job folder if no Step ran in it, and leave a given

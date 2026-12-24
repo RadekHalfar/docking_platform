@@ -23,6 +23,7 @@ from services.llm_orchestrator.interactive_session import (
     receptor_is_of,
     resolve_prepared_protein_pdb_path,
 )
+from services.llm_orchestrator.workflow_definition import DEFAULT_BOX_SIZE
 from services.llm_orchestrator.workflow_parser import WorkflowParser
 from ui.core.form import (
     BOX_FORM_KEYS,
@@ -41,14 +42,11 @@ logger = logging.getLogger(__name__)
 
 # Smallest box edge (Å) the box picker's − buttons step down to.
 PICKER_MIN_BOX_SIZE = 1.0
-# Box edge (Å) the picker's viewer draws while the Box size fields are unset
-# (the component's own fallback), and what a click or a size step fills in
-# then -- so the box that was shown is the box that gets docked.
-PICKER_DEFAULT_BOX_SIZE = 20.0
-# The CLI proposes a different default box ([25, 30, 35] in its own constant),
-# so the two front ends suggest different boxes for the same protein. Make one
-# of them the rule once the owner has decided which front end's rule is the
-# rule for a command with nothing changed.
+# The box (Å) the picker's viewer draws while the Box size fields are unset,
+# and what a click or a size step fills in then -- so the box that was shown
+# is the box that gets docked. The parameter table's default box, the one the
+# CLI offers too.
+PICKER_DEFAULT_BOX_SIZE: tuple = tuple(DEFAULT_BOX_SIZE)
 
 PREP_SERVICES = ["get_input_files", "prepare_protein"]
 
@@ -66,7 +64,7 @@ def drawable_box_size(state) -> Optional[list[float]]:
 def viewer_box_size(state) -> list[float]:
     """The box size the picker's viewer draws: :func:`drawable_box_size`,
     or the ``PICKER_DEFAULT_BOX_SIZE`` placeholder."""
-    return drawable_box_size(state) or [PICKER_DEFAULT_BOX_SIZE] * 3
+    return drawable_box_size(state) or list(PICKER_DEFAULT_BOX_SIZE)
 
 
 def apply_viewer_click(state, center: list) -> None:
@@ -79,8 +77,8 @@ def apply_viewer_click(state, center: list) -> None:
     for key, value in zip(BOX_FORM_KEYS[:3], center):
         state.form[key] = f"{value:.3f}"
     if drawable_box_size(state) is None:
-        for key in BOX_FORM_KEYS[3:]:
-            state.form[key] = f"{PICKER_DEFAULT_BOX_SIZE:.3f}"
+        for key, value in zip(BOX_FORM_KEYS[3:], PICKER_DEFAULT_BOX_SIZE, strict=True):
+            state.form[key] = f"{value:.3f}"
 
 
 def step_box_size(state, axis: int, delta: float) -> None:
@@ -93,7 +91,7 @@ def step_box_size(state, axis: int, delta: float) -> None:
     """
     size = drawable_box_size(state)
     axes = (axis,) if size else range(3)
-    size = size or [PICKER_DEFAULT_BOX_SIZE] * 3
+    size = size or list(PICKER_DEFAULT_BOX_SIZE)
     size[axis] = max(PICKER_MIN_BOX_SIZE, size[axis] + delta)
     for a in axes:
         state.form[BOX_FORM_KEYS[3 + a]] = f"{size[a]:.3f}"

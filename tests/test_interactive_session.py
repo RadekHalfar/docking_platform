@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from services.llm_orchestrator.interactive_session import (
+    EmptyPlan,
     InteractiveSession,
+    NewJob,
     NoParametersError,
     compute_changed_params,
+    describe_steps_saved,
     resolve_prepared_protein_pdb_path,
     start_job,
+    steps_saved,
 )
-from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
+from services.llm_orchestrator.workflow_definition import STEP_LABELS, WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
 
 
@@ -312,3 +318,106 @@ def test_a_change_over_damaged_latest_parameters_keeps_the_other_parameters(sess
 
     latest = session.state_manager.load_latest_parameters()
     assert {key: latest[key] for key in PARAMS} == {**PARAMS, "center": [1, 2, 3]}
+
+
+# ---------------------------------------------------------------------------
+# The one rerun rule: an empty plan's reason, what a Job never run plans, the save's Steps
+# ---------------------------------------------------------------------------
+
+_BOX = {"protein_id": "6lu7", "ligand_ids": ["ATP"], "center": [1.0, 2.0, 3.0], "box_size": [20.0, 20.0, 20.0]}
+
+
+def _session(tmp_path, last=None) -> InteractiveSession:
+    sm = WorkflowStateManager(tmp_path / "job_rule")
+    sm.save_parameters_checkpoint(dict(_BOX), source="initial_parse")
+    session = InteractiveSession()
+    session.activate("job_rule", sm, last_results=last)
+    return session
+
+
+def test_a_plan_with_nothing_changed_says_so(tmp_path):
+    session = _session(tmp_path, {"status": "completed", "services_executed": list(WORKFLOW_STEPS)})
+
+    plan = session.plan_rerun()
+
+    assert (plan.steps, plan.reason) == ([], EmptyPlan.NOTHING_CHANGED)
+
+
+def test_a_change_no_run_step_reads_says_it_affects_no_step(tmp_path):
+    session = _session(tmp_path, {"status": "completed", "services_executed": ["get_input_files"]})
+
+    plan = session.plan_rerun({"center"})
+
+    assert (plan.steps, plan.reason) == ([], EmptyPlan.NO_STEP_AFFECTED)
+
+
+def test_a_plan_with_steps_has_no_reason(tmp_path):
+    session = _session(tmp_path, {"status": "completed", "services_executed": list(WORKFLOW_STEPS)})
+
+    assert session.plan_rerun({"center"}).reason is None
+
+
+def test_a_job_that_never_ran_plans_every_step(tmp_path):
+    assert _session(tmp_path).plan_rerun().steps == list(WORKFLOW_STEPS)
+
+
+def test_a_failed_run_with_no_plan_resumes_from_the_step_that_failed(tmp_path):
+    session = _session(tmp_path, {"status": "failed", "services_executed": list(WORKFLOW_STEPS[:2])})
+
+    assert session.plan_rerun().steps == list(WORKFLOW_STEPS[2:])
+
+
+def test_a_declined_new_job_is_cancelled_with_nothing_run(tmp_path):
+    session = InteractiveSession()
+    sm = WorkflowStateManager(tmp_path / "job_new")
+    sm.save_parameters_checkpoint(dict(_BOX), source="initial_parse")
+
+    NewJob("job_new", sm).activate_declined(session)
+
+    assert session.last_results == {"status": "cancelled", "services_executed": [], "results": {}}
+    assert session.plan_rerun().steps == list(WORKFLOW_STEPS)
+
+
+def test_a_new_job_whose_run_raised_reads_as_failed_with_nothing_run(tmp_path):
+    session = InteractiveSession()
+    sm = WorkflowStateManager(tmp_path / "job_new")
+
+    NewJob("job_new", sm).activate_ran(session)
+
+    assert session.job_id == "job_new"
+    assert session.last_results == {"status": "failed", "services_executed": [], "results": {}}
+
+
+def test_a_new_job_that_ran_keeps_its_result(tmp_path):
+    session = InteractiveSession()
+    result = {"status": "completed", "services_executed": ["dock"], "results": {}}
+
+    NewJob("job_new", WorkflowStateManager(tmp_path / "job_new")).activate_ran(session, result)
+
+    assert session.last_results == result
+
+
+def _results_on_disk(job_dir, executed) -> None:
+    job_dir.mkdir(parents=True, exist_ok=True)
+    (job_dir / "workflow_results.json").write_text(json.dumps(
+        {"status": "completed", "services_executed": executed, "results": {}}), encoding="utf-8")
+
+
+@pytest.mark.parametrize("scope, saved", [
+    ("all", ["get_input_files", "dock", "visualize"]),
+    ("docking", ["get_input_files", "dock"]),
+    ("visualization", ["visualize"]),
+])
+def test_a_save_names_the_steps_of_its_scope_that_ran(tmp_path, scope, saved):
+    _results_on_disk(tmp_path, ["visualize", "dock", "get_input_files"])
+
+    assert steps_saved(tmp_path, scope) == saved
+
+
+def test_a_job_with_no_results_saves_no_step(tmp_path):
+    assert steps_saved(tmp_path, "all") == []
+
+
+def test_the_saved_steps_are_named_by_their_labels():
+    assert describe_steps_saved(["dock"]) == f"Steps saved: {STEP_LABELS['dock']}."
+    assert "none" in describe_steps_saved([])

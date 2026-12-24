@@ -23,6 +23,7 @@ from typing import Any, Callable, Dict, Optional
 from services.llm_orchestrator.interactive_session import (
     SaveBlock,
     SaveBlockCode,
+    describe_steps_saved,
     save_block,
     save_session_results,
     timestamped_bundle_name,
@@ -124,7 +125,8 @@ def finish_save(state, job: SaveJob, result: dict) -> str:
 
     state.save_conflict = None
     final_name = Path(result["bundle_path"]).name
-    lines = [f"Saved bundle `{final_name}` (scope: {job.scope}) to `{result['bundle_path']}`."]
+    lines = [f"Saved bundle `{final_name}` (scope: {job.scope}) to `{result['bundle_path']}`.",
+             describe_steps_saved(result.get("steps_saved") or [])]
     if result["artifacts"]:
         lines.append(f"Artifacts: {', '.join(result['artifacts'])}.")
     else:

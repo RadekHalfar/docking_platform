@@ -33,7 +33,8 @@ RECEPTOR_OUTSIDE = "The prepared receptor lies outside the output folder — rel
 RECEPTOR_UNREADABLE = "Could not read the prepared receptor ({error}) — reload it."
 NO_CENTER = "Click a receptor atom in the viewer to set the box center."
 PLACEHOLDER = (
-    f"Box size is not set — the viewer shows a {box_picker.PICKER_DEFAULT_BOX_SIZE:g} Å "
+    "Box size is not set — the viewer shows a "
+    f"{' × '.join(f'{edge:g}' for edge in box_picker.PICKER_DEFAULT_BOX_SIZE)} Å "
     "placeholder, which a click or − / + fills in."
 )
 

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.0.0 |
+| Version | 1.1.0 |
 | Status | active |
 | Producer (owner) | the save gate: `services/llm_orchestrator/interactive_session.save_results_bundle`, called by the CLI's `save` command and the GUI's Save button (`ui/core/save_results`) |
 | Consumers | people, who keep, move or archive a bundle; no code reads a bundle back today (the Results view's file downloads skip `saved_results/`) |
@@ -39,6 +39,7 @@ The folder `<job>/saved_results/<bundle name>/` holds:
 | `timestamp` | string | when it was saved, ISO 8601 UTC |
 | `scope` | `"docking"` / `"visualization"` / `"all"` | what was asked for |
 | `artifacts` | array | what was really included: `docking_results`, `visualization`, `docking_box.json` |
+| `steps_saved` | array | the Steps whose results it saves, in Workflow order: those the Job's `workflow_results.json` lists as run and the scope keeps; absent before 1.1.0 |
 | `parameters` | object | the Parameters of that Revision |
 | `preparation_version` | integer or null | the receptor **Preparation version** behind the affinities; null for results from before versioning |
 | `preparation` | object or null | the receptor provenance (`version`, `method`, `charges`, `ph`) and the ligand's under `ligand`; null when unknown |
@@ -80,4 +81,5 @@ anything is written.
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.1.0 | 2026-12-24 | `steps_saved` in `metadata.json` (additive) | — |
 | 1.0.0 | 2026-12-14 | Initial version: the folder's layout, `metadata.json` and `docking_box.json` with the v1 schema and examples | — |

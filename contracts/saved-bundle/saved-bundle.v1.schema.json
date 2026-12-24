@@ -58,6 +58,19 @@
             ]
           }
         },
+        "steps_saved": {
+          "type": "array",
+          "description": "The Steps whose results the bundle saves, in Workflow order (minor 1.1.0); absent in bundles saved before it.",
+          "items": {
+            "enum": [
+              "get_input_files",
+              "prepare_ligands",
+              "prepare_protein",
+              "dock",
+              "visualize"
+            ]
+          }
+        },
         "parameters": {
           "type": "object"
         },

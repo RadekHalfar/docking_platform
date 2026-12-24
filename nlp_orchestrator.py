@@ -39,15 +39,16 @@ from services.llm_orchestrator import (
 from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
 from services.llm_orchestrator import workflow_definition
 from services.llm_orchestrator.run_sources import SourceError
-from services.llm_orchestrator.workflow_definition import CORE_PARAMS
 from services.llm_orchestrator.job_run import JobAlreadyRunning
 from services.llm_orchestrator.workflow_parser import LOCAL_FILE_EXTENSIONS, validate_local_file, validate_local_folder
 from services.llm_orchestrator.workflow_state_manager import ManifestMissingError, describe_revision
 from services.llm_orchestrator.interactive_session import (
+    EmptyPlan,
     NewJob,
     NoParametersError,
     SaveBlockCode,
     resolve_prepared_protein_pdb_path,
+    describe_steps_saved,
     save_session_results,
     start_job,
 )
@@ -60,6 +61,7 @@ from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, docking_algorith
 from common.pdb_geometry import read_protein_geometry
 from common.path_utils import from_container_path
 from common.file_io import JsonFileError
+from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
 from services.llm_orchestrator.workflow_results import read_results
 from common.mcp_client import HttpToolServices
 
@@ -295,20 +297,18 @@ def _rerun_pending(
     orchestrator: WorkflowOrchestrator,
     extra: Optional[Set[str]] = None,
 ) -> bool:
-    """Rerun the steps affected by the pending parameter changes (plus
-    *extra*), or every core step if nothing is pending -- the ``rerun``
-    command. True only when the rerun completed."""
-    last = session.last_results or {}
-    # A run that did not complete has Steps to rerun even if it finished none.
-    unfinished = last.get("status") not in (None, "completed")
-    if not (unfinished or last.get("services_executed") or last.get("services_planned")):
-        print("No previous workflow execution to rerun. Use 'new <request>' instead.")
-        return False
-    rerun_params = session.pending_changed_params | (extra or set())
-    result = _execute_partial_rerun(
-        session, orchestrator, changed_params=rerun_params or CORE_PARAMS,
-    )
+    """The ``rerun`` command: the Rerun the Session module plans for what is
+    pending (plus *extra*, what the command just changed), confirmed and run.
+    True only when the rerun completed."""
+    result = _execute_partial_rerun(session, orchestrator, changed_params=set(extra or ()))
     return result is not None and result.get("status") == "completed"
+
+
+#: How the CLI words each reason a Rerun plan is empty (``EmptyPlan``).
+EMPTY_PLAN_REPLIES = {
+    EmptyPlan.NOTHING_CHANGED: "No parameter changes since the last run — nothing to rerun.",
+    EmptyPlan.NO_STEP_AFFECTED: "The changed parameters affect no step this job has run — nothing to rerun.",
+}
 
 
 def _hint_rerun(changed: Set[str], prefix: str = "") -> None:
@@ -458,7 +458,7 @@ def _execute_partial_rerun(
 
     plan = session.plan_rerun(changed_params)
     if not plan.steps:
-        print("No steps need to be re-executed for the changed parameters.")
+        print(EMPTY_PLAN_REPLIES[plan.reason or EmptyPlan.NOTHING_CHANGED])
         return None
     if plan.missing:
         print("\n❌ Cannot rerun — required parameters are missing:")
@@ -713,6 +713,7 @@ def _handle_save_results(
         # The final name, which differs from *name* after the suffix fallback.
         print(f"\n✅ Saved bundle '{Path(result['bundle_path']).name}' (scope: {scope})")
         print(f"   Path: {result['bundle_path']}")
+        print(f"   {describe_steps_saved(result.get('steps_saved') or [])}")
         if arts:
             print(f"   Artifacts: {', '.join(arts)}")
         else:
@@ -808,11 +809,10 @@ def _dispatch_intent(
                 return True
             changed = _handle_set_docking_algorithm(algorithm, session)
             if (intent_result or {}).get("rerun"):
-                # "dock with vina": switch, then redock dock + visualize -- also
-                # when the session already uses vina (nothing changed), which
-                # would otherwise fall back to a full rerun. A switch the rerun
-                # doesn't complete stays pending, like any other change.
-                return _rerun_pending(session, orchestrator, extra={"docking_algorithm"})
+                # "dock with vina": switch, then redock what is pending. Already
+                # on vina with nothing pending, the plan is empty and nothing
+                # runs. A switch the rerun doesn't complete stays pending.
+                return _rerun_pending(session, orchestrator, extra=changed)
             _hint_rerun(changed)
             return True
 
@@ -1623,9 +1623,10 @@ def process_workflow(
             if ligand_files:
                 parsed["parameters"]["ligand_files"] = ligand_files
                 print(f"📁 Using local ligand file(s): {', '.join(ligand_files)}")
-            services = parsed.setdefault("services", [])
-            if "get_input_files" not in services:
-                services.append("get_input_files")
+
+        # A new Job runs every Step, whatever Step list the LLM gave, as the
+        # GUI's Run Docking does: a Rerun plans from what the Job ran.
+        parsed["services"] = list(WORKFLOW_STEPS)
 
         # Validate and enrich
         print("✅ Validating workflow...")
@@ -1682,19 +1683,9 @@ def process_workflow(
             print("Workflow cancelled.")
             kept = True
             # Activate session so parameter-update commands retain context.
+            # Nothing ran, so a later rerun plans every Step.
             if session is not None:
-                new_job.activate(
-                    session,
-                    # Nothing ran: the planned steps are kept apart, so a
-                    # later rerun runs them all instead of only the steps
-                    # its change invalidates, which have no inputs yet.
-                    last_results={
-                        "status": "cancelled",
-                        "services_executed": [],
-                        "services_planned": workflow.get("services", []),
-                        "results": {},
-                    },
-                )
+                new_job.activate_declined(session)
             return 0
         
         # Execute workflow
@@ -1715,11 +1706,9 @@ def process_workflow(
         # The run started: whatever its ending, the session moves to this
         # Job, so a later set/rerun/save acts on it and not on the previous.
         if session is not None:
-            # The plan is kept with the result, so a rerun after a failed or
-            # stopped run also runs the Steps it never reached.
-            new_job.activate(
-                session, last_results={**results, "services_planned": list(workflow.get("services", []))}
-            )
+            # A rerun after a failed or stopped run also runs the Steps it
+            # never reached: the run record holds what it was asked for.
+            new_job.activate_ran(session, results)
         
         # Show results
         print("\n" + "="*80)
@@ -1739,10 +1728,9 @@ def process_workflow(
         logger.error(f"Failed to process workflow: {e}", exc_info=not expected)
         print(f"\n❌ Failed to process workflow: {e}")
         if started and new_job is not None and session is not None:
+            # What the run left in the Job folder is the last result.
             on_disk = read_results(new_job.state_manager.job_dir, strict=False)
-            new_job.activate(
-                session, last_results=(dict(on_disk.raw) if on_disk else None) or {"status": "failed", "services_executed": [], "results": {}}
-            )
+            new_job.activate_ran(session, dict(on_disk.raw) if on_disk else None)
         return 1
     finally:
         if not (started or kept):

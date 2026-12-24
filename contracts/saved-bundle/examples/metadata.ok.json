@@ -9,6 +9,13 @@
     "visualization",
     "docking_box.json"
   ],
+  "steps_saved": [
+    "get_input_files",
+    "prepare_ligands",
+    "prepare_protein",
+    "dock",
+    "visualize"
+  ],
   "parameters": {
     "ph": 7.4,
     "exhaustiveness": 8,

@@ -173,9 +173,9 @@ async def test_undrawable_box_size_shows_placeholder_without_crash(user: User, p
 
     set_value(user, "param_box_x", typed)
 
-    assert shown.box_size == [20.0, 20.0, 20.0]  # the placeholder
+    assert shown.box_size == [25.0, 30.0, 35.0]  # the placeholder: the parameter table's default box
     placeholder = element(user, "box-picker-placeholder")
-    assert placeholder.visible and "20 Å placeholder" in placeholder.text
+    assert placeholder.visible and "25 × 30 × 35 Å placeholder" in placeholder.text
     assert _field(user, "param_box_x") == typed
 
 
@@ -238,12 +238,12 @@ async def test_size_step_with_size_unset_draws_the_stepped_box(user: User, page)
 
     click(user, "box-step-x-up")
 
-    assert shown.box_size == [21.0, 20.0, 20.0]
-    assert [_field(user, k) for k in BOX_FORM_KEYS[3:]] == ["21.000", "20.000", "20.000"]
+    assert shown.box_size == [26.0, 30.0, 35.0]
+    assert [_field(user, k) for k in BOX_FORM_KEYS[3:]] == ["26.000", "30.000", "35.000"]
 
 
 async def test_click_on_undrawable_box_docks_the_box_shown(user: User, page):
-    # Fields "0, 20, 20": the viewer drew the 20 Å placeholder, but a click
+    # Fields "0, 20, 20": the viewer drew the placeholder, but a click
     # kept the 0 -- the box docked wasn't the box shown.
     load_picker_receptor(page, ("", "", ""), ("0", "20", "20"))
     await user.open("/")
@@ -251,8 +251,8 @@ async def test_click_on_undrawable_box_docks_the_box_shown(user: User, page):
 
     atom_click(user, [4.0, 5.0, 6.0])
 
-    assert [page.state.form[k] for k in BOX_FORM_KEYS[3:]] == ["20.000"] * 3
-    assert shown.box_size == [20.0, 20.0, 20.0]
+    assert [page.state.form[k] for k in BOX_FORM_KEYS[3:]] == ["25.000", "30.000", "35.000"]
+    assert shown.box_size == [25.0, 30.0, 35.0]
 
 
 # ---------------------------------------------------------------------------

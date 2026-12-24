@@ -84,11 +84,12 @@ def test_viewer_click_writes_center_and_keeps_a_drawable_size(state):
 
 @pytest.mark.parametrize("sizes", [("", "", ""), ("0", "20", "20")])
 def test_viewer_click_fills_in_the_placeholder_size(state, sizes):
-    # Unset or undrawable: the viewer draws the placeholder, so that is
-    # what a click must dock.
+    # Unset or undrawable: the viewer draws the placeholder (the parameter
+    # table's default box, the one the CLI offers), so that is what a click
+    # must dock.
     _set_size(state, *sizes)
     box_picker.apply_viewer_click(state, [1.0, 2.0, 3.0])
-    assert _box(state)[3:] == ["20.000"] * 3
+    assert _box(state)[3:] == ["25.000", "30.000", "35.000"]
 
 
 def test_step_changes_one_axis_and_stops_at_the_minimum(state):
@@ -100,7 +101,7 @@ def test_step_changes_one_axis_and_stops_at_the_minimum(state):
 
 def test_step_from_the_placeholder_writes_all_three_axes(state):
     box_picker.step_box_size(state, 0, 1.0)
-    assert _box(state)[3:] == ["21.000", "20.000", "20.000"]
+    assert _box(state)[3:] == ["26.000", "30.000", "35.000"]
 
 
 # ---------------------------------------------------------------------------

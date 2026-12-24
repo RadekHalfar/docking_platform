@@ -12,7 +12,7 @@ from services.llm_orchestrator.workflow_llm_parser import (
 )
 import nlp_orchestrator as cli
 from services.llm_orchestrator import intent as intent_rules
-from services.llm_orchestrator.workflow_definition import DEFAULT_BOX_SIZE, WORKFLOW_STEPS
+from services.llm_orchestrator.workflow_definition import CORE_PARAMS, DEFAULT_BOX_SIZE, WORKFLOW_STEPS
 from tests.tool_doubles import mock_tools
 
 
@@ -971,15 +971,17 @@ def test_a_save_after_a_run_that_did_not_complete_names_its_status(capsys, statu
     ]
 
 
-def test_a_started_new_records_its_planned_steps_for_a_later_rerun(monkeypatch, tmp_path, llm_client):
+def test_a_new_runs_every_step_whatever_the_llm_listed(monkeypatch, tmp_path, llm_client):
+    """The CLI plans all five Steps, as the GUI's Run Docking does (R10-16)."""
     session = _previous_session(tmp_path)
     monkeypatch.setattr(cli, "parse_workflow_with_llm", lambda _llm, _text: dict(_FULL))
     monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+    orchestrator = _new_orchestrator(tmp_path, "failed")
 
-    cli.process_workflow("dock", llm_client, _new_orchestrator(tmp_path, "failed"), WorkflowParser(),
-                         session=session)
+    cli.process_workflow("dock", llm_client, orchestrator, WorkflowParser(), session=session)
 
-    assert session.last_results["services_planned"] == ["get_input_files", "dock"]
+    assert orchestrator.execute_workflow.call_args.args[0]["services"] == list(WORKFLOW_STEPS)
+    assert "services_planned" not in session.last_results
 
 
 def test_a_started_new_that_raises_can_be_rerun(monkeypatch, tmp_path, llm_client, capsys):
@@ -1685,15 +1687,15 @@ def test_llm_classified_algorithm_intent_alias_is_normalised(tmp_path):
     assert state_manager.load_latest_parameters()["docking_algorithm"] == "vina"
 
 
-def test_dock_with_current_algorithm_redocks_dock_and_visualize_only(tmp_path):
-    """Correctness #5: "dock with vina" on a session already using vina
-    changes nothing, which fell back to a full CORE_PARAMS rerun."""
+def test_dock_with_current_algorithm_adds_no_change_to_the_rerun(tmp_path):
+    """"dock with vina" on a session already using vina changes nothing, so
+    the rerun plans only what is pending (none: nothing runs)."""
     session, _ = _algo_session(tmp_path, "job_same_algo", docking_algorithm="vina")
     orchestrator = Mock()
-    with patch.object(cli, "_execute_partial_rerun", return_value={"status": "completed"}) as rerun:
+    with patch.object(cli, "_execute_partial_rerun", return_value=None) as rerun:
         _dispatch({"intent": "set_docking_algorithm", "name": "vina", "rerun": True}, session, orchestrator)
 
-    assert rerun.call_args.kwargs["changed_params"] == {"docking_algorithm"}
+    assert rerun.call_args.kwargs["changed_params"] == set()
 
 
 def test_llm_update_restating_default_algorithm_on_old_session_is_no_change(monkeypatch, tmp_path, llm_client):
@@ -1730,7 +1732,7 @@ def test_dock_with_vina_after_cancelled_first_workflow_runs_every_planned_step(m
 
     orchestrator.execute_workflow.assert_called_once()
     workflow = orchestrator.execute_workflow.call_args.args[0]
-    assert workflow["services"] == services
+    assert workflow["services"] == list(WORKFLOW_STEPS)
     assert workflow["parameters"]["docking_algorithm"] == "vina"
 
 
@@ -1892,7 +1894,7 @@ def test_undo_restores_the_parameters_of_an_earlier_revision(tmp_path, capsys):
     assert "ligand_ids: ['ATP']" in out
     assert "No state checkpoint at that revision — runtime state unchanged." in out
     assert "Type 'rerun' to re-execute affected steps." in out
-    assert session.pending_changed_params == set(cli.CORE_PARAMS)
+    assert session.pending_changed_params == set(CORE_PARAMS)
     restored = sm.load_latest_parameters()
     assert (restored["protein_id"], restored["ligand_ids"]) == ("6lu7", ["ATP"])
 

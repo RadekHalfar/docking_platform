@@ -212,9 +212,13 @@ def _queue_geometry_target(state, target: str) -> None:
 def docking_algorithm_command(state, algorithm: str, *, run: bool = False) -> None:
     """Apply a "use vina" / "dock with moldina" chat command. With *run*
     ("dock with ..."), :func:`submit` then runs, as the CLI does, so the
-    reply carries no Run Docking hint."""
-    apply_parsed_params(state, {"docking_algorithm": algorithm})
+    reply carries no Run Docking hint. An algorithm the form already
+    selects is said to be so (the run then plans only what is pending)."""
     label = docking_algorithm_label(algorithm)
+    if selected_docking_algorithm(state) == algorithm:
+        reply(state, f"Docking algorithm is already **{label}**.")
+        return
+    apply_parsed_params(state, {"docking_algorithm": algorithm})
     if run:
         hint = ""
     elif state.interactive_session.has_active_job():

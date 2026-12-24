@@ -29,6 +29,43 @@ only): the RCSB helpers (`fake_rcsb` and the downloader builders in
 the downloader is built with `http=` a stand-in whose `get`/`post` go to the open `fake_rcsb`
 block's `FakeRCSB`. No check was removed or changed, and every assertion is as it was.
 
+Amended 2026-12-24 (`/amend-acceptance 4`, for Stage 24's exit criterion 2, "`run_docking`
+refuses a box that contains no receptor atom"): the Docking boxes of the docking rows moved onto
+the receptor they dock. These rows dock the real `tests/golden/2/6LU7.receptor.pdbqt`, whose
+2918 `ATOM` records span x −51.1..−0.2, y −20.6..46.2, z 28.0..88.0, at a box centred (1, 2, 3),
+which holds none of them; once Stage 24 lands, each such call would be refused before reaching
+the per-run files, terminal states, stems and timeouts the row is about. The new boxes:
+
+- `tests/acceptance/4/stage4_support.py` and `tests/characterization/4/char4_support.py`:
+  `BOX_CENTRE = (-26.0, 13.0, 59.0)`, `BOX_SIZE` unchanged at 20³ — 467 of the receptor's `ATOM`
+  records (counted against the file on 2026-12-24). This is the box of every docking row of
+  `test_stage4_per_run_files.py`, `test_stage4_stems_and_live_runs.py`,
+  `test_stage4_terminal_states.py`, `test_stage4_timeouts.py` (the host-tier rows) and
+  `tests/characterization/4/test_moldina_runner_unchanged.py`.
+- A19's two boxes, which must differ from each other: `(-26.0, 13.0, 59.0)` at 20³ (467 atoms)
+  and `(-40.5, 12.25, 47.0)` at `(30.0, 25.0, 24.0)` (517 atoms). The two assertions on the
+  written `center_<run_id>.txt` files read the new `center_x` values (`-26.0` and `-40.5`); what
+  they assert — that each run's file holds *its own* centre and size — is unchanged.
+
+Unchanged, and why:
+
+- A38/A39 (`test_stage4_real_dock.py`) already dock at (−10, 12, 68), 20³, over the 6LU7
+  binding site: 299 `ATOM` records, so that box is not refused.
+- A13's Tool call (`test_stage4_timeouts.py`) names a receptor path inside the call's work
+  folder that holds no file, so no receptor coordinates can be read and Stage 24's check does
+  not weigh the box (its stated rule: a receptor whose ATOM coordinates cannot be read is not
+  refused). Its box stays (1, 2, 3); pointing the call at the golden receptor instead would
+  leave the work folder, which path confinement refuses.
+- A16/A17's workflow parameters carry `center: [0, 0, 0]`, and their dock step's call reaches
+  the Tool fake, never a `MoldinaRunner`, so no box is weighed against a receptor.
+- A22/A23's `center*.txt` fixtures are files the GUI and benchmark readers read; no docking call
+  is made from them.
+
+No check was removed, loosened or retargeted; every assertion is as it was apart from the two
+`center_x` values that follow from the new box. The amended rows pass on today's code too: the
+runner does not read the receptor's coordinates at all today, so the box numbers are only
+written to `center_<run_id>.txt` and passed to the (stand-in) engine.
+
 | # | Exit criterion / quality attribute | Check | Expected result |
 |---|---|---|---|
 | A1 | EC1 "A missing Moldina binary fails every ligand with a named per-ligand error, the call fails listing them all, and the run's progress file ends `failed`" (sequential and parallel) | `tests/acceptance/4/test_stage4_terminal_states.py::test_a_missing_binary_fails_every_ligand_by_name_and_ends_the_progress_file_failed` (2 cases) | `RuntimeError("Moldina execution failed for all ligands: ...")` naming `lig_a` and `lig_b`; `docking_progress_<run_id>.json` ends `status: "failed"`, `in_progress: []` |
@@ -199,4 +236,7 @@ number: it depends on the box and the random seed.
   needs no amendment.
 - **Machine-readable schemas** for the two contracts are Stage 14's; A35 checks the written
   pages and their examples, not a JSON Schema for these two tools.
+- **The box against the receptor.** Nothing here checks that a box holding no receptor atom is
+  refused; that promise, and the refusal's shape, belong to Stage 24's exit criterion 2. These
+  rows only keep their boxes over the receptor so that they reach what they do check.
 - **Mutation testing** of the new code is the close checklist's, not an acceptance check.

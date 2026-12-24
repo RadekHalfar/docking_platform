@@ -40,7 +40,11 @@ RUN_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 POINTER_NAME = "current_docking_run.json"
 TERMINAL_STATES = {"completed", "failed", "stopped"}
 
-BOX_CENTRE = (1.0, 2.0, 3.0)
+#: A Docking box over ``RECEPTOR``: it holds 467 of that file's 2918 ``ATOM`` records (counted
+#: on 2026-12-24; the receptor spans x -51.1..-0.2, y -20.6..46.2, z 28.0..88.0). None of these
+#: checks is about the box, but ``run_docking`` refuses a box holding no receptor atom, so a box
+#: off the receptor would be refused before a check reached what it does test.
+BOX_CENTRE = (-26.0, 13.0, 59.0)
 BOX_SIZE = (20.0, 20.0, 20.0)
 
 #: Raised by the stand-in for "any other exception inside the batch" (EC1).

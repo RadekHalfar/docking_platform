@@ -65,6 +65,11 @@ def test_a_run_docking_call_that_hits_the_tool_timeout_stops_its_own_run(tmp_pat
 
     with fake_moldina(fake):
         try:
+            # The receptor is a path inside the call's work folder that holds no file, so no
+            # ATOM coordinates can be read and the box is not weighed against the receptor;
+            # the call reaches the engine, which is what this check needs. (Pointing it at the
+            # golden receptor instead would leave the call's work folder, which path
+            # confinement refuses.)
             reply = _tool_call(server.app.test_client(), "run_docking", {
                 "receptor_path": str(tmp_path / "receptor.pdbqt"),
                 "ligand_paths": [str(ligands[0])],

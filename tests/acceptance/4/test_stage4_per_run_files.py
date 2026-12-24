@@ -93,8 +93,11 @@ def test_two_runs_into_one_folder_leave_both_docking_boxes_intact(tmp_path):
     runner = make_runner(tmp_path)
     ligands = make_ligands(tmp_path / "ligands", "lig_a")
     out = tmp_path / "docking_results"
-    first_box = _box((1.0, 2.0, 3.0), (20.0, 20.0, 20.0))
-    second_box = _box((40.5, -12.25, 7.0), (30.0, 25.0, 24.0))
+    # Two different boxes, each over the golden receptor (467 and 517 of its 2918 ATOM
+    # records): a box holding no receptor atom is refused, and this check is about the two
+    # `center_<run_id>.txt` files, not about the box.
+    first_box = _box((-26.0, 13.0, 59.0), (20.0, 20.0, 20.0))
+    second_box = _box((-40.5, 12.25, 47.0), (30.0, 25.0, 24.0))
 
     with fake_moldina(FakeMoldina(default=OK)):
         first = dock(runner, ligands, out, run_id="boxone", **first_box)
@@ -103,9 +106,9 @@ def test_two_runs_into_one_folder_leave_both_docking_boxes_intact(tmp_path):
     first_text = Path(first["config_file"]).read_text(encoding="utf-8")
     second_text = Path(second["config_file"]).read_text(encoding="utf-8")
     assert first["config_file"] != second["config_file"]
-    assert "center_x = 1.0" in first_text, first_text
+    assert "center_x = -26.0" in first_text, first_text
     assert "size_y = 20.0" in first_text, first_text
-    assert "center_x = 40.5" in second_text, second_text
+    assert "center_x = -40.5" in second_text, second_text
     assert "size_y = 25.0" in second_text, second_text
     assert read_progress(out, "boxone")["status"] == "completed"
     assert read_progress(out, "boxtwo")["status"] == "completed"

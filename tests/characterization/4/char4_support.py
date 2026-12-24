@@ -25,7 +25,11 @@ RECEPTOR = REPO / "tests" / "golden" / "2" / "6LU7.receptor.pdbqt"
 GOOD_SDF = (REPO / "tests" / "golden" / "3" / "HEM_ideal.sdf").read_bytes()
 GOOD_PDB = (REPO / "tests" / "fixtures" / "mini_protein.pdb").read_bytes()
 
-BOX_CENTRE = (1.0, 2.0, 3.0)
+#: A Docking box over ``RECEPTOR``: it holds 467 of that file's 2918 ``ATOM`` records (counted
+#: on 2026-12-24; the receptor spans x -51.1..-0.2, y -20.6..46.2, z 28.0..88.0). Nothing pinned
+#: here is about the box, but ``run_docking`` refuses a box holding no receptor atom, so a box
+#: off the receptor would be refused before a pinned behaviour was reached.
+BOX_CENTRE = (-26.0, 13.0, 59.0)
 BOX_SIZE = (20.0, 20.0, 20.0)
 DEFAULT_AFFINITY = -6.1
 

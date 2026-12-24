@@ -21,6 +21,11 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 RECEPTOR = REPO / "tests" / "golden" / "2" / "6LU7.receptor.pdbqt"
+#: A box on the receptor: `6LU7.receptor.pdbqt` spans x -51.1..-0.2, y -20.6..46.2, z 28.0..88.0,
+#: and 467 of its 2,918 ATOM records lie inside this one. The docking pins below are about the
+#: `status` the runner reports, not about the box; the box only has to be one the runner accepts.
+CENTER = (-26.0, 13.0, 59.0)
+BOX_SIZE = (20.0, 20.0, 20.0)
 
 MEEKO = {"conversion_method": "meeko"}
 PROVIDED = {"conversion_method": "provided"}
@@ -172,7 +177,7 @@ def _dock(tmp_path: Path, stems: List[str], failing: List[str], **kwargs: Any):
     with patch("services.moldina_runner.subprocess", _Subprocess(_FakeEngine(failing))):
         return runner.run_moldina_docking(receptor_path=str(RECEPTOR), ligand_paths=ligands,
                                           output_dir=str(tmp_path / "docking_results"),
-                                          center=(1.0, 2.0, 3.0), box_size=(20.0, 20.0, 20.0), **kwargs)
+                                          center=CENTER, box_size=BOX_SIZE, **kwargs)
 
 
 def test_docking_every_ligand_is_ok(tmp_path):

@@ -74,6 +74,25 @@ the Tool behind each Step, and A44's carve-out still names `step_outcome.py` as 
 interpreter's message text (no `"partial"` literal lives there today, so moving the interpreter's
 per-Step notes onto the table's rows does not break it).
 
+Amended 2026-12-24 (`/amend-acceptance 3 4 6b 12b 16`, for Stage 24's EC2 "a box that contains no
+receptor atom is refused"): the four docking pins of
+`tests/characterization/6b/test_6b_status_unchanged.py` (A45, A50) dock the real golden receptor
+`tests/golden/2/6LU7.receptor.pdbqt`, whose 2,918 ATOM records span x -51.1..-0.2, y -20.6..46.2,
+z 28.0..88.0, and their box was `center=(1, 2, 3)`, `box_size=(20, 20, 20)` — a box holding none of
+them, which Stage 24 refuses with `-32000` before the runner reaches the `status` these checks are
+about. The box moves onto the receptor: `center=(-26, 13, 59)`, `box_size=(20, 20, 20)` (module
+constants `CENTER` and `BOX_SIZE`), which holds 467 of those ATOM records, counted from the file.
+Nothing else changed: each of `test_docking_every_ligand_is_ok`,
+`test_docking_with_one_failure_is_partial_and_names_it`,
+`test_docking_with_every_ligand_failing_raises` and
+`test_docking_stopped_before_it_starts_reports_stopped` keeps its assertions, its stand-in engine
+and its stems, because these pins are about the `status`, counts and messages the runner reports,
+not about the box. Today's runner checks the box's shape only (`require_docking_box`), so the moved
+numbers pass on today's code as well as after Stage 24. No acceptance check of Stage 6b passes a
+box to a real receptor: the Workflow checks dock through `stage6b_support.FakeServices`, whose
+`_run_docking` only reads the files it is handed, and the `center` in
+`test_stage6b_tolerant_readers.py` belongs to a saved-parameters reader, not to a dock.
+
 Spec-test folders: `tests/acceptance/6b/` (212 host checks, three of which run only where a
 symbolic link can be made or only on Linux, and 3 GUI-tier checks) and `tests/characterization/6b/` (53 checks over input copying, `common.config`,
 `job_comparator`, `ui/job_history`, `ui/settings.load_settings` and the four status producers;
@@ -202,7 +221,7 @@ The GUI file belongs in the CI `gui-tier` job's file list and in the GUI-tier co
 | A42b | EC11 — the orchestrator's end line reads `WORKFLOW COMPLETED WITH WARNINGS` when the run has a note | `…::test_a_run_with_notes_ends_workflow_completed_with_warnings`; `…::test_a_clean_run_still_ends_workflow_completed_successfully` | with a `partial` dock: "WORKFLOW COMPLETED WITH WARNINGS", no "WORKFLOW COMPLETED SUCCESSFULLY"; clean run: the reverse |
 | A43 | EC12 — GUI outcome message and Results view, both CLI post-run summaries, through `outcome_notes`; "completed with warnings" | `…::test_the_gui_outcome_message_lists_every_note_and_ends_with_warnings`, `…without_notes_is_unchanged`, `…::test_the_results_view_reads_the_notes_through_outcome_notes`, `…::test_the_cli_post_run_summary_lists_every_note_and_ends_with_warnings`, `…::test_the_cli_partial_rerun_summary_lists_every_note_and_ends_with_warnings`, `…::test_the_cli_partial_rerun_summary_without_notes_still_succeeds`, `…::test_skipped_ligand_notes_is_gone`; GUI tier `test_stage6b_gui.py::test_the_results_view_shows_each_outcome_note` | every `outcome_notes` line in the GUI reply, the Results view, the `process_workflow` summary and the `_execute_partial_rerun` summary; "completed with warnings", not "completed successfully"; a clean run's GUI reply and partial-rerun summary unchanged |
 | A44 | EC13 — the rule once, in `common/batch_status.py` | `…::test_the_shared_rule_on_hand_computed_cases`; `…::test_is_usable_is_true_for_ok_and_partial_only` (×8); `…::test_each_producer_and_the_redocking_tool_use_the_shared_rule` (×4); `…::test_no_partial_literal_remains_in_services_or_tools` | hand-computed ok/partial/failed; `is_usable` true for ok/partial only; the three producer modules and `tools/redocking_run.py` import `common.batch_status`; no `"partial"` literal outside `step_outcome.py` |
-| A45 | EC13 — "same values as today for the same inputs" | `tests/characterization/6b/test_6b_status_unchanged.py` (all 29) | today's statuses for ligand, pose, receptor and docking inputs |
+| A45 | EC13 — "same values as today for the same inputs" | `tests/characterization/6b/test_6b_status_unchanged.py` (all 29) | today's statuses for ligand, pose, receptor and docking inputs (the four docking pins dock the golden receptor with a box on it: `CENTER`/`BOX_SIZE`, 467 of its ATOM records inside) |
 | A46 | EC14 — the import-linter exception deleted; results tab imports no orchestrator module | `…::test_the_results_tab_exception_is_deleted_from_the_import_contract`; `…::test_the_results_tab_no_longer_imports_the_orchestrator` | line absent from every `ignore_imports`; neither `orchestrator` nor `step_outcome` imported by `ui_nice/results_tab.py` |
 | A47 | EC14 — the import contract holds | Manual: `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/w:ro" -w /w python:3.12-slim sh -c "pip install -q import-linter==2.15 && lint-imports --no-cache"` | every contract "KEPT", exit 0 |
 | A48 | EC15 — no new `except Exception`; the `docking_box.json` catch gone | `tests/acceptance/6b/test_stage6b_throughout.py::test_no_new_broad_catch_in_a_file_this_stage_changes` (×21) | each changed file at or below today's count; `interactive_session.py`, `batch_status.py`, `step_outcome.py` at 0 |

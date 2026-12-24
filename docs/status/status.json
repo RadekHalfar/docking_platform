@@ -1,9 +1,9 @@
 {
-  "updated": "2026-12-23",
+  "updated": "2026-12-24",
   "project": "Molecular Docking Platform",
   "goal": "Turn a plain request — \"dock ATP into 6LU7\" — into a finished docking run with poses you can view, download and compare, from a web page on your own computer. Nothing to install but Docker, no scripting, and every number the platform reports has to be one you could defend in a paper.",
   "nowHappening": "The platform already runs end to end. The current work is a staged rebuild of the parts whose output could not be trusted: first the chemistry (protein and ligand preparation, the docking runner), then the saved state and history, then the internal contracts, security and packaging.",
-  "nextStep": "Review R11 (the four tool services) is accepted. It re-docked the three benchmark complexes four times across freshly built images and every pose landed inside the 2 angstrom target, so the chemistry still measures what stage 5 measured; seven smaller fixes went with it. Four things it found need your decision before this part can be called done: a request that sends a single word where a list belongs is read letter by letter; a docking box that misses the protein still reports a score; a dock with no ligand fails without saying why; and a molecule the chemistry library cannot read is dropped from a file without a word. Those four are stage 24 (see docs/plan.md). Next: review R12 (installer, build, example scripts, CI and the docs).",
+  "nextStep": "Review R12 (installer, build scripts, example scripts, CI and the docs) has run and waits for your acceptance. From a fresh copy of the code every image built, the installer ran up to its Docker check, the example scripts docked two ligands, and the three benchmark complexes re-docked inside the 2 angstrom target well within the time budget. Seventeen problems were fixed on the way: a health check that overlooked a stopped service, two build scripts that disagreed, an installer that ignored the image tag in .env, a CI check that missed some ways a paid AI provider could be switched on, and many doc pages. Four things need your decision before this part can be called done, gathered as stage 25: the test-suite guards that should catch network and Docker use miss some routes; the counter that stops new lint exceptions can be sidestepped; the installer has no Windows-WSL path; and mutation testing cannot yet run in the chemistry and GUI test images. Stages 23, 24 and 25 are each designed once their open questions are decided (see docs/plan.md).",
   "groups": [
     {
       "id": "chem",
@@ -555,12 +555,14 @@
       "id": "R12",
       "group": "review",
       "title": "Acceptance review: installer, build and tooling",
-      "status": "todo",
+      "status": "progress",
       "plain": "The final gate for the installer, the build scripts, the example scripts, the CI setup and the documentation tree.",
-      "testSummary": "The result is a findings report in docs/reviews/.",
+      "testSummary": "The report is docs/reviews/R12-2026-12-24.md. The full test suite passed (8,329 checks) and the benchmark re-run passed (15 checks, all three complexes inside the 2 angstrom target).",
       "steps": [
-        "Read the report in `docs/reviews/` once this review has run."
-      ]
+        "Read the report in `docs/reviews/R12-2026-12-24.md`, its five-line summary first.",
+        "Four findings need your decision; they are listed there under Owner decisions and gathered as stage 25."
+      ],
+      "date": "2026-12-24"
     },
     {
       "id": "23",
@@ -570,7 +572,7 @@
       "plain": "Review R9 found gaps that need a planned stage: refusing a second run on a Job while one is going, keeping only parameters the system knows, and one place for the rules of a run.",
       "testSummary": "Designed once review R10's open questions are decided too (R9's were decided on 23 December).",
       "steps": [
-        "Wait for the stage's design, after reviews R10 to R12."
+        "Wait for the stage's design, once review R10's open questions are decided."
       ]
     },
     {
@@ -581,7 +583,18 @@
       "plain": "Review R11 found four things that need a planned stage: checking that a request's values have the shape the service declares, checking the docking box against the protein, reporting a dock that had nothing to dock, and reporting a molecule that could not be read instead of dropping it.",
       "testSummary": "Designed once you have decided the four questions in review R11's report.",
       "steps": [
-        "Wait for the stage's design, after review R12."
+        "Wait for the stage's design, once you have decided review R11's four questions."
+      ]
+    },
+    {
+      "id": "25",
+      "group": "final",
+      "title": "Hardening the installer, build and test tooling",
+      "status": "todo",
+      "plain": "Review R12 found four things that need a planned stage: test-suite guards that miss some network and Docker routes, a lint-exception counter that can be sidestepped, an installer with no Windows-WSL path, and mutation testing that cannot reach the chemistry and GUI tests.",
+      "testSummary": "Designed once you have decided the four questions in review R12's report.",
+      "steps": [
+        "Wait for the stage's design, once you have decided review R12's four questions."
       ]
     }
   ]

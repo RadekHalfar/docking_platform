@@ -1,19 +1,375 @@
 # Stage 23 - M2 hardening (structural and defect)
 
-Status: NOT PLANNED (R9's decisions taken 2026-12-23; R10's still open)
+Status: AWAITING APPROVAL
+Batch: 23 24 25 → review R13
+
+Kind: **structural** and **defect** · Modules: M2 (orchestrator and state), M3 (front ends) ·
+Closes: R9-4, R9-7, R9-8, R9-11, R9-14, R9-27, R9-30, R9-33, R9-36, R6-A1, R10-12, R10-14,
+R10-15, R10-16, R10-17, R10-18, R10-20 (upload half), R10-21, R10-22, R10-23, R10-33, R10-34,
+R10-38, R10-39, R10-43; issues `.scratch/r6-findings/issues/01`, `.scratch/r6-findings/issues/08`
+(upload half), `.scratch/stage12b-findings/issues/03`, `.scratch/stage13-findings/issues/04`,
+`.scratch/stage17-findings/issues/01`
 
 ## Goal
-Close the gaps review R9 found in M2 (orchestrator and state) that need a planned stage, so that
-M2 can be declared done (`docs/reviews/R9-2026-12-22.md`, verdict).
+Close the gaps reviews R9 and R10 found in M2 and M3 that need a planned stage, so that both can
+be declared done (`docs/reviews/R9-2026-12-22.md`, `docs/reviews/R10-2026-12-22.md`, verdicts):
+- One module owns a Job's run rules and the rerun rule, so the same command gives the same
+  decision in the CLI and the GUI (Q3).
+- A Job runs once at a time.
+- An LLM reply cannot invent a parameter or a box number (Q2).
 
 ## Scope
-- In (R9's owner decisions, all decided (a) 2026-12-23):
-  - R9-7: refuse a second run on a Job while one is going.
-  - R9-8: one module owns a Job's run rules (the begin / merge / end order, what has not run, the save gate).
-  - R9-4: drop parameter keys outside `DEFAULT_PARAMETERS` and `CORE_PARAMS` (needs `/amend-acceptance 12`, typed when Stage 23 is planned).
-  - R9-14: check the box numbers of an LLM reply against the numbers in the request (`.scratch/stage12b-findings/issues/03`, `.scratch/stage13-findings/issues/04`).
-  - Folded in: R9-11 and R9-27 (one parameter table, with R6-A1); R9-30, R9-33 and R9-36 (smells and deepening candidates); R9-38 (mutation run per file, with the hermetic spec tests).
-- Out: the front ends (R10), the tool services (R11), tooling and images (R12).
+- In. R9's decisions were all taken as (a) on 2026-12-23; R10's as recommended on 2026-12-24.
+  - **Run rules (R9-7, R9-8, R10-21, R10-39/43):**
+    - one module owns the order of a Job's run: begin, merge, end, what has not run, and the save
+      gate
+    - a second run on a Job while one is going is refused in both front ends, across tabs and
+      processes; an interrupted run leaves the Job rerunnable
+    - the Session rules the CLI still owns move into the Session module: the rerun fallback,
+      `last_results`/`services_planned` by hand, the component-id rule, update validation and the
+      folder precheck
+    - one save flow and one table of refusal messages
+  - **One rerun rule (R10-12, R10-16, R10-23), GUI-style, owned by the Session module:**
+    - nothing changed since the last run: a message, no run
+    - "dock with vina" when the algorithm is already Vina: "already Vina", no run
+    - after a failed or interrupted run: resume from the first Step that did not complete
+    - the CLI plans all five Steps, like the GUI
+    - a save names the Steps it saved
+    - one default box for both front ends (fork 1)
+  - **Parameters (R9-4, R9-11, R9-27, R6-A1, R10-22):**
+    - one parameter table (name, shape, default, affected Steps, LLM-settable, prompt text) from
+      which defaults, allowed-field lists and the prompt's parameter text are derived
+    - a reply's keys outside it are dropped
+    - one function reads a parameter change for both front ends
+    - policy values (`temperature`, timeouts) in checked-in config
+  - **LLM box numbers (R9-14):** a box number in an LLM reply is kept only when the user's text
+    holds it, sign included; otherwise the box is asked for again. This covers a clarification
+    answer of "y" (`.scratch/stage13-findings/issues/04`) and a lost minus sign
+    (`.scratch/stage12b-findings/issues/03`).
+  - **Normalising:**
+    - `box_size` and `center` are written as three floats in every checkpoint, parameters file,
+      bundle `metadata.json` and `docking_box.json` (R10-15)
+    - component ids are 1-5 characters in the CLI as everywhere else (R10-17,
+      `.scratch/stage17-findings/issues/01`)
+  - **Words (R10-18):** user-visible GUI text calls a stored Job a "Job", not a "session".
+    `GuiSession` keeps its name.
+  - **Uploads (R10-20, upload half):** the GUI's uploads have a size and count limit, from
+    checked-in config, enforced server-side in `ui/core/uploads.save_upload` (the widget's limits
+    are client-side only).
+  - **Smells (R9-30, R9-33, R9-36):**
+    - run status, Intent names and save scopes as enums instead of raw strings
+    - `state_manager` typed, without the `isinstance` gate
+    - Step facts derived from the step table
+    - `WorkflowParser` no longer writes Revisions outside the Session module
+    - one path model
+    - the adapter classes no longer exported lazily from the package `__init__`
+  - **R10-14:** R10's criterion "identical saved bundle contents" is relaxed to "identical inputs
+    and identical derived files". A recorded docking seed becomes a Future Work row.
+  - **R10-33, R10-34, R10-38:**
+    - the Q3 parity checks pin the agreed rule and drive both front ends through their user
+      command paths (`recognize_intent`, `split_commands`, the CLI's LLM extraction)
+    - Stage 10's proxy (an allow-list of CLI adapter names and a line cap) is replaced by a check
+      that the CLI holds no Session rule
+- Out:
+  - **R10-13's bounds:** Stage 24, which makes the runner report applied values and puts the
+    bounds in config the form reads.
+  - **R9-38 (M2's mutation run in budget):** R13. It needs Stage 25's `--acceptance` option, and
+    25 is built after this stage.
+  - The `ui` service's compose resource limits (R10-20's other half, with R12-22).
+  - The tool services (Stage 24) and tooling (Stage 25).
+  - The open GUI issues `.scratch/r10-findings/issues/01`-`03`, left below.
 
 ## Exit criteria
-Set by /plan-stage 23.
+1. **One rerun rule (R10-12, R10-16), the same in both front ends.** Checked through `cli_turn`
+   and `gui_turn` and the Stage 9 drivers, on the same Job states:
+   - A bare `rerun` with nothing changed since a completed run: both reply that there is nothing to
+     rerun and no Tool is called.
+   - "dock with vina" when the algorithm is already Vina **and nothing else is pending**: both
+     reply "already" and no Tool is called (gap 2: with a change pending, today's GUI rule redocks
+     it, and this stage does not change that).
+   - After a run that failed or was interrupted at Step *k*: both front ends plan alike, the plan
+     holds Steps *k*..5 in Workflow order and adds nothing the Job was not asked for, and a smaller
+     rerun still plans its Steps. Stage 9 EC7 plans all of an interrupted run's Steps again, so the
+     criterion is "both alike, *k*..5 included", not "exactly *k*..5" (gap 1).
+   - A CLI request that does not mention visualization runs all five Steps.
+   - A save reports and records the Steps it saved.
+2. **One run at a time (R9-7).**
+   - While a run of a Job is going (another thread, another GUI tab or another process), a second
+     run on that Job is refused in the CLI and in the GUI with a message that says the Job is
+     running.
+   - Nothing is appended to its run record, and no Tool is called.
+   - After a run is interrupted (its process gone), the Job runs again without a manual step.
+3. **One module owns a run (R9-8, R10-21).**
+   - `execute_workflow`'s begin, merge and end, "what has not run" and the save gate each live in
+     one place in M2.
+   - The CLI's `services_planned`/`last_results` assembly, rerun fallback, component-id rule,
+     update validation and folder precheck are gone from `nlp_orchestrator.py`.
+   - A check that names those rules replaces Stage 10's proxy (R10-34).
+4. **Parameters (R9-4, R9-11, R9-27, R6-A1, R10-22).**
+   - A key in an LLM reply that the parameter table does not hold is dropped from all four LLM
+     readers' results.
+   - No parameter default is written outside the table: a source search finds none of
+     `DEFAULT_PARAMETERS`' values restated in `step_table.py`, `workflow_parser.py`'s fill loop, or
+     the prompt text.
+   - The allowed-field lists are derived from the table.
+   - One function reads a parameter change for both front ends. An `LLMError` there reaches the
+     user as a typed failure, not `{}`.
+   - `temperature` and the inline timeouts come from checked-in config.
+5. **LLM box numbers (R9-14).** For `parse_workflow_with_llm`, `parse_followup_with_llm` and both
+   `extract_updates_*` readers, with a `FakeLLMClient` reply:
+   - A reply whose `center` or `box_size` holds a number the user's text does not, sign included,
+     has that box dropped.
+   - The front end asks for the box again, as it does when none was given.
+   - A box the user typed is kept.
+   - The "y" clarification answer and the lost-minus reproduction are both rows.
+6. **Floats and ids (R10-15, R10-17).**
+   - The same Parameters saved from the GUI and from the CLI give byte-identical `docking_box.json`,
+     apart from the `job_id` each file carries (gap 3), and equal `box_size`/`center` in every
+     checkpoint and in `metadata.json`.
+   - A five-character component id typed at the CLI's ligand question is taken as an id.
+7. **Words (R10-18).** No user-visible string in `ui/`, `ui/core/` or `ui_nice/` calls a Job a
+   "session". The check lists the strings, with an allow-list for the glossary's **Session** (the
+   conversation).
+8. **Uploads (R10-20).** An upload over the configured size, and an upload batch over the
+   configured count, are refused with a message naming the limit, and nothing is written. The
+   widget sets the same limits. `save_upload` saves one file and cannot see a batch, so the batch
+   rule needs a function that takes the batch (gap 4; named under the public interface).
+9. **Smells (R9-30, R9-33, R9-36).**
+   - Run status, Intent names and save scopes are enums.
+   - `state_manager` is typed and the `isinstance` gate is gone.
+   - `WorkflowParser` writes no Revision.
+   - The package `__init__` exports no adapter class.
+   - One table holds the save refusal messages, Step facts are derived from the step table, and
+     one path model is used (the Scope's remaining R9-33/R10-39 items; checked by a source scan,
+     since each is "written once", not a behaviour).
+   - mypy stays at 0, and import-linter at 0 exceptions. mypy cannot run on the host, so the
+     check reads the recorded baseline and the real run is a manual row at close (gap 6).
+10. **R10-14.** R10's stage file and the M3 gate text state the relaxed criterion. The plan's
+    Future Work has a row for a recorded docking seed.
+
+## Real-data example
+On a throwaway stack (`tools/stack_harness.py up --tag s23`) with local Ollama `gemma3:4b`, one CLI
+Session and one GUI Session on 1HSG with MK1:
+- Each runs once. A bare `rerun` says there is nothing to rerun. "dock with vina" docks once, and
+  a second time it says "already Vina".
+- A second GUI tab pressing Run on the same Job is refused while the first runs.
+- Both saved bundles have the same `docking_box.json`, and each names the Steps it saved.
+- A request "dock MK1 into 1HSG at -12, 5, 3" keeps the minus sign.
+
+## Design
+Batch contract only (P-2.4): the detailed design (slices, seams, files, risks) is written when the
+stage starts, against the code as it then is. Researched 2026-12-24 against `3e84d03`.
+
+### What the code does today
+- **The Session module.** `services/llm_orchestrator/interactive_session.py`:
+  - `InteractiveSession` with `plan_rerun(changed, parameters) -> RerunPlan(steps, missing)`
+    (:568-592), `change_parameters` (:522), `record_run` (:594) and `undo` (:551)
+  - `start_job`/`NewJob` (:665-684)
+  - the save gate `save_block(session, *, running)` (:734) and `save_session_results` (:436)
+- **The two rerun rules.**
+  - The CLI's `_rerun_pending` (`nlp_orchestrator.py:292-310`) passes `CORE_PARAMS` with nothing
+    pending, so it plans every Step.
+  - `_handle_set_docking_algorithm` (:272-289) says "already" and then reruns (:803-809).
+  - The GUI's `plan_redock` (`ui/core/run_control.py:171-203`) says "nothing to redock".
+  - After a failed first run, the CLI reruns all Steps and the GUI only dock and visualize.
+  - The CLI runs the LLM's Step list (:1604, :1620-1626) and assembles `services_planned` by hand
+    (:1688, :1715).
+- **Concurrent runs.**
+  - The GUI's `blocked_reason` (`run_control.py:58-68`) sees only its own bridge. The CLI checks
+    nothing.
+  - `begin_run` (`workflow_state_manager.py:541-564`) appends `running` without looking for another.
+  - **A run that is going and one that was interrupted look the same** (`unended_run` :601-604),
+    and Stage 9's frozen EC6/EC7 rows require an interrupted Job to be rerunnable. The refusal
+    therefore needs a liveness signal, such as a lock a live run holds, not "an unended run
+    exists".
+- **Run order.** `orchestrator.execute_workflow` (:227-313):
+  1. `check_services_list`
+  2. `begin_run`
+  3. `_run_steps`
+  4. `merge_results`
+  5. `end_run`
+
+  "What has not run" has three homes. `recorder=… if isinstance(state_manager, WorkflowStateManager)` (:266).
+- **Parameters.**
+  - `DEFAULT_PARAMETERS` (`workflow_definition.py:36-55`), `CORE_PARAMS` (:58) and
+    `DEFAULT_BOX_SIZE` [25, 30, 35] (:34).
+  - `_well_shaped_parameters` (`workflow_llm_parser.py:218-236`) keeps unknown keys. All four LLM
+    readers use it.
+  - Defaults are restated in `validate_workflow`'s fill loop (`workflow_parser.py:156-159`), the
+    prompt (`workflow_llm_parser.py:48-51`) and `.get` fallbacks (`step_table.py:368,395,445-470`).
+  - The allowed-field lists sit at `workflow_llm_parser.py:471,584,619-620`.
+  - `temperature=0.1` appears seven times.
+- **Box numbers.**
+  - Only `_is_list` checks a reply's box. Nothing compares it with the request.
+  - `read_copies(user_input, …)` (`request_copies.py:64`, applied at `workflow_llm_parser.py:288`)
+    is the precedent for checking a reply against the request text.
+- **Types and ids.**
+  - The GUI writes float `box_size` (`ui/core/form.py:228`). The CLI's LLM ints are written
+    unconverted.
+  - `_is_probable_chem_comp_id` (`nlp_orchestrator.py:349-351`) passes `max_length=4`. The shared
+    default is 5.
+- **Words.** The "session" strings are in `ui/core/{run_control,save_results,sessions,state,chat}.py`,
+  `ui_nice/{layout,results_tab,sessions_tab,setup_tab,chat_drawer}.py` and `ui/worker_cap.py`
+  (listed in the research notes; the acceptance check enumerates them).
+- **Uploads.** `ui.upload` (`ui_nice/setup_tab.py:162-177`) has no limits, and its files are read
+  whole (:479) and saved by `ui/core/uploads.save_upload`.
+- **Default box.** The GUI picker proposes 20 Å (`PICKER_DEFAULT_BOX_SIZE`, `ui/core/box_picker.py`).
+  The CLI proposes `DEFAULT_BOX_SIZE` [25, 30, 35].
+
+### Public interface (used by the acceptance checks)
+- **The front ends**, as users drive them. The harness exists:
+  - `harness.cli_turn(text, *, llm_replies, job_active)` and
+    `harness.gui_turn(text, *, llm_replies, job_active, llm=True)` return a `Turn`.
+  - The Stage 9 drivers `CliDriver`/`GuiDriver` (`tests/characterization/9/session_driver.py`:
+    `start`, `open`, `dispatch`, `change`, `rerun`, `plan`, `decline`, `undo`, `save`, `planned`,
+    `pending`; `DRIVERS`).
+  - `harness.fake_tools(handlers=None, …)` returns `FakeToolServices`.
+  - `harness.orchestrator(root, tools, **kw)`, `harness.cli_tools(monkeypatch, tools)` and
+    `harness.bridge(tools)`.
+  - `FakeLLMClient(replies)` (`services/llm_orchestrator/llm_fake.py`).
+- **The Session module** (`services/llm_orchestrator/interactive_session.py`):
+  - `InteractiveSession.plan_rerun(...) -> RerunPlan`. It gains a `reason` (why the plan is empty:
+    nothing changed, already Vina) that both front ends print.
+  - `save_session_results(...)` records `steps_saved` in `metadata.json`, an additive key in the
+    saved-bundle contract.
+- **The run owner:**
+  - A new module `services/llm_orchestrator/job_run.py`.
+  - `JobAlreadyRunning(Exception)`, raised by `WorkflowOrchestrator.execute_workflow` when another
+    live run holds the Job.
+  - The liveness signal is a lock file in the Job folder, held for the run's life. It is an
+    additive name in the job-folder contract.
+  - The detailed design may rename the module; the exception name and the user message's key words
+    ("already running") are the interface.
+- **The parameter table** (`services/llm_orchestrator/workflow_definition.py`):
+  - `PARAMETERS: Mapping[str, ParameterSpec]`, where `ParameterSpec` has `name`, `shape`, `default`,
+    `steps`, `llm_settable` and `prompt`.
+  - `DEFAULT_PARAMETERS` and `CORE_PARAMS` stay as derived names.
+- **LLM readers:**
+  - `parse_workflow_with_llm`, `parse_followup_with_llm`, `extract_updates_with_llm` and
+    `extract_updates_from_command_with_llm`, with unchanged signatures and narrower results.
+  - `read_change(user_input, *, llm, current) -> ParameterChange`: the one reader of a parameter
+    change for both front ends, in `services/llm_orchestrator/workflow_llm_parser.py` (the name and
+    the module are fixed at approval; a move is a rewire). `ParameterChange`'s fields are settled
+    in the detailed design, so the checks pin its failure path only (gap 5).
+- **Uploads and policy config:**
+  - `ui.core.uploads.save_upload(...)` refuses a single file with `UploadRefused`.
+  - `ui.core.uploads.save_uploads(files: Sequence[tuple[str, bytes]], upload_dir: Path) -> list[Path]`
+    refuses the whole batch with `UploadRefused` and writes nothing.
+  - `ui.core.uploads.upload_limits()` returns `max_file_size` (bytes) and `max_files`.
+  - The limits live in checked-in config that `upload_limits()` reads; the detailed design names
+    the file.
+- **Job folder and bundle contracts:** `docs/contracts/job-folder.md` (the run lock file) and
+  `docs/contracts/saved-bundle.md` (`steps_saved`), both additive. R13 checks them.
+
+### Forks (owner, at approval; each recommended first)
+1. **One default box (R10-23):**
+   - (a) **Both front ends propose `DEFAULT_BOX_SIZE` [25, 30, 35]**, from the parameter table
+     (recommended): one value, owned with the other defaults.
+   - (b) Both propose the GUI picker's 20 Å cube.
+2. **The run lock:**
+   - (a) **An OS lock on a file in the Job folder (`common/file_lock`), held for the run's life**
+     (recommended). It frees itself when the process dies, so an interrupted Job is rerunnable at
+     once.
+   - (b) A heartbeat timestamp in the run record. It needs a staleness threshold, so it refuses
+     falsely for a while after a crash.
+
+### Exit criteria checked where
+- Host tier: 1-6, 8-10, through the drivers, `cli_turn`/`gui_turn` and the fakes.
+- GUI tier: 7 and 8's widget limits, and the GUI half of 2 (two bridges on one Job).
+- The real-data example on a throwaway stack at close.
+
+### Open defects and triggers
+- **Folded in:**
+  - Issues: `.scratch/r6-findings/issues/01` (two Sessions on one Job: R9-7),
+    `.scratch/r6-findings/issues/08` (upload half: R10-20), `.scratch/stage12b-findings/issues/03`
+    and `.scratch/stage13-findings/issues/04` (R9-14), `.scratch/stage17-findings/issues/01` (R10-17).
+  - Future Work rows whose trigger is this stage or R10-12's decision: R9-4, R9-11/27, R9-30/33/36,
+    R10-21, R10-22, R10-23, R10-33/38, R10-34, R10-39/43.
+- **Moved:** R9-38 to R13 (needs Stage 25's tooling). R10-13 to Stage 24 (its root is the runner).
+- **Left:**
+  - `.scratch/r10-findings/issues/01` (GUI write handlers catch only form errors),
+    `02` (three untested state-bearing functions) and `03` (page polish): GUI handler and polish
+    work that the run-rule move does not touch. Each stays open for the next GUI stage.
+  - `.scratch/r6-findings/issues/04` (runner survivors): R13's mutation pass, with R9-38.
+  - `.scratch/stage9-findings/issues/02`: needs a reproduction.
+  - R10-35 (the harness infers `no_llm`): the trigger is `submit` reporting its reply kind, which
+    this stage does not open.
+  - Mutation survivors in `ui/` and `nlp_orchestrator.py`: measured at close on the functions
+    that move.
+
+### Conflicts with frozen checks (known before the acceptance-author ran)
+Each follows from an owner decision, so each needs an amendment typed before `/approve-stage`
+(`/amend-acceptance 6b 8 9 10 12 22`, with characterisation 7, 8, 9 and 10 where they pin the same
+rows):
+- **The rerun rule (R10-12/16):**
+  - `tests/characterization/9/test_9_session_table_unchanged.py`:
+    - `test_rerun_with_nothing_changed_the_cli_runs_every_step`
+    - `test_rerun_after_a_first_run_that_did_not_complete`
+    - `test_dock_with_vina_reruns_the_dock_with_every_pending_change`
+  - `tests/acceptance/9/test_stage9_sessions.py`: the `interrupted_job` fixture, which uses a bare
+    CLI rerun, and `test_a_smaller_rerun_after_an_interrupted_run_still_plans_its_steps`
+  - `tests/acceptance/9/test_stage9_source_and_docs.py::test_the_cli_uses_core_params_only_for_the_bare_rerun`
+  - `tests/characterization/8/test_8_cli_dispatch_rerun_save_unchanged.py`: two rows
+  - `tests/acceptance/10/test_stage10_front_ends.py::test_a_cli_rerun_keeps_what_the_job_was_asked_to_run`
+  - `tests/acceptance/10/test_stage10_session_module.py::test_a_plan_adds_the_unfinished_steps_and_never_one_the_job_was_not_asked_for`
+- **Invented keys (R9-4):**
+  `tests/acceptance/12/test_stage12_llm_replies.py::test_a_parameter_of_the_wrong_shape_is_left_out`
+  (the `"some_other_key"` row).
+- **The four-character cap (R10-17):**
+  - `tests/acceptance/8/test_stage8_ligand_and_box.py::test_an_answer_that_is_not_a_component_id_is_rejected_quoted_and_asked_again` (`"HEME5"`)
+  - `tests/acceptance/22/test_stage22_rules.py::test_the_cli_keeps_its_four_character_rule_through_the_shared_check`
+- **"session" labels (R10-18):**
+  - `tests/acceptance/8/test_stage8_save_gate.py::_gui_text`
+  - `tests/acceptance/9/test_stage9_sessions.py`'s `GUI_RUNNING`
+  - `tests/characterization/7`, `8` and `10`: the message rows
+- **Stage 10's proxy (R10-34):** the allow-list and line-cap checks in `tests/acceptance/10`.
+- **Step facts derived from the step table (R9-33):** `/amend-acceptance 6b`.
+
+The acceptance-author confirmed every row above and added these, which the owner has not seen
+(each is listed at the stop):
+- **The bare rerun doing nothing breaks more Stage 9 and 10 rows than the three named:**
+  `tests/acceptance/9/test_stage9_sessions.py`'s `test_a_save_after_an_interrupted_run_is_refused`,
+  `test_the_steps_of_an_interrupted_run_are_planned_again_and_then_it_can_be_saved` and
+  `test_a_save_from_a_second_session_during_a_run_is_refused[cli,gui]` all drive the Job with a
+  bare rerun, so their hooks never fire. Characterisation 8's
+  `test_a_rerun_with_no_previous_execution_is_refused` and
+  `test_a_rerun_after_a_workflow_cancelled_at_confirmation_runs_every_planned_step`, and Stage 10's
+  `test_record_run_keeps_the_earlier_plan`, pin the same path.
+- **`RerunPlan` gains a `reason`.** Stage 10's
+  `test_a_plan_is_the_steps_a_change_invalidates_in_order_and_writes_nothing` compares a whole empty
+  plan. `reason` must default to `None`, so that row and `test_a_plan_is_a_frozen_dataclass` hold
+  without an amendment.
+- **R9-14's box rule reaches every frozen fixture whose fake LLM reply carries a box the request
+  text does not hold:** Stages 11 (`test_stage11_swap_and_source.py`, `test_stage11_fallbacks.py`),
+  12 (`test_stage12_front_ends.py`), 12b (`test_stage12b_front_ends.py`), 17
+  (`test_stage17_ligand_folder.py`) and characterisation 12. Found by reading, not by running the
+  built rule. The owner confirms the scope at approval: either those fixtures' replies gain the
+  numbers in their request text (an amendment per stage), or the rule applies only where the reply
+  is a *change* to an existing box.
+- **Retargeting `extract_updates_from_command_with_llm` to `read_change` is more than a rename**
+  (the signature and return type differ), so whether it is a rewire or an amendment is an owner
+  decision. It is patched by characterisation 9's `session_driver.CliDriver.change` (used by
+  Stages 9, 10, 12 and 23), Stage 8's `stage8_support.py` and `test_stage8_failed_new.py`, and
+  characterisation 8 and 10.
+- **More "session" labels than R10 listed:** Stage 7's `test_stage7_guards.py` and
+  `test_stage7_gui.py` (`"Deleting session..."`), and characterisation 7's "Starting docking
+  session", "Redock plan was for a different session", "Session stopped." and "No active session".
+- **Stage 10's source checks:** `test_stage10_source.py`'s adapter allow-list and 1,760-line cap
+  are replaced by the rule check of EC3 (R10-34), so Stage 10 needs the amendment for them too.
+
+Stage 11's `temperature == 0.1` check holds as long as the config value stays 0.1.
+
+## Spec tests (written by the acceptance-author, frozen at approval)
+- Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/23/`
+- Characterisation: none new. The behaviour that changes is already pinned by Stages 7-10's
+  characterisation, which the amendments update. The structural moves (R9-8, R10-21, R9-30/33/36)
+  are covered by the existing Stage 9/10 suites staying green, apart from the amended rows.
+- Port contract suite: none (no new port).
+- Eval set: none. The LLM readers' prompts change only in their parameter text, which is derived
+  from the table; the box-number rule is deterministic code checked with a fake LLM.
+
+## Working notes
+- 2026-12-23, owner: R9-4, R9-7, R9-8 and R9-14 as (a).
+- 2026-12-24, owner: R10-12 and R10-16 as the GUI-style rule; R10-13, R10-14, R10-15, R10-17 and
+  R10-18 as recommended; R10-20's uploads in this stage. R10-19 moved to Stage 25. Stage 23 stays
+  one stage (not split).

@@ -1,24 +1,280 @@
 # Stage 24 - M1 hardening (scientific integrity and the envelope type check)
 
-Status: NOT PLANNED (waiting on R11's owner decisions R11-1..R11-4)
+Status: AWAITING APPROVAL
+Batch: 23 24 25 → review R13
+
+Kind: **defect** · Module: M1 (and the M3 form, for R10-13's bounds) · Closes: R11-1, R11-2,
+R11-3, R11-4, R11-5, R10-13; issues `.scratch/r11-findings/issues/01`, `03`, `06`, `08`,
+`.scratch/stage12b-findings/issues/01`, `.scratch/r3-findings/issues/02`
 
 ## Goal
-Close the gaps review R11 found in M1 (the tool services) that need a planned stage, so that
-M1 can be declared done (`docs/reviews/R11-2026-12-23.md`, verdict).
+Close the gaps review R11 found in M1 (the tool services) that need a planned stage, so that M1
+can be declared done (`docs/reviews/R11-2026-12-23.md`, verdict). No Tool reports success for
+work it did not do, and none silently drops or changes what it was asked for (Q1).
 
 ## Scope
-- In (R11's owner decisions, each still to decide):
-  - R11-1: the envelope checks argument names but never the declared `type`, so a string
-    arrives where a list is declared (`ligand_ids: "MK1"` fetches the components `M`, `K`, `1`).
-    An envelope-wide check widens the `-32602` cases `contracts/mcp-envelope` documents, so it
-    needs a minor contract version and a compatibility review.
-  - R11-2: the docking box is never checked against the receptor's coordinates, so a box that
-    contains no receptor atom docks into empty space and still reports an affinity (Q1).
-  - R11-3: a dock with an empty `ligand_paths` fails with a message that names nothing, and the
-    branch meant to report it is unreachable.
-  - R11-4: SDF records RDKit cannot read are dropped from a conversion with no `errors` entry,
-    and the ids of the records after the bad one shift (Q1).
-- Out: the orchestrator and state (Stage 23), the front ends (R10's gaps), tooling and images (R12).
+- In (owner decisions of 2026-12-24, each as R11 recommended):
+  - **R11-1:** the envelope checks each argument against its declared type. A wrong shape is
+    answered `-32602`, as a minor version of `contracts/mcp-envelope` (1.3.0).
+  - **R11-2:** `run_docking` refuses a box that contains no receptor atom, before it writes anything.
+  - **R11-3 with R11-5:** one rule for an empty request in all four services: a refusal that names
+    what is missing. It replaces the dock's message that names nothing, the dead `ok` branch, and
+    the downloader's `failed` with no reason.
+  - **R11-4:** every SDF record RDKit cannot read gets one `errors` entry carrying its position in
+    the file, and the records after it keep their ids.
+  - **R10-13 (from Stage 23's decisions; its root is here):**
+    - the docking runner reports the values it applied
+    - the bounds live in checked-in config that the runner, the GUI form and the CLI all read
+    - the saved bundle records the applied values
+  - **Folded in** (each small, Q1, in code this stage opens):
+    - a pose file left by an earlier run in the same `output_dir` is never counted as this run's
+      (`.scratch/r11-findings/issues/01`)
+    - a pose format `convert_docked_poses` cannot write is reported, not silently replaced
+      (`.scratch/r11-findings/issues/06`)
+  - The ADR for R6-18, "contract tightening as a minor version", owed since R6. This stage
+    tightens five contracts that way.
+- Out:
+  - raw exception text in per-item errors (`.scratch/r11-findings/issues/02`: a security-text
+    policy across all services, not one fix)
+  - the RCSB search cache and retry issues (`04`, `07`)
+  - the Moldina probe's lost reason (`05`)
+  - count and size caps on preparer calls (r6-08, with the compose hardening)
+  - the orchestrator and front ends (Stage 23), apart from the form's bounds read
 
 ## Exit criteria
-Set by /plan-stage 24.
+1. **Declared types (R11-1).**
+   - A Tool call whose argument has the wrong JSON type gets `-32602`, with a message that names
+     the argument and its declared type. The Tool's handler is not called.
+     - Wrong types: a string where `array` is declared, a list where `string` is declared, a
+       string where `number` is declared, a boolean where `number` is declared, a list where
+       `object` is declared.
+   - Checked through the real `MCPServer` on every `array` and `object` parameter of the six Tools,
+     including `ligand_ids: "MK1"` and `ligand_paths: "a.sdf"`.
+   - Both of these still pass: an integer where `number` is declared, and a call whose arguments
+     match their declarations.
+   - A `null` argument is taken as absent, as the orchestrator sends one today. A non-integer
+     where `integer` is declared is `-32602` (gap G2).
+   - The two existing messages stay byte for byte, as Stage 13's characterisation pins them:
+     `Missing required parameter: <name>` and `Unknown parameter(s): …`.
+   - `docs/contracts/mcp-envelope.md` (Version 1.3.0, a changelog row) and `docs/API.md` list the
+     new `-32602` case identically. The code set is unchanged.
+2. **Box against receptor (R11-2).**
+   - `run_docking` refuses a request whose box contains no ATOM of the receptor: `-32000`, a
+     message naming the box and the receptor, and nothing written into `output_dir` (no pose, no
+     run file).
+     - The receptor is read from the prepared `<base>_prepared.pdb` beside `receptor_path`, or
+       from the PDBQT itself when there is none.
+   - A box that holds at least one receptor atom docks as before.
+   - A receptor whose ATOM coordinates cannot be read (a missing file, or no parseable ATOM
+     record) is **not** refused by this check: the call goes on as it does today. The check needs
+     coordinates to compare, and a receptor that cannot be read is the preparer's business
+     (gap G1; it also keeps the stand-in receptors of Stages 12b, 16 and 21 working).
+   - The contract page gains the Errors row and the Semantics sentence, as a minor version (1.4.0).
+3. **Empty requests (R11-3, R11-5).**
+   - `prepare_ligands` with `ligand_paths: []`, `prepare_proteins` with `protein_paths: []`,
+     `convert_docked_poses` with `pose_results: []` and `download_structures` with nothing to
+     download each answer `status: "failed"`.
+     - Each carries one entry naming the missing input, shaped as `prepare_ligands` does today
+       (`tool: "request"`). Which list field the downloader puts its entry in is fixed at
+       approval; the checks read any list field (gap G3).
+     - The downloader writes no `ligands_download_meta.json`.
+   - `run_docking` with `ligand_paths: []` is refused with `-32000` and a message naming the empty
+     `ligand_paths`, and starts no process.
+   - The dead branch is gone. The docstrings, `common/batch_status.py`, GLOSSARY's **Partial** entry
+     and the four contract pages state one rule.
+   - A non-empty dock where every ligand fails keeps its message
+     (`Moldina execution failed for all ligands: <id>: …`, Stage 16's frozen check).
+4. **Unreadable SDF records (R11-4).**
+   - An SDF of three records whose second RDKit cannot read gives:
+     - two prepared ligands with ids `<stem>_1` and `<stem>_3`
+     - one `errors` entry naming the file and record 2
+     - `status: "partial"`
+   - `molecule_index` and `molecule_count` are file positions and the file's record count.
+   - An SDF whose every record is unreadable still fails as today (`No valid molecules in …`).
+   - Contract `ligand-preparer` 1.3.0 documents it.
+5. **Applied values (R10-13).**
+   - `run_docking`'s result carries the values the dock ran with, after clamping: `exhaustiveness`,
+     `population`, `num_modes` and `energy_range`. This is an additive field in the moldina-runner
+     contract.
+   - The bounds (those four and pH) are read from one checked-in config file under `common/`.
+     The runner, `ui/core/form.py` and the CLI's parameter validation all read it, and no copy of
+     the numbers is left in code.
+   - The GUI form and the CLI refuse an out-of-range pH or exhaustiveness and name the bounds.
+   - The saved bundle's metadata records the applied values from the result: `exhaustiveness: 1000`
+     cannot be saved as 1000 for a dock that ran at 64. The field name is fixed at approval; the
+     checks search the metadata for the values (gap G7).
+   - "No copy of the numbers is left in code" is checked as: the runner's four bound constants are
+     gone, and the clamp, the form and the CLI all read the config (gap G4).
+6. **Stale poses (issue r11-01).** A dock into an `output_dir` that already holds
+   `<id>_out.pdbqt` from an earlier run, in which Moldina writes no new file, reports that ligand
+   as failed, not with the old poses.
+7. **Pose formats (issue r11-06).** `convert_docked_poses` with `formats: ["pdbqt"]` reports in
+   its reply that the format was not written. It does not silently write the other three. The
+   reply field is fixed at approval; the checks require that some string in the reply names the
+   format and that `status` is not `ok` (gap G6).
+8. **Records.**
+   - Each contract change (envelope 1.3.0, moldina-runner 1.4.0, ligand-preparer 1.3.0,
+     protein-preparer and rcsb-downloader minor rows for the empty-request rule) has its changelog
+     row, with the "no documented client is affected" judgement for each consumer the page lists.
+   - `python3 tools/check_contracts.py` is clean.
+   - `docs/adr/0004-contract-tightening-as-a-minor-version.md` records the rule.
+   - R13 runs the compatibility checks.
+
+## Real-data example
+On a throwaway stack (`tools/stack_harness.py up --tag s24`), with 1HSG and MK1 downloaded through
+the stack:
+- `run_docking` with a box centred 60 Å away from the protein is refused before any file appears.
+- The 1HSG crystal box docks as before.
+- A `download_structures` call with `ligand_ids: "MK1"` is answered `-32602`, where today it
+  fetches M, K and 1.
+- An SDF with one broken record prepares the other records with their file-position ids.
+- The redocking validation (`-m validation`) stays inside its 2.0 Å gate on the `s24` images.
+
+## Design
+Batch contract only (P-2.4): the detailed design (slices, seams, files, risks) is written when the
+stage starts, against the code as it then is. Researched 2026-12-24 against `3e84d03`.
+
+### What the code does today
+- **Envelope.**
+  - `MCPTool.validate_arguments` (`common/mcp_base.py:98-107`) checks required and unknown names
+    only. Its caller answers `-32602` (`:266-268`).
+  - Each parameter's declared `type` is carried by `MCPToolParameter` (`common/schemas.py:8-19`)
+    and set through `build_tool_parameters` (`common/mcp_tooling.py:26-46`).
+  - The two per-tool guards R11 added in the downloader (`services/rcsb_downloader/__init__.py:416,418`)
+    raise `ValueError`, so they answer `-32000`. The envelope check moves them to `-32602`.
+  - `common/path_confinement.py:56` wraps a bare string path in a list. A string `ligand_paths`
+    therefore reaches the handler today.
+- **Box.**
+  - `require_docking_box` (`common/docking_box.py:44`) checks shape only. It is called at
+    `services/moldina_runner/__init__.py:906`, before any file is written.
+  - `common/pdb_geometry.parse_atom_coordinates` reads ATOM records only.
+  - `prepared_pdb_path` (`services/protein_preparer/naming.py:30-37`) names the PDB written beside
+    the PDBQT.
+  - `run_docking`'s status enum is `ok|partial|stopped`. A whole-run failure is a `-32000` tool
+    error (`docs/contracts/moldina-runner.md:63,143-154`), so a refusal needs no new status value.
+- **Empty requests.**
+  - The dock's `elif not results` (`:1079-1082`) runs before the unreachable `elif not ligand_paths`
+    (`:1095-1097`).
+  - The two preparers name what is missing. The ligand preparer uses `empty_request_error()`
+    (`status.py:40-42`, `tool: "request"`); the protein preparer adds an entry with no `tool` key
+    (`__init__.py:622-623`).
+  - `convert_docked_poses` (`:588-638`) and `download_structures` (`:504-513`) answer `failed` with
+    no reason, and the downloader still writes its meta file.
+- **SDF.** `_read_sdf_records` (`services/ligand_preparer/__init__.py:172-173`) drops `None`
+  records. The ids and `molecule_index` count parsed records (`:1012-1024`).
+- **Bounds.**
+  - The runner clamps with hard-coded constants (`services/moldina_runner/__init__.py:117-158`)
+    and only logs a warning. The result carries no applied values: they are written only to
+    `parameters_<run_id>.txt`.
+  - pH has no bounds anywhere.
+  - `.importlinter`'s `deployed-parts-independent` contract keeps `ui` and `llm_orchestrator` from
+    importing `services.moldina_runner`, so a shared bounds file must live under `common/`.
+
+### Public interface (used by the acceptance checks)
+- **Envelope:**
+  - `MCPTool.validate_arguments(arguments) -> tuple[bool, Optional[str]]` (unchanged signature).
+  - Error reply: `{"code": -32602, "message": "<name> must be <article> <type>, not <article> <json type>"}`.
+    The exact wording is fixed at approval; the checks match the argument name and the declared type.
+  - Harness: `harness.probe_server(tools, **settings)`, `harness.auth_headers()` and
+    `harness.stubbed_tool_server(service, root)` (in-process Flask `test_client`, as Stages 13 and
+    16 call Tools).
+- **`run_docking`:**
+  - Unchanged arguments.
+  - New refusal: `-32000` before any file is written.
+  - New result field `applied` (`{exhaustiveness, population, num_modes, energy_range}`).
+  - Harness: `harness.moldina_runner_printing(root, stdout, *, stderr="", poses=2)`. New
+    (built in the first slice, as `acceptance.md` specifies): `harness.receptor_with_atoms_at(path, coords)`,
+    a small prepared receptor PDB and PDBQT pair.
+- **Empty requests:** each Tool's existing reply shape, with one entry naming the missing input.
+- **SDF:** `prepare_ligands` with `harness.stubbed_ligand_preparer(root)` at the host tier, and the
+  real RDKit path at the chemistry tier (`mcp-ligand-preparer-test`, CLAUDE.md's chemistry command;
+  a new chemistry file joins the CI `chemistry` job and that command in the build). New harness
+  builder: `harness.sdf_with_unreadable_record(path, *, records=3, bad=2)`.
+- **Bounds:**
+  - Config `common/docking_bounds.json`, read by `common/docking_bounds.py`:
+    - `load_bounds() -> DockingBounds`
+    - `DockingBounds.issue(name, value) -> Optional[str]`
+  - The form's `collect_form_params` and the CLI's validation call it.
+- **Contracts:**
+  - `contracts/<name>/` schemas and examples, checked by `python3 tools/check_contracts.py`.
+  - Pages `docs/contracts/{mcp-envelope,moldina-runner,ligand-preparer,protein-preparer,rcsb-downloader}.md`
+    and `docs/API.md`.
+
+### Forks (owner, at approval; each recommended first)
+1. **R11-4's `molecule_index` meaning:**
+   - (a) **File positions** (recommended). The ids stop shifting, which is the defect. A file with
+     no bad record reads the same as before.
+   - (b) Keep "parsed records" and add a separate `record` field.
+2. **R11-2's refusal shape:**
+   - (a) **A whole-run `-32000` before anything is written** (recommended). There is one box per
+     call, and the status enum is unchanged.
+   - (b) A `failed_ligands` entry per ligand with `status: "partial"`.
+3. **The empty-request rule for `run_docking`:**
+   - (a) **A `-32000` refusal** (recommended). Its status enum has no `failed`, and a dock with
+     no ligand has nothing to report on.
+   - (b) Add `failed` to the enum: a wider contract change.
+
+### Exit criteria checked where
+- Host tier: 1-3, 5-8 (stubs), and 4 through the stubbed preparer.
+- Chemistry tier: 4 with RDKit.
+- `-m docker`: a live envelope call per Tool on a throwaway stack (1, 3).
+- `-m validation`: the redocking gate is the guard on 2 and 5. It is run at close.
+
+### Open defects and triggers
+- **Folded in:**
+  - `.scratch/r11-findings/issues/03` (R11-5), `08` (R11-4), `01` (stale poses), `06` (formats)
+  - `.scratch/stage12b-findings/issues/01` (the empty dock, R11-3)
+  - `.scratch/r3-findings/issues/02` (a dock missing the receptor reports 0.000: R11-2, which the
+    owner kept open for this)
+  - Future Work R10-13 (its trigger, "the runner reports the values it applied", is this stage)
+  - The R6-18 ADR
+- **Left:**
+  - `.scratch/r11-findings/issues/02`: a policy across all services.
+  - `04`, `05`, `07`: RCSB search and probe behaviour; no Q1 output is wrong.
+  - `09`: needs `/amend-acceptance 6`, not code.
+  - `.scratch/stage12b-findings/issues/04`: assembly log naming; no wrong result.
+  - `.scratch/stage4-findings/issues/01`: the RCSB mol format.
+  - `.scratch/stage5-findings/issues/01`-`03`: receptor chemistry; their own investigation.
+  - `.scratch/r6-findings/issues/08`'s preparer half: with the compose limits.
+  - Future Work R11-26..R11-41: deepening and docs rows. Their triggers are not this stage.
+
+### Conflicts with frozen checks (known before the acceptance-author ran)
+Each follows from an owner decision, so each needs an amendment typed before `/approve-stage`:
+- `tests/characterization/12b/test_12b_screening_unchanged.py::test_an_empty_ligand_list_raises_today_whatever_the_docstring_says`
+  pins today's message that names nothing. Needs `/amend-acceptance 12b`.
+- `tests/characterization/3/test_ligand_preparer_unchanged.py::test_an_unparseable_record_inside_an_sdf_is_skipped_during_parsing`
+  pins `errors == []` and the shifted ids. Needs `/amend-acceptance 3`.
+- `tests/characterization/16/test_16_requests_unchanged.py::test_a_conversion_of_no_poses_is_a_failed_result`
+  pins the empty conversion's exact reply. Needs `/amend-acceptance 16`.
+
+None of the frozen checks asserts that a string is accepted where a list is declared, so R11-1
+needs no amendment. Stage 14's envelope checks keep their code set, because only the `-32602`
+row's text grows.
+
+The acceptance-author found one more, which the owner has not yet seen (listed at the stop):
+- **Stages 4 and 6b dock a real receptor with a box that holds none of its atoms.**
+  `tests/acceptance/4/stage4_support.dock`, `tests/characterization/4/char4_support` and
+  `tests/characterization/6b/test_6b_status_unchanged.py` dock
+  `tests/golden/2/6LU7.receptor.pdbqt` at `center=(1,2,3)`, `box_size=(20,20,20)`. That receptor
+  spans x -51.1..-0.2, y -20.6..46.2, z 28.0..88.0, so the box holds **zero** ATOM records and
+  every docking row of `test_stage4_per_run_files.py`, `test_stage4_stems_and_live_runs.py`,
+  `test_stage4_terminal_states.py`, `test_stage4_timeouts.py`,
+  `test_moldina_runner_unchanged.py` and `test_6b_status_unchanged.py` would be refused before
+  reaching what it checks. Needs `/amend-acceptance 4 6b`: their boxes move onto the receptor.
+  The checks themselves are about per-run files, terminal states and timeouts, not about the box,
+  so moving the numbers keeps each one's promise.
+
+Stages 12b, 16 and 21's stand-in receptors (`ATOM\n`, `X\n`, a path that does not exist) are
+**not** in conflict, because EC2 does not refuse a receptor whose coordinates cannot be read.
+
+## Spec tests (written by the acceptance-author, frozen at approval)
+- Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/24/`
+- Characterisation: none new. The behaviour this stage changes is pinned by Stages 3, 12b and 16's
+  characterisation, which the amendments update.
+- Port contract suite: none (no new port). The contract tier's producer checks (`tests/contract/14`)
+  gain the new examples through `contracts/`.
+- Eval set: none (no LLM behaviour).
+
+## Working notes
+- 2026-12-24, owner: R11-1..R11-4 as recommended; R10-13 as recommended (runner reports applied
+  values, bounds in checked-in config). Its runner half is placed here.

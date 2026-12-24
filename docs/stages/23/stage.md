@@ -83,7 +83,10 @@ be declared done (`docs/reviews/R9-2026-12-22.md`, `docs/reviews/R10-2026-12-22.
 1. **One rerun rule (R10-12, R10-16), the same in both front ends.** Checked through `cli_turn`
    and `gui_turn` and the Stage 9 drivers, on the same Job states:
    - A bare `rerun` with nothing changed since a completed run: both reply that there is nothing to
-     rerun and no Tool is called.
+     rerun, no Tool is called, and the command reports no run (the CLI's dispatch returns `False`).
+   - A change that invalidates no Step the Job ran is answered with its own reason, and no Tool is
+     called. Today both front ends say "No steps need to be re-executed for the changed
+     parameters."; after this stage the reason carries it, so the two cases stay distinguishable.
    - "dock with vina" when the algorithm is already Vina **and nothing else is pending**: both
      reply "already" and no Tool is called (gap 2: with a change pending, today's GUI rule redocks
      it, and this stage does not change that).
@@ -107,7 +110,10 @@ be declared done (`docs/reviews/R9-2026-12-22.md`, `docs/reviews/R10-2026-12-22.
    - A check that names those rules replaces Stage 10's proxy (R10-34).
 4. **Parameters (R9-4, R9-11, R9-27, R6-A1, R10-22).**
    - A key in an LLM reply that the parameter table does not hold is dropped from all four LLM
-     readers' results.
+     readers' results. The filter is table membership, not LLM-settability: a key the table holds
+     is kept even where `llm_settable` is false, since the allowed-field lists govern the prompt,
+     not the filter. (Stages 12's and 12b's frozen rows refuse replies naming `protein_file` and
+     `ligand_folder`, which the table holds; filtering on `llm_settable` would redden them.)
    - No parameter default is written outside the table: a source search finds none of
      `DEFAULT_PARAMETERS`' values restated in `step_table.py`, `workflow_parser.py`'s fill loop, or
      the prompt text.
@@ -118,15 +124,25 @@ be declared done (`docs/reviews/R9-2026-12-22.md`, `docs/reviews/R10-2026-12-22.
 5. **LLM box numbers (R9-14).** For `parse_workflow_with_llm`, `parse_followup_with_llm` and both
    `extract_updates_*` readers, with a `FakeLLMClient` reply:
    - A reply whose `center` or `box_size` holds a number the user's text does not, sign included,
-     has that box dropped.
+     has that box dropped **from that reader's result**. A box already in the Job's Parameters is
+     not re-checked, so a later message naming no number leaves the box the user typed earlier
+     alone: the rule guards what a reply adds, not what the Job holds.
    - The front end asks for the box again, as it does when none was given.
-   - A box the user typed is kept.
+   - A box the user typed is kept. Each of the box's numbers must be held by the text, and a value
+     repeated in the reply (`[20, 20, 20]`) is held by a text naming it once.
+   - A `center` or `box_size` with no numbers invents nothing, so it is passed on as read.
    - The "y" clarification answer and the lost-minus reproduction are both rows.
 6. **Floats and ids (R10-15, R10-17).**
    - The same Parameters saved from the GUI and from the CLI give byte-identical `docking_box.json`,
      apart from the `job_id` each file carries (gap 3), and equal `box_size`/`center` in every
      checkpoint and in `metadata.json`.
    - A five-character component id typed at the CLI's ligand question is taken as an id.
+   - The CLI reaches the rule through `structure_source.is_probable_component_id`, with no cap of
+     its own and no component-id function in `nlp_orchestrator.py`. The build calls the shared
+     check inline at its three call sites: Stage 22's frozen
+     `test_the_cli_and_the_downloader_both_import_the_one_check[cli]` reads the CLI's own import,
+     so delegating the rule to the Session module instead would need a further
+     `/amend-acceptance 22`.
 7. **Words (R10-18).** No user-visible string in `ui/`, `ui/core/` or `ui_nice/` calls a Job a
    "session". The check lists the strings, with an allow-list for the glossary's **Session** (the
    conversation).
@@ -139,9 +155,16 @@ be declared done (`docs/reviews/R9-2026-12-22.md`, `docs/reviews/R10-2026-12-22.
    - `state_manager` is typed and the `isinstance` gate is gone.
    - `WorkflowParser` writes no Revision.
    - The package `__init__` exports no adapter class.
-   - One table holds the save refusal messages, Step facts are derived from the step table, and
-     one path model is used (the Scope's remaining R9-33/R10-39 items; checked by a source scan,
+   - One table holds the save refusal messages (one message per refusal code, each naming its
+     fact; the table does **not** equalise the CLI's wording with the GUI's, which would redden the
+     amended Stages 8 and 9), Step facts are derived from the step table, and one path model is
+     used (the Scope's remaining R9-33/R10-39 items; checked by a source scan,
      since each is "written once", not a behaviour).
+   - A source scan shows each derived fact has one home: no Step name, Step order or
+     Parameter-to-Step mapping is written outside the step table and the parameter table. The
+     amended Stage 6b rows read the facts through readers, so they hold whether or not a second
+     copy survives; this row is what proves the derivation.
+   - `GLOSSARY.md`'s **Structure source** entry drops "the CLI allows 4", which EC6 makes false.
    - mypy stays at 0, and import-linter at 0 exceptions. mypy cannot run on the host, so the
      check reads the recorded baseline and the real run is a manual row at close (gap 6).
 10. **R10-14.** R10's stage file and the M3 gate text state the relaxed criterion. The plan's
@@ -237,7 +260,8 @@ stage starts, against the code as it then is. Researched 2026-12-24 against `3e8
   - `JobAlreadyRunning(Exception)`, raised by `WorkflowOrchestrator.execute_workflow` when another
     live run holds the Job.
   - The liveness signal is a lock file in the Job folder, held for the run's life. It is an
-    additive name in the job-folder contract.
+    additive name in the job-folder contract, and **its name ends in `.lock`**: Stages 9's and 10's
+    frozen file listings skip exactly that suffix, so another name reddens four of their rows.
   - The detailed design may rename the module; the exception name and the user message's key words
     ("already running") are the interface.
 - **The parameter table** (`services/llm_orchestrator/workflow_definition.py`):
@@ -250,7 +274,10 @@ stage starts, against the code as it then is. Researched 2026-12-24 against `3e8
   - `read_change(user_input, *, llm, current) -> ParameterChange`: the one reader of a parameter
     change for both front ends, in `services/llm_orchestrator/workflow_llm_parser.py` (the name and
     the module are fixed at approval; a move is a rewire). `ParameterChange`'s fields are settled
-    in the detailed design, so the checks pin its failure path only (gap 5).
+    in the detailed design, so the checks pin its failure path only (gap 5). It reads the
+    `{"parameter_updates": {...}}` reply `extract_updates_from_command_with_llm` reads today: that
+    shape is load-bearing in the amended Stages 8, 9, 10 and 12, which script it through
+    `FakeLLMClient`, so changing it needs another amendment of all four.
 - **Uploads and policy config:**
   - `ui.core.uploads.save_upload(...)` refuses a single file with `UploadRefused`.
   - `ui.core.uploads.save_uploads(files: Sequence[tuple[str, bytes]], upload_dir: Path) -> list[Path]`
@@ -378,3 +405,10 @@ Stage 11's `temperature == 0.1` check holds as long as the config value stays 0.
   `extract_updates_from_command_with_llm` to `read_change` is an amendment, not a rewire.
   R9-14's box rule covers every reader, the initial workflow parse included, so Stages 11, 12, 12b
   and 17 and characterisation 12 are amended too.
+- 2026-12-24, from the ten amendment authors (`/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`):
+  EC1 now states the empty-plan reply and that the command reports no run; EC4 says the drop rule
+  filters on table membership, not `llm_settable`; EC5 says the rule guards a reader's result, not
+  the Job's stored box, and covers a repeated number and an empty box; EC6 fixes the CLI's inline
+  route to the shared check; EC9 gains the derivation scan and the GLOSSARY sweep; the run lock's
+  name ends in `.lock`; and `read_change` reads today's `{"parameter_updates": {...}}` reply. Each
+  was a gap a frozen suite would have fallen into, not a change of scope.

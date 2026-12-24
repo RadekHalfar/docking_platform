@@ -1,0 +1,8 @@
+{
+  "temperature": 0.1,
+  "provider_http_timeout_seconds": 10,
+  "pose_conversion_timeout": {
+    "floor_seconds": 300,
+    "seconds_per_pose": 5
+  }
+}

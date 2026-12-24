@@ -45,6 +45,10 @@ def test_release_twice_is_harmless(tmp_path):
     handle.release()
     handle.release()
 
+    again = try_hold(tmp_path / "x.lock")
+    assert again is not None
+    again.release()
+
 
 def test_the_lock_file_is_left_in_place(tmp_path):
     lock = tmp_path / "x.lock"

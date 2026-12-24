@@ -7,8 +7,16 @@ import re
 from typing import Any, Callable, Dict, List, Optional
 
 from .llm_base import BaseLLMClient, LLMError
+from .llm_policy import policy
 from .request_copies import read_copies
-from .workflow_definition import WORKFLOW_STEPS
+from .workflow_definition import (
+    PARAMETERS,
+    WORKFLOW_STEPS,
+    Shape,
+    llm_settable_text,
+    request_prompt_parameters,
+    scalar_settable_text,
+)
 from .workflow_parser import WorkflowParser
 
 logger = logging.getLogger(__name__)
@@ -26,7 +34,7 @@ class LLMReplyError(ValueError):
         self.field = field
 
 
-SYSTEM_PROMPT = """You are a molecular docking workflow parser. Extract structured information from user requests.
+_SYSTEM_PROMPT_TEMPLATE = """You are a molecular docking workflow parser. Extract structured information from user requests.
 
 Extract the following:
 1. Services needed (choose from: get_input_files, prepare_ligands, prepare_protein, dock, visualize)
@@ -36,25 +44,12 @@ Extract the following:
    - Include "visualize" if user mentions ANY of these keywords: visualize, visualization, visualise, visualisation, view, render, rendering, image, picture, photo, show results, create visualization, display, see results, generate image
 
 2. Parameters:
-   - protein_id (4-character PDB ID)
-    - ligand_ids (list of ligand identifiers or ligand names - CRITICAL: If user specifies multiple copies of the same ligand, you MUST duplicate the ligand ID in the array!)
+{PARAMETER_LINES}
    - ligand_folder (path to a local directory of ligand files — ONLY set this when the user
      explicitly names a folder/directory of ligands, e.g. "all ligands in /data/ligands" or
      "every ligand file in ./my_ligands". Copy the path EXACTLY as the user wrote it, including
      "./" or "/" prefixes — do not normalize, expand, or guess it. When ligand_folder is set,
      do NOT also set ligand_ids — omit ligand_ids entirely.)
-   - center (docking box center [x, y, z])
-   - box_size (docking box dimensions [x, y, z])
-   - ph (pH value, default 7.4)
-   - exhaustiveness (docking thoroughness, default 8; only affects the "vina" algorithm)
-   - cpu (number of CPUs, default 1; only affects the "vina" algorithm)
-   - population (PSO population, default 500; only affects the "moldina" algorithm)
-   - docking_algorithm ("moldina" = Moldina PSO, the default, or "vina" = AutoDock Vina Monte Carlo).
-     ONLY set this when the user names an algorithm (vina, autodock vina, monte carlo, moldina, PSO);
-     otherwise omit it.
-   - co_dock (true or false): whether every ligand is docked together in one box at once.
-   - Include ph, exhaustiveness, cpu and population ONLY when the user states a value for them;
-     otherwise omit them (their defaults are filled in later).
 
 CRITICAL RULE FOR LIGAND_IDS:
 - If user says "two WWO ligands", you MUST output: ["WWO", "WWO"]
@@ -139,6 +134,9 @@ named a folder of ligands instead of individual ligand IDs.
 
 Do not add explanations, only return the JSON."""
 
+#: The request prompt: its parameter lines come from the parameter table.
+SYSTEM_PROMPT = _SYSTEM_PROMPT_TEMPLATE.replace("{PARAMETER_LINES}", request_prompt_parameters())
+
 
 def extract_json_object(raw: str, *keys: str) -> Optional[Dict[str, Any]]:
     """The JSON object in a reply that may hold other text, braces included:
@@ -203,33 +201,34 @@ def _is_mapping(value: Any) -> bool:
     return isinstance(value, dict)
 
 
+_SHAPE_CHECKS: Dict[Shape, Callable[[Any], bool]] = {
+    Shape.TEXT: _is_text,
+    Shape.TEXT_LIST: _is_text_list,
+    Shape.TRIPLE: _is_list,
+    Shape.NUMBER: _is_number,
+    Shape.BOOL: _is_bool,
+    Shape.MAPPING: _is_mapping,
+}
+
+#: Each Parameter's shape check, from the parameter table.
 _PARAMETER_SHAPES: Dict[str, Callable[[Any], bool]] = {
-    **dict.fromkeys(("protein_id", "protein_file", "ligand_folder", "docking_algorithm"), _is_text),
-    **dict.fromkeys(("ligand_ids", "ligand_files"), _is_text_list),
-    **dict.fromkeys(("center", "box_size"), _is_list),
-    **dict.fromkeys(
-        ("ph", "exhaustiveness", "cpu", "population", "num_modes", "energy_range", "max_workers"), _is_number
-    ),
-    **dict.fromkeys(("co_dock", "parallel", "add_hydrogens", "remove_waters", "generate_3d", "optimize"), _is_bool),
-    "formats": _is_mapping,
+    name: _SHAPE_CHECKS[spec.shape] for name, spec in PARAMETERS.items()
 }
 
 
 def _well_shaped_parameters(parameters: Any) -> Dict[str, Any]:
-    """*parameters* without the values whose shape is wrong, as if the LLM
-    had not given them; whether a value is valid is WorkflowParser's concern.
-
-    Revisit (R9-4, docs/reviews/R9-2026-12-22.md): a key with no shape here
-    is kept, so an invented key is saved as a Revision, stays pending and
-    plans an empty Rerun, and an unknown key reaches the Tool calls. Fix:
-    drop keys outside DEFAULT_PARAMETERS and CORE_PARAMS. Trigger: the
-    owner's /amend-acceptance 12 (its EC2 check keeps an unknown key)."""
+    """*parameters* without the keys the parameter table does not hold and
+    the values whose shape is wrong, as if the LLM had not given them;
+    whether a value is valid is WorkflowParser's concern. An invented key
+    would otherwise be saved as a Revision and reach the Tool calls."""
     if not isinstance(parameters, dict):
         return {}
     kept: Dict[str, Any] = {}
     for key, value in parameters.items():
         shape = _PARAMETER_SHAPES.get(key)
-        if value is not None and (shape is None or shape(value)):
+        if shape is None:
+            logger.info("Ignoring the LLM's %s: not a parameter", key)
+        elif value is not None and shape(value):
             kept[key] = value
         else:
             logger.info("Ignoring the LLM's %s=%r: wrong shape", key, value)
@@ -264,7 +263,7 @@ def _add_visualize_if_mentioned(user_input: str, services: List[str]) -> List[st
 def parse_workflow_with_llm(llm_client: BaseLLMClient, user_input: str) -> Dict[str, Any]:
     """Parse natural language workflow request into structured format."""
     user_prompt = f"Parse this workflow request:\n\n{user_input}"
-    response = llm_client.generate(user_prompt, system=SYSTEM_PROMPT, temperature=0.1)
+    response = llm_client.generate(user_prompt, system=SYSTEM_PROMPT, temperature=policy().temperature)
 
     parsed = extract_json_object(response, "services")
     if parsed is None:
@@ -290,7 +289,7 @@ def parse_workflow_with_llm(llm_client: BaseLLMClient, user_input: str) -> Dict[
     return parsed
 
 
-_FOLLOWUP_SYSTEM_PROMPT = """You are continuing to build a molecular docking workflow across multiple chat turns. \
+_FOLLOWUP_SYSTEM_PROMPT_TEMPLATE = """You are continuing to build a molecular docking workflow across multiple chat turns. \
 The user already gave you some parameters in earlier turns; now they send one more message that adds to, \
 changes, or clarifies the workflow. Extract ONLY what this new message changes.
 
@@ -303,7 +302,7 @@ Return strict JSON with this exact shape:
 Rules:
 1. "services_add" lists any NEW services this message implies (from: get_input_files, prepare_ligands,
    prepare_protein, dock, visualize) that were not already active. Return [] if none.
-2. For scalar fields (protein_id, center, box_size, ph, exhaustiveness, cpu, population, docking_algorithm):
+2. For scalar fields ({SCALAR_FIELDS}):
    include a field in "parameters" ONLY if this message explicitly gives or changes that value. If the message
    does not mention a field, OMIT it entirely — do not guess, repeat, or invent a value. Omitted fields keep
    their previous value; you don't need to restate it. docking_algorithm is "moldina" (Moldina PSO) or
@@ -356,6 +355,10 @@ Message: "and render an image of the result"
 Output: {"services_add": ["visualize"], "parameters": {}}
 """
 
+#: The follow-up prompt: its scalar fields come from the parameter table.
+_FOLLOWUP_SYSTEM_PROMPT = _FOLLOWUP_SYSTEM_PROMPT_TEMPLATE.replace("{SCALAR_FIELDS}", scalar_settable_text())
+
+
 
 def parse_followup_with_llm(
     llm_client: BaseLLMClient,
@@ -374,7 +377,7 @@ def parse_followup_with_llm(
         f"Current services: {current_services}\n\n"
         f"New message:\n{user_input}"
     )
-    response = llm_client.generate(user_prompt, system=_FOLLOWUP_SYSTEM_PROMPT, temperature=0.1)
+    response = llm_client.generate(user_prompt, system=_FOLLOWUP_SYSTEM_PROMPT, temperature=policy().temperature)
 
     parsed = extract_json_object(response, "parameters", "services_add")
     if parsed is None:
@@ -427,7 +430,7 @@ def generate_llm_follow_up_question(
     )
 
     try:
-        response = llm_client.generate(prompt, system=_FOLLOW_UP_QUESTION_SYSTEM, temperature=0.1)
+        response = llm_client.generate(prompt, system=_FOLLOW_UP_QUESTION_SYSTEM, temperature=policy().temperature)
         if isinstance(response, str) and response.strip():
             return response.strip().splitlines()[0].strip()
     except LLMError as exc:
@@ -468,7 +471,7 @@ def extract_updates_with_llm(
         "Rules:\n"
         "1. Update only values that are explicitly supported by the user answer.\n"
         "2. Prefer the target parameter. Do not modify unrelated fields unless the user answer clearly provides them too.\n"
-        "3. Allowed fields only: protein_id, ligand_ids, center, box_size, ph, exhaustiveness, cpu, population, num_modes, energy_range, docking_algorithm, co_dock.\n"
+        f"3. Change only these fields: {llm_settable_text()}.\n"
         "4. Never infer missing scientific values from defaults, prior examples, or typical practice.\n"
         '5. If the user answer is ambiguous, partial, contradictory, or not machine-usable, return {"parameter_updates": {}}.\n'
         "6. Keep existing workflow capabilities intact: do not invent new services or new parameter names.\n"
@@ -493,7 +496,7 @@ def extract_updates_with_llm(
     )
 
     try:
-        raw = llm_client.generate(prompt, system=_EXTRACT_UPDATES_SYSTEM, temperature=0.1)
+        raw = llm_client.generate(prompt, system=_EXTRACT_UPDATES_SYSTEM, temperature=policy().temperature)
     except LLMError as exc:
         logger.warning(f"Failed to extract parameter updates with LLM: {exc}")
         return {}
@@ -552,7 +555,7 @@ def classify_intent_with_llm(llm_client: BaseLLMClient, user_input: str) -> Dict
     names no known intent, is ``unknown``."""
     prompt = f"Classify this session command:\n\n{user_input}"
     try:
-        raw = llm_client.generate(prompt, system=_INTENT_CLASSIFIER_SYSTEM, temperature=0.1)
+        raw = llm_client.generate(prompt, system=_INTENT_CLASSIFIER_SYSTEM, temperature=policy().temperature)
     except LLMError as exc:
         logger.warning("Intent classification failed for %r: %s", user_input, exc)
         return {"intent": "unknown", "name": None}
@@ -581,7 +584,7 @@ _EXTRACT_PARAM_UPDATES_FROM_COMMAND_SYSTEM = (
     'Return JSON only with this exact shape: {"parameter_updates": {...}}. '
     "Never include markdown, explanations, comments, or code fences. "
     'Do not invent values. If the command is ambiguous or unrelated, return {"parameter_updates": {}}. '
-    "Allowed fields only: protein_id, ligand_ids, center, box_size, ph, exhaustiveness, cpu, population, num_modes, energy_range, docking_algorithm, co_dock. "
+    f"Allowed fields: {llm_settable_text()}. "
     "ligand_ids must be a JSON array of strings. "
     "co_dock is true or false: true docks every ligand together in one box (copies of a ligand, or ligands asked for together); "
     "false docks each on its own. Include it only when the command asks for one of the two; a ligand folder is never co-docked. "
@@ -615,12 +618,10 @@ def extract_updates_from_command_with_llm(
     """
     prompt = (
         "Extract all workflow parameter updates from this command:\n\n"
-        f"{user_input}\n\n"
-        "Allowed fields: protein_id, ligand_ids, center, box_size, "
-        "ph, exhaustiveness, cpu, population, num_modes, energy_range, docking_algorithm, co_dock."
+        f"{user_input}"
     )
     try:
-        raw = llm_client.generate(prompt, system=_EXTRACT_PARAM_UPDATES_FROM_COMMAND_SYSTEM, temperature=0.1)
+        raw = llm_client.generate(prompt, system=_EXTRACT_PARAM_UPDATES_FROM_COMMAND_SYSTEM, temperature=policy().temperature)
     except LLMError as exc:
         logger.warning(f"Parameter extraction from command failed: {exc}")
         return {}

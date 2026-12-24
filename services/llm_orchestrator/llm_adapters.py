@@ -24,6 +24,7 @@ from .llm_base import (
     ModelServer,
     ProgressCallback,
 )
+from .llm_policy import policy
 
 logger = logging.getLogger(__name__)
 
@@ -216,7 +217,7 @@ class _HTTPLLMClient(BaseLLMClient):
 
     def list_models(self) -> list[str]:
         try:
-            response = self._session.get(self.models_url, headers=self._headers(), timeout=10)
+            response = self._session.get(self.models_url, headers=self._headers(), timeout=policy().provider_http_timeout_seconds)
             response.raise_for_status()
             return _model_ids(_json(response))
         except _SEND_ERRORS as e:
@@ -277,7 +278,7 @@ class OllamaAdapter(_HTTPLLMClient):
 
     def list_models(self) -> list[str]:
         """List models available in Ollama ([] if it can't be reached)."""
-        models = list_ollama_models(self.endpoint, timeout=10, session=self._session)
+        models = list_ollama_models(self.endpoint, timeout=policy().provider_http_timeout_seconds, session=self._session)
         if models is None:
             logger.error("Failed to list models at %s", _one_line(self.endpoint, None))
         return models or []

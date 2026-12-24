@@ -9,12 +9,10 @@ context, records what later Steps need in ``context.state`` and returns the Step
 from __future__ import annotations
 
 import logging
-import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM
 from common.docking_budget import co_dock_seconds, screening_seconds
 from common.docking_stop import (
     new_run_id,
@@ -32,8 +30,10 @@ from services.llm_orchestrator.ligand_inputs import (
     downloaded_per_copy,
     input_renames,
 )
+from services.llm_orchestrator.llm_policy import policy
 from services.llm_orchestrator.run_sources import resolve_sources
 from services.llm_orchestrator.step_outcome import dock_entry_label, interpret_step
+from services.llm_orchestrator.workflow_definition import with_default_parameters
 from services.llm_orchestrator.workflow_parser import LOCAL_FILE_EXTENSIONS
 
 logger = logging.getLogger(__name__)
@@ -247,7 +247,7 @@ def get_input_files(context: StepContext) -> Dict[str, Any]:
     RCSB downloads and local copies live apart, and the protein apart from the ligands, so no
     input can overwrite another on the way in.
     """
-    params = context.parameters
+    params = with_default_parameters(context.parameters)
     job_dir = context.job_dir
     sources = resolve_sources(params)
     download_dir = job_dir / "downloads"
@@ -295,7 +295,7 @@ def get_input_files(context: StepContext) -> Dict[str, Any]:
                 # A copy is fetched once (its repeats are refused unless co-docked).
                 "ligand_ids": distinct_ligand_ids(remote_ligand_ids) if needs_remote_ligands else [],
                 "enable_name_resolution": False,
-                "formats": params.get("formats", {"protein": "pdb", "ligand": "sdf"}),
+                "formats": params["formats"],
                 "save_dir": context.container_path(download_dir),
             },
         )
@@ -354,7 +354,7 @@ def get_input_files(context: StepContext) -> Dict[str, Any]:
 
 def prepare_ligands(context: StepContext) -> Mapping[str, Any]:
     """Step 2: each distinct ligand input prepared once; the prepared paths kept one per copy."""
-    params = context.parameters
+    params = with_default_parameters(context.parameters)
     prepared_dir = ensure_shared_directory(context.job_dir / "prepared")
     if not context.state.get("ligand_files"):
         raise RuntimeError("No ligand files available for preparation")
@@ -365,10 +365,10 @@ def prepare_ligands(context: StepContext) -> Mapping[str, Any]:
         {
             "ligand_paths": list(dict.fromkeys(context.state["ligand_files"])),  # already container paths
             "output_dir": context.container_path(prepared_dir),
-            "ph": params.get("ph", 7.4),
-            "add_hydrogens": params.get("add_hydrogens", True),
-            "generate_3d": params.get("generate_3d", True),
-            "optimize": params.get("optimize", True),
+            "ph": params["ph"],
+            "add_hydrogens": params["add_hydrogens"],
+            "generate_3d": params["generate_3d"],
+            "optimize": params["optimize"],
         },
     )
     prepared_ligands = prepared_per_copy(context.state["ligand_files"], result.get("prepared_ligands", []))
@@ -381,7 +381,7 @@ def prepare_ligands(context: StepContext) -> Mapping[str, Any]:
 def prepare_protein(context: StepContext) -> Mapping[str, Any]:
     """Step 3: the receptor, prepared in its own folder (a receptor sharing a stem with a ligand
     would otherwise replace that ligand's ``prepared/<stem>.pdbqt``)."""
-    params = context.parameters
+    params = with_default_parameters(context.parameters)
     if not context.state.get("protein_file"):
         raise RuntimeError("No protein file available for preparation")
 
@@ -392,9 +392,9 @@ def prepare_protein(context: StepContext) -> Mapping[str, Any]:
         {
             "protein_paths": [context.state["protein_file"]],  # already a container path
             "output_dir": context.container_path(receptor_dir),
-            "ph": params.get("ph", 7.4),
-            "add_hydrogens": params.get("add_hydrogens", True),
-            "remove_waters": params.get("remove_waters", True),
+            "ph": params["ph"],
+            "add_hydrogens": params["add_hydrogens"],
+            "remove_waters": params["remove_waters"],
         },
     )
     proteins = result.get("prepared_proteins", [])
@@ -426,7 +426,7 @@ def dock(context: StepContext) -> Mapping[str, Any]:
     A run stopped mid-docking (the flag file) keeps its partial result on record but is not
     executed or checkpointed -- a later Redock must dock everything again -- and cancels the run.
     """
-    params = context.parameters
+    params = with_default_parameters(context.parameters)
     state = context.state
     docking_dir = context.job_dir / "docking_results"
     if not state.get("prepared_protein"):
@@ -436,21 +436,21 @@ def dock(context: StepContext) -> Mapping[str, Any]:
     if params.get("center") is None or params.get("box_size") is None:
         raise RuntimeError("No docking box (center and box_size) set for docking")
 
-    algorithm = params.get("docking_algorithm", DEFAULT_DOCKING_ALGORITHM)
+    algorithm = params["docking_algorithm"]
     if context.log_details:
         logger.info("Docking parameters:")
         logger.info(f"  Algorithm: {algorithm}")
         logger.info(f"  Center: {params['center']}")
         logger.info(f"  Box Size: {params['box_size']}")
-        logger.info(f"  Exhaustiveness: {params.get('exhaustiveness', 8)}")
-        logger.info(f"  Population: {params.get('population', 500)}")
+        logger.info(f"  Exhaustiveness: {params['exhaustiveness']}")
+        logger.info(f"  Population: {params['population']}")
 
-    parallel = bool(params.get("parallel", False))
-    max_workers = max(1, int(params.get("max_workers", 1)))
+    parallel = bool(params["parallel"])
+    max_workers = max(1, int(params["max_workers"]))
     co_dock = params.get("co_dock") is True
     timeout = docking_timeout_seconds(
         len(state["prepared_ligands"]), max_workers if parallel else 1, algorithm,
-        params.get("exhaustiveness", 8), co_dock=co_dock,
+        params["exhaustiveness"], co_dock=co_dock,
     )
     run_id = context.scratch.get("docking_run_id")
     try:
@@ -463,11 +463,11 @@ def dock(context: StepContext) -> Mapping[str, Any]:
                 "output_dir": context.container_path(docking_dir),
                 "center": params["center"],
                 "box_size": params["box_size"],
-                "cpu": params.get("cpu", 1),
-                "population": params.get("population", 500),
-                "exhaustiveness": params.get("exhaustiveness", 8),
-                "num_modes": params.get("num_modes", 15),
-                "energy_range": params.get("energy_range", 100.0),
+                "cpu": params["cpu"],
+                "population": params["population"],
+                "exhaustiveness": params["exhaustiveness"],
+                "num_modes": params["num_modes"],
+                "energy_range": params["energy_range"],
                 "parallel": parallel,
                 "max_workers": max_workers,
                 "docking_algorithm": algorithm,
@@ -512,7 +512,7 @@ def visualize(context: StepContext) -> Dict[str, Any]:
             "ligand_preparer",
             "convert_docked_poses",
             {"pose_results": pose_results, "output_dir": context.container_path(viz_dir)},
-            timeout=max(300, math.ceil(5 * len(pose_results))),
+            timeout=policy().pose_conversion_timeout(len(pose_results)),
         ))
     else:
         if context.log_details:

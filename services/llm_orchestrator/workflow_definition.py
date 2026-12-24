@@ -13,8 +13,10 @@ The MCP service endpoints live in ``common.config``.
 from __future__ import annotations
 
 import copy
+from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
-from typing import Any, Dict, FrozenSet, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Tuple
 
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM
 
@@ -28,34 +30,140 @@ WORKFLOW_STEPS: List[str] = [
 ]
 
 
-# The Docking box size the CLI's legacy clarification offers when the
-# request gives none (Angstroms). There is no default centre: one that
-# ignores the protein docks into empty space.
+# The Docking box size both front ends offer when the request gives none
+# (Angstroms): the CLI's legacy clarification and the GUI's box picker. There
+# is no default centre: one that ignores the protein docks into empty space.
 DEFAULT_BOX_SIZE: List[float] = [25.0, 30.0, 35.0]
 
+
+class Shape(StrEnum):
+    """What a Parameter's value looks like, as an LLM reply must give it."""
+
+    TEXT = "text"
+    TEXT_LIST = "text_list"
+    TRIPLE = "triple"
+    NUMBER = "number"
+    BOOL = "bool"
+    MAPPING = "mapping"
+
+
+_NO_DEFAULT: Any = object()
+
+_DOWNSTREAM = frozenset({"dock", "visualize"})
+_PROTEIN = frozenset({"get_input_files", "prepare_protein"}) | _DOWNSTREAM
+_LIGANDS = frozenset({"get_input_files", "prepare_ligands"}) | _DOWNSTREAM
+
+
+@dataclass(frozen=True)
+class ParameterSpec:
+    """One Parameter: its value's ``shape``, its ``default`` (none for the
+    required ones), the Steps a change of it makes stale (``steps``), whether
+    an LLM update reader may set it (``llm_settable``) and the text the
+    request prompt describes it with (``prompt``)."""
+
+    name: str
+    shape: Shape
+    steps: FrozenSet[str]
+    llm_settable: bool = False
+    prompt: str = ""
+    default: Any = _NO_DEFAULT
+
+    @property
+    def has_default(self) -> bool:
+        return self.default is not _NO_DEFAULT
+
+
+def _spec(name: str, shape: Shape, steps: FrozenSet[str], prompt: str = "", default: Any = _NO_DEFAULT) -> ParameterSpec:
+    """A spec; one with prompt text is LLM-settable, and ``{default}`` in the
+    text is its default."""
+    return ParameterSpec(name=name, shape=shape, steps=steps, llm_settable=bool(prompt),
+                         prompt=prompt.format(default=default) if default is not _NO_DEFAULT else prompt,
+                         default=default)
+
+
+_ALGORITHM_PROMPT = (
+    'docking_algorithm ("moldina" = Moldina PSO, the default, or "vina" = AutoDock Vina Monte Carlo).\n'
+    "     ONLY set this when the user names an algorithm (vina, autodock vina, monte carlo, moldina, PSO);\n"
+    "     otherwise omit it."
+)
+
+#: Every Parameter, in the order the request prompt lists them: the one home of
+#: the defaults, the invalidation rules, the LLM-settable fields and their prompt
+#: text. Everything below is derived from it.
+PARAMETERS: Mapping[str, ParameterSpec] = {spec.name: spec for spec in (
+    _spec("protein_id", Shape.TEXT, _PROTEIN, "protein_id (4-character PDB ID)"),
+    _spec("ligand_ids", Shape.TEXT_LIST, _LIGANDS,
+          "ligand_ids (list of ligand identifiers or ligand names - CRITICAL: If user specifies multiple "
+          "copies of the same ligand, you MUST duplicate the ligand ID in the array!)"),
+    _spec("center", Shape.TRIPLE, _DOWNSTREAM, "center (docking box center [x, y, z])"),
+    _spec("box_size", Shape.TRIPLE, _DOWNSTREAM, "box_size (docking box dimensions [x, y, z])"),
+    _spec("ph", Shape.NUMBER, frozenset({"prepare_ligands", "prepare_protein"}) | _DOWNSTREAM,
+          "ph (pH value, default {default})", 7.4),
+    _spec("exhaustiveness", Shape.NUMBER, _DOWNSTREAM,
+          'exhaustiveness (docking thoroughness, default {default}; only affects the "vina" algorithm)', 8),
+    _spec("cpu", Shape.NUMBER, _DOWNSTREAM,
+          'cpu (number of CPUs, default {default}; only affects the "vina" algorithm)', 1),
+    _spec("population", Shape.NUMBER, _DOWNSTREAM,
+          'population (PSO population, default {default}; only affects the "moldina" algorithm)', 500),
+    _spec("num_modes", Shape.NUMBER, _DOWNSTREAM,
+          "num_modes (number of binding poses kept per ligand, default {default})", 15),
+    _spec("energy_range", Shape.NUMBER, _DOWNSTREAM,
+          "energy_range (largest affinity gap from the best pose kept, kcal/mol, default {default})", 100.0),
+    _spec("docking_algorithm", Shape.TEXT, _DOWNSTREAM, _ALGORITHM_PROMPT, DEFAULT_DOCKING_ALGORITHM),
+    # One assembly instead of one result per ligand: a new dock and new poses.
+    _spec("co_dock", Shape.BOOL, _DOWNSTREAM,
+          "co_dock (true or false): whether every ligand is docked together in one box at once.", False),
+    _spec("parallel", Shape.BOOL, _DOWNSTREAM, default=False),
+    _spec("max_workers", Shape.NUMBER, _DOWNSTREAM, default=1),
+    # Read by both preparers.
+    _spec("add_hydrogens", Shape.BOOL, frozenset({"prepare_ligands", "prepare_protein"}) | _DOWNSTREAM,
+          default=True),
+    _spec("remove_waters", Shape.BOOL, frozenset({"prepare_protein"}) | _DOWNSTREAM, default=True),
+    _spec("generate_3d", Shape.BOOL, frozenset({"prepare_ligands"}) | _DOWNSTREAM, default=True),
+    _spec("optimize", Shape.BOOL, frozenset({"prepare_ligands"}) | _DOWNSTREAM, default=True),
+    # Read by the download, so it changes every input file.
+    _spec("formats", Shape.MAPPING, frozenset(WORKFLOW_STEPS), default={"protein": "pdb", "ligand": "sdf"}),
+    # File-based inputs invalidate exactly what their ID counterparts do: a
+    # swapped ligand file is fetched and prepared again before the dock.
+    _spec("protein_file", Shape.TEXT, _PROTEIN, default=None),
+    _spec("ligand_files", Shape.TEXT_LIST, _LIGANDS, default=None),
+    _spec("ligand_folder", Shape.TEXT, _LIGANDS, default=None),
+)}
+
+
 DEFAULT_PARAMETERS: Dict[str, object] = {
-    "ph": 7.4,
-    "exhaustiveness": 8,
-    "cpu": 1,
-    "population": 500,
-    "num_modes": 15,
-    "energy_range": 100.0,
-    "parallel": False,
-    "max_workers": 1,
-    "co_dock": False,
-    "docking_algorithm": DEFAULT_DOCKING_ALGORITHM,
-    "add_hydrogens": True,
-    "remove_waters": True,
-    "generate_3d": True,
-    "optimize": True,
-    "formats": {"protein": "pdb", "ligand": "sdf"},
-    "protein_file": None,
-    "ligand_files": None,
-    "ligand_folder": None,
+    name: spec.default for name, spec in PARAMETERS.items() if spec.has_default
 }
 
+#: The Parameters a dock cannot run without: those with no default.
+CORE_PARAMS: FrozenSet[str] = frozenset(name for name, spec in PARAMETERS.items() if not spec.has_default)
 
-CORE_PARAMS: FrozenSet[str] = frozenset({"protein_id", "ligand_ids", "center", "box_size"})
+#: What an LLM update reader may set, in the table's order.
+LLM_SETTABLE: Tuple[str, ...] = tuple(name for name, spec in PARAMETERS.items() if spec.llm_settable)
+
+
+def llm_settable_text() -> str:
+    """The LLM-settable Parameters as a prompt lists them: comma-separated."""
+    return ", ".join(LLM_SETTABLE)
+
+
+def scalar_settable_text() -> str:
+    """The LLM-settable Parameters that hold one value (no list, no flag), comma-separated."""
+    return ", ".join(name for name in LLM_SETTABLE
+                     if PARAMETERS[name].shape in (Shape.TEXT, Shape.TRIPLE, Shape.NUMBER))
+
+
+def request_prompt_parameters() -> str:
+    """The request prompt's parameter lines: one per LLM-settable Parameter,
+    then the rule for the numbers with a default, which only a value the user
+    states may set."""
+    lines = [f"   - {spec.prompt}" for spec in PARAMETERS.values() if spec.llm_settable]
+    stated = [name for name, spec in PARAMETERS.items()
+              if spec.llm_settable and spec.shape is Shape.NUMBER and spec.has_default]
+    lines.append(f"   - Include {', '.join(stated)} ONLY when the user states a value for them;\n"
+                 "     otherwise omit them (their defaults are filled in later).")
+    return "\n".join(lines)
+
 
 REQUIRED_PARAMETERS_BY_STEP: Dict[str, List[str]] = {
     "get_input_files": ["protein_id"],
@@ -76,43 +184,13 @@ REQUIRED_PARAMETER_ALTERNATIVES: Dict[str, Tuple[str, ...]] = {
 }
 
 
-PARAM_INVALIDATION_MAP: Dict[str, FrozenSet[str]] = {
-    "protein_id": frozenset({"get_input_files", "prepare_protein", "dock", "visualize"}),
-    "ligand_ids": frozenset({"get_input_files", "prepare_ligands", "dock", "visualize"}),
-    "center": frozenset({"dock", "visualize"}),
-    "box_size": frozenset({"dock", "visualize"}),
-    "ph": frozenset({"prepare_ligands", "prepare_protein", "dock", "visualize"}),
-    "exhaustiveness": frozenset({"dock", "visualize"}),
-    "cpu": frozenset({"dock", "visualize"}),
-    "population": frozenset({"dock", "visualize"}),
-    "num_modes": frozenset({"dock", "visualize"}),
-    "energy_range": frozenset({"dock", "visualize"}),
-    "parallel": frozenset({"dock", "visualize"}),
-    "max_workers": frozenset({"dock", "visualize"}),
-    # One assembly instead of one result per ligand: a new dock and new poses.
-    "co_dock": frozenset({"dock", "visualize"}),
-    "docking_algorithm": frozenset({"dock", "visualize"}),
-    # Read by both preparers.
-    "add_hydrogens": frozenset({"prepare_ligands", "prepare_protein", "dock", "visualize"}),
-    "remove_waters": frozenset({"prepare_protein", "dock", "visualize"}),
-    "generate_3d": frozenset({"prepare_ligands", "dock", "visualize"}),
-    "optimize": frozenset({"prepare_ligands", "dock", "visualize"}),
-    # Read by the download, so it changes every input file.
-    "formats": frozenset({"get_input_files", "prepare_ligands", "prepare_protein", "dock", "visualize"}),
-}
+#: The Steps each Parameter's change makes stale (the table's ``steps``).
+PARAM_INVALIDATION_MAP: Dict[str, FrozenSet[str]] = {name: spec.steps for name, spec in PARAMETERS.items()}
 
 # Parameters that change no Step's output. A new parameter goes either into
 # PARAM_INVALIDATION_MAP or here, deliberately: a test over DEFAULT_PARAMETERS
 # and CORE_PARAMS fails while one is in neither.
 PARAM_INVALIDATION_EXEMPT: FrozenSet[str] = frozenset()
-
-# File-based inputs invalidate exactly what their ID counterparts do: a
-# swapped ligand file is fetched and prepared again before the dock.
-# Derived, so the alias table stays the one definition.
-for _id_param, _alternatives in REQUIRED_PARAMETER_ALTERNATIVES.items():
-    for _alternative in _alternatives:
-        PARAM_INVALIDATION_MAP[_alternative] = PARAM_INVALIDATION_MAP[_id_param]
-del _id_param, _alternatives, _alternative
 
 
 STEP_LABELS: Dict[str, str] = {
@@ -129,11 +207,11 @@ def get_default_parameters() -> Dict[str, object]:
     return copy.deepcopy(DEFAULT_PARAMETERS)
 
 
-def with_default_parameters(parameters: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def with_default_parameters(parameters: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     """*parameters* the way they run: every default filled in under them.
 
     The one place defaults are filled for storing and diffing parameters
-    (WorkflowStateManager's save/load, compute_changed_params). A set saved
+    (WorkflowStateManager's save/load, compute_changed_params, the Steps). A set saved
     by a version without some parameter lacks its key (e.g.
     docking_algorithm), and what it lacks is what ran -- the default.
     Filling only one side of a diff would make a missing key read as a

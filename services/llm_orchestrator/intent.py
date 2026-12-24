@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional, TypedDict, cast
 from common.docking_algorithm import normalize_docking_algorithm
 
 from .llm_base import BaseLLMClient, LLMError
+from .llm_policy import policy
 from .workflow_llm_parser import classify_intent_with_llm, extract_json_object
 
 __all__ = [
@@ -357,7 +358,7 @@ def llm_split_command_sequence(llm_client: BaseLLMClient, text: str) -> List[str
     stripped = text.strip()
     prompt = f"Split this session command if it contains more than one command:\n\n{stripped}"
     try:
-        raw = llm_client.generate(prompt, system=_SEGMENT_SPLIT_SYSTEM, temperature=0.1)
+        raw = llm_client.generate(prompt, system=_SEGMENT_SPLIT_SYSTEM, temperature=policy().temperature)
     except LLMError as exc:
         logger.warning("LLM command-sequence split failed for %r: %s", stripped, exc)
         return [stripped]

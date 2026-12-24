@@ -563,4 +563,18 @@ of the stages it reaches. Slices 1-3 come first: most of the 56 amended rows wai
   already selects it. The picker's placeholder is `DEFAULT_BOX_SIZE` (fork 1). `steps_saved` comes
   from the merged `services_executed` and the scope (the fake Tools write no visualization files,
   so the bundle's folders cannot say), and the saved-bundle contract is 1.1.0. Spec set: 52 passed,
-  65 failed. Next: slice 3 (the parameter table).
+  65 failed. Slice 3 followed.
+- 2026-12-24, slice 3 (one parameter table) done. `workflow_definition.PARAMETERS` holds one
+  `ParameterSpec` per Parameter (`Shape`, Steps, LLM-settable, prompt line with its default
+  formatted in, since A21 reads the finished text). `DEFAULT_PARAMETERS`, `CORE_PARAMS`,
+  `LLM_SETTABLE`, `PARAM_INVALIDATION_MAP` derive from it (old values compared equal before the
+  switch), and so do the readers' shape table, the allowed-field lists and the request prompt's
+  parameter lines (`{PARAMETER_LINES}`, `{SCALAR_FIELDS}`). The readers keep table keys only.
+  `step_table`'s Steps read through `with_default_parameters`. `workflow_parser`'s fill loop
+  already read the table through `get_default_parameters`. `temperature`, the provider timeouts and
+  the pose-conversion timeout come from `services/llm_orchestrator/llm_policy.json`
+  (`llm_policy.policy()`, which names the file when it is malformed). The full host suite showed no
+  new failure apart from two the slice-1 commit had missed (an assertion-free test, `job_run` absent
+  from two import-linter contracts), fixed here; 39 owed rows still red. Next: slice 4
+  (`read_change`). The GUI calls it from `parse_message` only for an `update_parameters` message
+  with an active Job, so the frozen rows that script `parse_followup_with_llm` keep their path.

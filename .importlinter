@@ -94,10 +94,12 @@ source_modules =
     services.llm_orchestrator.intent
     services.llm_orchestrator.interactive_session
     services.llm_orchestrator.job_cleanup
+    services.llm_orchestrator.job_run
     services.llm_orchestrator.job_comparator
     services.llm_orchestrator.ligand_inputs
     services.llm_orchestrator.llm_base
     services.llm_orchestrator.llm_fake
+    services.llm_orchestrator.llm_policy
     services.llm_orchestrator.orchestrator
     services.llm_orchestrator.request_copies
     services.llm_orchestrator.rerun_planner
@@ -122,11 +124,13 @@ source_modules =
     services.llm_orchestrator.intent
     services.llm_orchestrator.interactive_session
     services.llm_orchestrator.job_cleanup
+    services.llm_orchestrator.job_run
     services.llm_orchestrator.job_comparator
     services.llm_orchestrator.ligand_inputs
     services.llm_orchestrator.llm_base
     services.llm_orchestrator.llm_factory
     services.llm_orchestrator.llm_fake
+    services.llm_orchestrator.llm_policy
     services.llm_orchestrator.orchestrator
     services.llm_orchestrator.request_copies
     services.llm_orchestrator.rerun_planner

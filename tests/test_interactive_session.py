@@ -201,6 +201,45 @@ def test_refresh_pending_takes_the_run_records_answer(tmp_path):
     assert session.pending_changed_params == set()
 
 
+def _interrupted_after(tmp_path, change, services):
+    """A Job whose run of every Step completed, then *change*, then a run of
+    *services* that never ended; the Session opened on it."""
+    session, sm = _session_on(tmp_path)
+    sm.end_run(sm.begin_run(list(WORKFLOW_STEPS)), "completed", list(WORKFLOW_STEPS), {})
+    sm.save_parameters_checkpoint({"protein_id": "6lu7", **change}, source="interactive_update")
+    sm.begin_run(services)
+    return session, sm
+
+
+def test_a_change_an_interrupted_run_started_with_is_not_pending_again(tmp_path):
+    session, sm = _interrupted_after(tmp_path, {"protein_id": "1hsg"},
+                                     ["get_input_files", "prepare_protein", "dock", "visualize"])
+    assert sm.recorded_pending_parameters() == {"protein_id"}
+
+    session.refresh_pending()
+
+    assert session.pending_changed_params == set()
+    assert session.plan_rerun(set()).steps == ["get_input_files", "prepare_protein", "dock", "visualize"]
+
+
+def test_a_change_an_interrupted_run_did_not_cover_stays_pending(tmp_path):
+    session, _sm = _interrupted_after(tmp_path, {"protein_id": "1hsg"}, ["dock", "visualize"])
+
+    session.refresh_pending()
+
+    assert session.pending_changed_params == {"protein_id"}
+
+
+def test_a_change_made_after_an_interrupted_run_started_stays_pending(tmp_path):
+    session, sm = _interrupted_after(tmp_path, {"protein_id": "1hsg"},
+                                     ["get_input_files", "prepare_protein", "dock", "visualize"])
+    sm.save_parameters_checkpoint({"protein_id": "2abc"}, source="interactive_update")
+
+    session.refresh_pending()
+
+    assert session.pending_changed_params == {"protein_id"}
+
+
 def test_refresh_pending_without_a_record_adds_the_changes(tmp_path):
     session, _sm = _session_on(tmp_path)
 

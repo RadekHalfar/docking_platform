@@ -569,6 +569,34 @@ def save_session_results(
     )
 
 
+def _pending_by_record(sm: WorkflowStateManager) -> Optional[Set[str]]:
+    """What a Session counts as pending, by the run record: the record's
+    pending keys less those a run that has not ended took over (it started
+    with the key's latest value and was asked for every Step the key
+    invalidates). Rerun planning redoes that run's Steps, so the change is
+    planned again through them, not as a pending change; the record itself
+    keeps the key pending until a run of it ends. None when the record
+    cannot say."""
+    recorded = sm.recorded_pending_parameters()
+    unended = sm.unended_run()
+    if not recorded or unended is None or not unended["parameters_revisions"]:
+        return recorded
+    try:
+        started_with = sm.load_checkpoint(unended["parameters_revisions"][-1])["parameters"] or {}
+    except (OSError, ValueError) as exc:
+        logger.warning("The un-ended run's Revision cannot be read: %s", exc)
+        return recorded
+    latest = sm.load_latest_parameters() or {}
+    completed = [run for run in sm.list_runs() if run["status"] == RunStatus.COMPLETED]
+    original = list(completed[-1]["services"]) if completed else list(WORKFLOW_STEPS)
+    asked = set(unended["services"])
+    return {
+        key for key in recorded
+        if latest.get(key) != started_with.get(key)
+        or not set(compute_rerun_steps({key}, original_services=original)) <= asked
+    }
+
+
 @dataclass
 class InteractiveSession:
     """One front end's Session: the active Job and what of it has not run.
@@ -609,7 +637,7 @@ class InteractiveSession:
         just changed), or without it the Job's own estimate
         (``WorkflowStateManager.pending_parameters``)."""
         sm = cast(WorkflowStateManager, self.state_manager)
-        recorded = sm.recorded_pending_parameters()
+        recorded = _pending_by_record(sm)
         if recorded is not None:
             self.pending_changed_params = recorded
         else:
@@ -697,7 +725,7 @@ class InteractiveSession:
         unfinished = set(self._asked(last, sm)) - set(executed)
         # An interrupted run left no result to see here; its Steps run again too.
         unfinished |= set(sm.steps_to_redo())
-        recorded = sm.recorded_pending_parameters()
+        recorded = _pending_by_record(sm)
         if recorded is not None:
             self.pending_changed_params = set(recorded)
         wanted = set(changed) | self.pending_changed_params

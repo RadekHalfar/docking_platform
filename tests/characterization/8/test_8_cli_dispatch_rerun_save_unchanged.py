@@ -3,8 +3,14 @@
 Left out on purpose (the stage changes them): the pending changes after a Rerun that did not
 complete and the `rerun` dispatch's value then (R0-8), a save after a run that did not complete
 (R0-8/EC2), the `new_workflow` dispatch's value and the Session after a failed `new` (R0-33),
-the ligand search's answers (R0-35), the clarification's box defaults (R0-48). Every Rerun here
-completes, every save is on a Job whose last run completed.
+the ligand search's answers (R0-35), the clarification's box defaults (R0-48). Every Rerun that
+runs here completes, and every save is on a Job whose last run completed.
+
+Amended for Stage 23's one rerun rule (`/amend-acceptance 8`, owner 2026-12-24): a bare `rerun`
+with nothing changed runs nothing instead of every Step, the CLI's "No previous workflow
+execution" refusal goes with the `CORE_PARAMS` fallback, and a parameter change is read from a
+scripted LLM reply instead of a replaced reader. Those rows pin the agreed rule, so they fail
+until Stage 23 is built.
 
 Hermetic: real Job folders under tmp, an in-process orchestrator that completes every run (the
 real one from `tests/harness/` with its Workflow runs played in memory), scripted `input()`.
@@ -15,6 +21,7 @@ real one from `tests/harness/` with its Workflow runs played in memory), scripte
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import List
 from unittest.mock import Mock
@@ -23,11 +30,22 @@ import pytest
 
 import nlp_orchestrator as cli
 from services.llm_orchestrator import InteractiveSession, WorkflowParser, WorkflowStateManager
+from services.llm_orchestrator.llm_fake import FakeLLMClient
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS, WORKFLOW_STEPS
 from tests import harness
 
 JOB_ID = "job_20261205_000001_char08"
 PARAMS = {"protein_id": "6lu7", "ligand_ids": ["ATP"], "center": [1.0, 2.0, 3.0], "box_size": [20.0, 20.0, 20.0]}
+#: What a front end says when a Rerun would run nothing (the GUI's words today, the CLI's from
+#: Stage 23 on: one rerun rule, R10-12/R10-16).
+NOTHING = re.compile(r"nothing to re(run|dock)", re.IGNORECASE)
+
+
+def _updates_client(**updates) -> FakeLLMClient:
+    """An LLM whose one reply holds *updates*: the change is read by whichever reader the CLI uses
+    (Stage 23 retargets `extract_updates_from_command_with_llm` to `read_change`), so no row here
+    names it. The numbers a row asks for are typed in its command, as the reply rule needs."""
+    return FakeLLMClient([json.dumps({"parameter_updates": dict(updates)})])
 
 
 class _OutOfAnswers(BaseException):
@@ -145,21 +163,21 @@ def test_end_closes_the_session(tmp_path, capsys):
     assert "Goodbye!" in capsys.readouterr().out
 
 
-def test_a_parameter_update_is_checkpointed_marked_pending_and_hinted(monkeypatch, tmp_path, capsys):
+def test_a_parameter_update_is_checkpointed_marked_pending_and_hinted(tmp_path, capsys):
     session, sm, orchestrator = _completed_job(tmp_path)
-    monkeypatch.setattr(cli, "extract_updates_from_command_with_llm", lambda _l, _t: {"center": [4.0, 5.0, 6.0]})
 
-    assert _dispatch({"intent": "update_parameters"}, "set center to 4,5,6", session, orchestrator) is True
+    assert _dispatch({"intent": "update_parameters"}, "set center to 4,5,6", session, orchestrator,
+                     _updates_client(center=[4.0, 5.0, 6.0])) is True
     assert sm.load_latest_parameters()["center"] == [4.0, 5.0, 6.0]
     assert session.pending_changed_params == {"center"}
     assert "Parameters updated. Type 'rerun' or 'dock' to re-execute affected steps." in capsys.readouterr().out
 
 
-def test_a_parameter_update_that_changes_nothing_marks_nothing(monkeypatch, tmp_path, capsys):
+def test_a_parameter_update_that_changes_nothing_marks_nothing(tmp_path, capsys):
     session, _sm, orchestrator = _completed_job(tmp_path)
-    monkeypatch.setattr(cli, "extract_updates_from_command_with_llm", lambda _l, _t: {"center": [1.0, 2.0, 3.0]})
 
-    assert _dispatch({"intent": "update_parameters"}, "set center to 1,2,3", session, orchestrator) is True
+    assert _dispatch({"intent": "update_parameters"}, "set center to 1,2,3", session, orchestrator,
+                     _updates_client(center=[1.0, 2.0, 3.0])) is True
     assert session.pending_changed_params == set()
     assert "Type 'rerun'" not in capsys.readouterr().out
 
@@ -193,13 +211,13 @@ def test_undo_restores_and_marks_every_core_parameter_pending(tmp_path, capsys):
 
 
 # ---------------------------------------------------------------------------
-# Rerun (every Rerun here completes)
+# Rerun (one rerun rule: a Rerun either runs and completes, or runs nothing and says so)
 # ---------------------------------------------------------------------------
 
 def test_a_completed_rerun_runs_the_affected_steps_and_clears_pending(monkeypatch, tmp_path, capsys):
     session, sm, orchestrator = _completed_job(tmp_path)
-    monkeypatch.setattr(cli, "extract_updates_from_command_with_llm", lambda _l, _t: {"center": [4.0, 5.0, 6.0]})
-    _dispatch({"intent": "update_parameters"}, "set center to 4,5,6", session, orchestrator)
+    _dispatch({"intent": "update_parameters"}, "set center to 4,5,6", session, orchestrator,
+              _updates_client(center=[4.0, 5.0, 6.0]))
     prompts = _script(monkeypatch, "y")
 
     assert _dispatch({"intent": "rerun_steps"}, "rerun", session, orchestrator) is True
@@ -213,20 +231,30 @@ def test_a_completed_rerun_runs_the_affected_steps_and_clears_pending(monkeypatc
     assert "✅ Partial rerun completed successfully!" in capsys.readouterr().out
 
 
-def test_a_rerun_with_nothing_pending_reruns_every_step_that_ran(monkeypatch, tmp_path, capsys):
+def test_a_bare_rerun_with_nothing_changed_runs_nothing(monkeypatch, tmp_path, capsys):
+    """One rerun rule (R10-12/R10-16, owner 2026-12-24): nothing has changed since the run that
+    completed, so the CLI answers that there is nothing to rerun and runs no Step. Before Stage 23
+    it passed `CORE_PARAMS` and ran every Step again."""
     session, _sm, orchestrator = _completed_job(tmp_path)
-    _script(monkeypatch, "")
-
-    assert _dispatch({"intent": "rerun_steps"}, "rerun", session, orchestrator) is True
-    assert [run["services"] for run in orchestrator.runs] == [list(WORKFLOW_STEPS)]
-
-
-def test_a_rerun_with_no_previous_execution_is_refused(tmp_path, capsys):
-    session, _sm, orchestrator = _completed_job(tmp_path)
-    session.last_results = {"status": "completed", "services_executed": [], "results": {}}
+    _script(monkeypatch, "y")
 
     assert _dispatch({"intent": "rerun_steps"}, "rerun", session, orchestrator) is False
-    assert "No previous workflow execution to rerun. Use 'new <request>' instead." in capsys.readouterr().out
+    assert orchestrator.runs == []
+    out = capsys.readouterr().out
+    assert NOTHING.search(out), out
+
+
+def test_a_rerun_of_a_job_whose_results_name_no_step_runs_nothing(monkeypatch, tmp_path, capsys):
+    """One rerun rule: the CLI's own "No previous workflow execution to rerun" refusal goes with
+    the fallback it guarded (R10-12, R10-21), so a Job whose completed results name no Step is the
+    "nothing to rerun" answer too: no Step runs and no question is asked."""
+    session, _sm, orchestrator = _completed_job(tmp_path)
+    session.last_results = {"status": "completed", "services_executed": [], "results": {}}
+    _script(monkeypatch)  # no answers: a question fails the test
+
+    assert _dispatch({"intent": "rerun_steps"}, "rerun", session, orchestrator) is False
+    out = capsys.readouterr().out
+    assert NOTHING.search(out), out
     assert orchestrator.runs == []
 
 
@@ -245,9 +273,11 @@ def test_a_rerun_with_a_missing_required_parameter_is_refused_before_any_questio
 
 
 def test_a_rerun_after_a_workflow_cancelled_at_confirmation_runs_every_planned_step(monkeypatch, tmp_path, capsys):
+    """One rerun rule: a run that did not complete resumes from the first Step that did not
+    complete, so a Job cancelled before any Step ran plans them all. The Steps come from the Job's
+    record, not from a `services_planned` the caller writes by hand (R9-8, R10-21)."""
     session, _sm, orchestrator = _completed_job(tmp_path)
-    session.last_results = {"status": "cancelled", "services_executed": [],
-                            "services_planned": list(WORKFLOW_STEPS), "results": {}}
+    session.last_results = {"status": "cancelled", "services_executed": [], "results": {}}
     _script(monkeypatch, "y")
 
     assert _dispatch({"intent": "rerun_steps"}, "rerun", session, orchestrator) is True

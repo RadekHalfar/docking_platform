@@ -25,6 +25,7 @@ from stage8_support import (
 import nlp_orchestrator as cli
 from common.pdb_geometry import compute_protein_center_and_box
 from services.llm_orchestrator import WorkflowParser, workflow_definition
+from services.rcsb_downloader.structure_source import is_probable_component_id
 
 pytestmark = pytest.mark.acceptance
 
@@ -50,25 +51,28 @@ def orchestrator(tmp_path):
 @pytest.mark.parametrize("answers, expected", [
     (["2"], "ADP"),
     (["atp"], "ATP"),
+    (["A1I98"], "A1I98"),  # five characters: an id everywhere, the CLI included (R10-17)
     ([""], None),
 ])
 def test_a_listed_index_a_component_id_or_a_blank_is_taken_at_once(monkeypatch, capsys, orchestrator,
                                                                    answers, expected):
     """EC7: the helper returns the chosen component ID, or None on a blank (cancel), after one
-    question."""
+    question. A component ID is one to five letters or digits here as everywhere (R10-17)."""
     prompts = script(monkeypatch, *answers)
 
     assert cli._search_and_select_ligand_id(orchestrator, "adenosine") == expected
     assert len(prompts) == 1
 
 
-@pytest.mark.parametrize("bad", ["adenosine triphosphate", "ATP!", "HEME5"])
+@pytest.mark.parametrize("bad", ["adenosine triphosphate", "ATP!", "HEMES6"])
 def test_an_answer_that_is_not_a_component_id_is_rejected_quoted_and_asked_again(monkeypatch, capsys,
                                                                                 orchestrator, bad):
-    """EC7: "An answer that is neither a listed index nor a plausible component ID
-    (`_is_probable_chem_comp_id`) is rejected with a message that quotes it, and the question is
-    asked again." (R0-35 reproduced: today it is upper-cased and returned as an ID.)"""
-    assert not cli._is_probable_chem_comp_id(bad)
+    """EC7: "An answer that is neither a listed index nor a plausible component ID ... is rejected
+    with a message that quotes it, and the question is asked again." (R0-35 reproduced: today it is
+    upper-cased and returned as an ID.) Which answers are IDs is the one shared rule's business
+    (R10-17: 1-5 letters or digits in the CLI as everywhere), so each row here is an answer that
+    rule refuses: a phrase, a character that is not alphanumeric, six characters."""
+    assert not is_probable_component_id(bad)
     prompts = script(monkeypatch, bad, "1")
 
     assert cli._search_and_select_ligand_id(orchestrator, "adenosine") == "ATP"

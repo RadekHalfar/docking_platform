@@ -3,7 +3,8 @@
 The seams are the ones the stage design names ("Test seams"): the CLI's functions with an
 in-process orchestrator whose Workflow runs are scripted, a temp Job folder and a scripted
 `input()`; `main()` in-process with `sys.argv`; `ui/core` with a plain `GuiSession`. Job folders
-are real `WorkflowStateManager` folders under a tmp `output_base`.
+are real `WorkflowStateManager` folders under a tmp `output_base`. A parameter change is typed as
+a command and answered by a scripted LLM (`updates_client`), so no check names the reader.
 
 `FakeOrchestrator` is the real orchestrator, built by `harness.orchestrator` on a Tool fake
 (`harness.fake_tools`) that answers the ligand search, with only `execute_workflow` played in
@@ -25,6 +26,7 @@ from unittest.mock import Mock
 
 import nlp_orchestrator as cli
 from services.llm_orchestrator import InteractiveSession, WorkflowParser, WorkflowStateManager
+from services.llm_orchestrator.llm_fake import FakeLLMClient
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
 from tests import harness
 
@@ -179,10 +181,21 @@ def dispatch(intent: Optional[dict], text: str, session, orchestrator, llm_clien
     )
 
 
-def set_protein(monkeypatch, session, orchestrator, protein: str = "9ZZX") -> bool:
-    """``set protein to <protein>`` through the dispatch (the LLM's extraction faked)."""
-    monkeypatch.setattr(cli, "extract_updates_from_command_with_llm", lambda _llm, _text: {"protein_id": protein})
-    return dispatch({"intent": "update_parameters", "name": None}, f"set protein to {protein}", session, orchestrator)
+def updates_client(**updates) -> FakeLLMClient:
+    """An LLM whose one reply holds *updates*, for the CLI's reader of a parameter change.
+
+    The checks script the LLM instead of replacing the reader: the reader's name and signature are
+    the Session module's business (Stage 23 retargets
+    ``extract_updates_from_command_with_llm`` to ``read_change(user_input, *, llm, current)``),
+    while what a user types and what the provider answers are the interface these checks drive.
+    """
+    return FakeLLMClient([json.dumps({"parameter_updates": dict(updates)})])
+
+
+def set_protein(session, orchestrator, protein: str = "9ZZX") -> bool:
+    """``set protein to <protein>`` through the dispatch, the change read from a scripted reply."""
+    return dispatch({"intent": "update_parameters", "name": None}, f"set protein to {protein}", session,
+                    orchestrator, llm_client=updates_client(protein_id=protein))
 
 
 def parse_as(monkeypatch, by_text: Dict[str, dict]) -> None:

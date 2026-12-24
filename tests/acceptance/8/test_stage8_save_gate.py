@@ -10,6 +10,7 @@ Hermetic: real Job folders under tmp, an in-process orchestrator whose Workflow 
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 
@@ -69,7 +70,7 @@ def test_a_rerun_that_did_not_complete_keeps_the_pending_changes(monkeypatch, ou
     shows `Last Status: parameters_changed`" and the `rerun` dispatch returns False."""
     ending, answer = NOT_COMPLETED[how]
     session, sm, orchestrator = completed_job(output_base, JOB_ID)
-    assert set_protein(monkeypatch, session, orchestrator) is True
+    assert set_protein(session, orchestrator) is True
     pending_before = set(session.pending_changed_params)
     assert pending_before == {"protein_id"}
     if ending is not None:
@@ -94,7 +95,7 @@ def test_save_after_a_rerun_that_did_not_complete_is_refused_naming_the_pending_
     the pending changes and the save labels the old Poses with the new Parameters.)"""
     ending, answer = NOT_COMPLETED[how]
     session, sm, orchestrator = completed_job(output_base, JOB_ID)
-    set_protein(monkeypatch, session, orchestrator)
+    set_protein(session, orchestrator)
     if ending is not None:
         orchestrator.endings.append(ending)
     script(monkeypatch, answer)
@@ -116,7 +117,7 @@ def test_only_a_completed_rerun_clears_the_pending_changes(monkeypatch, output_b
     """EC1: "Only a `completed` Rerun clears the pending changes." A failed Rerun, then a
     completed one: the second clears them, returns True, and the save is allowed."""
     session, sm, orchestrator = completed_job(output_base, JOB_ID)
-    set_protein(monkeypatch, session, orchestrator)
+    set_protein(session, orchestrator)
     orchestrator.endings += ["failed", "completed"]
     script(monkeypatch, "y", "y")
 
@@ -135,7 +136,7 @@ def test_a_command_chain_stops_at_a_rerun_that_did_not_complete(monkeypatch, out
     """EC1: "The `rerun` dispatch returns False unless the Rerun completed, so a command chain
     stops there": `rerun and save results as trial` never reaches the save."""
     session, sm, orchestrator = completed_job(output_base, JOB_ID)
-    set_protein(monkeypatch, session, orchestrator)
+    set_protein(session, orchestrator)
     orchestrator.endings.append("failed")
     script(monkeypatch, "y", "y")  # execute the chain; execute the partial rerun
 
@@ -290,12 +291,17 @@ def _cli_text(code, extras) -> list:
     raise AssertionError(code)
 
 
-def _gui_text(code, extras) -> str:
-    """The GUI's texts, unchanged by this stage."""
-    if code == "no_job":
-        return "No active session — run or load one first."
-    if code == "running":
-        return "A session is running — wait for it to finish before saving results."
+#: The gate's codes, in the design's order.
+CODES = ("no_job", "running", "pending_changes", "parameters_not_run", "last_run_not_completed")
+_SESSION_WORD = re.compile(r"\bsessions?\b", re.IGNORECASE)
+#: A fact the refusal must still give the user for each code whose wording R10-18 replaced (it
+#: called the stored Job a "session"; Stage 23's EC7 pins only that the word is gone, so these
+#: rows check what the message has to say, not how it says it).
+REWORDED = {"no_job": "job", "running": "running", "last_run_not_completed": "run"}
+
+
+def _gui_text(code, extras):
+    """The GUI's text for the codes R10-18 left alone, else None (see `REWORDED`)."""
     if code == "pending_changes":
         return (f"Parameters changed since the last completed run ({', '.join(extras['changed'])}) — "
                 "click **Run Docking** first, or restore a revision.")
@@ -303,9 +309,22 @@ def _gui_text(code, extras) -> str:
         return (f"The parameters (revision {extras['revision']}) have not been run yet — the results shown "
                 "come from earlier parameters. Click **Run Docking** first, or restore the revision the "
                 "results came from.")
-    if code == "last_run_not_completed":
-        return "The session's last run did not complete — there are no results to save."
+    if code in REWORDED:
+        return None
     raise AssertionError(code)
+
+
+def _check_gui_reason(code, extras, reason) -> None:
+    """The GUI's refusal for *code*: its text where this stage fixed one, and for the three R10-18
+    reworded ones a message that names the fact the user needs and never calls the Job a
+    "session"."""
+    assert reason, code
+    assert not _SESSION_WORD.search(reason), reason
+    expected = _gui_text(code, extras)
+    if expected is not None:
+        assert reason == expected
+    else:
+        assert REWORDED[code] in reason.lower(), reason
 
 
 def _gui_state(session, running) -> GuiSession:
@@ -323,8 +342,7 @@ def test_the_save_gate_interface():
     from services.llm_orchestrator.interactive_session import SAVE_BLOCK_CODES, SaveBlock, save_block
 
     assert pkg.save_block is save_block and pkg.SaveBlock is SaveBlock
-    assert SAVE_BLOCK_CODES == ("no_job", "running", "pending_changes", "parameters_not_run",
-                                "last_run_not_completed")
+    assert SAVE_BLOCK_CODES == CODES
     block = SaveBlock("pending_changes", changed=("ph",))
     assert (block.code, block.changed, block.revision, block.status) == ("pending_changes", ("ph",), None, None)
     with pytest.raises(FrozenInstanceError):
@@ -379,9 +397,10 @@ def test_the_cli_save_refuses_with_the_gate_code_before_any_question(monkeypatch
 
 
 @pytest.mark.parametrize("row", list(TABLE))
-def test_the_gui_save_refuses_with_the_gate_code_and_its_unchanged_message(output_base, row):
+def test_the_gui_save_refuses_with_the_gate_code_and_its_message(output_base, row):
     """EC2: the GUI's `save_block_reason` and `plan_save` give the same allow-or-refuse as the
-    gate; "The GUI's messages are unchanged"."""
+    gate, each code with its own message (the two this stage fixed word for word, the three R10-18
+    reworded by the fact they name), and `plan_save` repeats it after "Cannot save:"."""
     session, running, code, extras = _build(row, output_base)
     state = _gui_state(session, running)
 
@@ -391,17 +410,43 @@ def test_the_gui_save_refuses_with_the_gate_code_and_its_unchanged_message(outpu
     if code is None:
         assert reason is None and reply is None and job is not None
         return
-    assert reason == _gui_text(code, extras)
-    assert reply == f"Cannot save: {_gui_text(code, extras)}" and job is None
+    _check_gui_reason(code, extras, reason)
+    assert reply == f"Cannot save: {reason}" and job is None
+
+
+#: One row per code, each on its own Job folder: no two refusals may read alike.
+DISTINCT_ROWS = ["no Job", "a run going (GUI only)", "pending changes", "Parameters not run", "last run failed"]
+
+
+def test_each_save_refusal_has_its_own_gui_message(tmp_path):
+    """EC2: the five codes are five messages, so a user can tell the states apart (this stage's
+    texts and R10-18's rewording alike)."""
+    reasons = {}
+    for number, row in enumerate(DISTINCT_ROWS):
+        base = tmp_path / f"row{number}"
+        base.mkdir()
+        session, running, code, extras = _build(row, base)
+
+        reason = save_results.save_block_reason(_gui_state(session, running), base)
+
+        _check_gui_reason(code, extras, reason)
+        reasons[code] = reason
+
+    assert sorted(reasons) == sorted(CODES)
+    assert len(set(reasons.values())) == len(reasons), reasons
 
 
 def test_the_gui_reads_the_last_run_from_the_sessions_own_job_folder(tmp_path):
     """EC2 (design: the GUI reads `workflow_results.json` from `state_manager.job_dir`): the gate
     looks at the Session's Job folder, whatever `output_base` the caller passes."""
-    session, _ = _failed(tmp_path / "jobs")
+    jobs = tmp_path / "jobs"
+    session, _ = _failed(jobs)
     state = _gui_state(session, False)
     elsewhere = tmp_path / "elsewhere"
     (elsewhere / JOB_ID).mkdir(parents=True)
     (elsewhere / JOB_ID / "workflow_results.json").write_text(json.dumps({"status": "completed"}))
 
-    assert save_results.save_block_reason(state, elsewhere) == _gui_text("last_run_not_completed", {})
+    reason = save_results.save_block_reason(state, elsewhere)
+
+    _check_gui_reason("last_run_not_completed", {}, reason)
+    assert reason == save_results.save_block_reason(state, jobs)

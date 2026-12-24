@@ -5,12 +5,17 @@ unchanged", EC11).
 `output_base / job_id` (true of every Session the GUI creates or loads, so the gate reading the
 folder through the Session's state manager instead reads the same file).
 
+Amended for R10-18 (`/amend-acceptance 8`, owner 2026-12-24): the three messages that called the
+stored Job a "session" are reworded by Stage 23, which pins only that the word is gone. Those rows
+now pin what each message must still tell the user; the other two keep their words.
+
     python3 -m pytest tests/characterization/8 -p no:cacheprovider
 """
 
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -45,10 +50,26 @@ def state(output_base):
     return s
 
 
+_SESSION_WORD = re.compile(r"\bsessions?\b", re.IGNORECASE)
+#: A fact the refusal must still give the user, for each state whose wording R10-18 replaced.
+REWORDED = {"no_job": "job", "running": "running", "last_run_not_completed": "run"}
+
+
 def _both(state, output_base):
     reason = save_results.save_block_reason(state, output_base)
     reply, job = save_results.plan_save(state, output_base, "trial", "all")
     return reason, reply, job
+
+
+def _refused(state, output_base, code) -> str:
+    """The refusal a reworded state gives: no "session", the fact the user needs, and `plan_save`
+    repeating it after "Cannot save:"."""
+    reason, reply, job = _both(state, output_base)
+
+    assert reason and not _SESSION_WORD.search(reason), reason
+    assert REWORDED[code] in reason.lower(), reason
+    assert reply == f"Cannot save: {reason}" and job is None
+    return reason
 
 
 def test_all_clear(state, output_base):
@@ -58,18 +79,16 @@ def test_all_clear(state, output_base):
     assert (job.job_id, job.name, job.scope, job.overwrite) == (JOB_ID, "trial", "all", False)
 
 
-def test_no_session(output_base):
+def test_no_job(output_base):
     fresh = GuiSession(worker_cap=WorkerCap(10, "compose"))
-    text = "No active session — run or load one first."
 
-    assert _both(fresh, output_base) == (text, f"Cannot save: {text}", None)
+    assert _refused(fresh, output_base, "no_job")
 
 
 def test_a_run_going(state, output_base):
     state.bridge = RunningBridge()
-    text = "A session is running — wait for it to finish before saving results."
 
-    assert _both(state, output_base) == (text, f"Cannot save: {text}", None)
+    assert _refused(state, output_base, "running")
 
 
 def test_pending_changes(state, output_base):
@@ -96,9 +115,8 @@ def test_last_run_not_completed(state, output_base, results):
         path.unlink()
     else:
         path.write_text(results)
-    text = "The session's last run did not complete — there are no results to save."
 
-    assert _both(state, output_base) == (text, f"Cannot save: {text}", None)
+    assert _refused(state, output_base, "last_run_not_completed")
 
 
 def test_an_invalid_name(state, output_base):

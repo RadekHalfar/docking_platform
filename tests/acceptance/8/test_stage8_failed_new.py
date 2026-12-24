@@ -24,6 +24,7 @@ from stage8_support import (
     parse_as,
     prompt_for,
     script,
+    updates_client,
 )
 
 import nlp_orchestrator as cli
@@ -208,7 +209,9 @@ def test_after_a_new_that_ran_nothing_no_command_touches_the_previous_job(
     before = folder_snapshot(sm.job_dir)
     NOTHING_RAN[how](monkeypatch, llm_client)
     dispatch({"intent": "new_workflow", "name": None}, NEW_REQUEST, session, orchestrator, llm_client=llm_client)
-    monkeypatch.setattr(cli, "extract_updates_from_command_with_llm", lambda _llm, _t: {"protein_id": "1abc"})
+    # A scripted change, ready for the `set` below: with no Job it must never be read (the CLI's
+    # reader of a parameter change is the Session module's, so no check here names it).
+    change = updates_client(protein_id="1abc")
     script(monkeypatch, "y", "y", "y", "trial", "1")  # whatever is asked: nothing may act on a Job
     capsys.readouterr()
 
@@ -218,9 +221,10 @@ def test_after_a_new_that_ran_nothing_no_command_touches_the_previous_job(
         ({"intent": "save_results", "name": "trial", "scope": "all"}, "save results as trial"),
         ({"intent": "undo_revision", "name": "1"}, "undo 1"),
     ]:
-        assert dispatch(intent, text, session, orchestrator) is False, text
+        assert dispatch(intent, text, session, orchestrator, llm_client=change) is False, text
         assert "No active job" in capsys.readouterr().out, text
 
+    assert change.calls == []  # the refusal comes before the change is read
     assert folder_snapshot(sm.job_dir) == before
     assert job_dirs(output_base) == [PREVIOUS]
 

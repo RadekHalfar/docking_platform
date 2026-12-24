@@ -11,11 +11,18 @@ played in memory; `main()` builds its tool services through `harness.cli_tools`;
 built in a child interpreter comes from `harness.tool_server`, and the services' `main()` get
 `harness.service_env()`. No check's meaning, ID or expected value changed.
 
-Spec-test folders: `tests/acceptance/8/` (148 host checks in five files plus
+Amended 2026-12-24 (`/amend-acceptance 8`, owner) for the design of Stage 23
+(`docs/stages/23/stage.md`, "Conflicts with frozen checks"): component ids are 1-5 characters in
+the CLI as everywhere (R10-17), the GUI calls a stored Job a "Job" and not a "session" (R10-18),
+one rerun rule owned by the Session module (R10-12, R10-16, R10-21) and one reader of a parameter
+change (`read_change`, R10-22). What changed is listed under "Amended for Stage 23" below; the
+rows that pin the new rule fail until Stage 23 is built.
+
+Spec-test folders: `tests/acceptance/8/` (150 host checks in five files plus
 `stage8_support.py`) and `tests/characterization/8/` (39 checks over the CLI's dispatch, Rerun
-and save paths and the GUI save gate's messages; all pass on today's code). No port contract
-suite (no port changes) and no eval set (no prompt, ranking or agent behaviour changes). No GUI
-tier: `ui/core` runs on the host.
+and save paths and the GUI save gate's messages; all passed on today's code until the Stage 23
+amendment). No port contract suite (no port changes) and no eval set (no prompt, ranking or agent
+behaviour changes). No GUI tier: `ui/core` runs on the host.
 
 On today's code the acceptance set fails 119 checks, each for the defect or the missing
 interface it names (verified 2026-12-05): a failed, cancelled or declined Rerun clears the pending
@@ -51,11 +58,11 @@ already carries pytest's handlers.
 Only the stage's "Public interface" section, plus existing names the CLI keeps:
 `nlp_orchestrator.{main, process_workflow, _dispatch_intent, _run_command_chain,
 _run_interactive_loop, _handle_save_results, _handle_search_ligand, _search_and_select_ligand_id,
-_is_probable_chem_comp_id, _collect_missing_parameters, _docking_box_offer, configure_cli_logging,
+_collect_missing_parameters, _docking_box_offer, configure_cli_logging,
 VerbosityFilter, NO_LLM_MESSAGE, CLARIFICATION_MODE_HYBRID, CLARIFICATION_MODE_LEGACY}`, the
 module attributes the existing CLI tests already replace (`parse_workflow_with_llm`,
-`extract_updates_from_command_with_llm`, `create_llm_client`, `WorkflowOrchestrator`,
-`compare_jobs`), and the orchestrator's `output_base`, its ligand search (the CLI asks the
+`create_llm_client`, `WorkflowOrchestrator`, `compare_jobs`), and the orchestrator's `output_base`,
+its ligand search (the CLI asks the
 orchestrator to call the Tool `search_ligands` of `rcsb_downloader` with `{"name",
 "max_results"}`; the checks see that call at the Tool fake, not at the orchestrator's tool-call
 method) and `execute_workflow(workflow, job_id=, state_manager=)`. The stand-in orchestrator
@@ -65,6 +72,18 @@ replaced: it writes one state checkpoint per Step that ran and a merged `workflo
 as the real one does. The tool services' modules are `services.<service>.server` with server
 classes `RCSBDownloaderServer`, `LigandPreparerServer`, `ProteinPreparerServer`,
 `MoldinaRunnerServer` and a `main()` each.
+
+Two assumptions went with the Stage 23 amendment (2026-12-24):
+- A parameter change is typed as a Session command and answered by a scripted LLM
+  (`stage8_support.updates_client`, characterisation's `_updates_client`: a `FakeLLMClient` whose
+  reply is `{"parameter_updates": {...}}`), so no check names the reader Stage 23 retargets
+  (`extract_updates_from_command_with_llm` → `read_change(user_input, *, llm, current)`). The
+  checks rely on the CLI reading the change with the LLM client it was given, and on the numbers a
+  reply carries being typed in the command (R9-14).
+- Which ligand answers are component ids is the one shared rule,
+  `services.rcsb_downloader.structure_source.is_probable_component_id` (Stage 22's EC6, at the 1-5
+  cap Stage 23's EC6 settles), not a CLI function: Stage 23's EC3 removes
+  `nlp_orchestrator._is_probable_chem_comp_id`.
 
 | # | Exit criterion / quality attribute | Check | Expected result |
 |---|---|---|---|
@@ -76,8 +95,8 @@ classes `RCSBDownloaderServer`, `LigandPreparerServer`, `ProteinPreparerServer`,
 | A6 | EC2 — "One save gate, `save_block(session, running=...)`" (public interface: `SAVE_BLOCK_CODES`, frozen `SaveBlock`, re-exported) | `test_stage8_save_gate.py::test_the_save_gate_interface` | The five codes in the design's order; `SaveBlock` fields `code, changed=(), revision=None, status=None`; frozen; `services.llm_orchestrator.save_block`/`SaveBlock` are the same objects |
 | A7 | EC2 — "One shared test table of Session states (no Job; a run going, GUI only; pending changes; Parameters not run; last run `failed`, `cancelled`, or no readable `workflow_results.json`; all clear)", decided in "today's GUI order" | `test_stage8_save_gate.py::test_save_block_decides_each_session_state` (11 rows: the 9 states, plus "a run going and pending changes" and "pending changes after a failed run" for the order) | `no_job`, `running`, `pending_changes` with `changed == ("center", "ph")`, `parameters_not_run` with the Parameters' Revision, `last_run_not_completed` with `status` `failed` / `cancelled` / None / None, None when all clear; the first refusing check wins |
 | A8 | EC2 — "the CLI's `_handle_save_results` … call[s] it … the same allow-or-refuse and the same reason code … The CLI now also refuses when the last run did not complete (new)"; public interface: "refuses via save_block, before any input()" and the CLI's texts | `test_stage8_save_gate.py::test_the_cli_save_refuses_with_the_gate_code_before_any_question` (9 rows; the `running` rows are GUI only) | Each refusal returns False with the design's CLI lines for its code (e.g. `❌ Cannot save: the last run did not complete (status: failed).` / `(status: no results).` and `   Run 'rerun' first.`), asks nothing and leaves the Job folder byte-identical; all clear saves `trial` |
-| A9 | EC2 — "the GUI's `save_block_reason`/`plan_save` call it … The GUI's messages are unchanged" | `test_stage8_save_gate.py::test_the_gui_save_refuses_with_the_gate_code_and_its_unchanged_message` (all 11 rows) | `save_block_reason` equals today's text for the row's code; `plan_save` replies `Cannot save: <text>` with no job; all clear gives a `SaveJob` |
-| A10 | EC2 (design: the gate reads `workflow_results.json` "in `state_manager.job_dir`"; Risks: the GUI no longer reads `output_base / job_id`) | `test_stage8_save_gate.py::test_the_gui_reads_the_last_run_from_the_sessions_own_job_folder` | A Session whose own folder says `failed` is refused even when `output_base / job_id` holds a `completed` result |
+| A9 | EC2 — "the GUI's `save_block_reason`/`plan_save` call it … The GUI's messages are unchanged", as far as R10-18 leaves them (`pending_changes`, `parameters_not_run`) | `test_stage8_save_gate.py::test_the_gui_save_refuses_with_the_gate_code_and_its_message` (all 11 rows), `::test_each_save_refusal_has_its_own_gui_message` | `save_block_reason` equals this stage's text for `pending_changes` and `parameters_not_run`; for the three R10-18 reworded codes it names the fact the user needs (`no_job`: the Job; `running`: running; `last_run_not_completed`: the run) and never the word "session"; `plan_save` replies `Cannot save: <reason>` with no job; the five codes give five different messages; all clear gives a `SaveJob` |
+| A10 | EC2 (design: the gate reads `workflow_results.json` "in `state_manager.job_dir`"; Risks: the GUI no longer reads `output_base / job_id`) | `test_stage8_save_gate.py::test_the_gui_reads_the_last_run_from_the_sessions_own_job_folder` | A Session whose own folder says `failed` is refused even when `output_base / job_id` holds a `completed` result: the same reason as from its own `output_base`, and a `last_run_not_completed` message (A9's rule) |
 | A11 | EC3 — "A `new` whose run was started (`execute_workflow` returned) and ended `failed` or `cancelled` activates the new Job with that result, whether or not a Step completed … and the `new_workflow` dispatch returns False" | `tests/acceptance/8/test_stage8_failed_new.py::test_a_new_run_that_ends_with_errors_activates_the_new_job` (failed after one Step, failed with no Step executed, cancelled) | The run was started; dispatch False; the Session's `job_id` and state manager are the new folder; `last_results["status"]` is the run's; the new folder stays, with its `workflow_results.json` |
 | A12 | EC3 — "`save results` is refused (EC2)" | `test_stage8_failed_new.py::test_save_is_refused_on_the_new_job_whose_run_ended_with_errors` (same three endings) | Refused before any question with the gate's line for the Job's state: `❌ Cannot save: the last run did not complete (status: failed)` (or `cancelled`) when a Step ran; `… have not been run yet.` when no Step executed (no state checkpoint, so `parameters_not_run` comes first in the gate's order); no bundle in either Job |
 | A13 | EC3 — "the prompt shows its job id" | `test_stage8_failed_new.py::test_the_prompt_shows_the_new_job_after_its_run_failed` (one Step ran; no Step executed) | In the interactive loop after a completed Job and a started `new` that failed, the next prompt is `🧬 [<new job id>] > ` |
@@ -93,7 +112,7 @@ classes `RCSBDownloaderServer`, `LigandPreparerServer`, `ProteinPreparerServer`,
 | A23 | EC6 — "An invalid `--protein-file` (missing, or not `.pdb`/`.cif`/`.mmcif`), `--ligand-files` entry (missing, or not `.sdf`/`.mol`/`.mol2`/`.pdbqt`) or `--ligand-folder` (not a directory) makes `main()` print one message naming the flag and the path and return 1 … before any LLM client is built, before any `input()` and before any Job folder exists, in single-command and `--interactive` mode alike" | `tests/acceptance/8/test_stage8_startup.py::test_an_invalid_local_file_flag_is_one_message_and_exit_1` (6 cases × 2 modes), `::test_one_bad_entry_among_good_ligand_files_is_the_one_named` | Returns 1; stdout+stderr hold exactly one non-empty line, containing the flag and the path; `create_llm_client`, the orchestrator and `input()` are never reached; no output folder content |
 | A24 | EC6, the other side, and design slice 4 ("`WorkflowParser`'s own file rule … public as `validate_local_file(path, kind)`, and a folder check sits next to it") | `test_stage8_startup.py::test_valid_local_file_flags_pass_the_startup_check`, `::test_validate_local_file_is_the_parsers_rule` (7 cases), `::test_validate_local_folder` (4 cases) | Valid flags (an upper-case `.PDB` too) reach today's no-LLM message; the rule gives None, `"missing"` (blank) or `"invalid"` (wrong extension or no such file; protein/ligand extensions per kind; a folder that is not a directory) |
 | A25 | EC7 — "The ligand search-and-select code exists once (`_search_and_select_ligand_id`), and `_handle_search_ligand` calls it" | `tests/acceptance/8/test_stage8_ligand_and_box.py::test_search_ligand_uses_the_one_helper` | With the helper replaced by a stub returning HEM, `_handle_search_ligand(…, "heme")` calls it once with `(orchestrator, "heme")`, checkpoints `ligand_ids == ["HEM"]` and marks `ligand_ids` pending |
-| A26 | EC7 — "An answer that is neither a listed index nor a plausible component ID … is rejected with a message that quotes it, and the question is asked again; an out-of-range index likewise; a blank answer cancels" | `test_stage8_ligand_and_box.py::test_an_answer_that_is_not_a_component_id_is_rejected_quoted_and_asked_again` (3), `::test_an_out_of_range_index_is_rejected_and_asked_again` (0, 3, 7), `::test_a_listed_index_a_component_id_or_a_blank_is_taken_at_once` (3), `::test_search_ligand_never_stores_free_text_as_a_component_id`, `::test_search_ligand_cancelled_with_a_blank_changes_nothing` | Free text: the answer appears in quotes in the output, the same question is asked a second time, then index 1 gives ATP; out of range: asked again, blank gives None; `2` → ADP, `atp` → ATP, blank → None after one question; `search ligand` stores ADP, never the free text; a blank writes no Revision |
+| A26 | EC7 — "An answer that is neither a listed index nor a plausible component ID … is rejected with a message that quotes it, and the question is asked again; an out-of-range index likewise; a blank answer cancels", with the one shared rule's cap of 1-5 characters (R10-17) | `test_stage8_ligand_and_box.py::test_an_answer_that_is_not_a_component_id_is_rejected_quoted_and_asked_again` (3: a phrase, `ATP!`, `HEMES6`), `::test_an_out_of_range_index_is_rejected_and_asked_again` (0, 3, 7), `::test_a_listed_index_a_component_id_or_a_blank_is_taken_at_once` (4), `::test_search_ligand_never_stores_free_text_as_a_component_id`, `::test_search_ligand_cancelled_with_a_blank_changes_nothing` | Each rejected answer is one `is_probable_component_id` refuses: it appears in quotes in the output, the same question is asked a second time, then index 1 gives ATP; out of range: asked again, blank gives None; `2` → ADP, `atp` → ATP, `A1I98` → `A1I98` (five characters), blank → None after one question; `search ligand` stores ADP, never the free text; a blank writes no Revision |
 | A27 | EC7 — "Ligand names given during clarification go through the same resolver before the Workflow runs, so no name is stored as a component ID" | `test_stage8_ligand_and_box.py::test_ligand_names_given_during_clarification_are_resolved_before_the_run` | Legacy clarification answer `ATP, aspirin`: one search for `aspirin`; the run's `ligand_ids` are `["ATP", "AIN"]`; exit 0 |
 | A28 | EC8 — "With a valid `--protein-file` (`.pdb`), it offers that file's centre and, for the box size, its covering box, both from `compute_protein_center_and_box`. Otherwise the box-size offer is `DEFAULT_BOX_SIZE` from `services/llm_orchestrator/workflow_definition.py`" | `test_stage8_ligand_and_box.py::test_the_box_size_default_lives_in_the_workflow_definition`, `::test_without_a_protein_file_no_centre_is_offered_and_the_size_is_the_config_default`, `::test_the_box_size_offer_follows_the_checked_in_config`, `::test_with_a_protein_file_the_offer_is_its_centre_and_covering_box`, `::test_an_unusable_protein_file_falls_back_to_no_centre` (missing, no ATOM, `.cif`) | `DEFAULT_BOX_SIZE == [25.0, 30.0, 35.0]`; `_docking_box_offer` gives `(None, DEFAULT_BOX_SIZE)` without a usable PDB, follows a patched config value, and gives exactly `compute_protein_center_and_box(mini_protein.pdb)` with one |
 | A29 | EC8 — "The legacy clarification offers no default centre … A centre must otherwise be typed as numbers" | `test_stage8_ligand_and_box.py::test_legacy_clarification_without_a_protein_file_asks_for_the_centre_as_numbers`, `::test_legacy_clarification_with_a_protein_file_offers_its_centre_and_box`, `::test_legacy_clarification_offers_can_be_declined_for_typed_numbers` | Without a protein file the first answer `1,2,3` is the centre and "y" takes `DEFAULT_BOX_SIZE`, no prompt shows `10, 20, 30]`; with `mini_protein.pdb` "y", "y" take its centre and covering box; "n" then numbers take the numbers |
@@ -103,7 +122,7 @@ classes `RCSBDownloaderServer`, `LigandPreparerServer`, `ProteinPreparerServer`,
 | A33 | EC9 — "Constructing an `MCPServer` configures no logging; each tool service's `main()` does" | `test_stage8_startup.py::test_constructing_an_mcp_server_configures_no_logging`, `::test_each_tool_services_main_configures_logging` (4 services), `::test_configure_service_logging_uses_the_format_mcpserver_used` | Building the RCSB downloader's server (`harness.tool_server("rcsb_downloader", …)`, the harness and the service module imported first) adds no root handler and keeps the level; each service's `main()` (server class stubbed, nothing listens; `harness.service_env()` in the environment) leaves a root handler whose format starts `[<service name>]`, at INFO; `configure_service_logging("demo_service")` gives `[demo_service] %(asctime)s - %(levelname)s - %(message)s` |
 | A34 | EC10 — "With stdout a cp1250 pipe (`PYTHONIOENCODING=cp1250`), `compare <missing folder>` prints its error line (emoji replaced) and exits 1 with no `UnicodeEncodeError`" | `test_stage8_startup.py::test_compare_on_a_cp1250_pipe_prints_its_error_line_and_exits_1` | Subprocess `python nlp_orchestrator.py compare <tmp>/missing_job_folder`: exit 1; no `UnicodeEncodeError` or traceback on stderr; exactly one stdout line names the folder, starting `?` where `❌` was |
 | A35 | EC10 — "`compare --help` prints usage and exits 0 without reading any folder; `compare` with no folder prints usage and exits 1 (as today)" | `test_stage8_startup.py::test_compare_help_prints_usage_and_exits_0_without_reading_a_folder`, `::test_compare_with_no_folder_prints_todays_usage_line_and_exits_1` | `--help`: exit 0, `usage: nlp_orchestrator.py compare … JOB_DIR`, `compare_jobs` never called; no folder: exit 1 and `Usage: python nlp_orchestrator.py compare JOB_DIR [JOB_DIR ...]` |
-| A36 | EC11 — "Characterisation tests over the CLI's dispatch, rerun and save paths, and the GUI save gate's messages, stay green" | `python3 -m pytest tests/characterization/8 -p no:cacheprovider` | 39 passed |
+| A36 | EC11 — "Characterisation tests over the CLI's dispatch, rerun and save paths, and the GUI save gate's messages, stay green" | `python3 -m pytest tests/characterization/8 -p no:cacheprovider` | 39 passed. Eight of the 39 pin what Stage 23 settled instead of what the code did at Stage 8 (`test_a_bare_rerun_with_nothing_changed_runs_nothing`, `test_a_rerun_of_a_job_whose_results_name_no_step_runs_nothing`, `test_no_job`, `test_a_run_going` and `test_last_run_not_completed`'s four cases), so they pass only once Stage 23 is built |
 | A37 | EC "reproduced first" — "Each named defect is reproduced first (a failing test against today's code), then fixed" | Manual (builder, per slice): run the slice's acceptance checks on `stage-8-start` before the fix and record the failing names in the commit message | Each slice's checks fail before its fix and pass after (the verified baseline is the paragraph at the top) |
 | A38 | Q2 State integrity — "no Pose is ever labelled with Parameters that did not produce it" (this stage: the CLI's save) | A1–A5, A8, A12 | After any Rerun or `new` that did not complete, the CLI refuses the save and writes no bundle |
 | A39 | Q3 Front-end parity — "The same Session command yields the same decision in the CLI and the GUI, proven by one shared suite run against both front ends" (this stage: the save gate only; Stage 10 owns the rest) | A7, A8, A9 (one table, run through `save_block`, the CLI and the GUI) | Every row gives the same allow-or-refuse and the same code through both front ends |
@@ -220,9 +239,43 @@ completed run (protein_id) — click Run Docking first, or restore a revision." 
   folder that does not exist → all kept (A20); `rmtree` failing → False and logged (A21).
 - One bad `--ligand-files` entry among good ones → only that one named (A23); an upper-case `.PDB`
   is valid (A24).
-- Ligand answers: `ATP!`, `HEME5` (five characters), indices 0 and past the end → re-asked (A26).
+- Ligand answers: `ATP!`, `HEMES6` (six characters), indices 0 and past the end → re-asked;
+  `A1I98` (five characters) → taken as an id (A26, R10-17).
 - An unusable `--protein-file` for the box offer (missing, no ATOM records, `.cif`) → no centre
   offered (A28).
+- A bare `rerun` with nothing changed, and one on a Job whose completed results name no Step →
+  nothing runs and the reply says there is nothing to rerun (characterisation 8, R10-12).
+- With no active Job, a `set` is refused before the change is read: the scripted LLM is never
+  called (A16).
+
+## Amended for Stage 23 (2026-12-24)
+Each row follows an owner decision recorded in `docs/stages/23/stage.md` (Scope and "Conflicts
+with frozen checks"). Nothing else in this set changed.
+
+| What | Where | Why | What it needs from the code |
+|---|---|---|---|
+| The rejected ligand answer `HEME5` is now `HEMES6`, and `A1I98` was added to the answers taken at once (A26) | `test_stage8_ligand_and_box.py` | R10-17/Stage 23 EC6: component ids are 1-5 characters in the CLI as everywhere, so five characters is an id. The promise (a non-id answer is rejected, quoted and asked again) is kept at the first length the rule still refuses, with the five-character boundary pinned from the other side | `_search_and_select_ligand_id` takes a five-character id and refuses six characters |
+| `cli._is_probable_chem_comp_id(bad)` → `is_probable_component_id(bad)` (A26) | `test_stage8_ligand_and_box.py` | Stage 23's EC3 removes the CLI's own component-id function (its A18 allows none); Stage 22's EC6 made the shared check the one rule | The CLI asks the shared check, with no cap of its own |
+| The GUI's `no_job`, `running` and `last_run_not_completed` texts are no longer pinned word for word; each is checked for the fact it must name and for holding no "session" (A9, A10) | `test_stage8_save_gate.py`, `tests/characterization/8/test_8_gui_save_gate_messages_unchanged.py` | R10-18/Stage 23 EC7: user-visible GUI text calls a stored Job a "Job". Stage 23 pins only that the word is gone, so the new wording is the builder's; the two texts without the word keep theirs | A refusal per code that names the Job, that it is running, or the last run, and never says "session" |
+| New: the five codes give five different messages (A9) | `test_stage8_save_gate.py::test_each_save_refusal_has_its_own_gui_message` | The rewording loosened three rows; the states must still be distinguishable | No two save refusals read alike |
+| `test_a_rerun_with_nothing_pending_reruns_every_step_that_ran` → `test_a_bare_rerun_with_nothing_changed_runs_nothing` | `tests/characterization/8/test_8_cli_dispatch_rerun_save_unchanged.py` | R10-12/R10-16 and Stage 23 EC1: one rerun rule, GUI-style. The CLI's `CORE_PARAMS` fallback (which ran every Step) goes | A bare `rerun` with nothing changed runs no Step and replies that there is nothing to rerun |
+| `test_a_rerun_with_no_previous_execution_is_refused` → `test_a_rerun_of_a_job_whose_results_name_no_step_runs_nothing` | same file | Same decision: the CLI's "No previous workflow execution to rerun. Use 'new <request>' instead." guarded the fallback and goes with it (R10-21 moves the rerun fallback into the Session module) | The same answer as above on that Job state, with no question asked |
+| `test_a_rerun_after_a_workflow_cancelled_at_confirmation_runs_every_planned_step` no longer writes `services_planned` by hand | same file | R9-8/R10-21: what the Job was asked to run is the run record's, not a caller's | A run that completed no Step resumes with every Step of the Job (today's result too, from the "not completed" fallback) |
+| A parameter change is read from a scripted LLM reply instead of a replaced `extract_updates_from_command_with_llm` (A1–A5, A16, and characterisation's update and Rerun rows) | `stage8_support.py`, `test_stage8_failed_new.py`, `tests/characterization/8/test_8_cli_dispatch_rerun_save_unchanged.py` | R10-22: `read_change(user_input, *, llm, current) -> ParameterChange` replaces that reader with a different signature and return type. `ParameterChange`'s fields are settled in Stage 23's detailed design, so no row here names the reader or its result | The CLI reads a change with the LLM client it was given, and keeps a number the command types (R9-14) |
+
+## Conflicts with frozen checks
+- None found between this set and Stage 23's own checks (`tests/acceptance/23/`): the expected
+  strings and shapes here were taken from there (the "nothing to rerun" wording, the five-character
+  id `A1I98`, the "session" word rule, `read_change`'s name).
+- Still unsettled, flagged for the owner at approval: whether the `rerun` dispatch returns False
+  when the plan is empty. These rows keep Stage 8's own EC1 ("The `rerun` dispatch returns False
+  unless the Rerun completed"), which Stage 23 neither restates nor contradicts.
+- Two rows were left as they are, with the risk noted: A28's
+  `test_the_box_size_offer_follows_the_checked_in_config` replaces
+  `workflow_definition.DEFAULT_BOX_SIZE`, which Stage 23 keeps as a name derived from the
+  parameter table (the row holds as long as the offer reads that module attribute), and the
+  scripted replies here use `{"parameter_updates": {...}}`, the shape Stage 12's frozen checks pin
+  for the update readers (`read_change`'s own reply shape is not pinned anywhere).
 
 ## Not covered
 - A real terminal or Windows console (only a cp1250 pipe is in scope); Ctrl+C during a Rerun
@@ -239,3 +292,8 @@ completed run (protein_id) — click Run Docking first, or restore a revision." 
 - A permission error on the shared volume itself (simulated by patching `rmtree`).
 - Docs (`docs/LLM_ORCHESTRATION.md`, `docs/VERBOSITY_LEVELS.md`, `GLOSSARY.md` **Save gate**):
   checked by the close review, not by tests.
+- `ParameterChange`'s fields and the name of the reader the CLI calls for a change: Stage 23's own
+  checks pin its failure path (its gap 5), and these checks drive the LLM instead.
+- The new wording of the three reworded GUI refusals, and the word rule over `ui/`, `ui/core/` and
+  `ui_nice/`: Stage 23's EC7
+  (`test_stage23_structure.py::test_no_user_visible_gui_string_calls_a_job_a_session`).

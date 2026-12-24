@@ -1,12 +1,13 @@
 # Stage R12 - Review: M4 entry points and tooling (Tier 3)
 
-Status: NOT STARTED
+Status: IN PROGRESS (review run 2026-12-23..24; report `docs/reviews/R12-2026-12-24.md`)
 
 Tier: 3 - Module gate for M4 entry points and tooling:
 `installer/`, `docker_build.sh`/`.ps1`, the example and benchmark scripts, the CI
 workflows, the test, lint, type and mutation configuration, the throwaway-stack
 harness, and the docs tree.
-Covers every stage that touched it: 1, 18, 19, 19b. Target range: recorded when it runs.
+Covers every stage that touched it: 1, 18, 19, 19b. Target: the module's whole path at
+`stage-R12-start` (`f994175`); the review's own commits `f994175..HEAD`.
 
 ## Goal
 The module's acceptance gate: re-verify that every earlier review's findings about this module
@@ -40,7 +41,29 @@ From a clean checkout on this host: build every image, bring up the stack the wa
 
 ## Design
 ### Approach
+Full mode (Tier 3 always is). Target `stage-R12-start` (`f994175`) over the module's whole path,
+with every earlier report that named an M4 file re-read for re-verification.
+
+Six read-only passes, each a fresh-context subagent, run in parallel: `stage-reviewer`; the
+`code-review` skill on the Spec and Standards axes with stages 1, 18, 19 and 19b as the spec;
+`improve-codebase-architecture` scoped to the module; `/security-review`; `docs-auditor`; and the
+Tier-3 second opinion, `stage-reviewer` again on a different model family (Sonnet). The
+mechanical runs (full host suite, the docker-tier spec checks, lint-imports, contracts, ratchet,
+CI guard, gitleaks, mutation over every M4 Python file) ran in the main session, never two pytest
+sessions at once.
+
+The real-data example ran from a fresh clone in a scratch folder: every image built at tag `r12`,
+the installer in an offline `python:3.12-slim` container up to its Docker check, and the
+documented scripts through a throwaway stack's script-runner. The owner's live stack was not
+touched.
+
 ### Risks and open questions
+- Q6's guards are in-process: no guard of this kind can see a child process's socket, so the
+  promise needs restating whatever Stage 25 decides (R12-18).
+- Mutation over M4 is mostly unmeasured, not mostly killed: 2,920 of 5,263 mutants are reached by
+  no test until the runner can use the image tiers and the spec tests (R12-21).
+- Windows and macOS installer branches, and Linux folder ownership, cannot be exercised on this
+  host (R12-26, R12-31, R12-32).
 
 ## Spec tests
 None: a review stage has no acceptance folder.

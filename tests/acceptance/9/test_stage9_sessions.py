@@ -3,6 +3,11 @@
 Real runs on an orchestrator built by `harness.orchestrator` on the Tool fake `FakeTools`; the
 CLI's dispatch with scripted `input()`, and `ui/core` with a plain `GuiSession`.
 
+Amended 2026-12-24 (`/amend-acceptance 9`) for the one rerun rule and the GUI's words (Stage 23
+EC1 and EC7): the interrupted run of EC6/EC7 is now the one a changed `protein_id` plans, because
+a bare `rerun` with nothing changed plans nothing, and the GUI's refusal calls the stored Job a
+Job. See `docs/stages/9/acceptance.md`.
+
     python3 -m pytest tests/acceptance/9/test_stage9_sessions.py -p no:cacheprovider
 """
 
@@ -37,7 +42,9 @@ pytestmark = pytest.mark.acceptance
 
 CLI_RUNNING = ["❌ Cannot save: a run of this job has not finished (it is still going, or was interrupted).",
                "   Wait for it, or run 'rerun'."]
-GUI_RUNNING = ("A run of this session has not finished — wait for it, or if it was interrupted, "
+#: The GUI's refusal. R10-18 (Stage 23 EC7): a user-visible GUI string calls a stored Job a "Job",
+#: never a "session", so the sentence is compared with the case of that one word left free.
+GUI_RUNNING = ("A run of this job has not finished — wait for it, or if it was interrupted, "
                "click **Run Docking** again.")
 CLI_NOTHING = "  The results on disk come from these parameters: nothing to rerun."
 CLI_RERUN = "Type 'rerun' to re-execute affected steps."
@@ -63,7 +70,19 @@ def _assert_refused_as_running(front, saved, text):
     if front.name == "cli":
         assert [line for line in text.splitlines() if line.strip()] == CLI_RUNNING
     else:
-        assert text == f"Cannot save: {GUI_RUNNING}"
+        assert text.lower() == f"Cannot save: {GUI_RUNNING}".lower(), text
+        assert "session" not in text.lower(), text
+
+
+def _plans_the_rest_of(steps, asked, first: str) -> bool:
+    """*steps* is a plan that holds every Step of *asked* from *first* on, in Workflow order, and
+    no Step the run was not asked for (Stage 23 EC1: "both alike, *k*..5 included, and adds nothing
+    the Job was not asked for"; EC7 plans all of an interrupted run's Steps again, so the asked
+    Steps before *first* may be there too)."""
+    rest = [step for step in asked if ALL_STEPS.index(step) >= ALL_STEPS.index(first)]
+    planned = list(steps or [])
+    return (set(rest) <= set(planned) <= set(asked)
+            and planned == [step for step in ALL_STEPS if step in planned])
 
 
 # ---------------------------------------------------------------------------
@@ -192,17 +211,32 @@ def test_undo_after_a_run_that_did_not_complete_keeps_its_change_pending(front, 
 # EC6 and EC7: a run that has not ended
 # ---------------------------------------------------------------------------
 
+def _without_lock_files(_folder, names):
+    """What `copytree` leaves out of a killed process's Job folder: its lock files. A live run's
+    lock dies with the process (Stage 23's EC2 and fork 2), and on Windows a locked file cannot
+    be read."""
+    return [name for name in names if ".lock" in name]
+
+
 @pytest.fixture(params=["Ctrl+C", "killed"])
 def interrupted_job(request, cli, tmp_path):
-    """A completed Job whose Rerun of every Step, with no Parameters change, ended without an end:
-    by Ctrl+C during the dock, or killed there (the folder as it is at that moment)."""
+    """A completed Job whose Rerun ended without an end, at the protein's preparation: by Ctrl+C
+    there, or killed there (the folder as it is at that moment).
+
+    The Rerun is the one a changed `protein_id` plans (Steps `PROTEIN_STEPS`), because with the one
+    rerun rule a bare `rerun` with nothing changed plans nothing (Stage 23 EC1). Starting that Rerun
+    consumes the pending change and interrupting it does not put it back, so the Job has nothing
+    pending — EC7's "with no Parameters change" — and the Step that did not complete is the
+    protein's preparation."""
     cli.start()
+    cli.change(protein_id="1HSG")
     if request.param == "Ctrl+C":
         with pytest.raises(KeyboardInterrupt):
-            cli.rerun("interrupted")
+            cli.rerun("interrupted:prepare_proteins")
         return cli.job_dir
     killed = tmp_path / "killed" / cli.job_dir.name
-    cli.tools.hooks["run_docking"] = lambda: shutil.copytree(cli.job_dir, killed)
+    cli.tools.hooks["prepare_proteins"] = lambda: shutil.copytree(cli.job_dir, killed,
+                                                                  ignore=_without_lock_files)
     cli.rerun()
     cli.tools.hooks.clear()
     return killed
@@ -218,8 +252,10 @@ def opened(request, interrupted_job, monkeypatch):
 
 def test_a_save_after_an_interrupted_run_is_refused(opened):
     """EC6(a), R3-3: "`save_block` returns `last_run_not_completed` with status `running`, although
-    `workflow_results.json` says `completed`. ... Both front ends refuse and write no bundle"."""
+    `workflow_results.json` says `completed`. ... Both front ends refuse and write no bundle". With
+    nothing pending, only the un-ended run can refuse the save."""
     assert '"completed"' in (opened.job_dir / "workflow_results.json").read_text()
+    assert opened.pending == set()
 
     assert save_block(opened.session) == SaveBlock("last_run_not_completed", status="running")
     _assert_refused_as_running(opened, *opened.save())
@@ -228,22 +264,29 @@ def test_a_save_after_an_interrupted_run_is_refused(opened):
 
 def test_the_steps_of_an_interrupted_run_are_planned_again_and_then_it_can_be_saved(opened):
     """EC7: "with no Parameters change, both front ends plan the interrupted run's Steps again (the
-    GUI does not answer "nothing to redock"), and once that Rerun completes a save is allowed"."""
-    assert opened.rerun() == ALL_STEPS
+    GUI does not answer "nothing to redock"), and once that Rerun completes a save is allowed". The
+    plan is the interrupted run's own Steps, from the protein's preparation on, and no Step that run
+    was not asked for (today the CLI plans every Step instead, through its `CORE_PARAMS` fallback)."""
+    planned = opened.rerun()
+    assert _plans_the_rest_of(planned, PROTEIN_STEPS, "prepare_protein"), planned
 
     assert opened.pending == set() and save_block(opened.session) is None
     assert opened.save()[0] is True and opened.saved() == ["trial"]
 
 
 def test_a_smaller_rerun_after_an_interrupted_run_still_plans_its_steps(opened):
-    """Design: "Rerun planning adds an un-ended run's Steps to the unfinished Steps": a dock-only
-    change after an interrupted Rerun of every Step runs every Step."""
+    """Design: "Rerun planning adds an un-ended run's Steps to the unfinished Steps", kept by
+    Stage 23 EC1 ("a smaller rerun still plans its Steps"): a dock-only change after a Rerun
+    interrupted at the protein's preparation still plans that preparation, in both front ends.
+    Nothing else is pending, so only the un-ended run can put it in the plan."""
     if opened.name == "cli":
         opened.dispatch({"intent": "set_docking_algorithm", "name": "vina", "rerun": True}, "dock with vina", "y")
-        assert opened.planned == [ALL_STEPS]
+        planned = opened.planned[-1] if opened.planned else []
     else:
         opened.change(center=NEW_CENTER)
-        assert opened.plan() == ALL_STEPS
+        planned = opened.plan()
+
+    assert _plans_the_rest_of(planned, PROTEIN_STEPS, "prepare_protein"), planned
 
 
 def test_an_interrupted_rerun_of_a_change_is_refused_as_running_then_redone(front):
@@ -263,11 +306,14 @@ def test_an_interrupted_rerun_of_a_change_is_refused_as_running_then_redone(fron
 @pytest.mark.parametrize("other_name", list(DRIVERS))
 def test_a_save_from_a_second_session_during_a_run_is_refused(cli, monkeypatch, other_name):
     """EC6(b), R3-5: "for a second Session on the same Job while a run is going"; once the run has
-    completed the same Session may save."""
+    completed the same Session may save. The run is the one a changed `center` plans, since a bare
+    `rerun` with nothing changed plans nothing (Stage 23 EC1); the second Session only saves, so
+    the one-run-at-a-time rule (Stage 23 EC2) refuses nothing here."""
     cli.start()
     other = DRIVERS[other_name](cli.output_base, monkeypatch)
     other.open(cli.job_dir)
     assert save_block(other.session) is None
+    cli.change(center=NEW_CENTER)
     seen = []
 
     def mid_run():
@@ -420,7 +466,9 @@ def test_load_of_a_damaged_record_with_unrun_parameters_marks_every_core_paramet
 
 
 def test_a_first_run_that_was_interrupted_can_be_run_again(cli, monkeypatch):
-    """EC7 with EC8: no completed run yet, and the Steps that did not run are planned."""
+    """EC7 with EC8: no completed run yet, and the Steps that did not run are planned. The run was
+    interrupted at the dock, so the plan holds the dock and the visualization; EC7 may add the
+    Steps before them too (Stage 23 EC1: "*k*..5 included")."""
     with ending(cli.tools, "interrupted"), pytest.raises(KeyboardInterrupt):
         cli.start()
     (job_dir,) = cli.output_base.iterdir()
@@ -428,5 +476,6 @@ def test_a_first_run_that_was_interrupted_can_be_run_again(cli, monkeypatch):
     gui.open(job_dir)
 
     _assert_refused_as_running(gui, *gui.save())
-    assert gui.rerun() == ALL_STEPS
+    planned = gui.rerun()
+    assert _plans_the_rest_of(planned, ALL_STEPS, "dock"), planned
     assert gui.save()[0] is True

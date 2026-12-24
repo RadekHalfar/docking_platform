@@ -8,10 +8,16 @@ Left out on purpose, the stage's three intended differences in a Job with a run 
 pending after `undo` or a Load of Parameters that did not run (those rows are `unrecorded` only),
 Parameters changed and changed back, and a save while a run has not ended.
 
+Amended 2026-12-24 (`/amend-acceptance 9`): the three rows that pinned the CLI's own rerun rule
+now pin the one rerun rule both front ends follow (Stage 23 EC1, R10-12/R10-16), so they fail
+until that stage is built. Every other row holds under the new rule and is unchanged.
+
     python3 -m pytest tests/characterization/9 -p no:cacheprovider
 """
 
 from __future__ import annotations
+
+import re
 
 import pytest
 from session_driver import ALL_STEPS, DRIVERS, PARAMS, CliDriver, GuiDriver
@@ -22,6 +28,8 @@ from services.llm_orchestrator.workflow_definition import CORE_PARAMS
 NEW_CENTER = [4.0, 5.0, 6.0]
 DOCK = ["dock", "visualize"]
 PROTEIN_STEPS = ["get_input_files", "prepare_protein", "dock", "visualize"]
+#: What a front end says when it has nothing to run (Stage 23's `tests/acceptance/23` uses it too).
+NOTHING = re.compile(r"nothing to re(run|dock)", re.IGNORECASE)
 
 
 @pytest.fixture(params=["recorded", "unrecorded"])
@@ -107,9 +115,17 @@ def test_giving_the_same_value_again_changes_nothing(front):
     assert front.save()[0] is True
 
 
-def test_rerun_with_nothing_changed_the_cli_runs_every_step(cli_front):
+def test_rerun_with_nothing_changed_the_cli_has_nothing_to_rerun(cli_front):
+    """The one rerun rule (Stage 23 EC1, R10-12/R10-16): a bare `rerun` with nothing changed since
+    a completed run calls no Tool and says there is nothing to rerun, as the GUI's row below."""
     cli_front.start()
-    assert cli_front.rerun() == ALL_STEPS
+    calls = len(cli_front.tools.calls)
+
+    _value, out = cli_front.dispatch({"intent": "rerun_steps", "name": None}, "rerun", "y")
+
+    assert NOTHING.search(out), out
+    assert len(cli_front.tools.calls) == calls
+    assert cli_front.planned == [ALL_STEPS]
 
 
 def test_rerun_with_nothing_changed_the_gui_has_nothing_to_redock(gui_front):
@@ -170,10 +186,12 @@ def test_a_first_run_that_did_not_complete_cannot_be_saved(front, how):
 
 @pytest.mark.parametrize("how", ["failed", "cancelled"])
 def test_rerun_after_a_first_run_that_did_not_complete(front, how):
-    """The CLI reruns everything; the GUI only the Steps that did not finish."""
+    """Both front ends resume from the Step that did not complete (the one rerun rule, Stage 23
+    EC1: "after a run that failed ... at Step *k*: both front ends plan alike"; the dock is Step
+    *k* here, as in Stage 23's `FAILED_AT["dock"]`). Today the CLI reruns every Step instead."""
     front.start(how)
 
-    assert front.rerun() == (ALL_STEPS if front.name == "cli" else DOCK)
+    assert front.rerun() == DOCK
     assert front.pending == set() and front.save()[0] is True
 
 
@@ -291,12 +309,20 @@ def test_the_cli_state_shows_pending_changes_then_the_last_status(cli_front):
     assert "Last Status: completed" in cli_front.dispatch(*show)[1]
 
 
-def test_dock_with_vina_reruns_the_dock_with_every_pending_change(cli_front):
+def test_dock_with_vina_docks_then_says_already_vina_but_still_runs_a_pending_change(cli_front):
+    """The one rerun rule (Stage 23 EC1): the switch docks once; typed again with nothing pending
+    it says "already" and calls no Tool; typed again with a protein change pending it redocks that
+    change (today's GUI rule, which the stage keeps - Stage 23's gap 2)."""
     cli_front.start()
     intent = {"intent": "set_docking_algorithm", "name": "vina", "rerun": True}
 
     assert cli_front.dispatch(intent, "dock with vina", "y")[0] is True
     assert cli_front.planned[-1] == DOCK and cli_front.pending == set()
+
+    calls, runs = len(cli_front.tools.calls), len(cli_front.planned)
+    said = cli_front.dispatch(intent, "dock with vina", "y")[1]
+    assert "already" in said.lower() and "vina" in said.lower(), said
+    assert len(cli_front.tools.calls) == calls and len(cli_front.planned) == runs
 
     cli_front.change(protein_id="1HSG")
     assert cli_front.dispatch(intent, "dock with vina", "y")[0] is True

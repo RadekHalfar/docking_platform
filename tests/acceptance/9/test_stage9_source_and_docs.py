@@ -1,5 +1,9 @@
 """Stage 9, what is stated once and where: EC2 (no `CORE_PARAMS` in the front ends), EC11, EC13.
 
+Amended 2026-12-24 (`/amend-acceptance 9`): the CLI's one remaining `CORE_PARAMS` use, the bare
+`rerun`'s "every Step", goes with the one rerun rule (Stage 23 EC1/EC3), so EC2's check asks for
+none.
+
     python3 -m pytest tests/acceptance/9/test_stage9_source_and_docs.py -p no:cacheprovider
 """
 
@@ -47,11 +51,13 @@ def test_the_gui_does_not_use_core_params():
     assert offenders == []
 
 
-def test_the_cli_uses_core_params_only_for_the_bare_rerun():
-    """EC2: "The only use left in `nlp_orchestrator.py` is the bare `rerun` command's "every Step""."""
+def test_the_cli_does_not_use_core_params():
+    """EC2: "neither front end (`nlp_orchestrator.py`, `ui/`, `ui_nice/`) uses `CORE_PARAMS` to say
+    what is pending". EC2's one exception, the bare `rerun` command's "every Step", is gone with the
+    one rerun rule (Stage 23 EC1 and EC3), so the CLI holds no use at all."""
     tree = _tree(REPO / "nlp_orchestrator.py")
     using = [f.name for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and _uses(f, "CORE_PARAMS")]
-    assert len(_uses(tree, "CORE_PARAMS")) == 1 and len(using) == 1 and "rerun" in using[0]
+    assert (len(_uses(tree, "CORE_PARAMS")), using) == (0, [])
 
 
 # ---------------------------------------------------------------------------

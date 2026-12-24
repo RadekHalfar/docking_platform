@@ -1,6 +1,7 @@
 # Stage 9 — D3: persisted Job run record
 
 Status: DONE (2026-12-07)
+Acceptance amended 2026-12-24: the rerun rows take the one rerun rule - a bare `rerun` with nothing changed replies "nothing to rerun" and calls no Tool, "dock with vina" when already Vina and nothing pending replies "already", and a run that did not complete resumes from the Step that did not finish (R10-12, R10-16, Stage 23 EC1); the CLI's `CORE_PARAMS` fallback goes with it. `GUI_RUNNING` says "job", not "session" (R10-18). `session_driver.CliDriver.change` scripts the LLM reply and lets the CLI's real reader run instead of patching `extract_updates_from_command_with_llm`, so the driver names no reader and its public surface is unchanged for Stages 10, 12 and 23 (R10-22). The `interrupted_job` fixture interrupts the Rerun a changed `protein_id` plans, since a bare rerun now plans nothing; starting that Rerun consumes the change, so the Job has nothing pending and the replan comes from the un-ended run alone. **Loosened:** the interrupted-run plans are asserted as a band (every Step of the run from the one that did not complete, none the run was not asked for, in Workflow order) rather than an exact list, so a builder resuming exactly from Step *k* passes too, as Stage 23 EC1 allows. Nothing removed (owner, `/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`). Status stays DONE.
 
 Kind: **structural** · Module: M2 · Enables Stage 10; absorbs the archive's
 `pending_changed_params` vs `parameters_ran()` item (two sources of truth for "have these

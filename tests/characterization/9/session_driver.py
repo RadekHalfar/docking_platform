@@ -10,12 +10,18 @@ calls itself.
 
 `keep_record=False` removes `run_record.json` after each run, which makes the Job one written
 before the run record existed.
+
+`CliDriver.change` scripts the LLM's reply (`FakeLLMClient`) instead of patching the reader the
+CLI calls, so the driver does not name that reader (`/amend-acceptance 9`, 2026-12-24: Stage 23
+retargets `extract_updates_from_command_with_llm` to `read_change`, whose signature and result
+differ). Its command text names every value it asks for.
 """
 
 from __future__ import annotations
 
 import contextlib
 import io
+import json
 import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -23,6 +29,8 @@ from unittest.mock import Mock
 
 import nlp_orchestrator as cli
 from services.llm_orchestrator import InteractiveSession, WorkflowParser, WorkflowStateManager
+from services.llm_orchestrator.llm_base import BaseLLMClient
+from services.llm_orchestrator.llm_fake import FakeLLMClient
 from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, WorkflowOrchestrator
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
 from tests import harness
@@ -149,6 +157,20 @@ def ending(tools: FakeTools, how: str):
         tools.hooks, tools.stop_dock = saved, saved_stop
 
 
+def change_command(updates: Dict[str, Any]) -> str:
+    """The `set ...` command text for *updates*: it names every value, so a reader that keeps a
+    box number only when the user's text holds it, sign included, keeps these (Stage 23's R9-14
+    rule)."""
+    def shown(value: Any) -> str:
+        if isinstance(value, (list, tuple)):
+            return " ".join(str(item) for item in value)
+        return str(value)
+
+    if not updates:
+        return "set nothing"
+    return "set " + ", ".join(f"{key} to {shown(value)}" for key, value in updates.items())
+
+
 def make_orchestrator(output_base: Path, tools: FakeTools) -> WorkflowOrchestrator:
     """The real orchestrator on *output_base* whose Tool calls go to *tools* (`harness.orchestrator`)."""
     return harness.orchestrator(Path(output_base), tools, verbosity=VERBOSITY_LOW, on_message=lambda _m: None)
@@ -216,6 +238,9 @@ class CliDriver(_Driver):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._session = InteractiveSession()
+        # The LLM client `dispatch` hands the CLI: a scripted one while `change` runs, a Mock
+        # otherwise (the commands the other methods send ask the LLM nothing).
+        self._llm: Optional[BaseLLMClient] = None
         self.orchestrator = make_orchestrator(self.output_base, self.tools)
         self.orchestrator.execute_workflow = (
             lambda workflow, job_id=None, state_manager=None: self._run(workflow, job_id, state_manager))
@@ -247,8 +272,9 @@ class CliDriver(_Driver):
 
         self.monkeypatch.setattr("builtins.input", fake_input)
         out = io.StringIO()
+        llm_client = self._llm if self._llm is not None else Mock()
         with contextlib.redirect_stdout(out):
-            value = cli._dispatch_intent(intent, text, Mock(), self.orchestrator, WorkflowParser(), self._session,
+            value = cli._dispatch_intent(intent, text, llm_client, self.orchestrator, WorkflowParser(), self._session,
                                          cli.CLARIFICATION_MODE_HYBRID, None, None, None)
         return value, out.getvalue()
 
@@ -262,9 +288,14 @@ class CliDriver(_Driver):
         return out.getvalue()
 
     def change(self, **updates) -> None:
-        """Change Parameters without running them."""
-        self.monkeypatch.setattr(cli, "extract_updates_from_command_with_llm", lambda _l, _t: dict(updates))
-        value, _out = self.dispatch({"intent": "update_parameters", "name": None}, "set ...")
+        """Change Parameters without running them: the `set ...` command, with the LLM's reply
+        scripted to *updates* and a command text that names every value (see the module
+        docstring), so the driver works whichever reader the CLI calls."""
+        self._llm = FakeLLMClient([json.dumps({"parameter_updates": dict(updates)})])
+        try:
+            value, _out = self.dispatch({"intent": "update_parameters", "name": None}, change_command(updates))
+        finally:
+            self._llm = None
         assert value is True
 
     def rerun(self, how: str = "completed") -> Optional[List[str]]:

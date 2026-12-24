@@ -54,9 +54,29 @@ orchestrator, sources, results, GUI and Docker checks pass `center`/`box_size` t
 parser, the Session or the form directly, which the rule does not touch, and the `evals/12b/`
 phrasings name no box.
 
+**Amended 2026-12-24** (`/amend-acceptance 3 4 6b 12b 16`, owner): one rule for a request with
+nothing in it (Stage 24 EC3, R11-3 with R11-5, this stage's own
+`.scratch/stage12b-findings/issues/01`) — `run_docking` with `ligand_paths: []` is refused with
+`-32000` and a message naming the empty `ligand_paths`, and starts no process; the dead branch that
+promised an empty batch `ok` goes with it. One change, in
+`tests/characterization/12b/test_12b_screening_unchanged.py`: the row that pinned today's message
+naming nothing (`test_an_empty_ligand_list_raises_today_whatever_the_docstring_says`, asserting
+`"Moldina execution failed for all ligands: "`) is re-pinned to that promise and renamed
+`test_an_empty_ligand_list_is_refused_by_a_message_naming_ligand_paths`. It now asserts a refusal
+the caller reads as `-32000` (`common.mcp_base.REFUSALS`, whose message a reply carries as written,
+under `TOOL_EXECUTION_ERROR`), a message naming `ligand_paths`, and no Moldina process — three
+assertions where there were two, so nothing is loosened. No other check was removed, loosened or
+renamed, and no other expected value changed. A **non-empty** dock whose every ligand fails keeps
+`Moldina execution failed for all ligands: <id>: …` (Stage 16's frozen check and Stage 24's own
+EC3 row); this stage's `test_a_failed_co_dock_call_fails_once_under_the_assembly_id` reads only the
+assembly id in that message and is untouched. No other check here asks a Tool for nothing. The
+stand-in receptors (`ATOM\n`, and a path that does not exist in the `docker` rows) also stay exactly
+as they are, because Stage 24 EC2 does not refuse a receptor whose coordinates cannot be read.
+
 Spec-test folders: `tests/acceptance/12b/` (222 checks: 204 host tier, 6 chemistry, 6 GUI, 3
-`docker`, 3 `image`), `tests/characterization/12b/` (25 checks, all green on today's code) and
-`evals/12b/` (12 phrasings, live tier). Host tier, about 20 seconds:
+`docker`, 3 `image`), `tests/characterization/12b/` (25 checks; 24 green on today's code, the
+empty-`ligand_paths` row green from Stage 24 EC3 on) and `evals/12b/` (12 phrasings, live tier).
+Host tier, about 20 seconds:
 
 ```
 python3 -m pytest tests/acceptance/12b tests/characterization/12b -p no:cacheprovider
@@ -90,7 +110,7 @@ File names below are in `tests/acceptance/12b/` unless they say otherwise.
 | A7 | EC2 "With `co_dock` true they pass all four, and no Revision is written by a refusal" | `test_stage12b_sources.py::test_repeats_pass_when_co_docking_is_asked_for`, `…::test_the_parser_accepts_a_repeat_with_co_dock`, `…::test_update_parameters_accepts_a_repeat_once_co_dock_is_on`, `…::test_the_session_accepts_copies_with_co_dock_and_records_the_parameter`, `…::test_the_session_refuses_a_repeat_without_co_dock_and_writes_no_revision`, `test_stage12b_front_ends.py::test_the_cli_docks_copies_when_the_llm_asks_to_co_dock`, `test_stage12b_orchestrator.py::test_co_dock_travels_with_the_other_parameters` | Copies survive in order through all four, `co_dock` is saved like `parallel` (the Workflow driven as a front end drives it, with a `WorkflowStateManager` for the Job folder, keeps `co_dock: true` and `ligand_ids: ["ATP","ATP"]` in the Job's latest Parameters); a refusal adds no Revision and leaves the draft and latest Parameters as they were; switching `co_dock` off again refuses again |
 | A8 | EC2 the runner's own refusal | `test_stage12b_engine.py::test_repeated_paths_are_refused_without_co_dock_and_write_nothing`, `…::test_repeated_paths_pass_for_a_co_dock_call` | `DuplicateLigandStemError` without `co_dock` (nothing written); with `co_dock` the repeat docks as `complex_3xATP_HEM` |
 | A9 | EC3 "`co_dock` defaults to false … one invocation per ligand, one result entry each, exactly as before" | `test_stage12b_engine.py::test_co_dock_defaults_to_false`, `test_stage12b_orchestrator.py::test_a_screening_run_sends_no_co_dock_and_one_path_per_ligand`, `test_stage12b_sources.py::test_the_parsers_default_for_co_dock_is_false`, `test_stage12b_front_ends.py::test_the_forms_co_dock_box_is_clear_by_default` | Two distinct ligands: two invocations, one path each, entries with `ligand_path` and `affinity_scope: "ligand"`, no `ligand_paths`; top level `co_dock: false`; the Workflow, the request and the form all default to false |
-| A10 | EC3 "characterisation green" | `python3 -m pytest tests/characterization/12b -p no:cacheprovider` (and `tests/characterization` at close) | Green: 25 checks pinning one invocation per ligand, the PSO and Vina argument lists, the per-ligand entry and file names, the run's own keys, the progress count, the duplicate-stem refusal, the worker clamp, the dock request, today's timeouts and the Comparison of per-ligand jobs |
+| A10 | EC3 "characterisation green" | `python3 -m pytest tests/characterization/12b -p no:cacheprovider` (and `tests/characterization` at close) | Green: 25 checks pinning one invocation per ligand, the PSO and Vina argument lists, the per-ligand entry and file names, the run's own keys, the progress count, the duplicate-stem refusal, the worker clamp, the dock request, today's timeouts and the Comparison of per-ligand jobs. One of the 25, the empty-`ligand_paths` refusal, pins Stage 24 EC3's promise instead of today's behaviour (amended 2026-12-24) and is red until that stage is built; screening itself is unchanged by it |
 | A11 | EC3 "`co_dock` true beside `ligand_folder` is refused by the one source rule, in the CLI and in the GUI form" | `test_stage12b_sources.py::test_co_dock_beside_a_ligand_folder_is_refused`, `…::test_step_1_refuses_co_dock_beside_a_folder_and_calls_no_tool`, `test_stage12b_front_ends.py::test_the_cli_refuses_co_dock_beside_a_ligand_folder`, `…::test_the_form_refuses_co_dock_with_a_ligand_folder`, `test_stage12b_gui.py::test_a_ligand_folder_with_co_dock_is_refused_on_the_form` | `SourceError("Ligands", "a ligand folder cannot be co-docked; co-dock ligand IDs or files, or switch co-dock off.", ("ligand_folder","co_dock"))`; the CLI's one line and the form's error say *folder* and *co-dock* (not "ligand files"); no tool called (Step 1: the Tool fake's recorded calls stay empty); a folder without `co_dock` still resolves |
 | A12 | EC4 "refused as `-32000` before any file is written, naming the count and the limit" | `test_stage12b_engine.py::test_more_copies_than_the_cap_are_refused_before_any_file_is_written`, `…::test_the_cap_itself_is_allowed`, `…::test_the_cap_is_configurable_and_does_not_limit_screening`, `test_stage12b_docker.py::test_the_cap_refusal_crosses_the_envelope_as_32000` | Five copies raise `CoDockLimitError(ValueError)` with exactly `co_dock asked for 5 ligands; at most 4 fit one box (MAX_CO_DOCK_LIGANDS)`, no invocation and no file; four copies (the cap) dock; `MAX_CO_DOCK_LIGANDS=2` moves the limit and leaves a three-ligand screening run alone; over JSON-RPC the same refusal arrives as code `-32000` |
 | A13 | EC4 "an out-of-bounds value … stops the service at startup with the variable named" | `test_stage12b_engine.py::test_an_out_of_bounds_cap_stops_the_service_at_startup`, `…::test_the_caps_default_and_bounds_are_checked_in`, `…::test_the_cap_reads_its_environment_variable` | `load_server_settings` raises `ConfigError` naming `MAX_CO_DOCK_LIGANDS` for `1`, `17`, `0`, `-2`, `four`, `""`, `2.5`; the checked-in default is 4 and the bounds `(2, 16)`; `2`, `16` and `" 4 "` are accepted |
@@ -207,10 +227,33 @@ Expected:
 - A Comparison in which one job cannot be read → the warning still names the jobs that were read.
 - A job written before this stage (no `affinity_scope`) → reads as per-ligand, no warning.
 - An all-failed co-dock call → one `failed_ligands` entry, keyed by the assembly id.
-- An empty `ligand_paths` list → unchanged (it raises today; pinned in characterisation).
+- An empty `ligand_paths` list → refused, with a message naming the empty `ligand_paths`, read by the
+  caller as `-32000`, and no Moldina process started (pinned in characterisation; amended 2026-12-24
+  from today's message that named nothing).
 
 ## Conflicts with frozen checks
-None open. Checked 2026-12-24 against Stage 23's design (not yet built):
+None open. Checked 2026-12-24 against Stage 24's contract (not yet built):
+- **Stage 24 EC3, one rule for an empty request (R11-3 with R11-5).** It contradicted the
+  characterisation row that pinned the message naming nothing and the dead `ok` branch behind it
+  (`.scratch/stage12b-findings/issues/01`). Resolved by the 2026-12-24 amendment above: that row now
+  pins the refusal Stage 24 promises. Nothing in this stage's checks contradicts
+  `tests/acceptance/24/test_stage24_empty_requests.py`: it reads the same `-32000`, the same named
+  `ligand_paths` and the same "no process", through the real envelope where this one reads the
+  runner directly.
+- **Stage 24 EC2, a box holding no receptor atom.** No conflict. This stage's receptors are
+  stand-ins whose coordinates cannot be read (`receptor.pdbqt` holding `ATOM\n`, and
+  `…/prepared/receptor.pdbqt` paths that do not exist in the `docker` rows), and EC2 deliberately
+  lets a receptor whose ATOM coordinates cannot be read through (its gap G1 names this stage).
+  A28's `test_a_repeated_path_is_refused_without_co_dock_and_accepted_with_it` therefore still
+  reaches the duplicate-stem rule it is about.
+- **Stage 24 EC1, EC5, EC6, EC7.** No conflict: every Tool call here passes its declared JSON types
+  (`ligand_paths` and `center` as arrays, `co_dock` as a boolean), the result checks read the keys
+  they name and never require that no other key exists (so the new `applied` field is additive),
+  the faked binary writes a fresh pose file on every invocation and the rows that dock twice use
+  their own `output_dir` (so no row counts a stale pose), and nothing here passes `formats` to
+  `convert_docked_poses`.
+
+Checked 2026-12-24 against Stage 23's design (not yet built):
 - **Stage 23 EC5, the box-number rule (R9-14).** Settled by the owner on 2026-12-24 to cover every
   reader, the initial workflow parse included. It reached the five CLI rows of
   `test_stage12b_front_ends.py` listed in the 2026-12-24 amendment above, which now type their box;
@@ -218,9 +261,8 @@ None open. Checked 2026-12-24 against Stage 23's design (not yet built):
   run out. Nothing here contradicts `tests/acceptance/23/test_stage23_parameters.py`'s reading of
   "held by the text": those rows' numbers are the user's, and 12b pins no reply whose box the text
   does not hold (the lost-minus reproduction is Stage 23's own row).
-- Not touched here, and left to their own amendments: 12b's empty-ligand-list rows, in particular
-  `tests/characterization/12b/test_12b_screening_unchanged.py::test_an_empty_ligand_list_raises_today_whatever_the_docstring_says`
-  (`.scratch/stage12b-findings/issues/01`), which Stage 24 settles with the `run_docking` contract.
+- 12b's empty-ligand-list row, left by that round to this stage's own amendment, is the Stage 24 EC3
+  bullet above.
 
 Checked 2026-12-16 against Stages 15–17's designs (not yet built), beyond the four
 amended above:
@@ -252,6 +294,10 @@ amended above:
 - **The preparer's own behaviour when handed the same path twice.** EC5 is checked where the
   decision is made (the orchestrator sends one path per distinct input and one per copy to the
   dock); `prepare_ligands([p, p])` directly is not checked, because the Workflow never does it.
+- **The empty dock over the wire.** The amended characterisation row calls the runner directly and
+  ties its refusal to `-32000` through the envelope's own rule (a `REFUSALS` exception answered with
+  `TOOL_EXECUTION_ERROR`); the JSON-RPC reply to an empty `ligand_paths`, and what `output_dir`
+  holds afterwards, are Stage 24's own acceptance rows.
 - **`log_path` for a single-ligand entry** stays exactly as today (pinned in characterisation); A2
   pins the co-dock entry's PSO name, `complex_2xATP_moldina_output.log`. The Vina name
   (`<stem>_out.log`) and `None` for a run that wrote no log follow today's rule and are not

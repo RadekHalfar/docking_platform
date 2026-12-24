@@ -17,6 +17,12 @@ Deliberately **not** pinned — this stage changes them on purpose:
   check below reads the keys it names and never asserts that no other key exists;
 * `_build_docking_command`'s signature, which takes a list of ligands after this stage (the
   argument list it produces is pinned instead).
+
+One row here pins a promise rather than today's behaviour, because the owner changed the rule
+after this stage closed (`/amend-acceptance 12b`, 2026-12-24): a dock asked for no ligand is
+refused by a message that names the empty `ligand_paths`
+(`test_an_empty_ligand_list_is_refused_by_a_message_naming_ligand_paths`, Stage 24 EC3). It
+fails until that is built; everything else in this file is green on today's code.
 """
 
 from __future__ import annotations
@@ -147,18 +153,30 @@ def test_the_progress_file_counts_one_unit_per_ligand(tmp_path):
     assert snapshot["status"] == "completed"
 
 
-def test_an_empty_ligand_list_raises_today_whatever_the_docstring_says(tmp_path):
-    """Odd behaviour, pinned as found: `run_moldina_docking`'s docstring and its
-    `not ligand_paths` branch say an empty batch is reported `ok`, but `not results` raises
-    first, with an error message that lists nothing. The empty-batch `status` line is dead
-    code."""
+def test_an_empty_ligand_list_is_refused_by_a_message_naming_ligand_paths(tmp_path):
+    """A dock asked for no ligand is refused, and the refusal says what is missing: the
+    message names the empty `ligand_paths`, the caller reads it as `-32000`, and no Moldina
+    process is started. Neither the `not results` message that named nothing nor the
+    unreachable empty-batch `ok` branch behind it is left.
+
+    Re-pinned by `/amend-acceptance 12b` (2026-12-24) from
+    `"Moldina execution failed for all ligands: "`, which named nothing
+    (`.scratch/stage12b-findings/issues/01`). A **non-empty** dock whose every ligand fails
+    keeps that message, with the ligand named; that is pinned where it belongs, in Stage 16's
+    checks and in Stage 24's own EC3 row."""
+    from common.mcp_base import REFUSALS, Codes
+
     run = runner(tmp_path)
 
     with moldina() as fake:
-        with pytest.raises(RuntimeError) as raised:
+        # Only a REFUSALS exception carries its own message to the caller; every other one
+        # becomes "internal error (ref ...)", which names nothing either.
+        with pytest.raises(REFUSALS) as raised:
             dock(run, tmp_path, ())
 
-    assert str(raised.value) == "Moldina execution failed for all ligands: "
+    message = str(raised.value)
+    assert "ligand_paths" in message or "ligand paths" in message.lower(), message
+    assert Codes.TOOL_EXECUTION_ERROR == -32000, "the code a refusal reaches the caller with"
     assert fake.invocations == 0
 
 

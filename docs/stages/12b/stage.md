@@ -15,6 +15,7 @@ Acceptance amended 2026-12-14: the Workflow, Step 1 and dock-timeout checks buil
 Acceptance amended 2026-12-24: five CLI fixtures' request texts carry the box their fake reply holds, derived from `stage12_support.BOX` by a local `asking()` helper, so the co-docking and parity rows reach what they check instead of stalling on a box question (R9-14, Stage 23 EC5). Nothing removed or loosened, and the empty-ligand-list rows are left to Stage 24's own amendment (owner, `/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`). Status stays DONE.
 Acceptance re-frozen 2026-12-24 (`/approve-stage 6b 7 8 9 10 11 12 12b 17 22`)
 Acceptance re-frozen 2026-12-14 (owner, /approve-stage 12b).
+Acceptance amended 2026-12-24: a dock asked for no ligand takes Stage 24's EC3 rule. `test_an_empty_ligand_list_is_refused_by_a_message_naming_ligand_paths` requires a refusal whose message names the empty `ligand_paths` and no process started, in place of today's message that named nothing. Red until Stage 24 is built. (owner, `/amend-acceptance 3 4 6b 12b 16`). Status stays DONE.
 
 Design re-approved 2026-12-09 (owner, no notes), with EC11 on MetaCentrum `gemma4`.
 

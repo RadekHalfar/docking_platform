@@ -8,7 +8,7 @@ Source: the engineering playbook's architecture rules; project-specific addition
 - The code uses the architecture level recorded in `docs/adr/0001-architecture-level.md`; structure beyond that level is a finding.
 - Each layer, port and helper earns its place: if deleting it would make complexity vanish, it is a pass-through.
 - Slices communicate through their public application interface or domain events.
-- `shared/` holds concepts that mean the same everywhere; each addition has a stated reason.
+- `common/` holds concepts that mean the same everywhere; each addition has a stated reason.
 
 ## Ports and adapters
 - True-external and remote dependencies sit behind a port with a fake and a contract suite; local stand-ins are used directly unless a quality attribute asks for swapping them.

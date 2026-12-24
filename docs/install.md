@@ -13,7 +13,10 @@ longer guides are [INSTALLATION.md](INSTALLATION.md) (native setup, troubleshoot
 ## Install
 
 ### With the installer (Windows, macOS, Linux)
-The installer is a single Python script that needs a clone of this repository: it checks for
+The installer is a single Python script that needs a clone of this repository: it writes a
+generated `MCP_SHARED_SECRET` into `.env` when none is set (a new `.env` is readable by you only;
+it warns when an existing one is readable by others, or holds a secret the services will refuse),
+moves a GUI settings file left in `cache/` into `ui_settings/`, checks for
 Docker (installing Docker Desktop on Windows and macOS, Docker Engine through get.docker.com on
 Linux), builds the images (the base image, then `docker compose build`), starts the stack, waits for the GUI and
 writes a launcher script next to the compose file (`docking-platform.bat` on Windows,
@@ -43,9 +46,11 @@ When the installer stops at once with one of these messages, fix the cause and r
 ### With docker compose
 ```
 ./docker_build.sh                          # Linux, macOS (Windows: .\docker_build.ps1)
-python3 -c "import secrets; print('MCP_SHARED_SECRET=' + secrets.token_hex(32))" >> .env
+(umask 077 && python3 -c "import secrets; print('MCP_SHARED_SECRET=' + secrets.token_hex(32))" >> .env)
 docker compose up -d                       # the four tool services and the GUI
 ```
+The `umask` makes a new `.env` readable by you only: it holds the shared secret and usually an LLM
+key. An existing `.env` keeps its mode; `chmod 600 .env` if other users can read it.
 `./docker_build.sh --tag <tag>` builds every image under another tag, and
 `DOCKING_IMAGE_TAG=<tag> docker compose up -d` runs them; the default tag is `latest`, so a
 build under another tag never replaces the images a running stack uses.
@@ -127,6 +132,7 @@ python3 -m pytest tests/acceptance/<id>            # one stage's spec tests
 The GUI, chemistry and real-dock tiers run inside the images' test images (the runtime images
 carry no pytest; `./docker_build.sh --tag <tag> --test` builds `mcp-<image>-test:<tag>`, which
 the `docker` tier's `script-runner` needs too); the exact commands are in CLAUDE.md and
-`.github/workflows/tests.yml`. A throwaway stack by hand:
+`.github/workflows/tests.yml`. A throwaway stack by hand (`up` also takes `--service <name>`,
+repeatable, and `--project dockingtest-<id>`; `health` reports a service that has stopped):
 `python3 tools/stack_harness.py up --tag <tag>`, then `health --project <name>` and
 `down --project <name>`.

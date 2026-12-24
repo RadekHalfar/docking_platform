@@ -16,7 +16,9 @@
 **Quick Start:**
 ```bash
 # See DOCKER_DEPLOYMENT.md for the complete guide
-.\docker_build.ps1        # Build images (Windows)
+.\docker_build.ps1        # Build images (Windows; Linux/macOS: ./docker_build.sh)
+# A shared secret for the services, in a .env only you can read (umask: Linux/macOS shells):
+(umask 077 && python3 -c "import secrets; print('MCP_SHARED_SECRET=' + secrets.token_hex(32))" >> .env)
 docker compose up -d      # Start services
 # Then dock from the GUI at http://localhost:3000 (no LLM needed).
 # The natural-language CLI needs an LLM first (see LLM_ORCHESTRATION.md), e.g.:
@@ -113,9 +115,9 @@ rather than doing anything unexpected.
 - *Installer times out at step [5/5]*: run `docker compose logs` to see
   which service failed to become healthy.
 
-This installer is a build-it-yourself tool today — there isn't yet a
-published one-click download. Until then, prefer the Docker deployment
-steps above.
+The installer needs a clone of this repository. On a version tag the `Build Installer` workflow
+also builds it as a single-file binary per platform, published as workflow artifacts; the binary
+still runs from inside a clone.
 
 ---
 
@@ -169,13 +171,13 @@ python3 --version
 ```
 
 ### Check RDKit Installation
-```python
-python -c "from rdkit import Chem; print('RDKit OK')"
+```bash
+python3 -c "from rdkit import Chem; print('RDKit OK')"
 ```
 
 ### Check Meeko Installation (Optional but Recommended)
-```python
-python -c "from meeko import MoleculePreparation; print('Meeko OK')"
+```bash
+python3 -c "from meeko import MoleculePreparation; print('Meeko OK')"
 ```
 
 ### Check OpenBabel Installation (Optional)
@@ -406,9 +408,8 @@ After installation:
 
 ## Minimum System Requirements
 
-- **CPU**: 2 cores
-- **RAM**: 4 GB (8 GB recommended with RDKit)
-- **Disk**: 2 GB for installation, additional space for data
+The requirements are in [install.md](install.md#prerequisites): 8 GB RAM and about 10 GB of free
+disk for the images and their build layers (16 GB RAM with the optional local LLM).
 - **OS**: Windows 10/11, Linux, macOS
 
 ## Recommended System Requirements

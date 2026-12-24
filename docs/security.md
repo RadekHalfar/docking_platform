@@ -73,7 +73,9 @@ none. A key remembered in the GUI sits in `ui_settings/.docking_platform_setting
 0600, git-ignored); only the `ui` container mounts `ui_settings/`, and it mounts nothing else but
 its code and `orchestrator_output/`, so no default-profile container reads `.env` or another's key
 through a mount. The `dev` profile's `script-runner` and `chem-runner` mount the whole repository,
-`.env` included (`chem-runner` read-only); they run only when started by name.
+`.env` included (`chem-runner` read-only); they run only when started by name. `script-runner`
+runs as root with the repository writable, `.git/` included, so code run there can change the
+host's git hooks: start it only for code you trust.
 The installer moves a settings file left in `cache/` there. The key never goes to the browser: the
 Settings dialog shows whether one is configured, takes a new one, and forgets the remembered one.
 The CLI takes the key from `LLM_API_KEY`; `--llm-api-key` still works but is deprecated and warns,
@@ -81,8 +83,10 @@ since a command line is visible in the process list. gitleaks runs in pre-commit
 
 ## Cost and resource ceilings
 The live LLM tier uses the local Ollama unless the owner asks otherwise; CI never configures a paid
-provider or an LLM key (`tools/ci_guard.py`, plan Q7). Compose sets CPU and memory limits per
-service (`docker-compose.yml`, `deploy.resources`).
+provider or an LLM key (`tools/ci_guard.py`, plan Q7). Compose sets CPU and memory limits for
+the four tool services (`docker-compose.yml`, `deploy.resources`); `ui` and the opt-in `ollama`
+have none, and the services drop no capabilities and run on writable root filesystems (plan
+Future Work, compose hardening).
 
 ## Open findings
 None.
@@ -90,7 +94,7 @@ None.
 ## Closed
 | Finding | Severity | Surface | Closed by |
 |---|---|---|---|
-| R7 S-1 | low | The installer appended the shared secret to an existing `.env` and kept its mode, which `cp .env.example .env` leaves world-readable on Linux/macOS | Review R7: the installer warns when `.env` has a group or world bit (`env_file_readable_by_others`), and the docs create it with `install -m 600`; an existing file's mode is still its owner's choice |
+| R7 S-1 | low | The installer appended the shared secret to an existing `.env` and kept its mode, which `cp .env.example .env` leaves world-readable on Linux/macOS | Review R7: the installer warns when `.env` has a group or world bit (`env_file_readable_by_others`), and the docs create it readable by its owner only; an existing file's mode is still its owner's choice |
 | SEC-04 | medium | The Linux installer wrote its Docker install script to a fixed `/tmp` path, re-opened it and ran it with sudo; no hash pin | Stage 19: every download goes into a fresh `mkdtemp()` folder (0700 on POSIX) and the file run is the one that passed the check (`1129019`); Docker's installers are versioned upstream, so there is still no hash pin, and the SHA-256 of what runs is printed |
 | SEC-11 | low | Base images and `ollama/ollama:latest` not pinned by digest; actions pinned by tag with no `permissions:`; 3Dmol without version or checksum | Stage 18: `python:3.12-slim` and `ollama/ollama:0.40.23` by digest, every action by SHA, `permissions: contents: read` in every workflow (`8efad8c`); 3Dmol.js 2.5.5 recorded with its sha256 and licence (`cd68640`) |
 | SEC-01 | medium | The GUI loaded the stored LLM API key into the Settings field for every browser client | Stage 16: the key stays on the server, the dialog shows "configured" and can replace or forget it, and a notice says the settings are shared (`8ea06f4`, `1764480`) |

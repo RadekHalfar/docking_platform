@@ -118,7 +118,7 @@ pdbqt_string = PDBQTWriterLegacy.write_string(setup)
 - Modern replacement for MGLTools
 - Automatically detects rotatable bonds
 - Handles aromatic systems correctly
-- Install: `conda install -c conda-forge meeko`
+- Installed from the ligand-preparer lock (the image carries it); natively: `pip install --require-hashes -r requirements.txt -r requirements/ligand-preparer.txt`
 
 - `write_string` returns `(text, success, error)`. A refusal, or an empty text, is a
   **failure**: the ligand is reported in `errors` with Meeko's own message, and no file is
@@ -133,7 +133,7 @@ obabel input.pdb -O output.pdbqt
   visible rather than silent. The batch reports `partial`
 - No `-p` flag: the protonation is already decided by step 3, and letting Open Babel
   re-protonate at its own hard-coded pH would overwrite that decision
-- Install: `conda install -c conda-forge openbabel`
+- Installed from the same lock (`openbabel-wheel`)
 - With neither converter available the ligand **fails** with "no PDBQT converter available".
   There is no third converter: a hand-written writer used to fill that place, and the file it
   produced had element-symbol atom types and no torsion tree, which the docking engine

@@ -155,8 +155,8 @@ Downloads protein structures and ligand molecules from RCSB PDB.
       ]
     },
     "checksums": {
-      "protein": "a1b2c3d4e5f6...",
-      "ligands": ["g7h8i9j0k1l2...", "m3n4o5p6q7r8..."]
+      "protein": "3f2a9c1e7b4d8a6052c1e9f7a3b5d0c4",
+      "ligands": ["9b1e4c7a2d5f8e03b6a9c2d1e4f7a0b3", "c5d8e1f4a7b0c3d6e9f2a5b8c1d4e7f0"]
     },
     "failed_ligands": [],
     "name_resolutions": [],
@@ -408,7 +408,7 @@ A batch that lost a ligand reports `partial`, and the lost ligand is in `errors`
 installation.
 
 **Notes:**
-- Requires RDKit (install via pip: `pip install rdkit`)
+- Requires RDKit, which the ligand-preparer image carries; natively, install the locked set: `pip install --require-hashes -r requirements.txt -r requirements/ligand-preparer.txt`
 - Uses Meeko for PDBQT conversion, and Open Babel as a labelled fallback when Meeko is not
   installed (`conversion_method: "openbabel"` with a `fallback_reason`). With neither
   available the ligand fails: there is no third converter

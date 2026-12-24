@@ -30,21 +30,15 @@ This guide explains how to deploy the MCP Docking System with Docker containers.
   - [Install Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows/Mac)
   - [Install Docker Engine](https://docs.docker.com/engine/install/) (Linux)
 
-- **Docker Compose**: Version 2.0 or higher
+- **Docker Compose**: Version 2.24 or higher (the throwaway test stack's override needs it)
   - Included with Docker Desktop
   - Install separately on Linux: `apt-get install docker-compose-plugin`
 
 ### System Requirements
 
-- **Minimum**:
-  - 4 CPU cores
-  - 8 GB RAM
-  - 20 GB disk space
-
-- **Recommended**:
-  - 8+ CPU cores
-  - 16+ GB RAM
-  - 50+ GB disk space (for caching structures)
+See [install.md](install.md#prerequisites): 8 GB RAM and about 10 GB of free disk for the images
+and their build layers; more CPU cores make docking faster, and cached structures need room of
+their own.
 
 ---
 
@@ -55,16 +49,18 @@ This guide explains how to deploy the MCP Docking System with Docker containers.
 ```powershell
 # Windows PowerShell
 .\docker_build.ps1
-
-# Or using docker compose directly
-docker compose build
 ```
 
 ```bash
 # Linux/Mac
 ./docker_build.sh
+```
 
-# Or using docker compose directly
+`docker compose build` alone fails on a fresh machine: every service image is built `FROM
+mcp-docking-base:<tag>`, which no compose service builds. Build the base first:
+
+```bash
+docker build -f docker/base.Dockerfile -t mcp-docking-base:latest .
 docker compose build
 ```
 
@@ -218,6 +214,13 @@ git log --oneline -- $(python3 tools/image_inputs.py mcp-ligand-preparer)
 .\docker_build.ps1 -Services rcsb-downloader,ligand-preparer
 ```
 
+```bash
+./docker_build.sh --service rcsb-downloader --service ligand-preparer
+```
+
+The base is built first whenever a service is named, and an unknown name stops the script before
+anything is built.
+
 ### Build Without Cache (Clean Build)
 
 ```powershell
@@ -237,8 +240,7 @@ git log --oneline -- $(python3 tools/image_inputs.py mcp-ligand-preparer)
 ```
 
 The base is built first; the services then build at the same time, and none starts when the base
-failed; every build runs in the repository root, wherever the script was started (run
-`docker_build.sh` from the repository root). Both scripts always print the `BUILD SUMMARY` and
+failed. Both scripts run every build in the repository root, wherever they are started. Both scripts always print the `BUILD SUMMARY` and
 exit 1 when any build failed.
 
 ### Manual Build Commands
@@ -691,7 +693,8 @@ limits and don't follow them automatically; re-run with `--docking-algorithm vin
 
 ### Multi-Stage Builds
 
-Optimize image size with multi-stage builds:
+The project's images are single-stage and install only their hashed locks; the pattern below is
+a generic illustration of a multi-stage build, not how they are built:
 
 ```dockerfile
 # Builder stage
@@ -751,7 +754,8 @@ run, since the commit a tag points at has already been tested on its branch):
   [`tests/test_real_docking.py`](#real-docking-tests) there.
 
 `.github/workflows/ci.yml` runs the architecture contracts, lint, types (blocking),
-the lint ratchet, the contract checker, the CI guard and the secrets scan. No job
+the lint ratchet, the contract checker, the CI guard, the secrets scan and `accepted-push`
+(which warns when the default branch moves without a `stage-<id>-done` tag). No job
 starts a stack, so the `docker` tier (the live-service tests in a throwaway stack)
 runs only locally. It triggers on the same branch pushes and pull requests as
 `tests.yml`. `.github/workflows/build-installer.yml` is the one workflow a tag push

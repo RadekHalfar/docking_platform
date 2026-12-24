@@ -356,6 +356,22 @@ Tests that run only when `-m` selects them: `integration` (RCSB or an LLM), `val
 (redocking), `docker` (a **Throwaway stack** or built images) and `image` (inside a service
 image).
 
+**Image tier**:
+Tests that need a service image's own libraries and run inside its **Test image** with
+`--fail-on-skip`: the *GUI tier* (`mcp-docking-ui-test`, NiceGUI), the *chemistry tier*
+(`mcp-ligand-preparer-test`, RDKit and Meeko) and the *receptor tier*
+(`mcp-protein-preparer-test`, pdb2pqr and PROPKA). CLAUDE.md and the CI jobs name their files.
+
+**Ratchet**:
+The rule that the lint suppressions may only shrink: the ruff baseline (the (file, rule) pairs
+in `ruff.toml`'s per-file-ignores) and the import-linter exceptions are counted by
+`tools/ratchet.py`, and CI fails a push that grows either.
+_Avoid_: lint baseline (for the rule)
+
+**Launcher**:
+The script the installer writes next to the compose file (`docking-platform.bat`, `.command` or
+`.sh`) that starts the stack again with `docker compose -f "<compose file>" up -d --remove-orphans`.
+
 **Spec test**:
 A test that defines "done" for a stage, written by the independent acceptance author and
 frozen when the owner approves the stage: *acceptance* tests check the exit criteria,

@@ -286,11 +286,13 @@ and reaches the services at `MCP_RCSB_DOWNLOADER_URL`, `MCP_LIGAND_PREPARER_URL`
 it exits 1 when a service cannot be reached or a step's result is not `ok` or `partial`.
 
 ```bash
-# Using Python 3 (not Python 2.7!)
-$env:PYTHONIOENCODING="utf-8"  # Windows: Enable UTF-8 output
+python3 example_complete_workflow.py
+```
+```powershell
+$env:PYTHONIOENCODING="utf-8"   # Windows PowerShell: UTF-8 output for the status symbols
 python example_complete_workflow.py
-# Or use python3 if needed:
-# python3 example_complete_workflow.py
+```
+```text
 
 # Output (abridged; each step prints its details and the paths it wrote):
 # ✅ Downloaded protein: .../6LU7.pdb

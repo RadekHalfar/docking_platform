@@ -335,8 +335,8 @@ def test_cli_rereads_the_results_after_a_failed_run_and_falls_back_to_an_empty_f
     session = InteractiveSession()
     orchestrator = _RunThatRaises(tmp_path, variant)
 
-    code = nlp_orchestrator.process_workflow("dock MK1 into 1HSG", FakeLLMClient([reply]), orchestrator,
-                                             WorkflowParser(), session=session)
+    code = nlp_orchestrator.process_workflow("dock MK1 into 1HSG at 1 2 3 with a box of 20 20 20",
+                                             FakeLLMClient([reply]), orchestrator, WorkflowParser(), session=session)
     capsys.readouterr()
 
     assert code == 1 and orchestrator.runs == 1 and session.has_active_job()

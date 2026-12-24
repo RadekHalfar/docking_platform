@@ -1,6 +1,6 @@
 # Uploads and preparer calls have no size or count bound
 
-Status: open (needs triage)
+Status: open (the upload half is fixed by Stage 23, `e6978e6`: `ui/core/upload_limits.json` bounds a file's size and a drop's count; the preparer calls and the `ui` service's resource limits remain)
 Severity: low (denial of service by a GUI client or a secret holder)
 Found in: review R6, 2026-12-17 (security pass, N5).
 

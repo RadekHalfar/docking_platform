@@ -1,6 +1,6 @@
 # Stage 23 - M2 hardening (structural and defect)
 
-Status: IN PROGRESS
+Status: CLOSED
 Batch: 23 24 25 → review R13
 Stop after close: yes (approved 2026-12-24)
 Design approved 2026-12-24 (`/approve-stage 23 24 25 [stop-after=23]`; no owner notes beyond the stop: the forks as settled 2026-12-24 in Working notes)
@@ -653,3 +653,149 @@ of the stages it reaches. Slices 1-3 come first: most of the 56 amended rows wai
   host suite, chemistry/receptor tiers, the Linux run-lock test, lint-imports, gitleaks), then
   /close-stage 23. Still red until the owner's `/amend-acceptance 14 12 6b`: characterisation
   14's four failed-run rows, A35's gate half and A37 (issues 01-03).
+- 2026-12-24, close. Two Stage 9 rows failed in the GUI only (`a_save_after_an_interrupted_run_is_refused[gui-*]`):
+  the GUI's reopen refreshes the Session's pending set from the run record, which keeps a change
+  pending until a run of it ends. Changing the record (an un-ended run "takes over" its change)
+  broke the frozen Stage 9 record row, so the rule is the Session's: it leaves out keys the
+  un-ended run started with and was asked to redo (`d239c2e`). Mutation testing found the lock
+  file created as 0o644 under umask 022, which a GUI (uid 1000) cannot open after a root CLI made
+  it; fixed (`e7520ce`). The real-data run found issue 04 (a first CLI request starting with
+  "dock" is read as a rerun command), which predates the stage.
+
+## Close report (2026-12-24)
+
+**Delivered:** A Job now runs once at a time: an OS lock on `.run.lock` refuses a second run from
+any thread, tab or process before anything is written, and dies with its process. Both front ends
+plan a Rerun by one rule in the Session module (an empty plan says why), read a parameter change
+with one reader (`read_change`), drop a box holding a number the user did not type, store the box
+as floats and take component ids of 1–5 characters. The Session refuses an invalid change and owns
+the input precheck. Parameters, defaults and policy values each have one home (`PARAMETERS`,
+`llm_policy.json`, `upload_limits.json`), run status, intents and save scopes are enums, the GUI
+calls a stored run a Job, and uploads have size and count limits.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `8 failed, 8528 passed, 399 skipped, 261 deselected in 1114.79s` (at `e7520ce`). The failures are
+all known and none is this stage's to fix without the owner: A35's gate half and A37 (Stage 23) and
+characterisation 14's four failed-run rows wait on `/amend-acceptance 14 12 6b` (issues 01–03);
+characterisation 12b's empty-`ligand_paths` row and 16's empty conversion are Stage 24's. Spec
+tests: `tests/acceptance/23` → `2 failed, 115 passed, 1 skipped` (the skip is `test_stage23_gui.py`, which needs NiceGUI and passes in the GUI tier) (no characterisation, contract or eval set). GUI tier
+(`mcp-docking-ui-test:r12`, working tree mounted): `296 passed`. Chemistry tier: 244 passed, 1
+failed (characterisation 3's unreadable SDF record, R11-4, Stage 24's; `services/ligand_preparer`
+unchanged). Receptor tier: 108 passed. Linux run lock (`mcp-docking-base-test:r12`,
+`tests/test_run_lock.py` and `test_stage23_one_run.py`): 17 passed. Lint: ruff passes in
+pre-commit; types: `pre-commit run mypy --all-files` passes (baseline 0); architecture:
+`lint-imports` → `Contracts: 8 kept, 0 broken`, no `ignore_imports` line.
+**Rewires:** none · **Harness:** `git diff --stat stage-23-start..HEAD -- tests/harness` → none ·
+`harness-ok` lines: the 25 from earlier stages, none added.
+**Build mode:** in this session · main-session compactions: 1 (not measured otherwise).
+**Mutation testing:** `tools/mutate.sh --tag r12` on the stage's new modules (`common/run_lock.py`,
+`job_run.py`, `box_numbers.py`, `llm_policy.py`, `intent_names.py`, `ui/core/uploads.py`), from a
+scratch copy of the runner that also leaves out the three known-red characterisation files (12b,
+14, 16), since mutmut refuses to start on a red baseline → first run 206/264 killed (78.0%);
+after the new tests, the files concerned 221/249 (88.8%). Not covered (budget): the stage's
+changes inside the large files (`interactive_session.py`, `workflow_llm_parser.py`,
+`workflow_definition.py`, `workflow_state_manager.py`, `nlp_orchestrator.py`, `ui/`), whose whole
+files take hours (R9-38, R10-50; R13 with Stage 25's tooling). Triage: 35 survivors in changed or
+named functions; killed by new tests: 29 (`llm_policy` boundaries and texts, the upload limits'
+boundaries and texts, `save_uploads` writing a drop, `JobAlreadyRunning.job_id`), and one led to a
+real fix (the lock file's mode, below). Equivalent: 6 — `try_hold`'s open mode ×2 (the `chmod`
+after creation decides it), `os.close(None)` in the branch for a lock call that raises (no test
+makes the OS lock call raise), `llm_policy.load`'s `encoding` ×2 (UTF-8 is the container's
+default; the host test reads a UTF-8-only character), and `typed_numbers`' `or "XXXX"` (no digits).
+Elsewhere: 23 in `uploads.py`'s older functions (`apply_*`, `clear_*`, `save_upload`'s name and
+temp-folder lines), counts only.
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| Characterisation 14's failed-run rows dock a box the user did not type | `tests/characterization/14` | full host suite, 4 failed | amend: type the box in the request | `.scratch/stage23-findings/issues/01` (owner chose `/amend-acceptance 14 12 6b`) |
+| Characterisation 12 pins `WorkflowParser` writing a Revision, against A37 | `tests/characterization/12`, `workflow_parser.py` | A37 red | amend, then drop the parser's persist path | issue 02 |
+| Stage 6b's frozen fake has no run-record methods, so the `isinstance` gate stays, against A35 | `orchestrator.py` (the recorder gate) | 26 Stage 6b rows red without it | amend 6b's fake, then remove the gate | issue 03 |
+| A first CLI request starting with "dock" is read as a rerun command and refused before a Job | `intent.py` `deterministic_intent`; `nlp_orchestrator.py` | real-data run | `/approve-fix` after triage; predates the stage | issue 04 |
+| The GUI words a refused run "Job failed: Job … is already running" | `ui/core` bridge error path | headless GUI check | next GUI stage | Future Work |
+| The user docs' prose still says "session" for a stored Job in places | `docs/GUI_GUIDE.md`, `docs/GETTING_STARTED.md` | docs sweep | next docs pass | Future Work |
+| `tools/mutate.sh` cannot leave out known-red rows, so a red owed row blocks mutation testing | `tools/mutate.sh` | mutmut's clean run failed | Stage 25's tier manifest (R12-21) | Stage 25 scope (R12-21) |
+
+Fixed in this stage and closed: `.scratch/r6-findings/issues/01` (`1af93bb`),
+`stage12b-findings/03` and `stage13-findings/04` (`36f4807`), `stage17-findings/01` (`fe34396`);
+`r6-findings/08`'s upload half (`e6978e6`; the preparer calls remain open). Bugs found at close
+and fixed with a regression test: the GUI's pending set after an interrupted run (`d239c2e`,
+`tests/test_interactive_session.py`), the lock file's mode (`e7520ce`,
+`tests/test_run_lock.py::test_the_lock_file_another_uid_runs_the_job_as_can_open`).
+
+**3. Docs updated:** `docs/architecture.md`, `docs/LLM_ORCHESTRATION.md`, `docs/GUI_GUIDE.md`,
+`docs/GETTING_STARTED.md` and the other label pages (slice 9), `docs/stages/R10/stage.md` (R10-14),
+`CLAUDE.md` (GUI tier list), `docs/plan.md` (Future Work: 10 rows resolved by this stage removed,
+R9-30/33/36 narrowed to R9-36's rest, R10-39/43's trigger moved to R13, the recorded-seed row and
+two new rows) · pre-existing drift fixed: the orchestrator comment that read as a Revisit pointer ·
+GLOSSARY: **Run lock** (new), **Pending Parameters** and **Rerun** (the un-ended run's Steps),
+**Structure source** (1–5 characters).
+
+**4. Acceptance run sheet:**
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A37 (manual half) | The baseline is ≤ 0 and `.importlinter` has no `ignore_imports` line. mypy passes; lint-imports keeps every contract with 0 broken. | `pre-commit run mypy --all-files` → Passed; `lint-imports --no-cache` → `Contracts: 8 kept, 0 broken`; `.importlinter` names `ignore_imports` only in its ratchet comment. The automated half of A37 (`test_the_workflow_parser_writes_no_revision`) is red until issue 02's amendment. |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/23` → `2 failed, 115 passed, 1 skipped` (A35's gate half and A37's parser half, issues 02 and 03) ·
+acceptance files unchanged since approval: yes.
+
+**5. Real-data example:** a throwaway stack on the `s23` images (`tools/stack_harness.py up --tag
+s23`), local Ollama `gemma3:4b`, 1HSG with MK1.
+CLI (`script-runner`, `python nlp_orchestrator.py -i --verbose low`, answers on stdin):
+```
+📝 Input: Download 1HSG and MK1, prepare and dock with center 13 22.5 5.5 and box size 20 20 20
+  Docking Center: [13.0, 22.5, 5.5]
+  Box Size: [20.0, 20.0, 20.0]
+✅ WORKFLOW COMPLETED SUCCESSFULLY            (all five Steps, 1 docked)
+🧬 [job_20261224_194134_a54191] > No parameter changes since the last run — nothing to rerun.
+🧬 [job_20261224_194134_a54191] > Docking algorithm: Vina (Monte Carlo)
+Rerun plan:
+  1. Run docking
+  2. Generate visualization
+Partial rerun status: completed
+🧬 [job_20261224_194134_a54191] > Docking algorithm is already Vina (Monte Carlo).
+No parameter changes since the last run — nothing to rerun.
+✅ Saved bundle 's23-trial' (scope: all)
+   Steps saved: Get input files, Prepare ligands, Prepare protein, Run docking, Generate visualization.
+docking_box.json: {"center": [13.0, 22.5, 5.5], "box_size": [20.0, 20.0, 20.0], "source": "parameters_snapshot", …}
+
+📝 Input: Download 1HSG and MK1, prepare and dock with center -12, 5, 3 and box size 20 20 20
+  Docking Center: [-12.0, 5.0, 3.0]
+Execute this workflow? [Y/n]: Workflow cancelled.
+```
+The stage file's wording "dock MK1 into 1HSG at -12, 5, 3" is refused before a Job in `-i` mode
+(issue 04, older than the stage); worded as a download request, the sign is kept.
+GUI (the throwaway `ui` on `s23`, two headless Chromium contexts, `mcr.microsoft.com/playwright/python:v1.55.0-noble`):
+tab A ran the Job (1HSG/MK1, box 20 Å) and then a Redock after a centre change; tab B loaded the
+same Job from the Jobs tab, changed the centre and pressed Run Docking while A's Redock docked:
+```
+B was told: Job failed: Job job_20261224_200020_c439d7 is already running; wait for that run to end, or stop it, then try again.
+run_record.json: 1 completed [get_input_files, prepare_ligands, prepare_protein, dock, visualize]; 2 completed [dock, visualize]
+```
+Not run live: a GUI save to compare its `docking_box.json` with the CLI's (the Stage 9/10 parity
+rows and A10 check it on fake Tools); the owner's try on real data covers it.
+
+**6. Secrets scan:** gitleaks 8.18 `detect --log-opts="stage-23-start..HEAD"` → no leaks found; the
+diff grep hits only the GLOSSARY's **Shared secret** entry, a Future Work row, `tok` variables and
+a test's `secret-token-123` placeholder. `.gitignore` covers `.env` and `ui_settings/`.
+
+**7. Commits in this stage:**
+```
+<the close commit, docs(23): close>
+e7520ce fix(m2): the run lock file opens for every uid
+c0b8b7f style(m2): the run-record gate comment names no stage
+d239c2e fix(m2): a change an interrupted run took over is not pending in the Session
+6dd7898 docs(23): relax R10's real-data criterion, record the seed gap, map the new modules
+e6978e6 feat(m3): the GUI calls a stored run a Job, and uploads have limits
+51f915d refactor(m2): run status, intents and save scopes as enums; typed state manager
+0ffe86a feat(m2): the Session refuses an invalid change, and owns the input precheck
+fe34396 feat(m2): the same box from both front ends, five-character ids in the CLI
+36f4807 feat(m2): a box the user did not type is asked for again
+388a04b feat(m2): one reader of a parameter change
+442ea96 feat(m2): one parameter table
+012c70c feat(m2): one rerun rule for both front ends
+1af93bb feat(m2): one run of a Job at a time
+4390248 docs(23): detailed design
+```
+Status: CLOSED (batch 23 24 25 → R13; stop after close)

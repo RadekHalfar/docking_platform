@@ -1,6 +1,6 @@
 # The CLI's ligand chooser takes component ids of one to four characters only
 
-Status: open (needs triage)
+Status: closed by Stage 23 (`fe34396`: the CLI calls `is_probable_component_id`, 1–5 characters)
 Severity: low (a typed five-character id is read as a name; nothing breaks)
 Found in: Stage 17, 2026-12-17, during the docs sweep for EC5.
 

@@ -195,7 +195,9 @@ from become **Pending Parameters**.
 **Pending Parameters**:
 The **Parameters** whose current values the results on disk do not come from, read from the
 **Run record**. While any are pending, **Saved results** are refused and a **Rerun** plans the
-**Steps** they invalidate.
+**Steps** they invalidate. A change a run started with stays pending until that run ends; if the
+run is interrupted, a **Session** counts the change as taken over, and the next **Rerun** plans
+that run's **Steps** instead.
 _Avoid_: dirty, unsaved
 
 **Draft Parameters**:
@@ -215,8 +217,15 @@ _Avoid_: run log, run history
 
 **Rerun**:
 Running again only the **Steps** that a **Parameters** change invalidates, inside the same
-**Job**.
+**Job**, plus the Steps a run that did not end or complete left undone. With none of these, a
+Rerun runs nothing, and both front ends say which of the two reasons applies.
 _Avoid_: partial rerun, retry
+
+**Run lock**:
+An operating-system lock on `.run.lock` in a **Job** folder, held for the whole of a run. A
+second run of the same Job, from any front end or process, is refused before anything is written;
+the lock dies with its process, so an interrupted Job runs again without a manual step.
+_Avoid_: mutex, busy flag
 
 **Redock**:
 A **Rerun** that starts at the dock **Step**, used after a **Docking box** or docking

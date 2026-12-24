@@ -1,6 +1,6 @@
 # A clarification answer of "y" became the prompt's example box
 
-Status: open (needs triage; behaviour predates Stage 13, which did not touch clarification)
+Status: closed by Stage 23 (`36f4807`: every reader keeps only a box whose numbers the user typed)
 Severity: medium (a Workflow can dock in a box nobody gave)
 
 ## Evidence

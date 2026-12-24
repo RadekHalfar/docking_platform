@@ -1,6 +1,6 @@
 # A negative box centre lost its sign in one parse
 
-Status: open
+Status: closed by Stage 23 (`36f4807`: a box holding a number the request does not, sign included, is dropped and asked for again)
 Severity: medium (user-visible, model-dependent)
 
 ## Evidence

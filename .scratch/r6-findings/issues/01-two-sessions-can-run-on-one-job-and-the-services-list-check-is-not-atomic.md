@@ -1,6 +1,6 @@
 # Two Sessions can run on one Job, and the services-list check is not atomic
 
-Status: open (needs triage)
+Status: closed by Stage 23 (`1af93bb`: an OS lock on `.run.lock` in the Job folder refuses a second run, taken before the services-list check)
 Severity: low (needs two Sessions running the same Job at once)
 Found in: review R6, 2026-12-17 (R6-6, stage-reviewer).
 

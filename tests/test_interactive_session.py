@@ -421,3 +421,59 @@ def test_a_job_with_no_results_saves_no_step(tmp_path):
 def test_the_saved_steps_are_named_by_their_labels():
     assert describe_steps_saved(["dock"]) == f"Steps saved: {STEP_LABELS['dock']}."
     assert "none" in describe_steps_saved([])
+
+
+def test_local_input_problems_name_each_bad_input_with_its_key(tmp_path):
+    from services.llm_orchestrator.interactive_session import InputProblem, local_input_problems
+
+    good = tmp_path / "r.pdb"
+    good.write_text("ATOM\n")
+
+    problems = local_input_problems({"protein_file": str(good), "ligand_files": [str(tmp_path / "l.xyz")],
+                                     "ligand_folder": str(good)})
+
+    assert problems == [
+        InputProblem("ligand_files", str(tmp_path / "l.xyz"), "not an existing .mol/.mol2/.pdbqt/.sdf file."),
+        InputProblem("ligand_folder", str(good), "not an existing folder."),
+    ]
+    assert local_input_problems({"protein_id": "6LU7"}) == []
+
+
+def test_a_change_the_parser_calls_invalid_is_refused_and_writes_nothing(tmp_path):
+    from services.llm_orchestrator.interactive_session import ParameterRefused
+
+    session = InteractiveSession()
+    sm = WorkflowStateManager(tmp_path / "job_refused")
+    sm.save_parameters_checkpoint({"protein_id": "6LU7", "ligand_ids": ["ATP"], "center": [1, 2, 3],
+                                   "box_size": [20, 20, 20]}, source="initial_parse")
+    session.activate("job_refused", sm)
+    revision = sm.get_current_revision()
+
+    with pytest.raises(ParameterRefused) as refused:
+        session.change_parameters({"box_size": [0, 0, 0], "ph": 6.0})
+
+    assert set(refused.value.reasons) == {"box_size"} and "greater than 0" in str(refused.value)
+    assert sm.get_current_revision() == revision
+
+
+def test_a_missing_value_is_not_refused_so_a_rerun_can_name_it(tmp_path):
+    session = InteractiveSession()
+    sm = WorkflowStateManager(tmp_path / "job_missing")
+    sm.save_parameters_checkpoint({"protein_id": "6LU7", "ligand_ids": ["ATP"], "center": [1, 2, 3]},
+                                  source="initial_parse")
+    session.activate("job_missing", sm)
+
+    assert session.change_parameters({"center": []}) == {"center"}
+
+
+def test_a_source_the_change_replaces_is_not_judged(tmp_path, monkeypatch):
+    session = InteractiveSession()
+    sm = WorkflowStateManager(tmp_path / "job_swap")
+    sm.save_parameters_checkpoint({"protein_id": "6LU7", "ligand_ids": ["ATP"]}, source="initial_parse")
+    session.activate("job_swap", sm)
+    protein = tmp_path / "r.pdb"
+    protein.write_text("ATOM\n")
+
+    changed = session.change_parameters({"protein_file": str(protein)})
+
+    assert "protein_id" in changed and "protein_id" not in sm.load_latest_parameters()

@@ -20,11 +20,13 @@ from common.docking_stop import read_current_run, run_id_of
 from common.file_io import JsonFileError, atomic_write_json, load_json_dict, retry_while_busy
 from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
+from common.docking_box import box_size_issue, center_issue
 from common.utils import ensure_shared_directory, generate_job_id, sanitize_filename
 from .job_cleanup import discard_unstarted_job
 from .job_comparator import preparation_of_job
 from .rerun_planner import compute_rerun_steps, missing_required_params
 from .run_sources import replace_sources, resolve_sources
+from .workflow_parser import LOCAL_FILE_EXTENSIONS, WorkflowParser, validate_local_file, validate_local_folder
 from .workflow_definition import (
     STEP_LABELS,
     WORKFLOW_STEPS,
@@ -451,6 +453,69 @@ class NoParametersError(ValueError):
     """An undo to a Revision that has no Parameters to restore."""
 
 
+class ParameterRefused(ValueError):
+    """A Parameter change the parser's rules refuse, before anything is
+    written. *reasons* maps each refused Parameter to why."""
+
+    def __init__(self, reasons: Dict[str, str]):
+        self.reasons = dict(reasons)
+        super().__init__("; ".join(f"{key}: {why}" for key, why in self.reasons.items()))
+
+
+#: The Parameters whose own value the parser's rules judge (whether a local
+#: file or folder exists is :func:`local_input_problems`' concern), and the
+#: words for a value they call invalid when the rule has none of its own.
+_JUDGED = ("protein_id", "docking_algorithm", "center", "box_size")
+_ISSUE_WORDS = {
+    "center": center_issue,
+    "box_size": box_size_issue,
+}
+
+
+def refused_parameters(parameters: Dict[str, Any], keys: AbstractSet[str]) -> Dict[str, str]:
+    """Why each of *keys* has a value in *parameters* that the parser's rules
+    call invalid (a box of zero size, a protein id that is no PDB id), as the
+    GUI form refuses it. A missing value is not refused: a Rerun names it."""
+    parser = WorkflowParser()
+    parser.parsed_workflow = {"services": [], "parameters": parameters}
+    reasons: Dict[str, str] = {}
+    for key in _JUDGED:
+        # A key the change removed (a source it replaced) has no value to judge.
+        if key == "protein_id" and parameters.get("protein_file"):
+            continue  # the protein comes from its file
+        if key in keys and key in parameters and parser.get_parameter_issue(key) == "invalid":
+            words = _ISSUE_WORDS.get(key)
+            reasons[key] = (words(parameters[key]) if words else None) or f"{parameters[key]!r} is not valid"
+    return reasons
+
+
+@dataclass(frozen=True)
+class InputProblem:
+    """A local input Parameter that names no usable file or folder."""
+
+    key: str
+    path: str
+    reason: str
+
+
+def local_input_problems(parameters: Dict[str, Any]) -> List[InputProblem]:
+    """One per ``protein_file``, ``ligand_files`` path and ``ligand_folder``
+    in *parameters* that names no usable input (the parser's own rules)."""
+    problems: List[InputProblem] = []
+    protein_file = parameters.get("protein_file")
+    if protein_file is not None and validate_local_file(protein_file, "protein"):
+        allowed = "/".join(sorted(LOCAL_FILE_EXTENSIONS["protein"]))
+        problems.append(InputProblem("protein_file", str(protein_file), f"not an existing {allowed} file."))
+    for path in parameters.get("ligand_files") or []:
+        if validate_local_file(path, "ligand"):
+            allowed = "/".join(sorted(LOCAL_FILE_EXTENSIONS["ligand"]))
+            problems.append(InputProblem("ligand_files", str(path), f"not an existing {allowed} file."))
+    folder = parameters.get("ligand_folder")
+    if folder is not None and validate_local_folder(folder):
+        problems.append(InputProblem("ligand_folder", str(folder), "not an existing folder."))
+    return problems
+
+
 class EmptyPlan(StrEnum):
     """Why a Rerun plan holds no Step. Each front end words every reason."""
 
@@ -563,7 +628,8 @@ class InteractiveSession:
         them the full Parameters (a key left out is removed); returns the
         changed keys, which are then pending. A merged source replaces the
         one it contradicts; sources that cannot be docked together raise
-        SourceError before anything is written.
+        SourceError, and a changed value the parser's rules call invalid
+        raises :class:`ParameterRefused`, before anything is written.
 
         A change is one new Revision, and a GUI draft older than it is
         dropped: a Load prefers the draft and would hide the change. Nothing
@@ -579,6 +645,9 @@ class InteractiveSession:
         parameters = dict(updates) if replace else replace_sources(sm.load_newest_parameters() or {}, updates)
         resolve_sources(parameters)
         changed = self.changed_by(parameters)
+        refused = refused_parameters(parameters, changed)
+        if refused:
+            raise ParameterRefused(refused)
         if changed:
             sm.save_parameters_checkpoint(parameters, source=source)
             sm.clear_draft_parameters()

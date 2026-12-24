@@ -40,15 +40,16 @@ from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
 from services.llm_orchestrator import workflow_definition
 from services.llm_orchestrator.run_sources import SourceError
 from services.llm_orchestrator.job_run import JobAlreadyRunning
-from services.llm_orchestrator.workflow_parser import LOCAL_FILE_EXTENSIONS, validate_local_file, validate_local_folder
 from services.llm_orchestrator.workflow_state_manager import ManifestMissingError, describe_revision
 from services.llm_orchestrator.interactive_session import (
     EmptyPlan,
     NewJob,
     NoParametersError,
+    ParameterRefused,
     SaveBlockCode,
     resolve_prepared_protein_pdb_path,
     describe_steps_saved,
+    local_input_problems,
     save_session_results,
     start_job,
 )
@@ -817,7 +818,7 @@ def _dispatch_intent(
                 # cancelled (nothing executed yet) runs its planned steps too.
                 _rerun_pending(session, orchestrator, extra={"ligand_ids"})
             return True
-    except SourceError as exc:
+    except (SourceError, ParameterRefused) as exc:
         # False: "... then rerun" must not run the old Parameters.
         print(f"❌ {exc}")
         return False
@@ -1320,22 +1321,18 @@ An LLM provider's API key goes in LLM_API_KEY (.env under Docker Compose), never
         return 1
 
 
+#: The CLI flag that gives each local input Parameter.
+_INPUT_FLAGS = {"protein_file": "--protein-file", "ligand_files": "--ligand-files", "ligand_folder": "--ligand-folder"}
+
+
 def _local_input_problems(
     protein_file: Optional[str], ligand_files: Optional[List[str]], ligand_folder: Optional[str]
 ) -> List[str]:
     """One line per local-file flag that names no usable input, with the flag
-    and its path (the parser's own rule: ``validate_local_file``)."""
-    problems: List[str] = []
-    if protein_file is not None and validate_local_file(protein_file, "protein"):
-        allowed = "/".join(sorted(LOCAL_FILE_EXTENSIONS["protein"]))
-        problems.append(f"❌ --protein-file {protein_file}: not an existing {allowed} file.")
-    for path in ligand_files or []:
-        if validate_local_file(path, "ligand"):
-            allowed = "/".join(sorted(LOCAL_FILE_EXTENSIONS["ligand"]))
-            problems.append(f"❌ --ligand-files {path}: not an existing {allowed} file.")
-    if ligand_folder is not None and validate_local_folder(ligand_folder):
-        problems.append(f"❌ --ligand-folder {ligand_folder}: not an existing folder.")
-    return problems
+    and its path (the Session's precheck, ``local_input_problems``)."""
+    problems = local_input_problems(
+        {"protein_file": protein_file, "ligand_files": ligand_files, "ligand_folder": ligand_folder})
+    return [f"❌ {_INPUT_FLAGS[p.key]} {p.path}: {p.reason}" for p in problems]
 
 
 def _check_health(llm_client: Optional[BaseLLMClient], args: argparse.Namespace, orchestrator: WorkflowOrchestrator) -> int:

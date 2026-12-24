@@ -1,6 +1,6 @@
 # Characterisation 14's failed-run rows dock a box the user did not type
 
-Status: ready-for-human (an `/amend-acceptance 14` decision, Stage 23 slice 5)
+Status: ready-for-human (owner chose `/amend-acceptance 14 12` on 2026-12-24; waiting for the command)
 Severity: medium (four frozen rows of a done stage are red while Stage 23's A25 is green; neither can change without the owner)
 Found in: Stage 23, 2026-12-24, full host suite after slice 5 (the box-number rule).
 

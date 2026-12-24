@@ -604,4 +604,17 @@ of the stages it reaches. Slices 1-3 come first: most of the 56 amended rows wai
   front ends; the GUI form already wrote floats, so `ui/core/form.py` is unchanged. The CLI calls
   `is_probable_component_id` inline (its 4-character wrapper is gone), so `A1I98` is an id at the
   ligand question and in a request; `docs/LLM_ORCHESTRATION.md` and GLOSSARY's **Structure
-  source** say so. Next: slice 7 (Session rules out of the CLI).
+  source** say so.
+- 2026-12-24, slice 7 (Session rules out of the CLI), the part a frozen row allows, done.
+  `InteractiveSession.change_parameters` raises `ParameterRefused` (writes nothing) for a changed
+  value the parser's own value rules call invalid: the algorithm, the box (`common.docking_box`'s
+  words), a protein id when no protein file is set. A missing value is not refused (a Rerun names
+  it, characterisation 10), and whether a file or folder exists is the precheck's:
+  `interactive_session.local_input_problems(parameters) -> [InputProblem(key, path, reason)]`,
+  which the CLI words with its flag names. The CLI's dispatcher prints a refusal as it prints a
+  `SourceError` and halts the chain. Not done: the parser's `persist` path. Characterisation 12's
+  `test_an_update_merges_normalises_and_persists` pins it, against A37
+  (`.scratch/stage23-findings/issues/02`). **Owner decision 2026-12-24:** amend both conflicting
+  sets (`/amend-acceptance 14 12`: characterisation 14 types the box into its request,
+  characterisation 12 drops the persistence half); until the command, those rows and A37 stay
+  red, and slices 8-10 go on. Next: slice 8 (the smells).

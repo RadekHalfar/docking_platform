@@ -1,6 +1,6 @@
 # Characterisation 12 pins the parser writing a checkpoint, which A37 forbids
 
-Status: ready-for-human (owner chose `/amend-acceptance 14 12 6b` on 2026-12-24 (6b added the same day); waiting for the command)
+Status: ready-for-agent (spec amended 2026-12-24 by `/amend-acceptance 14 12 6b`; waits for the re-freeze `/approve-stage 14 12 6b`)
 Severity: medium (Stage 23's A37 cannot pass while the frozen row holds)
 Found in: Stage 23, 2026-12-24, slice 7 (Session rules out of the CLI).
 

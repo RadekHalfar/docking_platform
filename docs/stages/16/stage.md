@@ -4,6 +4,7 @@ Status: DONE (2026-12-17)
 Accepted 2026-12-17 (with review R6)
 Batch: 15 16 17 → review R6
 Design approved 2026-12-16 (`/approve-stage 15 16 17`; the planning decisions in "Open defects and triggers" as proposed)
+Acceptance amended 2026-12-24: an empty `convert_docked_poses` request takes Stage 24's EC3 rule. `test_a_conversion_of_no_poses_is_a_failed_result_naming_the_missing_input` requires `status: failed` carrying one `errors` entry (`tool: "request"`) that names the missing poses, in place of the reasonless `failed` pinned before, so EC11's "characterisation stays green" has that one exception until Stage 24 is built. The all-ligands-failed message of a non-empty dock is unchanged. (owner, `/amend-acceptance 3 4 6b 12b 16`). Status stays DONE.
 
 Kind: **defect** · Module: M3 (GUI) and M1 (service Host checks) · Closes: SEC-01, SEC-03, SEC-07,
 SEC-09, SEC-10 (`.scratch/r0-baseline/issues/06-stage-f-security-hardening.md`) and

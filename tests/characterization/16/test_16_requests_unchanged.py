@@ -9,6 +9,11 @@ handlers by `harness.stubbed_tool_server` (RCSB's HTTP, the chemistry and the Mo
 stood in). Only deliberate refusals (`ValueError`s) are pinned
 with their message; Stage 13's characterisation pins the envelope itself.
 
+One row is pinned to a promise instead of to that snapshot: an empty request
+(`convert_docked_poses` with `pose_results: []`) follows the rule the four services share --
+`status: "failed"` carrying one entry that names the missing input, shaped as `prepare_ligands`'
+empty request is (`tool: "request"`). It is red until that rule reaches the converter.
+
     python3 -m pytest tests/characterization/16 -p no:cacheprovider
 """
 
@@ -157,9 +162,18 @@ def test_a_missing_input_file_is_a_failed_result_not_an_error(stubbed, tmp_path,
     assert missing.name in result["errors"][0]["error"]
 
 
-def test_a_conversion_of_no_poses_is_a_failed_result(stubbed, tmp_path):
+def test_a_conversion_of_no_poses_is_a_failed_result_naming_the_missing_input(stubbed, tmp_path):
+    """An empty request follows the one rule the four services share: `status: "failed"` with one
+    entry naming the missing input, shaped as `prepare_ligands`' empty request is
+    (`tool: "request"`). Nothing is converted, and the refusal is a result, not a JSON-RPC error."""
     status, body = _post(stubbed("ligand_preparer"), _call("convert_docked_poses",
                                                             {"pose_results": [], "output_dir": str(_work(tmp_path, "ligand_preparer") / "job" / "c")}))
 
-    assert status == 200
-    assert body["result"] == {"converted": [], "errors": [], "status": "failed"}
+    assert status == 200 and "error" not in body, body
+    result = body["result"]
+    assert result["status"] == "failed", result
+    assert result["converted"] == [], result
+    assert len(result["errors"]) == 1, result
+    entry = result["errors"][0]
+    assert entry.get("tool") == "request", entry
+    assert "pose" in str(entry.get("error", "")).lower(), entry

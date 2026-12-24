@@ -4,8 +4,9 @@ Written by the acceptance-author subagent before implementation; frozen when the
 approves the stage. Changes only through `/amend-acceptance 16`, or as a rewire by the
 builder (playbook rule P-1.10, commit footer `Rewire: 16`).
 
-Spec-test folders: `tests/characterization/16/` (47 checks, host tier, green on today's code;
-one is POSIX-only) and `tests/acceptance/16/` (205: 163 host tier, 31 GUI tier, 11 `docker`).
+Spec-test folders: `tests/characterization/16/` (47 checks, host tier; one is POSIX-only, and one
+— the empty-request row of A23 — pins the shared empty-request rule and is red until the converter
+follows it) and `tests/acceptance/16/` (205: 163 host tier, 31 GUI tier, 11 `docker`).
 The spec gate skips both until `stage-16-start` exists; before that, `PLAYBOOK_RUN_ALL_SPECS=1`
 runs them. On 2026-12-16, before the build, the host tier collected and failed for the stage's
 reasons (missing `load_allowed_hosts`, `api_key_state`, `MCPToolError`, the `current` argument;
@@ -64,7 +65,7 @@ File names below are in `tests/acceptance/16/` unless they say otherwise; `C/` i
 | A20 | EC9 — a service without its config (R5-10) | `test_stage16_entry_points.py::test_a_service_without_the_secret_exits_with_one_line_and_no_traceback` (4) | each service's `main()` in a fresh `python -B`, `MCP_SHARED_SECRET` unset → non-zero exit, exactly one non-empty stderr line, naming the variable, no `Traceback` |
 | A21 | EC10 — docs | `test_stage16_docs.py::test_the_finding_left_the_open_table` (5), `::test_the_finding_is_listed_as_closed` (5), `::test_security_describes_the_host_rule_and_the_settings_folder`, `::test_the_envelope_pages_describe_the_host_rule` (2), `::test_the_envelope_pages_describe_the_internal_error_message` (2), `::test_the_envelope_changelog_records_the_change_and_stays_v1` | `docs/security.md`: no `SEC-01/03/07/09/10` row under "Open findings", each named under "Closed"; "no Host check exists" gone; names `DOCKING_ALLOWED_HOSTS`, `ui_settings` and the `internal error (ref` message. `docs/contracts/mcp-envelope.md` and `docs/API.md`: `Host not allowed`, `DOCKING_ALLOWED_HOSTS`, `internal error (ref`, and `MCPToolError` or `ValueError`; the envelope's Changelog names the Host rule and the page names no `v2` |
 | A22 | EC10 — the posture is described well | Reviewer-checked at close: read `docs/security.md` | it says what the Host rule, the key handling, the narrowed mounts, the deprecated flag and the generic errors now guarantee, and what is still open (SEC-02, SEC-04, SEC-05, SEC-06, SEC-08, SEC-11, SEC-12 as their stages stand; no multi-user authentication) |
-| A23 | EC11 — characterisation | `C/test_16_settings_unchanged.py` (19), `C/test_16_requests_unchanged.py` (28) | green before and after the stage: `save_settings`' file (fields, the key only when remembered, unticking removes it, only given keys, 0600 on POSIX), the round trip and the environment fallback, `settings_from_form` per provider (called without the new arguments), `API_KEY_PROVIDERS`, `persist_settings` (model required, none provider, client built before the save); per service `/health`, the `tools/list` names, 401/-32004, -32601/-32602, 405/404, a search result, four `ValueError` refusals with their messages, per-item failures as `failed` results |
+| A23 | EC11 — characterisation | `C/test_16_settings_unchanged.py` (19), `C/test_16_requests_unchanged.py` (28) | green before and after the stage: `save_settings`' file (fields, the key only when remembered, unticking removes it, only given keys, 0600 on POSIX), the round trip and the environment fallback, `settings_from_form` per provider (called without the new arguments), `API_KEY_PROVIDERS`, `persist_settings` (model required, none provider, client built before the save); per service `/health`, the `tools/list` names, 401/-32004, -32601/-32602, 405/404, a search result, four `ValueError` refusals with their messages, per-item failures as `failed` results. One row pins a promise instead: `::test_a_conversion_of_no_poses_is_a_failed_result_naming_the_missing_input` — `convert_docked_poses` with `pose_results: []` → HTTP 200, no JSON-RPC error, `converted == []`, `status: "failed"` and exactly one `errors` entry with `tool: "request"` whose `error` names the missing poses (the empty-request rule the four services share; red until the converter follows it) |
 | A24 | Q5 — no stored credential reaches a browser client; no unauthenticated caller writes | A1, A2, A5, A10 (the browser); A8, A11 (DNS rebinding to the services and the GUI) | as those rows |
 | A25 | Q6 — the host tier opens no socket and writes no repo state | every host-tier check (Flask's WSGI app and test client; subprocesses exit before serving; temp folders) | the suite plugin's guards stay quiet |
 
@@ -148,6 +149,16 @@ Design constraints the frozen checks of earlier stages put on the build (not con
   and its reason" — is a deliberate refusal), or widen EC7's kept-message set to every
   `RuntimeError`, which would keep SEC-10 open. Recommended: `/amend-acceptance 13`, the probe
   raising `MCPToolError`.
+- **The shared empty-request rule** (`/amend-acceptance 16`, 2026-12-24): the characterisation of
+  an empty `convert_docked_poses` call pinned a `failed` reply with no reason
+  (`{"converted": [], "errors": [], "status": "failed"}`). One rule now covers an empty request in
+  all four services: `failed` with one entry naming the missing input (`tool: "request"`). A23's
+  row is retargeted to that rule and stays red until the converter follows it. Unchanged by the
+  rule, and deliberately so:
+  - A17a's `::test_moldina_failing_for_every_ligand_keeps_its_message` — a **non-empty** dock whose
+    every ligand fails keeps `Moldina execution failed for all ligands: <id>: …` byte for byte.
+  - A17a's and A17's stand-in receptors (`X\n`, a path with no file behind it) — the box-against-
+    receptor refusal does not refuse a receptor whose ATOM coordinates cannot be read.
 - none other found. Checked: `tests/acceptance/{1,2,3,4,5,6,6b,7,8,10,11,12,12b,13,14}`,
   `tests/characterization/{6b,11,13}`, `tests/contract/{11,13,14}` for the settings file and its
   path, `api_key`, compose parsing of `ui` and the runners (Stage 5 pins `chem-runner`'s `./`

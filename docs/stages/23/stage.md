@@ -388,6 +388,128 @@ The acceptance-author confirmed every row above and added these, which the owner
 
 Stage 11's `temperature == 0.1` check holds as long as the config value stays 0.1.
 
+### Detailed design (2026-12-24, against `f523f4e`)
+**Drift since the batch design (`3e84d03`):** no source file changed. One premise of fork 2 did
+not hold: `common/file_lock` does not exist, and the lock that does (`common.file_io.FileLock`)
+is an exclusive-create file with a 30 s staleness break, the behaviour fork 2 rejected. The run
+lock is therefore a new kernel lock (`fcntl.flock` on Linux, `msvcrt.locking` on Windows), which
+the OS frees when the process dies. The design absorbs this: the module is new, and the
+interface (`JobAlreadyRunning`, "already running", a `.lock` file) is unchanged.
+
+#### Seams
+- **The run lock.** `common/run_lock.py`: `try_hold(path) -> Optional[RunLockHandle]` takes a
+  non-blocking OS lock on one byte of the file, and `release()` unlocks and closes it. Each
+  `open` is its own lock owner, so two threads of one process refuse each other as two processes
+  do. `services/llm_orchestrator/job_run.py`: `JobAlreadyRunning(Exception)`,
+  `RUN_LOCK_NAME = ".run.lock"` and `held_run(job_dir)`, a context manager that raises
+  `JobAlreadyRunning` when another live run holds the Job. `execute_workflow` enters it first,
+  before `check_services_list` and `begin_run`, so a refused run writes nothing and calls no Tool.
+  The file is left in place (removing it races a waiting opener). Folder listings skip `*.lock`,
+  and `discard_if_unstarted` must count it as no output (to check).
+- **The one rerun rule.** `InteractiveSession.plan_rerun` reads "what has not run" from the run
+  record only (`steps_to_redo`, the record's asked and done Steps), never from a hand-built
+  `last_results["services_planned"]`. It returns `RerunPlan(steps, missing, reason=None)`, and an
+  empty plan carries `reason` (`EmptyPlan.NOTHING_CHANGED`, `ALREADY_ALGORITHM`, `NOT_RUN_YET`)
+  with its message in the Session module, so both front ends print the same words. The CLI's
+  `_rerun_pending` passes only what is pending, with no `CORE_PARAMS` fallback. "dock with vina"
+  when the Job is already Vina and nothing else is pending gives the `ALREADY_ALGORITHM` plan in
+  both front ends. `record_run` keeps no plan of its own.
+- **The CLI plans all five Steps (R10-16).** `process_workflow` runs `WORKFLOW_STEPS` whatever
+  Step list the LLM gave, as the GUI's Run Docking does, and passes no `last_results=` it built
+  itself.
+- **The save names its Steps.** `_write_bundle_contents` records `steps_saved`: the scope's
+  Steps that have output in the bundle (`dock` with `docking_results`, `visualize` with a
+  converted Pose), plus the upstream Steps the run record shows completed. Both front ends' save
+  replies list them by `STEP_LABELS`.
+- **The parameter table.** `workflow_definition.PARAMETERS: Mapping[str, ParameterSpec]`
+  (`name`, `shape`, `default`, `steps`, `llm_settable`, `prompt`). `DEFAULT_PARAMETERS`,
+  `CORE_PARAMS`, `PARAM_INVALIDATION_MAP`, the readers' shape table, the allowed-field lists and
+  the prompt's parameter lines are derived from it. `step_table` reads parameters through
+  `with_default_parameters`, so it writes no default. The four readers keep only table keys.
+- **The one change reader.** `workflow_llm_parser.read_change(user_input, *, llm, current) ->
+  ParameterChange(updates, refused)`. It raises `LLMError`, and it normalises the algorithm (today
+  the CLI's per-key clause). The CLI's `update_parameters` calls it, and so does the GUI chat's
+  `update_parameters` with an active Job. That route is chosen in slice 4 against the frozen GUI
+  rows that script `parse_followup_with_llm`'s reply (risk 2).
+- **The box-number rule.** `services/llm_orchestrator/box_numbers.py`:
+  `keep_typed_boxes(user_text, parameters) -> parameters`, called by all four readers after the
+  table filter, as `read_copies` is today. A number counts when the text holds it as a signed
+  decimal standing alone (`(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])`), so the `1` of `1HSG` and the
+  `7` of `6lu7` never count, and values compare as floats.
+- **Floats.** `WorkflowStateManager.save_parameters_checkpoint` (the one writer of every Parameters
+  checkpoint and `workflow_parameters.json`) and the GUI form write `center`/`box_size` as three
+  floats, so the bundle's `docking_box.json` and `metadata.json` read floats.
+- **Session rules out of the CLI.** Update validation: `InteractiveSession.change_parameters`
+  checks the merged Parameters with the parser's rules and refuses (raises `ParameterRefused`,
+  writes nothing) a value the GUI form refuses. The folder and files precheck becomes
+  `interactive_session.local_input_problems(parameters)`. The component id goes through
+  `structure_source.is_probable_component_id` inline at the CLI's three call sites.
+- **Policy config.** `services/llm_orchestrator/llm_policy.json` (`temperature`, the health and
+  model-list timeouts, the conversion timeout's floor and per-Pose seconds), read once by
+  `llm_policy.load()`. `ui/core/upload_limits.json` (`max_file_size`, `max_files`) is read by
+  `ui.core.uploads.upload_limits()`.
+- **Enums.** `RunStatus` (`workflow_state_manager.py`), `IntentName` and `SaveScope`
+  (`intent.py`), all `StrEnum`, so every comparison with the old strings and every JSON file stays
+  as it is.
+
+#### Build order
+Each slice ends with the fast host tests of the files it touches, its spec rows and the suites
+of the stages it reaches. Slices 1-3 come first: most of the 56 amended rows wait on them.
+1. **Run lock** (EC2; A11-A14). Files: `common/run_lock.py`, `services/llm_orchestrator/job_run.py`,
+   `orchestrator.py`, the CLI's run paths (catch `JobAlreadyRunning`, print it, report no run),
+   `ui/core/run_control.process_docking_bridge` (a refused run's reply says "already running"),
+   `workflow_state_manager.discard_if_unstarted`, `docs/contracts/job-folder.md`. Unit tests:
+   `tests/test_run_lock.py` (two threads, a child process, release on close). Depends on: none.
+2. **One rerun rule and the save's Steps** (EC1, the A17 row of EC3, fork 1). Files:
+   `interactive_session.py` (`RerunPlan.reason`, `plan_rerun` from the record, `record_run`,
+   `steps_saved`), `nlp_orchestrator.py` (`_rerun_pending`, `_handle_set_docking_algorithm`,
+   `process_workflow`'s five Steps and `last_results`), `ui/core/run_control.plan_redock`,
+   `ui/core/chat.docking_algorithm_command`, `ui/core/save_results.py`, `ui/core/box_picker.py`
+   (`DEFAULT_BOX_SIZE`), `docs/contracts/saved-bundle.md`. Depends on: 1 (A11's pairs plan
+   through the new rule).
+3. **The parameter table** (EC4 apart from `read_change`; A19-A22, A24). Files:
+   `workflow_definition.py`, `workflow_llm_parser.py` (derived shapes, filter, prompts),
+   `step_table.py`, `workflow_parser.py`'s fill loop, `intent.py`, `llm_adapters.py`, `llm_policy.json`
+   with its loader. Depends on: none.
+4. **`read_change`** (A23). Files: `workflow_llm_parser.py`, `nlp_orchestrator.py`
+   (`_handle_update_parameters`), `ui/core/chat.py`. Depends on: 3.
+5. **The box-number rule** (EC5; A25-A27). Files: `box_numbers.py`, the four readers. Depends
+   on: 3.
+6. **Floats and component ids** (EC6; A28, A29). Files: `workflow_state_manager.py`,
+   `ui/core/form.py`, `nlp_orchestrator.py`, `GLOSSARY.md` (**Structure source**). Depends on: 2
+   (A28 saves through the new save).
+7. **Session rules out of the CLI** (the rest of EC3; A15, A16, A18). Files:
+   `interactive_session.py`, `nlp_orchestrator.py`, `workflow_parser.py` (no Revision write: its
+   `persist` path goes, and its callers write through the Session module). Depends on: 2, 4.
+8. **The smells** (EC9; A33-A37). Files: the enums, `orchestrator.py` (a typed `state_manager`,
+   no `isinstance` gate), `services/llm_orchestrator/__init__.py` (no adapters), one table of
+   save refusals, Step facts and the path model from their tables. Depends on: 7.
+9. **Words and uploads** (EC7, EC8; A30-A32). Files: the GUI strings in `ui/`, `ui/core/` and
+   `ui_nice/`, `tests/nicegui_harness.py`'s helpers where a label changes, `ui/core/uploads.py`,
+   `ui/core/upload_limits.json`, `ui_nice/setup_tab.py`, the CI `gui-tier` list and CLAUDE.md's
+   GUI-tier command (they add `tests/acceptance/23/test_stage23_gui.py`). Depends on: none. Run
+   the GUI tier in the UI test image.
+10. **R10-14 and the docs** (EC10; A38). Files: `docs/stages/R10/stage.md`, the plan's Future Work
+    (a recorded docking seed), `docs/architecture.md` for the new modules. Depends on: none.
+
+#### Risks
+1. **The run lock on Windows.** `msvcrt.locking` locks a byte range per handle, and the file must
+   stay open for the run's life. A Ctrl+C has to release it (the `with` block's exit), and a
+   killed process releases it through the OS. A13 checks both on the host. The GUI tier runs on
+   Linux (`flock`).
+2. **`read_change` in the GUI.** Today the GUI chat reads a change with `parse_followup_with_llm`
+   (a `services_add` + `parameters` reply), which the frozen GUI rows script. If routing the
+   chat's `update_parameters` through `read_change` reddens a frozen row, the fallback is to call
+   `read_change` from the GUI's Session-command path only (the "set …" command), leaving the
+   follow-up parse as it is, and to record that. A change to a frozen row is not an option
+   without `/amend-acceptance`.
+3. **The derivation scans (A21, A22).** They read string constants, so a prompt line built from
+   the table must not keep a default or a run of three parameter names in a literal. The prompt
+   is assembled from `ParameterSpec.prompt` at import time.
+4. **The 56 amended rows.** They are spread over ten stages. Each slice runs the suites it
+   reaches, and the full host suite runs before close. The baseline of reds before the build is in
+   Working notes.
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/23/`
 - Characterisation: none new. The behaviour that changes is already pinned by Stages 7-10's

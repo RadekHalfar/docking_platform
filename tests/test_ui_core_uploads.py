@@ -177,3 +177,36 @@ def test_a_refused_upload_is_a_value_error_so_the_gui_shows_it(tmp_path, monkeyp
         uploads.save_uploads([("a.sdf", b"x"), ("b.sdf", b"y")], tmp_path)
     with pytest.raises(ValueError, match="'big.pdb' is"):
         uploads.save_upload("dir/big.pdb", b"12345", tmp_path)
+
+
+def _limits(monkeypatch, size, files):
+    from ui.core import uploads
+
+    monkeypatch.setattr(uploads, "upload_limits", lambda: uploads.UploadLimits(max_file_size=size, max_files=files))
+
+
+def test_a_drop_at_the_limits_is_saved_whole(tmp_path, monkeypatch):
+    _limits(monkeypatch, 4, 2)
+
+    saved = uploads.save_uploads([("a.sdf", b"1234"), ("dir/b.sdf", b"x")], tmp_path)
+
+    assert [(p.name, p.read_bytes()) for p in saved] == [("a.sdf", b"1234"), ("b.sdf", b"x")]
+    assert all(p.parent.parent == tmp_path for p in saved)
+
+
+def test_a_drop_with_one_file_over_the_size_writes_nothing_and_names_it(tmp_path, monkeypatch):
+    _limits(monkeypatch, 2**20, 5)
+
+    with pytest.raises(uploads.UploadRefused) as refused:
+        uploads.save_uploads([("ok.sdf", b"x"), ("dir/big.pdb", b"x" * (2**20 + 2**19))], tmp_path)
+
+    assert str(refused.value) == "'big.pdb' is 1.5 MiB; an upload may be at most 1 MiB."
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_drop_over_the_count_writes_nothing(tmp_path, monkeypatch):
+    _limits(monkeypatch, 10, 1)
+
+    with pytest.raises(uploads.UploadRefused, match="^2 files dropped; one upload takes at most 1 files.$"):
+        uploads.save_uploads([("a.sdf", b"x"), ("b.sdf", b"y")], tmp_path)
+    assert list(tmp_path.iterdir()) == []

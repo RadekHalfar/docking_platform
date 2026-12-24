@@ -65,8 +65,18 @@ class RunLockHandle:
 
 def try_hold(path: "str | Path") -> Optional[RunLockHandle]:
     """The lock on *path* (created if missing), or None when another holder has it. Raises
-    ``OSError`` when the file cannot be opened."""
+    ``OSError`` when the file cannot be opened.
+
+    A file this call creates is made readable and writable by every uid, whatever the umask:
+    the front ends may run as different users (a root CLI container, the GUI as uid 1000) and
+    each must open it to lock it. Best effort, as for every shared Job file."""
+    created = not os.path.exists(path)
     fd = os.open(str(path), os.O_RDWR | os.O_CREAT, 0o666)
+    if created:
+        try:
+            os.chmod(path, 0o666)
+        except OSError:
+            pass  # not the owner (another opener created it first), or no POSIX modes here
     try:
         if not _lock(fd):
             os.close(fd)

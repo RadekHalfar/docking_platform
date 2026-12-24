@@ -32,6 +32,16 @@ def test_a_free_lock_is_held_and_a_second_holder_is_refused(tmp_path):
         first.release()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_the_lock_file_another_uid_runs_the_job_as_can_open(tmp_path, umask_022):
+    """The CLI may run as root and the GUI as uid 1000 on the same Job; each opens the file to
+    lock it, so it is readable and writable by every uid whatever the umask."""
+    lock = tmp_path / "x.lock"
+    try_hold(lock).release()
+
+    assert lock.stat().st_mode & 0o777 == 0o666
+
+
 def test_a_released_lock_can_be_held_again(tmp_path):
     lock = tmp_path / "x.lock"
     try_hold(lock).release()
@@ -117,4 +127,4 @@ def test_the_refusal_names_the_job(tmp_path):
         with pytest.raises(JobAlreadyRunning) as refused:
             with held_run(job):
                 pass
-    assert "job_x" in str(refused.value)
+    assert "job_x" in str(refused.value) and refused.value.job_id == "job_x"

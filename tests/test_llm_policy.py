@@ -33,3 +33,50 @@ def test_a_broken_policy_file_is_refused_by_name(tmp_path, broken):
 
     with pytest.raises(ValueError, match="llm_policy.json"):
         llm_policy.load(path)
+
+
+def _write(tmp_path, data):
+    path = tmp_path / "policy_x.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+GOOD = {"temperature": 0, "provider_http_timeout_seconds": 0,
+        "pose_conversion_timeout": {"floor_seconds": 0, "seconds_per_pose": 0}}
+
+
+def test_every_value_may_be_zero(tmp_path):
+    policy = llm_policy.load(_write(tmp_path, GOOD))
+
+    assert (policy.temperature, policy.provider_http_timeout_seconds,
+            policy.pose_conversion_floor_seconds, policy.pose_conversion_seconds_per_pose) == (0, 0, 0, 0)
+
+
+@pytest.mark.parametrize("where, key", [(None, "temperature"), (None, "provider_http_timeout_seconds"),
+                                        ("pose_conversion_timeout", "floor_seconds"),
+                                        ("pose_conversion_timeout", "seconds_per_pose")])
+@pytest.mark.parametrize("value", [-0.5, True, "1", None])
+def test_each_value_must_be_a_number_of_at_least_zero_and_the_refusal_names_file_and_key(tmp_path, where, key, value):
+    data = json.loads(json.dumps(GOOD))
+    (data[where] if where else data)[key] = value
+
+    with pytest.raises(ValueError) as refused:
+        llm_policy.load(_write(tmp_path, data))
+
+    assert str(refused.value) == f"policy_x.json: {key!r} must be a number of at least 0, not {value!r}"
+
+
+def test_an_unreadable_or_non_object_file_is_refused_by_name(tmp_path):
+    path = tmp_path / "policy_x.json"
+    path.write_text("{", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"^policy_x\.json cannot be read: "):
+        llm_policy.load(path)
+    with pytest.raises(ValueError, match=r"^policy_x\.json: not a JSON object$"):
+        llm_policy.load(_write(tmp_path, [1]))
+
+
+def test_the_file_is_read_as_utf8(tmp_path):
+    path = tmp_path / "policy_x.json"
+    path.write_bytes(json.dumps({**GOOD, "note": "Ł"}, ensure_ascii=False).encode("utf-8"))
+
+    assert llm_policy.load(path).temperature == 0

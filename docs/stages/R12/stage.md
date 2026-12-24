@@ -1,6 +1,7 @@
 # Stage R12 - Review: M4 entry points and tooling (Tier 3)
 
-Status: AWAITING ACCEPTANCE (report `docs/reviews/R12-2026-12-24.md`)
+Status: DONE (2026-12-24)
+Accepted 2026-12-24 (report `docs/reviews/R12-2026-12-24.md`)
 
 Tier: 3 - Module gate for M4 entry points and tooling:
 `installer/`, `docker_build.sh`/`.ps1`, the example and benchmark scripts, the CI
@@ -71,7 +72,8 @@ None: a review stage has no acceptance folder.
 ## Close report
 In the review report: `docs/reviews/R12-2026-12-24.md`, sections "Results by owning pass" and "Close checklist".
 
-## Acceptance findings
+## Acceptance findings (2026-12-24)
+None: accepted as triaged, with no finding overturned. The owner decisions R12-18..R12-21 stay open and set Stage 25's scope.
 
 ## Delivered
 - The full Tier-3 review of M4: six passes plus a second-model pass, re-verification of every

@@ -4,6 +4,26 @@ Written by the acceptance-author subagent before implementation; frozen when the
 approves the stage. Changes only through `/amend-acceptance 17`, or as a rewire by the
 builder (playbook rule P-1.10, commit footer `Rewire: 17`).
 
+Amended 2026-12-22 (`/amend-acceptance 13 17`, owner, R9-1): A27's ligand-folder Workflow check
+copies its receptor under the output base first, since local input files must sit under the
+allowed roots.
+
+Amended 2026-12-24 (`/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`, owner decision of
+2026-12-24 for Stage 23's R9-14): a box number in an LLM reply is kept only when the user's text
+holds it, sign included, and that rule covers every reader, the initial workflow parse included.
+A18's three CLI rows gave their fake reply the box `center [1, 2, 3]` / `box_size [20, 20, 20]`
+with Stage 12's `REQUEST` ("Download 6lu7 and ATP, prepare and dock"), which names no number, so
+both boxes would be dropped and the CLI would ask for the box instead of docking the folder. The
+fixture's request text now holds those numbers (`tests/acceptance/17/test_stage17_ligand_folder.py`
+defines its own `REQUEST`); no check is removed, retargeted or loosened, and the rows still pass
+on today's code. Nothing else in Stage 17 feeds an LLM reader a box: EC6's orchestrator rows and
+the docker Workflow pass Parameters directly, the GUI replies (A19) carry no box, and the Stage 9
+`CliDriver` of A12 parses its Parameters without an LLM. Stage 23's second rule, component ids of
+1-5 characters in the CLI (R10-17), needs no amendment here: EC5 and A15 are already written as
+1-5, and no Stage 17 check pins a four-character cap or uses a five-character id as an invalid
+one (the defect `.scratch/stage17-findings/issues/01` is in the CLI's chooser, which Stages 8, 22
+and 23 check).
+
 Spec-test folders: `tests/characterization/17/` (60 checks, host tier, green on today's code),
 `tests/contract/17/` (64: 62 host tier, 2 `docker`) and `tests/acceptance/17/` (343: 322 host
 tier, 10 GUI tier, 11 `docker`). The spec gate skips them until `stage-17-start` exists; before
@@ -70,7 +90,7 @@ is never a missing file.
 | A15 | EC5 — five-character component ids | `test_stage17_names.py::test_a_five_character_component_id_is_downloaded`, `::test_anything_else_is_still_refused_before_rcsb_is_asked` (5), `::test_a_five_letter_word_that_is_no_component_reaches_name_search_after_its_404` | through the stubbed `rcsb-downloader`: `A1I98` downloads as `A1I98.sdf`; `A1I98X`, `ÄTP`, `A1/98`, `AT P`, `ATP?x` → a failed ligand with `Invalid ligand ID`; `taxol` with name resolution → MK1 with `via: search_after_not_found` |
 | A16 | EC6 — the Workflow's ligand folder | `test_stage17_ligand_folder.py::test_a_folder_under_the_output_base_still_runs`, `::test_a_folder_outside_the_roots_fails_the_step_naming_it_before_anything_is_copied` (4), `::test_a_folder_under_a_named_root_runs`, `::test_named_roots_replace_the_output_base`, `::test_more_files_than_the_cap_fails_naming_the_count_and_the_cap`, `::test_the_cap_counts_ligand_files_only_and_is_inclusive`, `::test_the_default_cap_is_1000` | the real orchestrator on fake Tools: 8 files under the output base dock; a folder outside, a `..` climb out, a symlink out and `orchestrator_output_evil/` → status `failed`, an error naming the folder, no `prepare_ligands` call, nothing copied; `ligand_folder_roots=[r]` admits `r` and no longer the base; 7 files with `max_ligand_files=5` → failed naming `7` and `5`, nothing copied; 5 ligands plus 3 other files with cap 5 run; 1001 files with the default cap → failed naming `1001` and `1000`, 1000 run |
 | A17 | EC6 — the scanner and the roots setting | `test_stage17_ligand_folder.py::test_scan_finds_the_ligand_files_inside_its_roots`, `::test_scan_refuses_a_folder_outside_its_roots_with_a_ligand_folder_error`, `::test_scan_refuses_a_folder_over_the_cap_naming_both_numbers`, `::test_the_roots_default_to_the_output_base`, `::test_docking_ligand_folder_roots_adds_comma_separated_roots`, `::test_the_roots_read_the_process_environment_by_default` | `scan_ligand_folder(folder, roots=…, max_files=…)` lists the files; outside → `LigandFolderError` (a `ValueError`) naming the folder; over the cap → naming both numbers; `load_ligand_folder_roots(base, {})` → `(base,)`; `DOCKING_LIGAND_FOLDER_ROOTS="a,b"` adds both; `environ=None` reads `os.environ` |
-| A18 | EC6 — the CLI | `test_stage17_ligand_folder.py::test_the_cli_takes_a_folder_under_its_working_directory`, `::test_the_cli_refuses_a_folder_outside_its_roots`, `::test_the_cli_takes_a_folder_under_docking_ligand_folder_roots` | the CLI's `main()` (Stage 12's driver, fake Tools): a folder under its working directory docks; a folder elsewhere → the run fails and stdout names the folder; the same folder named in `DOCKING_LIGAND_FOLDER_ROOTS` docks |
+| A18 | EC6 — the CLI | `test_stage17_ligand_folder.py::test_the_cli_takes_a_folder_under_its_working_directory`, `::test_the_cli_refuses_a_folder_outside_its_roots`, `::test_the_cli_takes_a_folder_under_docking_ligand_folder_roots` | the CLI's `main()` (Stage 12's driver, fake Tools; the request text holds the fake reply's box numbers, amended 2026-12-24, so R9-14's rule keeps the box and the rows stay about the folder): a folder under its working directory docks; a folder elsewhere → the run fails and stdout names the folder; the same folder named in `DOCKING_LIGAND_FOLDER_ROOTS` docks |
 | A19 | EC7 — markdown in the GUI | GUI: `test_stage17_gui.py::test_an_llm_extracted_protein_id_is_shown_as_text`, `::test_llm_extracted_ligand_ids_are_shown_as_text`, `::test_an_llm_extracted_ligand_folder_is_shown_as_text`, `::test_an_exception_text_is_shown_as_text`, `::test_a_protein_upload_name_is_shown_as_text`, `::test_ligand_upload_names_are_shown_as_text`, `::test_a_failed_sessions_first_error_is_shown_as_text`, `::test_a_sessions_folder_name_and_protein_are_shown_as_text`, `::test_the_results_tabs_failed_session_line_shows_the_job_id_as_text` | a payload holding a link, an image, a `<script>`, `**…**` and a code span (a slash-free variant for file and folder names), arriving as the LLM's `protein_id` / `ligand_ids` / `ligand_folder` (with a backtick that closes the chat summary's code span), an `LLMTransportError` text, a protein or ligand upload name, a failed Session's `errors[0]`, its folder name (`job_id`: the Sessions tab and the Results tab's "Session … failed." line) and its protein; the chat, `ui/core/form.py`'s parameter summary and both tabs are all on the page: every `ui.markdown` on the page whose rendering carries the payload has no `<a`, `<img` or `<script` element in its server-rendered `innerHTML`, and one of them shows the payload's characters as typed |
 | A20 | EC7 — NiceGUI's sanitising pinned | GUI: `test_stage17_gui.py::test_niceguis_sanitising_stays_on_for_the_guis_markdown` | `ui_nice.widgets.markdown("x").props["sanitize"] is True`, and so is `ui.markdown("x")`'s (NiceGUI 3.17.1's default) |
 | A21 | EC8 — `docs/security.md` | `test_stage17_docs.py::test_the_finding_left_the_open_table` (3), `::test_no_open_row_is_about_the_r0_finding` (2), `::test_the_finding_is_listed_as_closed` (5), `::test_security_records_the_confinement_rule_and_its_settings`, `::test_security_says_what_confinement_does_not_do` | no SEC-02, SEC-05 or SEC-08 row, and no row naming R0-56 or R0-57, under "Open findings"; each of the five named under "Closed" (R0-56 may appear as SEC-12, R0-57 as SEC-06); the page names `MCP_PATH_ROOTS`, "work folder", `MCP_MAX_REQUEST_BODY_BYTES` and `DOCKING_LIGAND_FOLDER_ROOTS`, and one sentence says a caller with the secret can still write inside any (one) work folder |
@@ -156,9 +176,18 @@ Design constraints the frozen checks of earlier stages put on the build (not con
   the paths, or every check whose roots are temp folders refuses everything.
 
 ## Conflicts with frozen checks
-Earlier frozen spec tests this stage's promise contradicted. None is open: each was either
-resolved by the owner's `/amend-acceptance 1 6 6b 12b 13` on 2026-12-16 or holds under the
-reworded exit criteria.
+Earlier frozen spec tests this stage's promise contradicted, and later promises that reached
+these checks. None is open.
+
+Later promise, resolved by the 2026-12-24 amendment above:
+- **Stage 23's EC5 (R9-14), the box-number rule over every reader:** A18's `_cli` fixture gave its
+  fake workflow reply a box the request text did not hold, so the rule would drop both boxes and
+  the CLI would ask for the box rather than dock the folder. The fixture's request text now holds
+  the numbers; the three rows' assertions are unchanged. Stage 23's EC6 (component ids of 1-5
+  characters) contradicts nothing here.
+
+Earlier frozen spec tests: each was either resolved by the owner's
+`/amend-acceptance 1 6 6b 12b 13` on 2026-12-16 or holds under the reworded exit criteria.
 - 12b: `tests/acceptance/12b/test_stage12b_engine.py::test_the_assembly_id_names_every_distinct_stem_with_its_count[paths6-complex_2xATP_1]`
   expected the stem `ATP$1` to appear as `ATP_1`, against EC5's percent-encoding. Resolved by
   amendment 2026-12-16 (the assembly id's stem is now `ATP-1`).

@@ -6,6 +6,7 @@ Batch: 15 16 17 → review R6
 Design approved 2026-12-16 (`/approve-stage 15 16 17`; the planning decisions in "Open defects and triggers" as proposed)
 Acceptance amended 2026-12-22: the ligand-folder Workflow check (A27) copies its receptor under the output base first, since local input files must now sit under the allowed roots (R9-1, `/amend-acceptance 13 17`)
 Acceptance re-frozen 2026-12-22 (`/approve-stage 13 17`)
+Acceptance amended 2026-12-24: the ligand-folder fixture's request text carries the box its fake reply holds, through this stage's own `REQUEST` constant instead of Stage 12's, so the three folder rows still reach the folder rule (R9-14, Stage 23 EC5). Nothing removed or loosened; the 1-5 component-id rule (R10-17) needed no change here, A27's rows already being written to it (owner, `/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`). Status stays DONE.
 
 Kind: **defect** · Module: M1 (confinement) and M3 (markdown escaping) · Closes: SEC-02's
 confinement half (its authentication half shipped in Stage 13), SEC-05, SEC-08, R0-56, R0-57

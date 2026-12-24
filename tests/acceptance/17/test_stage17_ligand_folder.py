@@ -30,6 +30,11 @@ from stage13_support import ALL_STEPS, world_handlers  # noqa: E402
 pytestmark = pytest.mark.acceptance
 
 BOX = {"center": [1.0, 2.0, 3.0], "box_size": [20.0, 20.0, 20.0]}
+#: The CLI request of the three A18 rows. It holds `BOX`'s numbers because a box number an LLM
+#: reply carries is kept only when the user's text holds it, sign included (R9-14); Stage 12's
+#: `REQUEST`, which names no number, would have both boxes dropped and the CLI would ask for the
+#: box instead of docking the folder. The folder rows are about the folder, not the box.
+REQUEST = "Download 6lu7 and ATP, prepare and dock, center 1 2 3, box 20 20 20"
 SDF = (REPO / "tests" / "fixtures" / "benzene.sdf").read_text(encoding="utf-8")
 
 
@@ -259,7 +264,7 @@ def test_the_roots_read_the_process_environment_by_default(tmp_path, monkeypatch
 # ---------------------------------------------------------------------------
 
 def _cli(monkeypatch, tmp_path, folder):
-    from stage12_support import REQUEST, cli, workflow_reply
+    from stage12_support import cli, workflow_reply
 
     return cli(monkeypatch, tmp_path / "out", "--ligand-folder", str(folder), REQUEST,
                replies=[workflow_reply(protein_id="1HSG", **BOX)], answers=["y", "y"])

@@ -864,3 +864,16 @@ def test_open_existing_opens_a_job_and_refuses_one_without_its_manifest(mgr):
     mgr.manifest_file.unlink()
     with pytest.raises(ManifestMissingError):
         WorkflowStateManager.open_existing(mgr.job_dir)
+
+
+def test_a_box_of_numbers_is_saved_as_floats_and_anything_else_as_given(tmp_path):
+    sm = WorkflowStateManager(tmp_path / "job_floats")
+
+    sm.save_parameters_checkpoint({"center": [1, 2, 3], "box_size": (20, 20.5, 20)}, source="test")
+    saved = sm.load_latest_parameters()
+    assert [type(v) for v in saved["center"] + saved["box_size"]] == [float] * 6
+    assert saved["box_size"] == [20.0, 20.5, 20.0]
+
+    sm.save_parameters_checkpoint({"center": ["", 2, 3], "box_size": [True, 1, 1]}, source="test")
+    saved = sm.load_latest_parameters()
+    assert saved["center"] == ["", 2, 3] and saved["box_size"] == [True, 1, 1]

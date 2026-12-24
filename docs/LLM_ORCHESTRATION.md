@@ -435,13 +435,11 @@ Choose ligand by index or component ID (blank to cancel): 2
 At most 10 candidates are listed, best first; RCSB returns only the IDs, so
 each one's "name" is its ID again. Answer with the number or a component ID
 typed directly. Any other answer (a number not in the list, or text that is not a
-component ID of 1–4 letters or digits) is refused with a message quoting it, and the
+component ID of 1–5 letters or digits) is refused with a message quoting it, and the
 question is asked again. A blank answer, or
 a name with no match, cancels the workflow. The same name used twice is
-asked once. IDs in the same request (`ATP`) are used as they are. Newer
-five-character IDs (such as `A1II9`) count as names here, so they go
-through the list too, and the prompt does not take one typed directly: choose
-it by its number in the list. Ligand names typed as an
+asked once. IDs in the same request (`ATP`, or a five-character one such as `A1II9`)
+are used as they are. Ligand names typed as an
 answer during clarification go through the same search and choice before the run.
 
 **A follow-up `search`.** In an active session, `search <name>`,

@@ -298,7 +298,7 @@ _Avoid_: MCP client (for the port as a whole)
 Where the RCSB downloader gets protein structures, ligand components and component searches:
 the `StructureSource` port (`services/rcsb_downloader/structure_source.py`). `RcsbStructureSource`
 asks RCSB; `FakeStructureSource` answers in memory for tests. A chemical component ID is 1–5
-ASCII letters or digits (`is_probable_component_id`; the CLI allows 4).
+ASCII letters or digits (`is_probable_component_id`, which the CLI and the downloader share).
 
 **Shared secret**:
 `MCP_SHARED_SECRET`, at least 32 characters, which every `/mcp` request to a **Tool service**

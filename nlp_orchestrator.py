@@ -342,11 +342,6 @@ def _handle_search_ligand(
     return True
 
 
-def _is_probable_chem_comp_id(value: str) -> bool:
-    """True when *value* looks like an RCSB component ID, at most four characters here."""
-    return is_probable_component_id(value, max_length=4)
-
-
 def _search_and_select_ligand_id(
     orchestrator: WorkflowOrchestrator,
     query_name: str,
@@ -391,7 +386,7 @@ def _search_and_select_ligand_id(
                     return chosen
             print(f"'{selection}' is not one of the listed numbers (1-{len(candidates)}).")
             continue
-        if _is_probable_chem_comp_id(selection):
+        if is_probable_component_id(selection):
             return selection.upper()
         # A free-text answer stored as an ID would only fail at download.
         print(f"'{selection}' is not a component ID (1-4 letters or digits). "
@@ -409,7 +404,7 @@ def _auto_resolve_named_ligands_for_workflow(
         return True
 
     tokens = [str(x).strip() for x in ligands if str(x).strip()]
-    unresolved_names = [tok for tok in tokens if not _is_probable_chem_comp_id(tok)]
+    unresolved_names = [tok for tok in tokens if not is_probable_component_id(tok)]
     if not unresolved_names:
         return True
 
@@ -430,7 +425,7 @@ def _auto_resolve_named_ligands_for_workflow(
         name_to_selected[key] = selected
 
     params["ligand_ids"] = [
-        tok.upper() if _is_probable_chem_comp_id(tok) else name_to_selected[tok.lower()]
+        tok.upper() if is_probable_component_id(tok) else name_to_selected[tok.lower()]
         for tok in tokens
     ]
     workflow["parameters"] = params

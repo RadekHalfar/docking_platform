@@ -119,6 +119,18 @@ def _is_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _box_as_floats(parameters: Dict[str, Any]) -> Dict[str, Any]:
+    """*parameters* with each ``center``/``box_size`` made of numbers given as
+    floats; any other value is left for the parser to name."""
+    out = dict(parameters)
+    for key in ("center", "box_size"):
+        value = out.get(key)
+        if isinstance(value, (list, tuple)) and value and all(
+                isinstance(v, (int, float)) and not isinstance(v, bool) for v in value):
+            out[key] = [float(v) for v in value]
+    return out
+
+
 class WorkflowStateManager:
     """Persists workflow parameters/state with revisioned checkpoints.
 
@@ -355,8 +367,11 @@ class WorkflowStateManager:
         return int(manifest.get("current_revision", 0))
 
     def save_parameters_checkpoint(self, parameters: Dict[str, Any], source: str = "unknown") -> int:
-        """Persist latest parameters and snapshot a new immutable revision."""
-        parameters = with_default_parameters(parameters)
+        """Persist latest parameters and snapshot a new immutable revision.
+
+        A box of numbers is stored as floats, whichever front end or reader
+        gave it, so the same box reads the same in every file."""
+        parameters = _box_as_floats(with_default_parameters(parameters))
 
         def build() -> _RevisionFiles:
             # Under the lock: the diff is against the parameters the previous

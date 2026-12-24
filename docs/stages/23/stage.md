@@ -597,4 +597,11 @@ of the stages it reaches. Slices 1-3 come first: most of the 56 amended rows wai
   them as a space does, so a typed `20x20x20` or `20Å` box is kept (the design's regex alone
   would drop it); letters inside an id (`1HSG`, `6lu7`) still never count. Open: characterisation
   14's four failed-run rows dock an untyped box and are red; they need `/amend-acceptance 14`
-  (`.scratch/stage23-findings/issues/01`). Next: slice 6 (floats, component ids).
+  (`.scratch/stage23-findings/issues/01`).
+- 2026-12-24, slice 6 (floats, component ids) done. `save_parameters_checkpoint` stores a box of
+  numbers as floats (`_box_as_floats`; anything else is left for the parser to name), so every
+  Parameters checkpoint, `workflow_parameters.json` and the bundle files read the same from both
+  front ends; the GUI form already wrote floats, so `ui/core/form.py` is unchanged. The CLI calls
+  `is_probable_component_id` inline (its 4-character wrapper is gone), so `A1I98` is an id at the
+  ligand question and in a request; `docs/LLM_ORCHESTRATION.md` and GLOSSARY's **Structure
+  source** say so. Next: slice 7 (Session rules out of the CLI).

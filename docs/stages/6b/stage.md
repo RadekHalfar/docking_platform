@@ -11,6 +11,7 @@ Acceptance amended 2026-12-24: the Step facts (names, order, the Steps a Paramet
 Acceptance re-frozen 2026-12-24 (`/approve-stage 6b 7 8 9 10 11 12 12b 17 22`)
 Acceptance amended 2026-12-24: the four docking pins of `test_6b_status_unchanged.py` move their box onto the golden receptor (center (1, 2, 3) -> (-26, 13, 59), which holds 467 of its 2,918 ATOM records), because Stage 24's EC2 refuses a box holding no receptor atom. Every assertion is unchanged, and the pins pass before and after Stage 24: they are about the status the runner reports. (owner, `/amend-acceptance 3 4 6b 12b 16`). Status stays DONE.
 Acceptance re-frozen 2026-12-24 (`/approve-stage 3 4 6b 12b 16`)
+Acceptance amended 2026-12-24: the test spy `SpyStateManager` (`stage6b_support.py`) gains `begin_run`, `note_run_parameters` and `end_run` as no-ops, so the orchestrator can record every run it is given a state manager for and Stage 23 can drop its `isinstance` gate (A35); no check changed (`.scratch/stage23-findings/issues/03`, owner, /amend-acceptance 14 12 6b). Status stays DONE.
 
 Kind: **defect** · Module: M2 · Closes: R0-22, R0-53, R0-55, R0-60, R0-63, R0-65, R0-67
 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`)

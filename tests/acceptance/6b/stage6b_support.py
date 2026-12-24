@@ -245,6 +245,18 @@ class SpyStateManager:
     def save_execution_state_checkpoint(self, state, step=None, **kwargs):
         self.checkpointed_steps.append(step)
 
+    # The run record (`WorkflowStateManager.begin_run` / `note_run_parameters` / `end_run`):
+    # the orchestrator records every run it is given a state manager for; this spy keeps none.
+    def begin_run(self, services: List[str]) -> int:
+        return 1
+
+    def note_run_parameters(self, run: int) -> None:
+        return None
+
+    def end_run(self, run: int, status: str, services_executed: List[str],
+                preparation_version: Dict[str, Optional[int]]) -> None:
+        return None
+
 
 def run_workflow(tmp_path: Path, parameters: Dict[str, Any], services: Optional[List[str]] = None,
                  overrides: Optional[Dict[str, Callable]] = None, protein_path_missing: bool = False,

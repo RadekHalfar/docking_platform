@@ -6,6 +6,10 @@ and the design keeps. Green before and after the stage.
 Amended 2026-12-24 (`/amend-acceptance 12`, for Stage 23): a reply's box number is kept only when the
 user's text holds it, sign included (R9-14), so the requests below are typed with the box numbers the
 replies carry (`TYPED`, `_typed`). What is pinned is unchanged: the Parameters are passed on as read.
+
+Amended 2026-12-24 (`/amend-acceptance 14 12 6b`, for Stage 23's A37: the parser writes no Revision):
+`test_an_update_merges_and_normalises` keeps the merge and normalisation of `update_parameters` and no
+longer pins the parser saving a parameters checkpoint (no state manager, no `source`, no `persist`).
 """
 
 from __future__ import annotations
@@ -237,23 +241,16 @@ def test_local_files_stand_in_for_ids(tmp_path):
         "protein_id", "ligand_ids"]
 
 
-def test_an_update_merges_normalises_and_persists():
-    saved = []
-
-    class StateManager:
-        def save_parameters_checkpoint(self, parameters, source):
-            saved.append((dict(parameters), source))
-
+def test_an_update_merges_and_normalises():
     parser = _loaded(**PARAMETERS)
-    parser.set_state_manager(StateManager())
     updates = {"docking_algorithm": "Monte Carlo", "cpu": "all", "ph": 6.5}
-    parser.update_parameters(updates, source="somewhere")
+    parser.update_parameters(updates)
 
     parameters = parser.parsed_workflow["parameters"]
     assert parameters == {**get_default_parameters(), **PARAMETERS, "docking_algorithm": "vina", "ph": 6.5}
-    assert saved == [(parameters, "somewhere")] and updates["cpu"] == "all"
-    parser.update_parameters({"ph": 5}, persist=False)
-    assert len(saved) == 1 and parser.parsed_workflow["parameters"]["ph"] == 5
+    assert updates["cpu"] == "all"
+    parser.update_parameters({"ph": 5})
+    assert parser.parsed_workflow["parameters"]["ph"] == 5
 
 
 def test_an_update_needs_a_workflow():

@@ -5,6 +5,10 @@ front ends) and EC10 (`replace_sources`).
 
 Amended 2026-12-09 (`/amend-acceptance 12`): a repeated ligand is refused in a run that does not ask to
 co-dock. Co-docking itself -- the pass path and the message that names it -- is Stage 12b's criterion.
+
+Amended 2026-12-24 (`/amend-acceptance 14 12 6b`, for Stage 23's A37: the parser writes no Revision):
+`test_update_parameters_refuses_it` gives the parser no state manager and no longer asserts that one went
+uncalled; it still asserts the refusal and the unchanged parsed Workflow.
 """
 
 from __future__ import annotations
@@ -13,7 +17,6 @@ import ast
 import copy
 import dataclasses
 import sys
-from unittest.mock import Mock
 
 import pytest
 from stage12_support import BOX, REPO, STEPS, job_folders, sources
@@ -163,16 +166,15 @@ def test_validate_workflow_refuses_it(case):
 
 @refused
 def test_update_parameters_refuses_it(case):
-    """"and persisting nothing"; the whole update is dropped."""
+    """"raises, leaving `parsed_workflow` as it was"; the whole update is dropped. "Persisting nothing"
+    holds because the parser writes no Revision at all (Stage 23's A37), so no state manager is given."""
     parser = _loaded()
-    parser.set_state_manager(Mock())
     before = copy.deepcopy(parser.parsed_workflow)
 
     with pytest.raises(_rules().SourceError):
         parser.update_parameters({**copy.deepcopy(REFUSED[case][0]), "ph": 3.0})
 
     assert parser.parsed_workflow == before
-    assert parser.state_manager.mock_calls == []
 
 
 # ---------------------------------------------------------------------------

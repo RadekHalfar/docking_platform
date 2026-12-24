@@ -58,6 +58,19 @@ changes is what an LLM reply may carry and which function the CLI reads a change
    (`test_stage12_front_ends._reads_the_change`), so the row builds no `ParameterChange` — its fields
    are Stage 23's detailed design to settle (Stage 23's gap 5). What the rows assert is unchanged.
 
+**Amended 2026-12-24** (`/amend-acceptance 14 12 6b`, for Stage 23's A37: `WorkflowParser` writes no
+Revision; its callers write through the Session module; `.scratch/stage23-findings/issues/02`). The
+parser's checks no longer give it a state manager:
+1. Characterisation `test_an_update_merges_normalises_and_persists` is now
+   `test_an_update_merges_and_normalises`: the same updates, the same merged and normalised Parameters,
+   the caller's dict left as it was, and a second update merged. It no longer asserts that
+   `update_parameters` saved one parameters checkpoint with its `source`, nor that `persist=False` saved
+   none.
+2. A12's `test_update_parameters_refuses_it` no longer hands the parser a `Mock` state manager and
+   asserts it went uncalled; it still asserts the refusal and the unchanged parsed Workflow. "Persisting
+   nothing" now holds because the parser has no write at all, which Stage 23's A37 checks.
+No other check changes; the Session and Step 1 rows of A12 still check Revisions and the draft.
+
 Spec-test folders: `tests/acceptance/12/` (548 checks) and `tests/characterization/12/` (78 checks, all
 passing on today's code). Host tier, about 80 seconds:
 

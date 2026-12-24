@@ -11,6 +11,7 @@ set is green on today's code (548 + 78 checks); it was accepted on 2026-12-08 an
 AWAITING APPROVAL only because the checks are unfrozen until the owner re-approves it.
 Acceptance amended 2026-12-24: a key the parameter table does not hold is dropped from every reader's result, so the `some_other_key` row expects every value of it to go rather than all but `null` (R9-4, Stage 23 EC4); a dozen fixtures' request texts carry the box their reply holds, through an additive `BOXED_REQUEST` (R9-14, EC5); and the two refused-Session-command rows call `read_change` on a scripted reply instead of patching `extract_updates_from_command_with_llm` (R10-22). Nothing removed or loosened (owner, `/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`). Status stays DONE.
 Acceptance re-frozen 2026-12-24 (`/approve-stage 6b 7 8 9 10 11 12 12b 17 22`)
+Acceptance amended 2026-12-24: the parser writes no Revision (Stage 23's A37). The characterisation row `test_an_update_merges_normalises_and_persists` becomes `test_an_update_merges_and_normalises`: it keeps the merge and normalisation and drops the parameters-checkpoint half (the `source` tag and `persist=False`). A12's `test_update_parameters_refuses_it` gives the parser no state manager and drops its "state manager not called" assertion; it keeps the refusal and the unchanged parsed Workflow (`.scratch/stage23-findings/issues/02`, owner, /amend-acceptance 14 12 6b). Status stays DONE.
 
 Design approved 2026-12-08
 

@@ -235,14 +235,20 @@ stage starts, against the code as it then is. Researched 2026-12-24 against `3e8
   - `.scratch/r6-findings/issues/08`'s preparer half: with the compose limits.
   - Future Work R11-26..R11-41: deepening and docs rows. Their triggers are not this stage.
 
-### Conflicts with frozen checks (known before the acceptance-author ran)
-Each follows from an owner decision, so each needs an amendment typed before `/approve-stage`:
-- `tests/characterization/12b/test_12b_screening_unchanged.py::test_an_empty_ligand_list_raises_today_whatever_the_docstring_says`
-  pins today's message that names nothing. Needs `/amend-acceptance 12b`.
-- `tests/characterization/3/test_ligand_preparer_unchanged.py::test_an_unparseable_record_inside_an_sdf_is_skipped_during_parsing`
-  pins `errors == []` and the shifted ids. Needs `/amend-acceptance 3`.
-- `tests/characterization/16/test_16_requests_unchanged.py::test_a_conversion_of_no_poses_is_a_failed_result`
-  pins the empty conversion's exact reply. Needs `/amend-acceptance 16`.
+### Conflicts with frozen checks (resolved by `/amend-acceptance 3 4 6b 12b 16`, 2026-12-24)
+Each followed from an owner decision, and each is amended. The rows below are now pinned to this
+stage's promise and are red until it is built:
+- `tests/characterization/12b/test_12b_screening_unchanged.py::test_an_empty_ligand_list_is_refused_by_a_message_naming_ligand_paths`
+  (was `…::test_an_empty_ligand_list_raises_today_whatever_the_docstring_says`, which pinned
+  today's message that names nothing).
+- `tests/characterization/3/test_ligand_preparer_unchanged.py::test_an_unreadable_record_is_reported_and_the_records_after_it_keep_their_ids`
+  (was `…::test_an_unparseable_record_inside_an_sdf_is_skipped_during_parsing`, which pinned
+  `errors == []` and the shifted ids). Its sibling
+  `::test_an_sdf_whose_every_record_is_unreadable_is_still_a_named_failure` pins the half of EC4
+  this stage leaves alone, and is green before and after.
+- `tests/characterization/16/test_16_requests_unchanged.py::test_a_conversion_of_no_poses_is_a_failed_result_naming_the_missing_input`
+  (was `…::test_a_conversion_of_no_poses_is_a_failed_result`, which pinned the empty conversion's
+  reasonless reply).
 
 None of the frozen checks asserts that a string is accepted where a list is declared, so R11-1
 needs no amendment. Stage 14's envelope checks keep their code set, because only the `-32602`
@@ -257,9 +263,16 @@ The acceptance-author found one more:
   every docking row of `test_stage4_per_run_files.py`, `test_stage4_stems_and_live_runs.py`,
   `test_stage4_terminal_states.py`, `test_stage4_timeouts.py`,
   `test_moldina_runner_unchanged.py` and `test_6b_status_unchanged.py` would be refused before
-  reaching what it checks. Needs `/amend-acceptance 4 6b`: their boxes move onto the receptor.
-  The checks themselves are about per-run files, terminal states and timeouts, not about the box,
-  so moving the numbers keeps each one's promise.
+  reaching what it checks. The checks themselves are about per-run files, terminal states and
+  timeouts, not about the box, so moving the numbers keeps each one's promise.
+  Amended: the boxes are now `center=(-26, 13, 59)`, which holds 467 of the receptor's 2,918 ATOM
+  records. `test_two_runs_into_one_folder_leave_both_docking_boxes_intact` needs two boxes, and
+  its second one, `center=(40.5, -12.25, 7)`, held zero atoms as well; it is now
+  `(-40.5, 12.25, 47)`, which holds 517. Both stages' rows pass before and after this stage.
+  Two rows keep a box off the receptor, each for a checked reason: Stage 4's tool-timeout row,
+  whose receptor file is never created (EC2 lets an unreadable receptor through, and a repo path
+  there would be refused by path confinement), and Stage 4's real-dock rows, already at
+  `(-10, 12, 68)` with 299 atoms inside.
 
 Stages 12b, 16 and 21's stand-in receptors (`ATOM\n`, `X\n`, a path that does not exist) are
 **not** in conflict, because EC2 does not refuse a receptor whose coordinates cannot be read.
@@ -277,3 +290,20 @@ Stages 12b, 16 and 21's stand-in receptors (`ATOM\n`, `X\n`, a path that does no
   values, bounds in checked-in config). Its runner half is placed here.
 - 2026-12-24, owner: all three forks settled as recommended - file positions for the SDF ids, a
   whole-run `-32000` when the box misses the receptor, a `-32000` for an empty dock.
+- 2026-12-24: `/amend-acceptance 3 4 6b 12b 16` done and committed, one commit per stage. For the
+  build:
+  - `tests/test_ligand_preparer.py::test_prepare_ligands_from_file_skips_unparseable_records`
+    (line 335) asserts the old behaviour - `errors == []` and ids `_1`, `_2` - with a docstring
+    calling the silent skip deliberate. It is a unit test, not a spec test, so this stage's build
+    updates it with the code (G2). The conflicts section above did not name it.
+  - Where the box-against-receptor check goes matters: the runner's order today is unknown
+    algorithm, then `require_docking_box` (shape, `services/moldina_runner/__init__.py:906`), then
+    `validate_run_id`, then `_check_unique_stems`. A box check placed right after
+    `require_docking_box` pre-empts the run-id and duplicate-stem refusals for any request that
+    pairs an off-receptor box with a bad id or a duplicate stem. The frozen rows do not pair them,
+    so either position passes; put it after those two refusals.
+  - EC3 promises for `run_docking` only "`-32000` ... and starts no process", while this stage's
+    own acceptance row also asserts `output_dir` stays empty (EC2 states that explicitly, EC3 does
+    not). Stage 12b's re-pinned row asserts only what EC3 promises.
+  - EC3 fixes the empty-request entry's shape (`tool: "request"`) but neither its id key nor its
+    sentence; the amended rows in Stages 12b and 16 assert neither, so the build may choose.

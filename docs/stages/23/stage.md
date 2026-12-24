@@ -586,4 +586,15 @@ of the stages it reaches. Slices 1-3 come first: most of the 56 amended rows wai
   other follow-up keeps `parse_followup_with_llm` (risk 2's fallback was not needed: the frozen
   rows drive `parse_message` without the flag). `extract_updates_from_command_with_llm` stays as
   one of the four readers, still swallowing `LLMError` (frozen Stage 11 row). Reached suites: no
-  new failure; 28 owed rows still red. Next: slice 5 (the box-number rule).
+  new failure; 28 owed rows still red.
+- 2026-12-24, slice 5 (the box-number rule) done. `services/llm_orchestrator/box_numbers.py`:
+  `keep_typed_boxes(user_text, parameters)` drops a `center`/`box_size` holding a number the text
+  does not, sign included; it is called through `workflow_llm_parser._read_parameters` (shape
+  filter, then the rule) by all four readers and `read_change`. Two choices within the design:
+  (1) the rule judges numbers only, not shape: a typed `[1.5]` or `[1, 2]` is passed on for the
+  parser to name (frozen Stage 12 and characterisation 12 rows; a first version that dropped
+  non-triples reddened them); (2) an `x`/`×` between two numbers and an `Å` after one separate
+  them as a space does, so a typed `20x20x20` or `20Å` box is kept (the design's regex alone
+  would drop it); letters inside an id (`1HSG`, `6lu7`) still never count. Open: characterisation
+  14's four failed-run rows dock an untyped box and are red; they need `/amend-acceptance 14`
+  (`.scratch/stage23-findings/issues/01`). Next: slice 6 (floats, component ids).

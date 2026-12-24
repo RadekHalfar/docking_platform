@@ -91,6 +91,7 @@ type = forbidden
 source_modules =
     ui
     ui_nice
+    services.llm_orchestrator.box_numbers
     services.llm_orchestrator.intent
     services.llm_orchestrator.interactive_session
     services.llm_orchestrator.job_cleanup
@@ -121,6 +122,7 @@ type = forbidden
 source_modules =
     ui
     ui_nice
+    services.llm_orchestrator.box_numbers
     services.llm_orchestrator.intent
     services.llm_orchestrator.interactive_session
     services.llm_orchestrator.job_cleanup

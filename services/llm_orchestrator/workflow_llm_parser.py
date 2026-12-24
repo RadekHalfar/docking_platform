@@ -9,6 +9,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from common.docking_algorithm import normalize_docking_algorithm
 
+from .box_numbers import keep_typed_boxes
 from .llm_base import BaseLLMClient, LLMError
 from .llm_policy import policy
 from .request_copies import read_copies
@@ -238,6 +239,13 @@ def _well_shaped_parameters(parameters: Any) -> Dict[str, Any]:
     return kept
 
 
+def _read_parameters(user_text: str, parameters: Any) -> Dict[str, Any]:
+    """What a reader keeps of the LLM's *parameters* for the user's
+    *user_text*: the well-shaped table keys, without a box whose numbers
+    the user did not type (``box_numbers``)."""
+    return keep_typed_boxes(user_text, _well_shaped_parameters(parameters))
+
+
 def _known_steps(services: List[Any]) -> List[str]:
     return [service for service in services if service in WORKFLOW_STEPS]
 
@@ -283,7 +291,7 @@ def parse_workflow_with_llm(llm_client: BaseLLMClient, user_input: str) -> Dict[
     if not isinstance(parameters, dict):
         raise LLMReplyError("The LLM's reply is unusable: 'parameters' is not an object", "parameters")
 
-    parsed["parameters"] = read_copies(user_input, _well_shaped_parameters(parameters))
+    parsed["parameters"] = read_copies(user_input, _read_parameters(user_input, parameters))
     logger.info(f"LLM parsed services: {services}")
     logger.info(f"LLM parsed ligand_ids: {parsed['parameters'].get('ligand_ids', [])}")
 
@@ -387,7 +395,7 @@ def parse_followup_with_llm(
         logger.error("No JSON found in the follow-up LLM reply (%d characters)", len(response or ""))
         raise LLMReplyError("No JSON found in LLM response")
 
-    parameters = _well_shaped_parameters(parsed.get("parameters"))
+    parameters = _read_parameters(user_input, parsed.get("parameters"))
 
     services_add = parsed.get("services_add")
     known = _known_steps(services_add) if isinstance(services_add, list) else []
@@ -509,7 +517,7 @@ def extract_updates_with_llm(
         logger.warning("LLM returned non-JSON output for parameter updates")
         return {}
 
-    return _well_shaped_parameters(payload.get("parameter_updates"))
+    return _read_parameters(user_answer, payload.get("parameter_updates"))
 
 
 _SESSION_INTENTS = frozenset({
@@ -610,15 +618,16 @@ _EXTRACT_PARAM_UPDATES_FROM_COMMAND_SYSTEM = (
 )
 
 
-def _command_updates(llm_client: BaseLLMClient, prompt: str) -> Dict[str, Any]:
-    """The well-shaped table keys of a ``{"parameter_updates": {...}}`` reply
-    to *prompt*. Raises ``LLMError`` when the provider fails."""
+def _command_updates(llm_client: BaseLLMClient, user_input: str, prompt: str) -> Dict[str, Any]:
+    """What :func:`_read_parameters` keeps of a ``{"parameter_updates": {...}}``
+    reply to *prompt*, which asks about *user_input*. Raises ``LLMError``
+    when the provider fails."""
     raw = llm_client.generate(prompt, system=_EXTRACT_PARAM_UPDATES_FROM_COMMAND_SYSTEM,
                               temperature=policy().temperature)
     payload = extract_json_object(raw, "parameter_updates")
     if not payload:
         return {}
-    return _well_shaped_parameters(payload.get("parameter_updates"))
+    return _read_parameters(user_input, payload.get("parameter_updates"))
 
 
 def _command_prompt(user_input: str) -> str:
@@ -637,7 +646,7 @@ def extract_updates_from_command_with_llm(
     :func:`read_change` instead, which reports the failure.
     """
     try:
-        return _command_updates(llm_client, _command_prompt(user_input))
+        return _command_updates(llm_client, user_input, _command_prompt(user_input))
     except LLMError as exc:
         logger.warning(f"Parameter extraction from command failed: {exc}")
         return {}
@@ -665,7 +674,7 @@ def read_change(user_input: str, *, llm: BaseLLMClient, current: Mapping[str, An
     fails, so the front end can tell the user why nothing changed."""
     known = json.dumps({k: v for k, v in current.items() if k in PARAMETERS and v is not None}, default=str)
     prompt = f"{_command_prompt(user_input)}\n\nThe current parameters, for reference: {known}"
-    updates = _command_updates(llm, prompt)
+    updates = _command_updates(llm, user_input, prompt)
     refused: Dict[str, Any] = {}
     if "docking_algorithm" in updates:
         raw = updates.pop("docking_algorithm")

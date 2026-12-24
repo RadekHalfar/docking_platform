@@ -58,7 +58,7 @@ class TestLLMArchitecture:
 
         llm_client = create_llm_client(provider="ollama", endpoint="http://test:11434", model="llama2")
         with patch.object(llm_client, "generate", return_value=json.dumps(workflow_json)):
-            result = parse_workflow_with_llm(llm_client, "Download ATP and dock to 6lu7")
+            result = parse_workflow_with_llm(llm_client, "Download ATP and dock to 6lu7 at 10 20 30, box 25 30 35")
 
         assert result["services"] == ["get_input_files", "dock"]
         assert result["parameters"]["protein_id"] == "6lu7"

@@ -350,6 +350,17 @@ def test_a_job_whose_first_revision_cannot_be_written_leaves_no_folder(tmp_path,
     assert list(tmp_path.iterdir()) == []
 
 
+def test_a_new_job_takes_further_parameters_as_a_revision_named_by_its_source(tmp_path):
+    job = start_job(tmp_path, dict(PARAMS))
+
+    revision = job.save_parameters({**PARAMS, "ph": 6.5}, source="user_clarification")
+
+    assert revision == 2
+    assert job.state_manager.load_latest_parameters()["ph"] == 6.5
+    events = job.state_manager.list_revisions()
+    assert [e["details"].get("source") for e in events] == ["initial_parse", "user_clarification"]
+
+
 def test_a_change_over_damaged_latest_parameters_keeps_the_other_parameters(session):
     session.state_manager.parameters_file.write_text("{", encoding="utf-8")
 

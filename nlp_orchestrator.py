@@ -1626,7 +1626,6 @@ def process_workflow(
         # Persist workflow parameters immediately after parsing/validation.
         new_job = start_job(orchestrator.output_base, workflow.get("parameters", {}))
         state_manager = new_job.state_manager
-        parser_obj.set_state_manager(state_manager)
         
         # Show summary
         print("\n" + parser_obj.get_workflow_summary())
@@ -1650,16 +1649,17 @@ def process_workflow(
                 return 1
 
             workflow = parser_obj.parsed_workflow
+            # The answers are one Revision: the run reads the latest one.
+            new_job.save_parameters(workflow["parameters"], source="user_clarification")
             # Ligand names typed during clarification get the same search
             # and choice as names in the request (IDs are left as they are).
             ligands_before = list(workflow["parameters"].get("ligand_ids") or [])
             if not _auto_resolve_named_ligands_for_workflow(orchestrator, workflow):
                 return 1
             if workflow["parameters"].get("ligand_ids") != ligands_before:
-                # Checkpoint the resolved IDs: the run reads the latest checkpoint.
-                parser_obj.update_parameters(
-                    {"ligand_ids": workflow["parameters"]["ligand_ids"]}, source="ligand_search"
-                )
+                # The resolved IDs are a Revision of their own.
+                parser_obj.update_parameters({"ligand_ids": workflow["parameters"]["ligand_ids"]})
+                new_job.save_parameters(parser_obj.parsed_workflow["parameters"], source="ligand_search")
             
             print("\n" + parser_obj.get_workflow_summary())
         
@@ -1722,7 +1722,6 @@ def process_workflow(
     finally:
         if not (started or kept):
             _end_unstarted_new(session, new_job)
-        parser_obj.set_state_manager(None)
 
 
 if __name__ == "__main__":

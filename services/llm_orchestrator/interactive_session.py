@@ -845,6 +845,12 @@ class NewJob:
     job_id: str
     state_manager: WorkflowStateManager
 
+    def save_parameters(self, parameters: Dict[str, Any], source: str) -> int:
+        """Write *parameters* as this Job's next Revision, tagged *source*
+        (what gave them: a clarification answer, a ligand search); returns
+        the Revision number. The run reads the latest one."""
+        return self.state_manager.save_parameters_checkpoint(parameters, source=source)
+
     def activate(self, session: InteractiveSession, last_results: Optional[Dict[str, Any]] = None) -> None:
         """Put *session* on this Job."""
         session.activate(self.job_id, self.state_manager, last_results=last_results)

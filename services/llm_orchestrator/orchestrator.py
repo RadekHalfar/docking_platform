@@ -282,8 +282,7 @@ class WorkflowOrchestrator:
                      "services_executed": [], "results": {}, "errors": []},
             state_manager=state_manager, cancel_event=cancel_event,
             # The run record needs a Job's Revision history to refer to.
-            # A frozen spec-test fake has no run-record methods; see the issue tracker (gate kept).
-            recorder=state_manager if isinstance(state_manager, WorkflowStateManager) else None,
+            recorder=state_manager,
         )
         results = run.results
         logger.info(f"Starting workflow execution: {self.current_job_id}")

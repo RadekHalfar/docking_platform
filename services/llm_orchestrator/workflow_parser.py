@@ -248,22 +248,16 @@ class WorkflowParser:
         
         return "\n".join(lines)
     
-    def update_parameters(
-        self,
-        updates: Dict[str, Any],
-        source: str = "parameter_update",
-        persist: bool = True,
-    ) -> None:
+    def update_parameters(self, updates: Dict[str, Any]) -> None:
         """
         Update workflow parameters and validate the result. A source in
         *updates* replaces the one it contradicts (run_sources). Raises
-        SourceError, changing and persisting nothing, when its sources cannot
-        be docked together.
+        SourceError, changing nothing, when its sources cannot be docked
+        together. The parser writes no Revision: its caller writes the
+        parameters to the Job through the Session module.
 
         Args:
             updates: Dictionary of parameter updates
-            source: Update source for persistence metadata
-            persist: Whether to persist this change via state_manager
         """
         if not self.parsed_workflow:
             raise ValueError("No workflow loaded")
@@ -276,12 +270,6 @@ class WorkflowParser:
             "parameters": replace_sources(self.parsed_workflow["parameters"], updates),
         })
 
-        if persist and self.state_manager:
-            self.state_manager.save_parameters_checkpoint(
-                self.parsed_workflow.get("parameters", {}),
-                source=source,
-            )
-    
     def validate_protein_id(self, protein_id: str) -> bool:
         """Whether *protein_id* is a PDB id, by the downloader's own rule
         (:func:`common.utils.validate_pdb_id`: four ASCII letters or digits)."""

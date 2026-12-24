@@ -333,8 +333,8 @@ class TestWorkflowParser:
         assert parser.parsed_workflow["parameters"]["center"] == [10, 20, 30]
         assert "center" not in parser.get_missing_parameters()
 
-    def test_update_parameters_persists_when_state_manager_attached(self):
-        """Parameter updates should be checkpointed when persistence is configured."""
+    def test_update_parameters_writes_no_revision_with_a_state_manager_attached(self):
+        """The parser changes its Workflow only: its caller writes the Revision."""
         state_manager = Mock()
         parser = WorkflowParser(state_manager=state_manager)
 
@@ -344,12 +344,10 @@ class TestWorkflowParser:
             "missing_required": ["ligand_ids"],
         }
 
-        parser.update_parameters({"ligand_ids": ["ATP"]}, source="user_clarification")
+        parser.update_parameters({"ligand_ids": ["ATP"]})
 
-        state_manager.save_parameters_checkpoint.assert_called_once_with(
-            parser.parsed_workflow["parameters"],
-            source="user_clarification",
-        )
+        assert parser.parsed_workflow["parameters"]["ligand_ids"] == ["ATP"]
+        assert state_manager.mock_calls == []
     
     def test_validate_protein_id(self):
         """Test PDB ID validation."""
@@ -540,7 +538,7 @@ class TestDockingAlgorithmParameter:
 
     def test_update_parameters_normalises_alias_and_clears_missing(self):
         parser, _ = self._validate(docking_algorithm="gnina")
-        parser.update_parameters({"docking_algorithm": "Monte Carlo"}, persist=False)
+        parser.update_parameters({"docking_algorithm": "Monte Carlo"})
         assert parser.parsed_workflow["parameters"]["docking_algorithm"] == "vina"
         assert parser.get_missing_parameters() == []
 
@@ -596,9 +594,9 @@ class TestCpuParameter:
 
     def test_update_with_a_bad_cpu_keeps_the_current_one(self):
         parser, _ = self._validate(4)
-        parser.update_parameters({"cpu": "all"}, persist=False)
+        parser.update_parameters({"cpu": "all"})
         assert parser.parsed_workflow["parameters"]["cpu"] == 4
-        parser.update_parameters({"cpu": "8.0"}, persist=False)
+        parser.update_parameters({"cpu": "8.0"})
         assert parser.parsed_workflow["parameters"]["cpu"] == 8
 
 

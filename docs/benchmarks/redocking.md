@@ -61,7 +61,9 @@ launcher sets inside the container.
 A full run measured **about 6 minutes** wall clock on the owner's Windows host (10 CPUs and 8 GB to
 `moldina-runner`) with the owner's own stack and other compose projects running; the recorded budget
 is **10 minutes** (`budget_seconds: 600`, plan Q7). Roughly: PSO docks take 1–16 s each, Vina docks
-6–172 s, receptor preparation ~4 s per complex, and bringing the stack up 1–2 minutes.
+6–172 s, receptor preparation ~4 s per complex, and bringing the stack up 1–2 minutes. The budget
+check times the measuring run inside `chem-runner` (the report's `elapsed_seconds`); bringing the
+stack up and down is outside it.
 
 ## How the gates work
 

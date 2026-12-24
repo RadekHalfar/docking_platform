@@ -1,6 +1,6 @@
 # Characterisation 12 pins the parser writing a checkpoint, which A37 forbids
 
-Status: ready-for-agent (spec amended 2026-12-24 by `/amend-acceptance 14 12 6b`; waits for the re-freeze `/approve-stage 14 12 6b`)
+Status: fixed (`86e6ac0` amended characterisation 12 and A12; `5b39efe` removed the parser's persist path, 2026-12-24)
 Severity: medium (Stage 23's A37 cannot pass while the frozen row holds)
 Found in: Stage 23, 2026-12-24, slice 7 (Session rules out of the CLI).
 

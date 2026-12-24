@@ -1,6 +1,6 @@
 # Characterisation 14's failed-run rows dock a box the user did not type
 
-Status: ready-for-agent (spec amended 2026-12-24 by `/amend-acceptance 14 12 6b`; waits for the re-freeze `/approve-stage 14 12 6b`)
+Status: fixed (`cb587cb`, the amendment of characterisation 14, 2026-12-24)
 Severity: medium (four frozen rows of a done stage are red while Stage 23's A25 is green; neither can change without the owner)
 Found in: Stage 23, 2026-12-24, full host suite after slice 5 (the box-number rule).
 

@@ -1,6 +1,6 @@
 # Stage 6b's fake state manager needs the `isinstance` gate A35 forbids
 
-Status: ready-for-agent (spec amended 2026-12-24 by `/amend-acceptance 14 12 6b`; waits for the re-freeze `/approve-stage 14 12 6b`)
+Status: fixed (`f57dd08` gave the spy the run-record methods; `5b39efe` removed the gate, 2026-12-24)
 Severity: low (A35 stays red; the gate works)
 Found in: Stage 23, 2026-12-24, full host suite after slice 8 (the smells).
 

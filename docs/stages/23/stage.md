@@ -661,8 +661,22 @@ of the stages it reaches. Slices 1-3 come first: most of the 56 amended rows wai
   file created as 0o644 under umask 022, which a GUI (uid 1000) cannot open after a root CLI made
   it; fixed (`e7520ce`). The real-data run found issue 04 (a first CLI request starting with
   "dock" is read as a rerun command), which predates the stage.
+- 2026-12-24, after `/amend-acceptance 14 12 6b` (`cb587cb`, `86e6ac0`, `f57dd08`) and its
+  re-freeze: `5b39efe` removed the parser's persist path (`update_parameters` takes no `source` or
+  `persist`; the CLI writes the clarification answers and the ligand search as Revisions through
+  `NewJob.save_parameters`) and the orchestrator's `isinstance` gate. `set_state_manager` stays:
+  the frozen Stage 12b row `test_update_parameters_refuses_a_repeat_without_co_dock` calls it
+  (issue 05). Full host suite: 3 failed (characterisation 12b and 16, owed to Stage 24; Stage
+  19b's tracker-status check, from an issue status this session wrote, fixed with the issue
+  updates); GUI tier 296 passed.
 
 ## Close report (2026-12-24)
+
+**Addendum 2026-12-24, after the re-freeze of 14 12 6b:** A35 and A37 pass (`5b39efe`);
+`tests/acceptance/23` has no failure left. The full host suite at `5b39efe`: `3 failed, 8534
+passed, 399 skipped, 261 deselected`: characterisation 12b and 16 (Stage 24) and Stage 19b's
+tracker-status check, which a `ready-for-agent` status written after close reddened; the issue
+updates that follow set `fixed`. The tables below are as at close.
 
 **Delivered:** A Job now runs once at a time: an OS lock on `.run.lock` refuses a second run from
 any thread, tab or process before anything is written, and dies with its process. Both front ends

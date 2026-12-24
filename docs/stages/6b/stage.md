@@ -10,6 +10,7 @@ Acceptance re-frozen 2026-12-22 (`/approve-stage 6b`)
 Acceptance amended 2026-12-24: the Step facts (names, order, the Steps a Parameter affects, the label a note carries) are read through `workflow_steps()`, `step_label()` and `parameter_steps()` in `stage6b_support.py` instead of being restated or imported from `workflow_definition`, so A21, A22 and A41 pin the fact and not where it is written (R9-33, Stage 23 EC9). **Removed:** A21's two shape assertions on `PARAM_INVALIDATION_EXEMPT` (its type and its disjointness from the map), which one parameter table makes unstatable; in their place A21 asserts that no Parameter names a Step the step table does not hold. Nothing else loosened, and every row passes on today's code (owner, `/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`). Status stays DONE.
 Acceptance re-frozen 2026-12-24 (`/approve-stage 6b 7 8 9 10 11 12 12b 17 22`)
 Acceptance amended 2026-12-24: the four docking pins of `test_6b_status_unchanged.py` move their box onto the golden receptor (center (1, 2, 3) -> (-26, 13, 59), which holds 467 of its 2,918 ATOM records), because Stage 24's EC2 refuses a box holding no receptor atom. Every assertion is unchanged, and the pins pass before and after Stage 24: they are about the status the runner reports. (owner, `/amend-acceptance 3 4 6b 12b 16`). Status stays DONE.
+Acceptance re-frozen 2026-12-24 (`/approve-stage 3 4 6b 12b 16`)
 
 Kind: **defect** · Module: M2 · Closes: R0-22, R0-53, R0-55, R0-60, R0-63, R0-65, R0-67
 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`)

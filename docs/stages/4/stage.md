@@ -14,6 +14,7 @@ Acceptance re-frozen 2026-12-14 (owner, /approve-stage 4).
 Acceptance amended 2026-12-03: the characterisation stop-flag check writes and docks under a run id (`charstop`) instead of the legacy flag, which the design no longer honours; the RCSB good-body check gained the `assert` Stage 1's assertion-free guard requires (Build notes, items 1 and 2).
 Design re-approved 2026-12-03 after the acceptance amendment (owner, no changes requested).
 Acceptance amended 2026-12-24: the docking rows' box moves onto the golden receptor, because Stage 24's EC2 refuses a box holding no receptor atom and the old box held none of that file's 2,918 ATOM records: `BOX_CENTRE` (1, 2, 3) -> (-26, 13, 59) in `stage4_support` and `char4_support`, and the second box of `test_two_runs_into_one_folder_leave_both_docking_boxes_intact` (40.5, -12.25, 7) -> (-40.5, 12.25, 47). Every assertion is unchanged, and the rows pass before and after Stage 24: they are about per-run files, terminal states, stems and timeouts, not about the box. (owner, `/amend-acceptance 3 4 6b 12b 16`). Status stays DONE.
+Acceptance re-frozen 2026-12-24 (`/approve-stage 3 4 6b 12b 16`)
 
 Kind: **defect** · Module: M1 (with the consumers of the renamed per-run files in M2, M3 and
 M4, see Files) · Closes: R0-23, R0-24, R0-25, R0-26, R0-28, R0-29, R0-30

@@ -51,6 +51,7 @@ changed version of a package present in both images, and allows removals. The im
 are unchanged.
 Acceptance re-frozen 2026-12-17 (owner). The stage stays DONE: no code change was needed.
 Acceptance amended 2026-12-24: an SDF record RDKit cannot read is no longer pinned as a silent drop. The characterisation row becomes `test_an_unreadable_record_is_reported_and_the_records_after_it_keep_their_ids` (ids `<stem>_1`/`<stem>_3` by file position, one `errors` entry naming record 2, `status: partial`), and a new row pins that an SDF whose every record is unreadable still fails with `No valid molecules in <path>`. Forced by Stage 24's EC4; the first row is red until Stage 24 is built. (owner, `/amend-acceptance 3 4 6b 12b 16`). Status stays DONE.
+Acceptance re-frozen 2026-12-24 (`/approve-stage 3 4 6b 12b 16`)
 
 Kind: **defect** · Module: M1 · Closes: R0-2, R0-27, R0-76 (ligand part), R0-77
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`), the R0 standards item

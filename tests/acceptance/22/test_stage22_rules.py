@@ -31,6 +31,14 @@ def _rel(path: Path) -> str:
     return path.relative_to(REPO).as_posix()
 
 
+def _product_sources() -> list:
+    """Every product `.py`: the CLI, the repo-root modules and the source folders above."""
+    sources = [CLI, *sorted(REPO.glob("*.py"))]
+    for root in SOURCE_ROOTS:
+        sources += sorted((REPO / root).rglob("*.py"))
+    return sources
+
+
 # ---------------------------------------------------------------------------
 # EC2 — no test patches `requests` in the downloader or the adapter
 # ---------------------------------------------------------------------------
@@ -159,30 +167,53 @@ def test_r5_17_is_no_longer_future_work():
     ("adenosine triphosphate", False), ("A-1", False), ("HÉM", False), ("../HEM", False),
 ])
 def test_is_probable_component_id_allows_one_to_five_ascii_letters_or_digits(value, expected):
-    """EC6 and the public interface: `is_probable_component_id(value, *, max_length=5)`, the
-    downloader's rule before Stage 22 (1-5 ASCII letters or digits, surrounding space allowed)."""
+    """EC6 and the public interface: `is_probable_component_id(value, *, max_length=5)`, the rule
+    every caller now takes (1-5 ASCII letters or digits, surrounding space allowed), as GLOSSARY's
+    **Structure source** entry has it."""
     from services.rcsb_downloader.structure_source import is_probable_component_id
 
     assert is_probable_component_id(value) is expected
 
 
 @pytest.mark.parametrize("value, expected", [("HEM", True), ("HEME", True), ("HEME5", False), ("A1II9", False)])
-def test_max_length_four_is_the_clis_rule(value, expected):
+def test_a_caller_can_ask_the_shared_check_for_a_shorter_cap(value, expected):
+    """The public interface's `max_length` option still narrows the rule. No caller asks for a
+    shorter cap any more (R10-17); the next check is what holds that."""
     from services.rcsb_downloader.structure_source import is_probable_component_id
 
     assert is_probable_component_id(value, max_length=4) is expected
 
 
-def test_the_cli_keeps_its_four_character_rule_through_the_shared_check():
-    """EC6 with the frozen Stage 8 rule: the CLI's `_is_probable_chem_comp_id` still refuses
-    `HEME5` (Stage 8, `test_stage8_ligand_and_box.py`), and the check it calls is the shared one."""
+def _narrowed_caps(path: Path) -> list:
+    """The calls of the shared check in *path* that ask it for a cap other than its five
+    characters (`max_length=` anything but the literal 5)."""
+    found = []
+    for node in ast.walk(_tree(path)):
+        if not isinstance(node, ast.Call):
+            continue
+        if getattr(node.func, "attr", getattr(node.func, "id", "")) != "is_probable_component_id":
+            continue
+        for keyword in node.keywords:
+            if keyword.arg == "max_length" and not (isinstance(keyword.value, ast.Constant)
+                                                    and keyword.value.value == 5):
+                found.append(f"{_rel(path)}:{node.lineno}")
+    return found
+
+
+def test_the_cli_takes_a_five_character_id_through_the_shared_check():
+    """EC6 as Stage 23's EC6 settles it (R10-17, `.scratch/stage17-findings/issues/01`): a component
+    id is 1-5 characters in the CLI as everywhere else. The promise Stage 22 keeps is that the CLI's
+    answer comes from the shared check and not from a copy of its own, so the CLI's module global is
+    that check, and no product module asks the check for a shorter cap."""
     import nlp_orchestrator as cli
     from services.rcsb_downloader.structure_source import is_probable_component_id
 
-    assert cli._is_probable_chem_comp_id("HEM") is True
-    assert cli._is_probable_chem_comp_id("HEME5") is False
-    assert cli._is_probable_chem_comp_id("adenosine triphosphate") is False
     assert cli.is_probable_component_id is is_probable_component_id
+    answers = [is_probable_component_id(v) for v in ("HEM", "HEME5", "A1I98", "adenosine triphosphate")]
+    assert answers == [True, True, True, False]
+
+    narrowed = sorted({line for path in _product_sources() for line in _narrowed_caps(path)})
+    assert narrowed == [], narrowed
 
 
 def _imports_the_check(path: Path) -> bool:
@@ -203,9 +234,7 @@ _COMPONENT_ID_REGEX = re.compile(r"\[(?:A-Za-z0-9|0-9A-Za-z|A-Z0-9|0-9A-Z|a-zA-Z
 def test_the_component_id_regex_lives_only_in_structure_source():
     """EC6: "`is_probable_component_id` is the only regex for component IDs." Product code outside
     `structure_source.py` holds no `[A-Za-z0-9]{1,N}`-style pattern."""
-    sources = [CLI, *sorted(REPO.glob("*.py"))]
-    for root in SOURCE_ROOTS:
-        sources += sorted((REPO / root).rglob("*.py"))
+    sources = _product_sources()
     holders = sorted({_rel(p) for p in sources if _COMPONENT_ID_REGEX.search(p.read_text(encoding="utf-8"))})
 
     assert set(holders) <= {"services/rcsb_downloader/structure_source.py"}, holders

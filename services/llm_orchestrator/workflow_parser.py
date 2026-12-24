@@ -5,7 +5,7 @@ Validates and processes parsed workflow from LLM.
 """
 import logging
 from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import TYPE_CHECKING, Dict, Any, List, Optional
 
 from common.docking_algorithm import normalize_docking_algorithm
 from common.docking_box import box_size_issue, center_issue
@@ -73,14 +73,18 @@ def validate_local_folder(path: Any) -> Optional[str]:
     return None if Path(path).is_dir() else "invalid"
 
 
+if TYPE_CHECKING:
+    from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
+
+
 class WorkflowParser:
     """Validates and enriches parsed workflow data."""
     
-    def __init__(self, state_manager: Optional[Any] = None):
+    def __init__(self, state_manager: Optional["WorkflowStateManager"] = None):
         self.parsed_workflow: Optional[Dict[str, Any]] = None
         self.state_manager = state_manager
 
-    def set_state_manager(self, state_manager: Optional[Any]) -> None:
+    def set_state_manager(self, state_manager: Optional["WorkflowStateManager"]) -> None:
         """Attach/detach a persistence manager for parameter checkpoints."""
         self.state_manager = state_manager
 

@@ -40,7 +40,7 @@ from services.llm_orchestrator.step_table import (  # noqa: F401  (the helpers a
     prepared_per_copy,
 )
 from services.llm_orchestrator.workflow_results import earlier_steps, merge_results, results_path
-from services.llm_orchestrator.workflow_state_manager import WorkflowStateManager
+from services.llm_orchestrator.workflow_state_manager import RunStatus, WorkflowStateManager
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ class _Run:
     services: Sequence[str]
     params: Dict[str, Any]
     results: Dict[str, Any]
-    state_manager: Optional[Any]
+    state_manager: Optional[WorkflowStateManager]
     recorder: Optional[WorkflowStateManager]
     cancel_event: Optional[threading.Event]
     run_number: Optional[int] = None
@@ -229,7 +229,7 @@ class WorkflowOrchestrator:
         self,
         workflow: Dict[str, Any],
         job_id: Optional[str] = None,
-        state_manager: Optional[Any] = None,
+        state_manager: Optional[WorkflowStateManager] = None,
         job_name: str = "",
         cancel_event: Optional[threading.Event] = None,
     ) -> Dict[str, Any]:
@@ -268,7 +268,7 @@ class WorkflowOrchestrator:
         workflow: Dict[str, Any],
         job_id: str,
         services: List[str],
-        state_manager: Optional[Any],
+        state_manager: Optional[WorkflowStateManager],
         job_name: str,
         cancel_event: Optional[threading.Event],
     ) -> Dict[str, Any]:
@@ -282,6 +282,7 @@ class WorkflowOrchestrator:
                      "services_executed": [], "results": {}, "errors": []},
             state_manager=state_manager, cancel_event=cancel_event,
             # The run record needs a Job's Revision history to refer to.
+            # Revisit (.scratch/stage23-findings/issues/03): a frozen Stage 6b fake has no run record.
             recorder=state_manager if isinstance(state_manager, WorkflowStateManager) else None,
         )
         results = run.results
@@ -299,7 +300,7 @@ class WorkflowOrchestrator:
             self._announce_end(run)
         except Exception as e:
             logger.error(f"Workflow execution failed: {e}")
-            results["status"] = "failed"
+            results["status"] = RunStatus.FAILED
             results["errors"].append(str(e))
             _job_log(job_dir, "ERROR", traceback.format_exc())
         _job_log(job_dir, "INFO", f"Workflow finished: job_id={self.current_job_id} "
@@ -421,14 +422,14 @@ class WorkflowOrchestrator:
         """The run's status and closing line, once every listed Step ran or the run was cancelled."""
         results = run.results
         if run.cancelled:
-            results["status"] = "cancelled"
+            results["status"] = RunStatus.CANCELLED
             results["errors"].append("Workflow cancelled by user request")
             self._step_print("\n\u23f9 WORKFLOW CANCELLED (stopped before the next step)\n")
             end_line = "\u23f9 WORKFLOW CANCELLED"
         else:
             # A Step that delivered less than asked keeps the run "completed" but changes how it
             # is announced.
-            results["status"] = "completed"
+            results["status"] = RunStatus.COMPLETED
             if run_outcome(results).verdict is RunVerdict.COMPLETED_WITH_WARNINGS:
                 end_line = "\u26a0\ufe0f WORKFLOW COMPLETED WITH WARNINGS"
             else:

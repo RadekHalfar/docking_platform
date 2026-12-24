@@ -20,12 +20,15 @@ from typing import Any, Dict, List, Optional, TypedDict, cast
 
 from common.docking_algorithm import normalize_docking_algorithm
 
+from .intent_names import IntentName, SaveScope
 from .llm_base import BaseLLMClient, LLMError
 from .llm_policy import policy
 from .workflow_llm_parser import classify_intent_with_llm, extract_json_object
 
 __all__ = [
     "Intent",
+    "IntentName",
+    "SaveScope",
     "asks_for_a_chain",
     "recognize_intent",
     "split_commands",
@@ -42,7 +45,7 @@ logger = logging.getLogger(__name__)
 
 
 class _IntentKeys(TypedDict):
-    intent: str
+    intent: IntentName
     name: Optional[str]
 
 
@@ -52,7 +55,7 @@ class Intent(_IntentKeys, total=False):
     (``all`` unless it read another); ``rerun`` (set_docking_algorithm: redock after switching) is
     present only for that."""
 
-    scope: str
+    scope: SaveScope
     rerun: bool
 
 
@@ -61,9 +64,9 @@ _THEN = re.compile(r"\bthen\b", re.IGNORECASE)
 
 # A save prefix that names a scope; any other save prefix saves everything.
 _SAVE_SCOPES = {
-    "save visualization": "visualization",
-    "save viz": "visualization",
-    "save docking": "docking",
+    "save visualization": SaveScope.VISUALIZATION,
+    "save viz": SaveScope.VISUALIZATION,
+    "save docking": SaveScope.DOCKING,
 }
 
 _SAVE_PREFIXES = (
@@ -198,16 +201,16 @@ def deterministic_intent(text: str) -> Optional[Intent]:
     t = text.strip().lower()
 
     if t in ("state", "status", "show state", "show status"):
-        return {"intent": "show_state", "name": None}
+        return {"intent": IntentName.SHOW_STATE, "name": None}
 
     if t in ("history", "show history", "revisions", "list revisions", "log"):
-        return {"intent": "show_history", "name": None}
+        return {"intent": IntentName.SHOW_HISTORY, "name": None}
 
     if t in ("end", "quit", "exit", "q", "end session", "quit session", "exit session"):
-        return {"intent": "end_session", "name": None}
+        return {"intent": IntentName.END_SESSION, "name": None}
 
     if t in ("help", "h", "?"):
-        return {"intent": "help", "name": None}
+        return {"intent": IntentName.HELP, "name": None}
 
     if re.match(r"^undo\b", t):
         # Only a number right after "undo" is the revision: taking the first
@@ -215,16 +218,16 @@ def deterministic_intent(text: str) -> Optional[Intent]:
         # exhaustiveness to 16" restore revision 16. Without one,
         # name is None and the caller asks which revision.
         match = re.match(r"^undo\s+(?:to\s+)?(?:rev(?:ision)?\s*)?#?(\d+)\s*$", t)
-        return {"intent": "undo_revision", "name": match.group(1) if match else None}
+        return {"intent": IntentName.UNDO_REVISION, "name": match.group(1) if match else None}
 
     save_scope = next((scope for prefix, scope in _SAVE_SCOPES.items() if t.startswith(prefix)), None)
     if save_scope is not None or any(t.startswith(p) for p in _SAVE_PREFIXES):
-        scope = save_scope or "all"
+        scope = save_scope or SaveScope.ALL
         match = re.search(r"\bas\s+(\S+)", text, re.IGNORECASE)
-        return {"intent": "save_results", "name": match.group(1) if match else None, "scope": scope}
+        return {"intent": IntentName.SAVE_RESULTS, "name": match.group(1) if match else None, "scope": scope}
 
     if _NEW_REQUEST.match(text):
-        return {"intent": "new_workflow", "name": None}
+        return {"intent": IntentName.NEW_WORKFLOW, "name": None}
 
     search_match = re.match(
         r"^(?:search|find|lookup)\s+(?:for\s+)?(?:a\s+)?(?:ligand\s+)?(?:named\s+)?(.+)$",
@@ -233,21 +236,21 @@ def deterministic_intent(text: str) -> Optional[Intent]:
     )
     if search_match:
         query = search_match.group(1).strip()
-        return {"intent": "search_ligand", "name": query or None}
+        return {"intent": IntentName.SEARCH_LIGAND, "name": query or None}
 
     # Before the rerun prefix ("dock with vina" switches, then redocks) and
     # the generic update prefix ("use vina", "set docking_algorithm vina").
     algorithm_command = detect_docking_algorithm_command(text)
     if algorithm_command is not None:
         return {
-            "intent": "set_docking_algorithm",
+            "intent": IntentName.SET_DOCKING_ALGORITHM,
             "name": algorithm_command["algorithm"],
             "rerun": algorithm_command["rerun"],
         }
 
     # A bare "start docking" / "go ahead" / "redock it" (the GUI's Run Docking) is a rerun too.
     if re.match(r"^(rerun|run|dock|execute)\b", t) or detect_run_command(text):
-        return {"intent": "rerun_steps", "name": None}
+        return {"intent": IntentName.RERUN_STEPS, "name": None}
 
     # Must run before the generic update_parameters prefix match below --
     # "set up box center as protein center" and "use protein center" both
@@ -260,11 +263,11 @@ def deterministic_intent(text: str) -> Optional[Intent]:
     # common phrasing the regexes miss.
     geometry_target = detect_protein_geometry_command(text)
     if geometry_target is not None:
-        return {"intent": "set_protein_geometry", "name": geometry_target}
+        return {"intent": IntentName.SET_PROTEIN_GEOMETRY, "name": geometry_target}
 
     # Common parameter-update prefixes — avoid LLM intent classification.
     if re.match(r"^(change|set|use|update|switch)\s+", t):
-        return {"intent": "update_parameters", "name": None}
+        return {"intent": IntentName.UPDATE_PARAMETERS, "name": None}
 
     return None
 

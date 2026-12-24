@@ -9,6 +9,7 @@ import logging
 import re
 import shutil
 from datetime import datetime, timezone
+from enum import StrEnum
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
@@ -80,7 +81,17 @@ def _is_unstarted(job_dir: Path) -> bool:
     return True
 
 
-_RUN_STATUSES = ("running", "completed", "failed", "cancelled")
+class RunStatus(StrEnum):
+    """How a run stands, in the run record and ``workflow_results.json``. A
+    member equals its string, so the files read and write as before."""
+
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+_RUN_STATUSES = frozenset(RunStatus)
 
 
 def _is_run(entry: Any) -> bool:
@@ -101,14 +112,14 @@ def _is_run(entry: Any) -> bool:
         and _is_names(entry.get("services_executed", []))
         and isinstance(revisions, list)
         and all(_is_int(revision) for revision in revisions)
-        and (entry["status"] == "running" or _is_int(entry.get("end_revision")))
+        and (entry["status"] == RunStatus.RUNNING or _is_int(entry.get("end_revision")))
     )
 
 
 def _steps_run(run: Dict[str, Any]) -> List[str]:
     """The Steps whose files come from *run*: all it was asked for when it
     completed, else those it finished."""
-    return run["services"] if run["status"] == "completed" else run.get("services_executed") or []
+    return run["services"] if run["status"] == RunStatus.COMPLETED else run.get("services_executed") or []
 
 
 def _is_names(value: Any) -> bool:
@@ -449,7 +460,7 @@ class WorkflowStateManager:
         Trigger: a report of such a Job saved with the wrong Parameters.
         """
         runs = self.list_runs()
-        completed = [i for i, run in enumerate(runs) if run["status"] == "completed"]
+        completed = [i for i, run in enumerate(runs) if run["status"] == RunStatus.COMPLETED]
         if not completed or self._run_record_stale(runs):
             return None
         last_run_of = {step: i for i, run in enumerate(runs) for step in _steps_run(run)}
@@ -478,9 +489,9 @@ class WorkflowStateManager:
         return pending
 
     def _run_record_stale(self, runs: List[Dict[str, Any]]) -> bool:
-        if runs[-1]["status"] == "running":
+        if runs[-1]["status"] == RunStatus.RUNNING:
             return False  # its own Steps are the newest
-        return self._step_after(max(run["end_revision"] for run in runs if run["status"] != "running"))
+        return self._step_after(max(run["end_revision"] for run in runs if run["status"] != RunStatus.RUNNING))
 
     def _step_after(self, revision: int) -> bool:
         """Whether a Step finished after *revision*."""
@@ -566,7 +577,7 @@ class WorkflowStateManager:
             revision = self.get_parameters_revision()
             runs.append({
                 "run": run,
-                "status": "running",
+                "status": RunStatus.RUNNING,
                 "started_at": self._timestamp(),
                 "ended_at": None,
                 "services": list(services),
@@ -616,7 +627,7 @@ class WorkflowStateManager:
     def unended_run(self) -> Optional[Dict[str, Any]]:
         """The latest run while it has not ended (going, or interrupted)."""
         runs = self.list_runs()
-        return runs[-1] if runs and runs[-1]["status"] == "running" else None
+        return runs[-1] if runs and runs[-1]["status"] == RunStatus.RUNNING else None
 
     def run_record_damaged(self) -> bool:
         """Whether there is a run record that cannot be used."""

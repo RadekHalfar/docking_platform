@@ -617,4 +617,16 @@ of the stages it reaches. Slices 1-3 come first: most of the 56 amended rows wai
   (`.scratch/stage23-findings/issues/02`). **Owner decision 2026-12-24:** amend both conflicting
   sets (`/amend-acceptance 14 12`: characterisation 14 types the box into its request,
   characterisation 12 drops the persistence half); until the command, those rows and A37 stay
-  red, and slices 8-10 go on. Next: slice 8 (the smells).
+  red, and slices 8-10 go on.
+- 2026-12-24, slice 8 (the smells) done but for the `isinstance` gate. `RunStatus`
+  (`workflow_state_manager.py`) and `IntentName`, `SaveScope` (`intent_names.py`, not `intent.py`
+  as designed: the LLM classifier in `workflow_llm_parser.py` names them too, and `intent.py`
+  imports that module, so `intent.py` would be a cycle; `intent.py` re-exports them), all
+  `StrEnum`, so files and comparisons are as before. Recognition and the classifier give members.
+  `state_manager` is typed in the orchestrator and the parser (the parser's under
+  `TYPE_CHECKING`). The package exports no adapter class (nothing imported one through it). Kept:
+  the orchestrator's `isinstance` gate before the run record. Without it 26 Stage 6b rows fail,
+  because the frozen `SpyStateManager` has no run-record methods (`.scratch/stage23-findings/
+  issues/03`). **Owner decision 2026-12-24:** add 6b to the amendment
+  (`/amend-acceptance 14 12 6b`). Save refusals and Step facts already had one home (their rows
+  pass). Next: slice 9 (words and uploads).

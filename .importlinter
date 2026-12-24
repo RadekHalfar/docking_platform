@@ -93,6 +93,7 @@ source_modules =
     ui_nice
     services.llm_orchestrator.box_numbers
     services.llm_orchestrator.intent
+    services.llm_orchestrator.intent_names
     services.llm_orchestrator.interactive_session
     services.llm_orchestrator.job_cleanup
     services.llm_orchestrator.job_run
@@ -124,6 +125,7 @@ source_modules =
     ui_nice
     services.llm_orchestrator.box_numbers
     services.llm_orchestrator.intent
+    services.llm_orchestrator.intent_names
     services.llm_orchestrator.interactive_session
     services.llm_orchestrator.job_cleanup
     services.llm_orchestrator.job_run

@@ -35,7 +35,7 @@ from .workflow_definition import (
     with_default_parameters,
 )
 from .workflow_results import read_results
-from .workflow_state_manager import WorkflowStateManager
+from .workflow_state_manager import RunStatus, WorkflowStateManager
 
 logger = logging.getLogger(__name__)
 
@@ -732,7 +732,7 @@ class InteractiveSession:
     def _asked(last: Dict[str, Any], sm: WorkflowStateManager) -> List[str]:
         """What the last run was asked for: nothing left after a completed
         one; else its plan, the run record's latest run, or every Step."""
-        if last.get("status") == "completed":
+        if last.get("status") == RunStatus.COMPLETED:
             return list(last.get("services_planned") or [])
         if last.get("services_planned"):
             return list(last["services_planned"])
@@ -746,7 +746,7 @@ class InteractiveSession:
         after any other the outputs on disk still predate them."""
         planned = (self.last_results or {}).get("services_planned")
         self.last_results = {"services_planned": planned, **results} if planned else results
-        if results.get("status") == "completed":
+        if results.get("status") == RunStatus.COMPLETED:
             self.pending_changed_params = set()
 
     def state_snapshot(self) -> Dict[str, Any]:
@@ -824,14 +824,14 @@ class NewJob:
     def activate_declined(self, session: InteractiveSession) -> None:
         """Put *session* on this Job after its run was declined at the
         confirmation: nothing ran, so a later Rerun plans every Step."""
-        self.activate(session, last_results={"status": "cancelled", "services_executed": [], "results": {}})
+        self.activate(session, last_results={"status": RunStatus.CANCELLED, "services_executed": [], "results": {}})
 
     def activate_ran(self, session: InteractiveSession, results: Optional[Dict[str, Any]] = None) -> None:
         """Put *session* on this Job once its run started: *results* is what
         the run returned (or, when it raised, what it left in the Job's
         ``workflow_results.json``); None or empty reads as a failed run that
         ran nothing."""
-        results = results or {"status": "failed", "services_executed": [], "results": {}}
+        results = results or {"status": RunStatus.FAILED, "services_executed": [], "results": {}}
         self.activate(session)
         session.record_run(results)
 
@@ -930,7 +930,7 @@ def _run_block(sm: WorkflowStateManager) -> Optional[SaveBlock]:
     if sm.run_record_damaged():
         return SaveBlock(SaveBlockCode.LAST_RUN_NOT_COMPLETED)
     if sm.unended_run() is not None:
-        return SaveBlock(SaveBlockCode.LAST_RUN_NOT_COMPLETED, status="running")
+        return SaveBlock(SaveBlockCode.LAST_RUN_NOT_COMPLETED, status=RunStatus.RUNNING)
     return None
 
 
@@ -939,6 +939,6 @@ def _results_block(sm: WorkflowStateManager) -> Optional[SaveBlock]:
         return SaveBlock(SaveBlockCode.PARAMETERS_NOT_RUN, revision=sm.get_parameters_revision())
     results = read_results(sm.job_dir, strict=False)
     status = results.status if results else None
-    if status != "completed":
+    if status != RunStatus.COMPLETED:
         return SaveBlock(SaveBlockCode.LAST_RUN_NOT_COMPLETED, status=status if isinstance(status, str) else None)
     return None

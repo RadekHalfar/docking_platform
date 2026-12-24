@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional
 from common.docking_algorithm import normalize_docking_algorithm
 
 from .box_numbers import keep_typed_boxes
+from .intent_names import IntentName, SaveScope
 from .llm_base import BaseLLMClient, LLMError
 from .llm_policy import policy
 from .request_copies import read_copies
@@ -520,21 +521,7 @@ def extract_updates_with_llm(
     return _read_parameters(user_answer, payload.get("parameter_updates"))
 
 
-_SESSION_INTENTS = frozenset({
-    "new_workflow",
-    "search_ligand",
-    "update_parameters",
-    "set_protein_geometry",
-    "set_docking_algorithm",
-    "rerun_steps",
-    "show_state",
-    "show_history",
-    "undo_revision",
-    "save_results",
-    "end_session",
-    "help",
-    "unknown",
-})
+_SESSION_INTENTS = frozenset(IntentName)
 
 _INTENT_CLASSIFIER_SYSTEM = (
     "You classify follow-up commands inside an active molecular docking session. "
@@ -569,19 +556,18 @@ def classify_intent_with_llm(llm_client: BaseLLMClient, user_input: str) -> Dict
         raw = llm_client.generate(prompt, system=_INTENT_CLASSIFIER_SYSTEM, temperature=policy().temperature)
     except LLMError as exc:
         logger.warning("Intent classification failed for %r: %s", user_input, exc)
-        return {"intent": "unknown", "name": None}
+        return {"intent": IntentName.UNKNOWN, "name": None}
 
     payload = extract_json_object(raw, "intent")
     if not payload or "intent" not in payload:
-        return {"intent": "unknown", "name": None}
+        return {"intent": IntentName.UNKNOWN, "name": None}
 
-    intent = payload.get("intent", "unknown")
-    if not isinstance(intent, str) or intent not in _SESSION_INTENTS:
-        intent = "unknown"
+    raw_intent = payload.get("intent")
+    intent = IntentName(raw_intent) if isinstance(raw_intent, str) and raw_intent in _SESSION_INTENTS \
+        else IntentName.UNKNOWN
 
-    scope = payload.get("scope", "all")
-    if scope not in ("docking", "visualization", "all"):
-        scope = "all"
+    raw_scope = payload.get("scope")
+    scope = SaveScope(raw_scope) if isinstance(raw_scope, str) and raw_scope in set(SaveScope) else SaveScope.ALL
     name = payload.get("name")
     if isinstance(name, (int, float)) and not isinstance(name, bool):
         name = str(name)

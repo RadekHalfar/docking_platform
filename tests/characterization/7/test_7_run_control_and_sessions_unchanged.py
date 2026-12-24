@@ -7,12 +7,18 @@ no error or an unknown status (R0-5), the box picker's prep (R0-69), validation 
 return value and input mode, and a Load of a Job without showable Parameters (R0-32). Every Job
 loaded here has RCSB IDs Parameters and the form is already in RCSB IDs.
 
+The four replies that called a stored Job a "session" (the start reply, the redock plan for
+another Job, the cancelled run and `undo` without an active Job) are pinned as "names the Job and
+does not say session": Stage 23's EC7 (R10-18) rewords them, and the behaviour they pin - which
+reply is posted when - is unchanged.
+
     python3 -m pytest tests/characterization/7 -p no:cacheprovider
 """
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -28,6 +34,8 @@ from ui.worker_cap import WorkerCap
 
 CAP = WorkerCap(10, "compose")
 JOB_ID = "job_20261205_000001_char07"
+#: Stage 23's EC7 (R10-18): no user-visible GUI string calls a stored Job a "session".
+SESSION_WORD = re.compile(r"\bsessions?\b", re.IGNORECASE)
 REV1 = {"protein_id": "6lu7", "ligand_ids": ["ATP"], "center": [1.0, 2.0, 3.0], "box_size": [20.0, 20.0, 20.0]}
 
 
@@ -140,7 +148,9 @@ def test_run_starts_a_job_with_the_validated_workflow(state, output_base, factor
     assert state.job_id == job_id == state.viewed_job_id == session.job_id
     assert state.job_name == "x" * JOB_NAME_MAX_CHARS
     assert state.job_done is False and state.run_log == []
-    assert state.messages[-1]["content"] == f"Starting docking session `{job_id}`..."
+    started = state.messages[-1]["content"]
+    assert job_id in started and "start" in started.lower(), started
+    assert not SESSION_WORD.search(started), started
     checkpoint = WorkflowStateManager(output_base / job_id).load_latest_parameters()
     assert checkpoint == workflow["parameters"]
 
@@ -193,7 +203,8 @@ def test_confirm_redock_of_a_plan_for_another_session_is_discarded(state, output
 
     outcome = run_control.confirm_redock(state, output_base, factory)
 
-    assert outcome.error == "Redock plan was for a different session and has been discarded — please try again."
+    assert outcome.error and "job" in outcome.error.lower(), outcome.error
+    assert not SESSION_WORD.search(outcome.error), outcome.error
     assert state.pending_rerun is None and len(factory.made) == 1
 
 
@@ -245,13 +256,18 @@ def test_save_session_writes_a_draft_and_drops_it_when_set_back(state, output_ba
 # The finished run
 # ---------------------------------------------------------------------------
 
+#: The cancelled run's reply ("Session stopped." today). Stage 23's EC7 (R10-18) rewords it, so
+#: this row pins what must hold: the reply says the run was stopped and names no "session".
+STOPPED = re.compile(r"stopped", re.IGNORECASE)
+
+
 @pytest.mark.parametrize(
     ("result", "error", "reply"),
     [
         ({"status": "completed", "results": {}}, None, "Workflow completed successfully!"),
         (None, "service down", "Workflow failed: service down"),
         ({"status": "failed", "results": {}}, "boom", "Workflow failed: boom"),
-        ({"status": "cancelled", "results": {}}, None, "Session stopped."),
+        ({"status": "cancelled", "results": {}}, None, STOPPED),
         ({"status": "failed", "results": {}, "errors": ["a", "b"]}, None, "Workflow failed: a; b"),
         ({"status": "failed", "results": {}, "errors": []}, None, "Workflow failed: unknown error"),
     ],
@@ -262,7 +278,11 @@ def test_a_finished_run_gets_its_reply_once(state, result, error, reply):
     assert run_control.process_docking_bridge(state) is True
 
     assert state.job_done is True
-    assert state.messages[-1]["content"] == reply
+    said = state.messages[-1]["content"]
+    if isinstance(reply, re.Pattern):
+        assert reply.search(said) and not SESSION_WORD.search(said), said
+    else:
+        assert said == reply
     assert state.run_log == ["last line"]
     count = len(state.messages)
     assert run_control.process_docking_bridge(state) is False
@@ -387,7 +407,10 @@ def test_delete_of_the_active_session_starts_a_new_one(state, tmp_path, job):
 
 
 def test_undo_replies(state, tmp_path, job):
-    assert sessions.undo_to_revision(state, 1) == "No active session — run or load one first."
+    no_job = sessions.undo_to_revision(state, 1)
+    assert "job" in no_job.lower() and "restored" not in no_job.lower(), no_job
+    assert not SESSION_WORD.search(no_job), no_job
+    assert not state.interactive_session.has_active_job()
     state.form["input_mode"] = "rcsb"
     sessions.resume_session(state, job, tmp_path)
 

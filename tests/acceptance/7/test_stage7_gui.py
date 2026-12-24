@@ -159,7 +159,12 @@ async def test_mixed_refuses_a_protein_id_with_an_upload(user: User, page, bridg
 
 async def test_save_session_is_off_while_a_delete_runs(user: User, page, output_base, monkeypatch):
     """EC8: "In the GUI, Save Session is disabled while a delete runs"; `PageController.busy` is
-    `state.busy`, and `ui_nice.controller` still exports SAVING and DELETING."""
+    `state.busy`, and `ui_nice.controller` still exports SAVING and DELETING.
+
+    The marker is compared with `ui.core.state.DELETING` rather than its text: Stage 23's EC7
+    (R10-18) rewords it, and EC8 is about the button, not the wording."""
+    from ui.core import state as core_state
+
     gate, started = threading.Event(), threading.Event()
     real = core_sessions.remove_session_dir
 
@@ -182,7 +187,7 @@ async def test_save_session_is_off_while_a_delete_runs(user: User, page, output_
     click(user, "delete-confirm")
     await eventually(started.is_set)
     try:
-        assert controller.busy == "Deleting session..."
+        assert controller.busy == core_state.DELETING
         await eventually(lambda: not element(user, "save-session").enabled)
         state_busy = getattr(page.state, "busy", "<no GuiSession.busy>")
     finally:
@@ -190,7 +195,6 @@ async def test_save_session_is_off_while_a_delete_runs(user: User, page, output_
     await eventually(lambda: controller.busy is None)
     await eventually(lambda: element(user, "save-session").enabled)
 
-    from ui.core import state as core_state
     from ui_nice.controller import DELETING, SAVING
 
     assert state_busy == core_state.DELETING == DELETING

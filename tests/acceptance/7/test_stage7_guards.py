@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import re
 
 import pytest
 from stage7_support import Bridge, Factory, active_session, job_dirs, new_state, rcsb_form
@@ -46,18 +47,26 @@ def _block(state, how: str) -> None:
 
 BLOCKS = ["running", "saving", "deleting"]
 
+#: Stage 23's EC7 (R10-18): a user-visible GUI string never calls a stored Job a "session".
+SESSION_WORD = re.compile(r"\bsessions?\b", re.IGNORECASE)
+
 
 # ---------------------------------------------------------------------------
 # The rule
 # ---------------------------------------------------------------------------
 
 def test_busy_lives_in_the_gui_session_with_its_reasons():
-    """EC8: `state.busy` holds SAVING, DELETING or None; each has a reason text."""
+    """EC8: `state.busy` holds SAVING, DELETING or None; each has a reason text.
+
+    DELETING's wording is pinned only as far as EC8 needs it (a distinct marker that says a
+    delete is running): Stage 23's EC7 (R10-18) takes the word "session" out of it."""
     from ui.core.state import BUSY_REASONS, DELETING, SAVING
 
     state = new_state()
     assert state.busy is None
-    assert SAVING == "Saving results..." and DELETING == "Deleting session..."
+    assert SAVING == "Saving results..."
+    assert isinstance(DELETING, str) and "delet" in DELETING.lower() and DELETING != SAVING
+    assert not SESSION_WORD.search(DELETING), DELETING
     assert set(BUSY_REASONS) == {SAVING, DELETING}
     assert all(isinstance(r, str) and r for r in BUSY_REASONS.values())
 

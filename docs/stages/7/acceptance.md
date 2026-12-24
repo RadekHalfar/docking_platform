@@ -9,6 +9,29 @@ bridge of A15 is built by `harness.bridge` on a Tool fake instead of `Orchestrat
 the GUI checks' bridge stand-in accepts whatever the composition root passes the bridge class.
 No check's assertion or expected value changed.
 
+Amended 2026-12-24 (`/amend-acceptance 7`, owner, for Stage 23's EC7 / R10-18): no user-visible
+string in `ui/`, `ui/core/` or `ui_nice/` may call a stored **Job** a "session" (the glossary's
+**Session**, the conversation, keeps the word; the class `GuiSession` keeps its name). Five rows
+pinned the old wording and now pin what must hold instead — the message names the Job and does
+not use the word "session" (`\bsessions?\b`, case-insensitively), which is what
+`tests/acceptance/23/test_stage23_structure.py::test_no_user_visible_gui_string_calls_a_job_a_session`
+requires of the source:
+
+| Row | Was pinned | Now pinned |
+|---|---|---|
+| A18 (`test_stage7_guards.py::test_busy_lives_in_the_gui_session_with_its_reasons`) | `DELETING == "Deleting session..."` | `DELETING` is a string that says a delete is running (`"delet"`), differs from `SAVING`, and holds no "session"; `SAVING == "Saving results..."` is unchanged |
+| A19 (`test_stage7_gui.py::test_save_session_is_off_while_a_delete_runs`) | `controller.busy == "Deleting session..."` | `controller.busy == ui.core.state.DELETING` (the constant, whatever its text) |
+| A25 (characterisation, `test_run_starts_a_job_with_the_validated_workflow`) | the reply `f"Starting docking session \`{job_id}\`..."` | the reply names the new Job's id, says "start", and holds no "session" |
+| A25 (characterisation, `test_confirm_redock_of_a_plan_for_another_session_is_discarded`) | the error "Redock plan was for a different session and has been discarded — please try again." | an error that names a Job and holds no "session"; the plan is still discarded and no bridge starts |
+| A25 (characterisation, `test_a_finished_run_gets_its_reply_once[cancelled]`) | the reply "Session stopped." | a reply matching `stopped` that holds no "session"; the other five rows keep their exact replies |
+| A25 (characterisation, `test_undo_replies`) | `undo_to_revision` without an active Job returns "No active session — run or load one first." | a reply that names a Job, does not say "restored", and holds no "session"; no Session becomes active |
+
+Stage 23 does not fix the replacement wording (its EC7 only forbids the word), so these rows pin
+the part that must hold and nothing more. Element markers (`save-session`, `new-session`,
+`delete-<job_id>`, `params-summary`) are identifiers, not user-visible strings, and are unchanged;
+so are the `interactive_session` attribute names the checks read. No other Stage 7 check asserts
+GUI wording, so nothing else moved.
+
 Spec-test folders: `tests/acceptance/7/` (116 host checks in six files, plus 4 GUI-tier checks in
 `test_stage7_gui.py`) and `tests/characterization/7/` (55 checks over `ui/core` form, uploads, run
 control and sessions; all pass on today's code). No port contract suite (no port changes) and no
@@ -158,6 +181,10 @@ Expected:
 - `rename_job` raising `FileNotFoundError` (real), `OSError`, `ValueError`, `KeyError` (A24).
 
 ## Not covered
+- The wording of the busy marker and of the four replies amended on 2026-12-24: the checks
+  require the Job to be named and the word "session" to be absent, not a sentence. The source-wide
+  list of GUI strings is Stage 23's EC7
+  (`tests/acceptance/23/test_stage23_structure.py`, `test_stage23_gui.py`), not Stage 7's.
 - The real browser and the real services: the GUI checks use NiceGUI's `user` fixture and a fake
   bridge. The headless probe and the owner's run (A6, real-data run) cover them.
 - How NiceGUI reports a programming error that propagates out of an event handler (the stage

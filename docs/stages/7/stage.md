@@ -1,6 +1,7 @@
 # Stage 7 — B2: GUI form and run guards
 
 Status: DONE (2026-12-05)
+Acceptance amended 2026-12-24: five user-visible messages that call a stored Job a "session" (the delete marker, the run's start reply, the stale-plan refusal, the cancelled-run reply and `undo`'s no-active-Job reply) are pinned as "names the Job, holds no 'session'" together with the behaviour each carried, because Stage 23 EC7 bans the word but fixes no replacement wording (R10-18). **Loosened:** A19 compares `PageController.busy` with `ui.core.state.DELETING` instead of its text, the constant's identity being what EC8 promises. Nothing removed (owner, `/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`). Status stays DONE.
 
 Kind: **defect** · Module: M3 · Closes: R0-5, R0-6, R0-7, R0-31, R0-32, R0-36, R0-68, R0-69, R0-70,
 R0-71

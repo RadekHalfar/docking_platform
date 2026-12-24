@@ -536,3 +536,16 @@ of the stages it reaches. Slices 1-3 come first: most of the 56 amended rows wai
   route to the shared check; EC9 gains the derivation scan and the GLOSSARY sweep; the run lock's
   name ends in `.lock`; and `read_change` reads today's `{"parameter_updates": {...}}` reply. Each
   was a gap a frozen suite would have fallen into, not a change of scope.
+- 2026-12-24, build: baseline before slice 1 (full host suite at `4390248`): 152 failed, 8,294
+  passed. 94 are this stage's spec rows; 56 are the amended rows of Stages 7, 8, 9, 10, 12 and 22
+  and characterisation 7-10 that this build owes; 2 are Stage 24's (characterisation 12b's
+  empty-`ligand_paths` refusal, 16's empty conversion). The fast check per slice is the suites a
+  slice reaches, compared with that list.
+- 2026-12-24, slice 1 (run lock) done: `common/run_lock.py` (kernel lock),
+  `services/llm_orchestrator/job_run.py` (`JobAlreadyRunning`, `held_run`, `.run.lock`), held by
+  `execute_workflow` after `check_services_list`, which writes nothing. The CLI's rerun catches the
+  refusal and reports no run. The GUI shows it through the bridge's error ("Workflow failed: Job …
+  is already running"). The "failed" there is wrong, but changing the bridge's interface would
+  ripple into the GUI-tier fakes; polish for the next GUI stage. A13's CLI half waits on slice 2
+  (a CLI opened on a Job whose only run is still going says "No previous workflow execution").
+  Next: slice 2.

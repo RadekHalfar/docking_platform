@@ -21,6 +21,7 @@ from common.path_utils import to_container_path
 from common.tool_port import ToolRefusedError, ToolReplyError, ToolServices
 from common.utils import ensure_shared_directory
 from services.llm_orchestrator.job_comparator import preparation_of_job
+from services.llm_orchestrator.job_run import JobAlreadyRunning, held_run  # noqa: F401  (JobAlreadyRunning: re-exported)
 from services.llm_orchestrator.ligand_inputs import (  # noqa: F401  (re-exported: tests import them from here)
     LigandAllocation,
     allocate_ligand_inputs,
@@ -252,13 +253,29 @@ class WorkflowOrchestrator:
         Raises:
             ServicesListError: before anything runs or changes, for a services list the step
                 table cannot run without leaving an earlier result stale (``check_services_list``).
+            JobAlreadyRunning: before anything is recorded or called, when another live run
+                (another thread, tab or process) holds the Job (``job_run.held_run``).
         """
-        self.workflow_state = {}
-        self.current_job_id = job_id or f"job_{int(time.time())}"
+        job_id = job_id or f"job_{int(time.time())}"
         services = list(workflow.get("services", []))
-        job_dir = self.output_base / self.current_job_id
+        job_dir = self.output_base / job_id
         check_services_list(services, earlier_steps(job_dir), self.steps)
-        ensure_shared_directory(job_dir)
+        with held_run(job_dir):
+            return self._execute_held(workflow, job_id, services, state_manager, job_name, cancel_event)
+
+    def _execute_held(
+        self,
+        workflow: Dict[str, Any],
+        job_id: str,
+        services: List[str],
+        state_manager: Optional[Any],
+        job_name: str,
+        cancel_event: Optional[threading.Event],
+    ) -> Dict[str, Any]:
+        """:meth:`execute_workflow` once the Job's run lock is held."""
+        self.workflow_state = {}
+        self.current_job_id = job_id
+        job_dir = self.output_base / job_id
         run = _Run(
             job_dir=job_dir, services=services, params=workflow.get("parameters", {}),
             results={"job_id": self.current_job_id, "job_name": job_name or "",

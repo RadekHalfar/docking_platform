@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 
 from common.config import load_ligand_folder_roots
 from common.docking_stop import request_docking_stop
+from services.llm_orchestrator.job_run import JobAlreadyRunning
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +98,10 @@ class OrchestratorBridge:
                 cancel_event=cancel_event,
             )
             self._result = result
+        except JobAlreadyRunning as exc:
+            # Another live run holds the Job: nothing ran, so no traceback.
+            logger.info("workflow %s refused: %s", job_id, exc)
+            self._error = str(exc)
         except BaseException as exc:
             # The thread's boundary: every failure is recorded with a message
             # that is never empty (an empty one would read as "no error") and

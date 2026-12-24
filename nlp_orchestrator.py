@@ -40,6 +40,7 @@ from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
 from services.llm_orchestrator import workflow_definition
 from services.llm_orchestrator.run_sources import SourceError
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS
+from services.llm_orchestrator.job_run import JobAlreadyRunning
 from services.llm_orchestrator.workflow_parser import LOCAL_FILE_EXTENSIONS, validate_local_file, validate_local_folder
 from services.llm_orchestrator.workflow_state_manager import ManifestMissingError, describe_revision
 from services.llm_orchestrator.interactive_session import (
@@ -482,11 +483,16 @@ def _execute_partial_rerun(
     print("Executing partial rerun...")
     print("=" * 80 + "\n")
 
-    results = orchestrator.execute_workflow(
-        rerun_workflow,
-        job_id=session.job_id,
-        state_manager=session.state_manager,
-    )
+    try:
+        results = orchestrator.execute_workflow(
+            rerun_workflow,
+            job_id=session.job_id,
+            state_manager=session.state_manager,
+        )
+    except JobAlreadyRunning as exc:
+        # Another live run holds the Job: nothing ran or was recorded.
+        print(f"\n❌ {exc}")
+        return None
 
     session.record_run(results)
 

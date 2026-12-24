@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.2.0 |
+| Version | 1.3.0 |
 | Status | active |
 | Producer (owner) | orchestrator (`services/llm_orchestrator`) and `moldina-runner`; the downloader and the ligand preparer write their metadata files |
 | Consumers | CLI (`nlp_orchestrator.py`), GUI (`ui/core`, `ui_nice`), Comparison (`job_comparator`), `benchmark_docking.py` |
@@ -114,13 +114,25 @@ Top level: `version` (1), `job_id`, and `runs`, oldest first. Each run:
 
 ### Semantics
 - A latest run that is `running` is going or was interrupted (Ctrl+C, a killed process); the file
-  does not tell which. Saving is refused until a later run ends.
+  does not tell which (`.run.lock` does). Saving is refused until a later run ends.
 - **Missing file, or no completed run:** the Job counts as one without a record. What is pending is
   then estimated from the Revision history.
 - **Stale:** a Step checkpoint (`state_update` in the manifest) newer than the last `end_revision`
   was written by a build without the record. Treated as a missing file.
 - **Damaged:** treated as a missing file, except that saving is refused and a Rerun includes every
   Step. The next run replaces it.
+
+## `.run.lock`
+An empty file whose OS lock (`fcntl.flock` on Linux, `msvcrt.locking` on Windows) a live run holds
+for as long as it runs.
+- **Writer:** `WorkflowOrchestrator.execute_workflow`, through `services/llm_orchestrator/job_run.held_run`,
+  before the run is recorded or any Tool is called; the file is created when missing and never
+  removed.
+- **Readers:** every `execute_workflow` on the Job: a second run while the lock is held is refused
+  with `JobAlreadyRunning`, and records and calls nothing. The OS frees the lock when the run's
+  process dies, so a Job whose run was interrupted runs again at once.
+- **Format:** no content; only the lock means anything. Its name ends in `.lock`, like the other
+  locks, so the unstarted-Job check and folder listings skip it.
 
 ## Docking files
 ### `docking_box.json`
@@ -225,6 +237,7 @@ copies out of the id.
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.3.0 | 2026-12-24 | `.run.lock`: the lock a live run holds, so a Job runs once at a time | — |
 | 1.2.0 | 2026-12-14 | Active: every file of the folder with its writer, readers and schema or format; the mount paths; the live-run protocol (pointer, progress, stop flag) and the fixed-name fallbacks; the v1 schema with examples | — |
 | 1.1.0 | 2026-12-09 | Per-ligand file names, and the co-docked assembly id as one of their values | — |
 | 1.0.0 | 2026-12-07 | `run_record.json` | — |

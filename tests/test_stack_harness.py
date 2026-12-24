@@ -169,6 +169,23 @@ def test_cli_health_reports_a_stopped_service_and_exits_1(capsys):
     assert "moldina-runner: UNHEALTHY (not running)" in out
 
 
+def test_cli_health_exits_1_when_a_running_service_fails_its_probe(capsys):
+    replies = {"ps -a --services": (0, "rcsb-downloader\n"),
+               "--status running": (0, "rcsb-downloader\n"),
+               " exec ": (7, "")}
+    runner = Runner(replies)
+    original = harness.ThrowawayStack.__init__
+
+    def with_runner(self, *args, **kwargs):
+        original(self, *args, **{**kwargs, "runner": runner})
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(harness.ThrowawayStack, "__init__", with_runner)
+        code = harness.main(["health", "--project", PROJECT])
+    assert code == 1
+    assert capsys.readouterr().out == "rcsb-downloader: UNHEALTHY\n"
+
+
 def test_cli_health_exits_0_when_every_created_service_runs_healthy(capsys):
     replies = {"ps -a --services": (0, "rcsb-downloader\n"),
                "--status running": (0, "rcsb-downloader\n")}

@@ -310,7 +310,8 @@ Stages 12b, 16 and 21's stand-in receptors (`ATOM\n`, `X\n`, a path that does no
   - `acceptance.md` still cites the three characterisation rows by their pre-amendment names (the
     conflicts list above carries the current ones). That file is the acceptance-author's to write,
     so it is left for whoever next runs it for this stage.
-  - `.scratch/r11-findings/issues/08` is edited in the working tree and not committed: its `Status`
-    said the behaviour was pinned by a spec test, which the amendment has undone, and a comment
-    records what the rows now require and that the unit test still has to follow. `.scratch` counts
-    as code to the hooks, so that edit lands with this stage's first build commit.
+  - `.scratch/r11-findings/issues/08` still reads `Status: open (needs the owner: the behaviour is
+    pinned by a spec test)`. The amendment has undone that: the spec test now requires EC4's
+    behaviour, so only the code is left. Correct that line when this stage's build reaches the
+    issue (`.scratch` counts as code to the hooks, so it cannot be committed before then). The
+    issue already names the unit test at `tests/test_ligand_preparer.py:335-352`.

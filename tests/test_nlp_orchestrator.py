@@ -1,19 +1,32 @@
 """Tests for nlp_orchestrator interactive parameter collection helpers."""
 
+import json
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
 
 from services.llm_orchestrator import WorkflowParser, InteractiveSession, WorkflowStateManager
+from services.llm_orchestrator.llm_base import LLMTransportError
+from services.llm_orchestrator.llm_fake import FakeLLMClient
 from services.llm_orchestrator.workflow_llm_parser import (
+    ParameterChange,
     extract_updates_with_llm,
     generate_llm_follow_up_question,
+    read_change,
 )
 import nlp_orchestrator as cli
 from services.llm_orchestrator import intent as intent_rules
 from services.llm_orchestrator.workflow_definition import CORE_PARAMS, DEFAULT_BOX_SIZE, WORKFLOW_STEPS
 from tests.tool_doubles import mock_tools
+
+
+def _reads(updates):
+    """The CLI's change reader, the real one on an LLM that replies *updates*."""
+    def read(text, *, llm, current):
+        return read_change(text, llm=FakeLLMClient([json.dumps({"parameter_updates": updates})]), current=current)
+
+    return read
 
 
 def test_collect_missing_parameters_manual_defaults(monkeypatch, tmp_path):
@@ -417,8 +430,8 @@ def test_run_interactive_loop_keeps_active_job_and_requires_new_prefix(monkeypat
 
     monkeypatch.setattr(intent_rules, "classify_session_intent", _fake_classify)
     monkeypatch.setattr(
-        cli, "extract_updates_from_command_with_llm",
-        lambda _llm, _text: {"ligand_ids": ["HEM"]},
+        cli, "read_change",
+        _reads({"ligand_ids": ["HEM"]}),
     )
 
     answers = iter([
@@ -507,8 +520,8 @@ def test_handle_update_parameters_returns_changed_keys(monkeypatch, tmp_path, ll
     session.activate("job_rerun", state_manager, last_results={"status": "completed", "services_executed": ["get_input_files", "prepare_ligands", "prepare_protein", "dock"]})
 
     monkeypatch.setattr(
-        cli, "extract_updates_from_command_with_llm",
-        lambda _llm, _text: {"ligand_ids": ["HEM"]},
+        cli, "read_change",
+        _reads({"ligand_ids": ["HEM"]}),
     )
 
     changed = cli._handle_update_parameters("use HEM", llm_client, session)
@@ -532,8 +545,8 @@ def test_handle_update_parameters_no_change_returns_empty(monkeypatch, tmp_path,
     session.activate("job_nochange", state_manager)
 
     monkeypatch.setattr(
-        cli, "extract_updates_from_command_with_llm",
-        lambda _llm, _text: {"ligand_ids": ["ATP"]},
+        cli, "read_change",
+        _reads({"ligand_ids": ["ATP"]}),
     )
 
     changed = cli._handle_update_parameters("change ligand to ATP", llm_client, session)
@@ -797,8 +810,8 @@ def test_interactive_loop_use_vina_then_rerun_redocks_dock_only(monkeypatch, tmp
 def test_handle_update_parameters_normalizes_algorithm_alias(monkeypatch, tmp_path, llm_client):
     session, state_manager = _algo_session(tmp_path, "job_algo_alias")
     monkeypatch.setattr(
-        cli, "extract_updates_from_command_with_llm",
-        lambda _llm, _text: {"docking_algorithm": "AutoDock Vina"},
+        cli, "read_change",
+        _reads({"docking_algorithm": "AutoDock Vina"}),
     )
     changed = cli._handle_update_parameters("please dock using autodock vina next time", llm_client, session)
     assert changed == {"docking_algorithm"}
@@ -808,8 +821,8 @@ def test_handle_update_parameters_normalizes_algorithm_alias(monkeypatch, tmp_pa
 def test_handle_update_parameters_drops_unknown_algorithm(monkeypatch, tmp_path, capsys, llm_client):
     session, state_manager = _algo_session(tmp_path, "job_algo_bad")
     monkeypatch.setattr(
-        cli, "extract_updates_from_command_with_llm",
-        lambda _llm, _text: {"docking_algorithm": "gnina", "ph": 6.5},
+        cli, "read_change",
+        _reads({"docking_algorithm": "gnina", "ph": 6.5}),
     )
     changed = cli._handle_update_parameters("use gnina at ph 6.5", llm_client, session)
     assert changed == {"ph"}
@@ -855,7 +868,7 @@ def test_a_set_that_changes_nothing_writes_no_revision_and_keeps_save_open(monke
     session, sm = _algo_session(tmp_path, "job_noop_set")
     sm.save_execution_state_checkpoint({"prepared_protein": "/app/6lu7.pdbqt"}, step="visualize")
     revision = sm.get_current_revision()
-    monkeypatch.setattr(cli, "extract_updates_from_command_with_llm", lambda _llm, _text: {"protein_id": "6lu7"})
+    monkeypatch.setattr(cli, "read_change", _reads({"protein_id": "6lu7"}))
 
     assert cli._handle_update_parameters("set protein to 6lu7", llm_client, session) == set()
 
@@ -1048,8 +1061,8 @@ def test_interactive_loop_update_triggers_rerun(monkeypatch, tmp_path, capsys, l
         ),
     )
     monkeypatch.setattr(
-        cli, "extract_updates_from_command_with_llm",
-        lambda _llm, _text: {"center": [1, 2, 3]},
+        cli, "read_change",
+        _reads({"center": [1, 2, 3]}),
     )
 
     answers = iter([
@@ -1337,8 +1350,8 @@ def test_multi_intent_control_then_mutation_persists_update(monkeypatch, tmp_pat
 
     monkeypatch.setattr(cli, "process_workflow", fake_process)
     monkeypatch.setattr(
-        cli, "extract_updates_from_command_with_llm",
-        lambda _llm, _text: {"ligand_ids": ["HEM"]},
+        cli, "read_change",
+        _reads({"ligand_ids": ["HEM"]}),
     )
 
     answers = iter([
@@ -1382,8 +1395,8 @@ def test_multi_intent_second_step_failure_keeps_first_effect(monkeypatch, tmp_pa
 
     monkeypatch.setattr(cli, "process_workflow", fake_process)
     monkeypatch.setattr(
-        cli, "extract_updates_from_command_with_llm",
-        lambda _llm, _text: {"ligand_ids": ["HEM"]},
+        cli, "read_change",
+        _reads({"ligand_ids": ["HEM"]}),
     )
 
     answers = iter([
@@ -1423,11 +1436,11 @@ def test_multi_intent_and_only_ambiguous_input_falls_back_silently(monkeypatch, 
 
     extract_calls = []
 
-    def fake_extract(_llm, text):
+    def fake_read(text, *, llm, current):
         extract_calls.append(text)
-        return {"center": [5.0, 6.0, 7.0], "box_size": [20.0, 20.0, 20.0]}
+        return ParameterChange(updates={"center": [5.0, 6.0, 7.0], "box_size": [20.0, 20.0, 20.0]})
 
-    monkeypatch.setattr(cli, "extract_updates_from_command_with_llm", fake_extract)
+    monkeypatch.setattr(cli, "read_change", fake_read)
 
     llm_split_calls = []
 
@@ -1544,8 +1557,8 @@ def test_multi_intent_confirm_decline_cancels_chain(monkeypatch, tmp_path, capsy
 
     monkeypatch.setattr(cli, "process_workflow", fake_process)
     monkeypatch.setattr(
-        cli, "extract_updates_from_command_with_llm",
-        lambda _llm, _text: {"ligand_ids": ["HEM"]},
+        cli, "read_change",
+        _reads({"ligand_ids": ["HEM"]}),
     )
 
     answers = iter([
@@ -1703,8 +1716,8 @@ def test_llm_update_restating_default_algorithm_on_old_session_is_no_change(monk
     docking_algorithm; restating the algorithm that ran is not a change."""
     session, _ = _algo_session(tmp_path, "job_old_session")
     monkeypatch.setattr(
-        cli, "extract_updates_from_command_with_llm",
-        lambda _llm, _text: {"docking_algorithm": "moldina"},
+        cli, "read_change",
+        _reads({"docking_algorithm": "moldina"}),
     )
     assert cli._handle_update_parameters("go back to the PSO search please", llm_client, session) == set()
 
@@ -2758,3 +2771,29 @@ def test_the_help_lists_every_registered_provider(monkeypatch, capsys):
     with pytest.raises(SystemExit):
         cli.main()
     assert "sixth" in capsys.readouterr().out
+
+
+def test_a_change_the_llm_cannot_read_says_why_and_changes_nothing(monkeypatch, tmp_path, capsys):
+    session, sm = _algo_session(tmp_path, "job_llm_down")
+    revision = sm.get_current_revision()
+
+    changed = cli._handle_update_parameters(
+        "set pH to 6", FakeLLMClient([LLMTransportError("the provider is down")]), session)
+
+    assert changed == set()
+    assert "the provider is down" in capsys.readouterr().out
+    assert sm.get_current_revision() == revision
+
+
+def test_the_change_reader_is_shown_the_jobs_parameters(monkeypatch, tmp_path):
+    session, _sm = _algo_session(tmp_path, "job_current")
+    seen = {}
+
+    def read(text, *, llm, current):
+        seen.update(current)
+        return ParameterChange()
+
+    monkeypatch.setattr(cli, "read_change", read)
+    cli._handle_update_parameters("one more ATP", llm_client=None, session=session)
+
+    assert seen["ligand_ids"] == ["ATP"]

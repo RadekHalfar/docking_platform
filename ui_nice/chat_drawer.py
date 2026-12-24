@@ -156,6 +156,7 @@ class ChatView:
                 state.llm_client,
                 message,
                 state.parser.parsed_workflow,
+                change_command=chat.reads_a_change(state, intent),
             )
             chat.apply_parsed_message(state, parsed, named, context=context)
         except Exception as exc:

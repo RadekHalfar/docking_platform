@@ -185,3 +185,35 @@ def test_a_reply_without_json_is_logged_by_its_length_not_its_text(caplog):
 
     assert "secret-token-123" not in caplog.text
     assert caplog.text.count(f"({len(reply)} characters)") == 2
+
+
+# --- The one change reader -----------------------------------------------------
+
+def test_the_change_reader_raises_what_the_provider_failed_with():
+    from services.llm_orchestrator import LLMError, read_change
+    from services.llm_orchestrator.llm_base import LLMTransportError
+
+    with pytest.raises(LLMError, match="down"):
+        read_change("set pH to 6", llm=FakeLLMClient([LLMTransportError("down")]), current={})
+
+
+def test_the_change_reader_normalises_the_algorithm_and_refuses_an_unknown_one():
+    from services.llm_orchestrator import read_change
+
+    known = read_change("use autodock vina", llm=_client({"parameter_updates": {"docking_algorithm": "AutoDock Vina"}}),
+                        current={})
+    unknown = read_change("use gnina at ph 6", llm=_client({"parameter_updates": {"docking_algorithm": "gnina", "ph": 6}}),
+                          current={})
+
+    assert (known.updates, known.refused) == ({"docking_algorithm": "vina"}, {})
+    assert (unknown.updates, unknown.refused) == ({"ph": 6}, {"docking_algorithm": "gnina"})
+
+
+def test_the_change_reader_shows_the_llm_the_current_table_parameters():
+    from services.llm_orchestrator import read_change
+
+    client = _client({"parameter_updates": {"ligand_ids": ["ATP", "ATP"]}})
+    read_change("one more ATP", llm=client, current={"ligand_ids": ["ATP"], "not_a_parameter": 1, "center": None})
+
+    prompt = client.calls[-1][0]
+    assert '"ligand_ids": ["ATP"]' in prompt and "not_a_parameter" not in prompt and "center" not in prompt.split("reference:")[1]

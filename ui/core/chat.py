@@ -235,6 +235,7 @@ def parse_message(
     *,
     parse_workflow: Optional[Callable] = None,
     parse_followup: Optional[Callable] = None,
+    change_command: bool = False,
 ) -> tuple[dict, set]:
     """The LLM call: parse *message* into ``(parsed, named)`` -- the
     workflow, and the parameter names this message itself gave.
@@ -246,7 +247,17 @@ def parse_message(
     so takes :func:`parse_context` before the call and passes it to
     :func:`apply_parsed_message` after it. The parse functions default to
     ``workflow_llm_parser``'s, looked up at call time.
+
+    A *change_command* (:func:`reads_a_change`) is read by the one reader of
+    a Session command's Parameter change, ``read_change``, both front ends'
+    reader; an algorithm it refuses is passed on as the LLM gave it, so
+    :func:`apply_parsed_message` names it.
     """
+    if change_command and prior_workflow and prior_workflow.get("parameters"):
+        change = workflow_llm_parser.read_change(message, llm=llm_client, current=prior_workflow["parameters"])
+        delta = {**change.updates, **change.refused}
+        parameters = replace_sources(prior_workflow["parameters"], delta)
+        return {"services": list(prior_workflow.get("services", [])), "parameters": parameters}, set(delta)
     if prior_workflow and prior_workflow.get("parameters"):
         delta = (parse_followup or workflow_llm_parser.parse_followup_with_llm)(
             llm_client,
@@ -261,6 +272,14 @@ def parse_message(
         return {"services": services, "parameters": parameters}, set(delta.get("parameters", {}))
     parsed = (parse_workflow or workflow_llm_parser.parse_workflow_with_llm)(llm_client, message)
     return parsed, set(parsed.get("parameters") or {})
+
+
+def reads_a_change(state, intent: Optional[Intent]) -> bool:
+    """Whether :func:`parse_message` reads *intent*'s message as a Session
+    command's Parameter change: an ``update_parameters`` during an active
+    Job."""
+    return bool(intent and intent["intent"] == "update_parameters"
+                and state.interactive_session.has_active_job())
 
 
 def parse_context(state) -> tuple[Any, Any, Any]:

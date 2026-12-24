@@ -26,7 +26,7 @@ from services.llm_orchestrator import (
     parse_workflow_with_llm,
     generate_llm_follow_up_question,
     extract_updates_with_llm,
-    extract_updates_from_command_with_llm,
+    read_change,
     recognize_intent,
     split_commands,
     asks_for_a_chain,
@@ -186,25 +186,20 @@ def _handle_update_parameters(
     llm_client: "BaseLLMClient",
     session: "InteractiveSession",
 ) -> Set[str]:
-    """Extract parameter updates from a natural language command and persist them.
+    """Read the Parameter change a natural language command asks for and persist it.
 
     Returns the set of changed parameter keys (empty if nothing changed).
     """
-    updates = extract_updates_from_command_with_llm(llm_client, user_input)
-    # The LLM's value is never trusted as-is: an unrecognised algorithm
-    # would only fail later inside moldina-runner.
-    #
-    # Revisit (docs/plan.md, Future Work "The CLI's parameter-change path"): this per-key
-    # clause exists because this write path (and _change_parameters) bypasses
-    # WorkflowParser's validation gate; a parser-level normalize_parameter_updates
-    # would replace it. Trigger: the next enum- or alias-valued parameter.
-    if "docking_algorithm" in updates:
-        raw_algorithm = updates.pop("docking_algorithm")
-        algorithm = normalize_docking_algorithm(raw_algorithm)
-        if algorithm is None:
-            print(_unrecognised_algorithm_message(raw_algorithm))
-        else:
-            updates["docking_algorithm"] = algorithm
+    current = (session.state_manager.load_latest_parameters() or {}) if session.state_manager else {}
+    try:
+        change = read_change(user_input, llm=llm_client, current=current)
+    except LLMError as exc:
+        print(f"❌ Could not read that change, so nothing changed: {exc}")
+        return set()
+    # An algorithm no Tool runs would only fail later inside moldina-runner.
+    if "docking_algorithm" in change.refused:
+        print(_unrecognised_algorithm_message(change.refused["docking_algorithm"]))
+    updates = dict(change.updates)
     if not updates:
         print("Could not extract any parameter updates from that command.")
         print("Examples: 'change ligand to HEM', 'set center to 10,20,30'")

@@ -575,6 +575,15 @@ of the stages it reaches. Slices 1-3 come first: most of the 56 amended rows wai
   the pose-conversion timeout come from `services/llm_orchestrator/llm_policy.json`
   (`llm_policy.policy()`, which names the file when it is malformed). The full host suite showed no
   new failure apart from two the slice-1 commit had missed (an assertion-free test, `job_run` absent
-  from two import-linter contracts), fixed here; 39 owed rows still red. Next: slice 4
-  (`read_change`). The GUI calls it from `parse_message` only for an `update_parameters` message
-  with an active Job, so the frozen rows that script `parse_followup_with_llm` keep their path.
+  from two import-linter contracts), fixed here; 39 owed rows still red.
+- 2026-12-24, slice 4 (`read_change`) done. `workflow_llm_parser.read_change(user_input, *, llm,
+  current) -> ParameterChange(updates, refused)` raises `LLMError`, gives the LLM the Job's table
+  Parameters, and moves an algorithm no Tool runs into `refused`. The CLI's `set …` calls it and
+  prints the provider's failure ("Could not read that change, so nothing changed: …"). The GUI
+  calls it from `parse_message(..., change_command=True)`, which the drawer passes for an
+  `update_parameters` message during an active Job (`chat.reads_a_change`); a refused algorithm is
+  passed on as the LLM gave it, so `apply_parsed_message`'s "not recognised" line names it. Every
+  other follow-up keeps `parse_followup_with_llm` (risk 2's fallback was not needed: the frozen
+  rows drive `parse_message` without the flag). `extract_updates_from_command_with_llm` stays as
+  one of the four readers, still swallowing `LLMError` (frozen Stage 11 row). Reached suites: no
+  new failure; 28 owed rows still red. Next: slice 5 (the box-number rule).

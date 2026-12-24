@@ -36,6 +36,8 @@ _SOURCES = {
     'generate_llm_follow_up_question': 'workflow_llm_parser',
     'extract_updates_with_llm': 'workflow_llm_parser',
     'extract_updates_from_command_with_llm': 'workflow_llm_parser',
+    'ParameterChange': 'workflow_llm_parser',
+    'read_change': 'workflow_llm_parser',
     'Intent': 'intent',
     'recognize_intent': 'intent',
     'split_commands': 'intent',

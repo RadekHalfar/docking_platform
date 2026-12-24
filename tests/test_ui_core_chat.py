@@ -627,3 +627,60 @@ def test_a_follow_up_with_missing_keys_keeps_the_prior_parameters():
 
     assert seen == [("client", "hm", [])]
     assert parsed == {"services": [], "parameters": {"protein_id": "6lu7"}} and named == set()
+
+
+# --- A Session command's Parameter change --------------------------------------
+
+def _updates(updates):
+    import json
+
+    from services.llm_orchestrator.llm_fake import FakeLLMClient
+
+    return FakeLLMClient([json.dumps({"parameter_updates": updates})])
+
+
+def test_a_change_command_is_read_by_the_one_change_reader():
+    prior = {"services": ["get_input_files", "dock"], "parameters": {"protein_id": "6lu7", "ph": 7.4}}
+    prior_copy = copy.deepcopy(prior)
+
+    parsed, named = chat.parse_message(_updates({"ph": 6.5}), "set pH to 6.5", prior,
+                                       parse_workflow=_boom, parse_followup=_boom, change_command=True)
+
+    assert parsed == {"services": ["get_input_files", "dock"], "parameters": {"protein_id": "6lu7", "ph": 6.5}}
+    assert named == {"ph"}
+    assert prior == prior_copy
+
+
+def test_a_refused_algorithm_reaches_the_reply_as_the_llm_gave_it(state):
+    state.parser.validate_workflow({"services": ["dock"], "parameters": {"protein_id": "6lu7"}})
+
+    parsed, named = chat.parse_message(_updates({"docking_algorithm": "gnina"}), "use gnina",
+                                       state.parser.parsed_workflow, change_command=True)
+    chat.apply_parsed_message(state, parsed, named)
+
+    assert "'gnina' is not recognised" in state.messages[-1]["content"]
+
+
+def test_a_change_the_llm_cannot_read_reaches_the_reply(state):
+    from services.llm_orchestrator.llm_base import LLMTransportError
+    from services.llm_orchestrator.llm_fake import FakeLLMClient
+
+    prior = {"services": ["dock"], "parameters": {"protein_id": "6lu7"}}
+    try:
+        chat.parse_message(FakeLLMClient([LLMTransportError("the provider is down")]), "set pH to 6", prior,
+                           change_command=True)
+    except Exception as exc:  # the drawer's boundary
+        chat.parse_failed(state, exc)
+
+    assert "the provider is down" in state.messages[-1]["content"]
+
+
+def test_only_an_update_command_during_an_active_job_reads_a_change(state, tmp_path):
+    update = {"intent": "update_parameters", "name": None}
+    assert not chat.reads_a_change(state, update)
+
+    state.interactive_session.activate("job", WorkflowStateManager(tmp_path / "job"))
+
+    assert chat.reads_a_change(state, update)
+    assert not chat.reads_a_change(state, {"intent": "rerun_steps", "name": None})
+    assert not chat.reads_a_change(state, None)

@@ -4,7 +4,10 @@ Provider-neutral workflow parsing using an LLM client interface.
 import json
 import logging
 import re
-from typing import Any, Callable, Dict, List, Optional
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Mapping, Optional
+
+from common.docking_algorithm import normalize_docking_algorithm
 
 from .llm_base import BaseLLMClient, LLMError
 from .llm_policy import policy
@@ -607,6 +610,21 @@ _EXTRACT_PARAM_UPDATES_FROM_COMMAND_SYSTEM = (
 )
 
 
+def _command_updates(llm_client: BaseLLMClient, prompt: str) -> Dict[str, Any]:
+    """The well-shaped table keys of a ``{"parameter_updates": {...}}`` reply
+    to *prompt*. Raises ``LLMError`` when the provider fails."""
+    raw = llm_client.generate(prompt, system=_EXTRACT_PARAM_UPDATES_FROM_COMMAND_SYSTEM,
+                              temperature=policy().temperature)
+    payload = extract_json_object(raw, "parameter_updates")
+    if not payload:
+        return {}
+    return _well_shaped_parameters(payload.get("parameter_updates"))
+
+
+def _command_prompt(user_input: str) -> str:
+    return f"Extract all workflow parameter updates from this command:\n\n{user_input}"
+
+
 def extract_updates_from_command_with_llm(
     llm_client: BaseLLMClient,
     user_input: str,
@@ -614,20 +632,46 @@ def extract_updates_from_command_with_llm(
     """Extract all docking parameter updates from a free-form natural language command.
 
     Unlike :func:`extract_updates_with_llm`, this does not require a target parameter name.
-    Returns a dict of parameter updates (may be empty if none could be extracted).
+    Returns a dict of parameter updates (empty if none could be extracted, or
+    the provider failed). A Session command reads its change with
+    :func:`read_change` instead, which reports the failure.
     """
-    prompt = (
-        "Extract all workflow parameter updates from this command:\n\n"
-        f"{user_input}"
-    )
     try:
-        raw = llm_client.generate(prompt, system=_EXTRACT_PARAM_UPDATES_FROM_COMMAND_SYSTEM, temperature=policy().temperature)
+        return _command_updates(llm_client, _command_prompt(user_input))
     except LLMError as exc:
         logger.warning(f"Parameter extraction from command failed: {exc}")
         return {}
 
-    payload = extract_json_object(raw, "parameter_updates")
-    if not payload:
-        return {}
 
-    return _well_shaped_parameters(payload.get("parameter_updates"))
+@dataclass(frozen=True)
+class ParameterChange:
+    """What a Session command asks to change.
+
+    *updates* are the Parameters to set, in the parameter table's shapes;
+    *refused* are values read from the command that no Parameter takes
+    (an algorithm no Tool runs), keyed by Parameter, for the front end to
+    name to the user."""
+
+    updates: Dict[str, Any] = field(default_factory=dict)
+    refused: Dict[str, Any] = field(default_factory=dict)
+
+
+def read_change(user_input: str, *, llm: BaseLLMClient, current: Mapping[str, Any]) -> ParameterChange:
+    """The one reader of a Parameter change typed during an active Job, for
+    both front ends.
+
+    *current* is the Job's Parameters, given to the LLM so a relative change
+    ("one more ATP") can be read. Raises ``LLMError`` when the provider
+    fails, so the front end can tell the user why nothing changed."""
+    known = json.dumps({k: v for k, v in current.items() if k in PARAMETERS and v is not None}, default=str)
+    prompt = f"{_command_prompt(user_input)}\n\nThe current parameters, for reference: {known}"
+    updates = _command_updates(llm, prompt)
+    refused: Dict[str, Any] = {}
+    if "docking_algorithm" in updates:
+        raw = updates.pop("docking_algorithm")
+        algorithm = normalize_docking_algorithm(raw)
+        if algorithm is None:
+            refused["docking_algorithm"] = raw
+        else:
+            updates["docking_algorithm"] = algorithm
+    return ParameterChange(updates=updates, refused=refused)

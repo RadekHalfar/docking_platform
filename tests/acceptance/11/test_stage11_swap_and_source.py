@@ -13,7 +13,17 @@ import subprocess
 import sys
 
 import pytest
-from stage11_support import PARAMETERS, PARSED, REPO, REQUEST, STEPS, add_provider, error, fake_client, run_cli
+from stage11_support import (
+    BOXED_REQUEST,
+    PARAMETERS,
+    PARSED,
+    REPO,
+    STEPS,
+    add_provider,
+    error,
+    fake_client,
+    run_cli,
+)
 
 pytestmark = pytest.mark.acceptance
 
@@ -30,7 +40,7 @@ def test_a_registry_entry_drives_the_cli_to_a_finished_workflow(monkeypatch, tmp
     built = add_provider(monkeypatch, client)
 
     code = run_cli(monkeypatch, tmp_path, "--llm-provider", "fake", "--llm-model", "m", "--llm-endpoint", "http://e",
-                   "--llm-api-key", "k", "--llm-base-url", "http://b", REQUEST, answers=["y"], tools=tools)
+                   "--llm-api-key", "k", "--llm-base-url", "http://b", BOXED_REQUEST, answers=["y"], tools=tools)
 
     assert code == 0, capsys.readouterr().out
     [results] = tmp_path.glob("job_*/workflow_results.json")
@@ -39,7 +49,7 @@ def test_a_registry_entry_drives_the_cli_to_a_finished_workflow(monkeypatch, tmp
     assert "run_docking" in tools.calls
     assert built == [{"endpoint": "http://e", "model": "m", "api_key": "k", "base_url": "http://b"}]
     [(prompt, system, temperature)] = client.calls
-    assert REQUEST in prompt and system and temperature == 0.1
+    assert BOXED_REQUEST in prompt and system and temperature == 0.1
 
 
 def test_a_registry_entry_drives_the_guis_chat(monkeypatch):
@@ -53,7 +63,7 @@ def test_a_registry_entry_drives_the_guis_chat(monkeypatch):
 
     assert build_llm_client(settings) is client
     assert len(built) == 1
-    parsed, named = chat.parse_message(client, REQUEST, None)
+    parsed, named = chat.parse_message(client, BOXED_REQUEST, None)
     assert parsed["parameters"] == PARAMETERS and named == set(PARAMETERS)
     parsed, named = chat.parse_message(client, "use HEM instead", parsed)
     assert parsed["parameters"] == {**PARAMETERS, "ligand_ids": ["HEM"]} and named == {"ligand_ids"}

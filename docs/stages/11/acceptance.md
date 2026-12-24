@@ -13,6 +13,20 @@ the Tool services' health check builds the orchestrator with `harness.orchestrat
 `harness.http_tools` at `harness.service_urls()`, instead of reading the orchestrator's service
 map. No check's meaning, ID or expected value changed.
 
+Amended 2026-12-24 (`/amend-acceptance 11`, owner): Stage 23's EC5 (R9-14) keeps a `center` or
+`box_size` of an LLM reply only when the user's text holds each of its numbers, sign included, in
+every reader, the initial workflow parse included; otherwise that box is dropped and the front end
+asks for it again. `PARSED`, the reply four checks script, carries the box of `PARAMETERS`
+(`center` [1, 2, 3], `box_size` [20, 20, 20]) while `REQUEST` names no number, so after Stage 23
+those checks would be answered with a box question instead of reaching what they check. The
+fixture gains that box: `stage11_support.BOXED_REQUEST` is `REQUEST` with "at center 1, 2, 3 and a
+box of 20, 20, 20" typed in it, and the four checks whose reply is `PARSED` send it (A8's session row,
+A8's clarification row, A11's CLI and GUI rows). `REQUEST` itself is unchanged, and the checks whose
+LLM fails before any reply keep using it. No check's meaning, ID or expected value changed, and no
+check of the box rule is added here — Stage 23 owns it (`tests/acceptance/23/test_stage23_parameters.py`).
+`test_the_default_temperature_is_0_1` (characterisation) and A11's `temperature == 0.1` hold while
+the config value Stage 23 introduces is 0.1, so neither changed.
+
 Spec-test folders: `tests/acceptance/11/`, `tests/contract/11/` (the port contract suite) and
 `tests/characterization/11/` (102 checks, all passing on today's code). Host tier, about 15 seconds:
 
@@ -122,3 +136,5 @@ Expected:
 - The API key in log lines of other modules, or in those of a model download (which is sent no key).
 - The NiceGUI chat drawer itself (the GUI tier); these checks stop at `ui/core`.
 - The content of an LLM's reply (Stage 12).
+- Whether a reply's box numbers are held by the request text (Stage 23 EC5): these checks only send
+  a request that holds them, so the port's checks stay about the port.

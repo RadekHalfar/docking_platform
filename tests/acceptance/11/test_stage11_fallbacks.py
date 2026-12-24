@@ -14,6 +14,7 @@ import sys
 import pytest
 import requests
 from stage11_support import (
+    BOXED_REQUEST,
     ERRORS,
     KEY,
     LLM_ENV,
@@ -207,7 +208,7 @@ def test_a_session_goes_on_after_a_failed_new(monkeypatch, tmp_path, capsys):
     add_provider(monkeypatch, fake_client(error("LLMTransportError")("the LLM is gone"), PARSED))
 
     code = run_cli(monkeypatch, tmp_path, "--llm-provider", "fake", "--llm-model", "m", "--interactive",
-                   answers=[f"new {REQUEST}", f"new {REQUEST}", "n", "end"])
+                   answers=[f"new {BOXED_REQUEST}", f"new {BOXED_REQUEST}", "n", "end"])
 
     out = capsys.readouterr().out
     assert code == 0 and _complaints(out) == [f"{FAILED}the LLM is gone"]
@@ -223,7 +224,7 @@ def test_a_failed_clarification_question_is_asked_anyway(monkeypatch, tmp_path, 
     assert incomplete != PARSED
     add_provider(monkeypatch, fake_client(incomplete, gone, gone, gone, '{"parameter_updates": {"protein_id": "6lu7"}}'))
 
-    code = run_cli(monkeypatch, tmp_path, "--llm-provider", "fake", "--llm-model", "m", REQUEST,
+    code = run_cli(monkeypatch, tmp_path, "--llm-provider", "fake", "--llm-model", "m", BOXED_REQUEST,
                    answers=["6lu7", "6lu7", "n"], asked=asked)
 
     out = capsys.readouterr().out

@@ -5,6 +5,7 @@ Accepted 2026-12-22 (with review R8)
 Batch: 20 21 22 → review R8
 Design approved 2026-12-18 (`/approve-stage 20 21 22`; no owner notes: each fork in "Forks (owner, at approval)" as recommended: 1 Stage 4 amended and re-frozen 2026-12-18 (`a2efdd7`, `cb82b5f`); 2 R0-79 stays in Future Work)
 Acceptance amended 2026-12-24: the CLI's four-character component-id row becomes a five-character one and adds an AST scan showing that no product module asks the shared check for a cap below 5, `nlp_orchestrator.py:351` being today's only offender (R10-17, Stage 23 EC6); `max_length` stays pinned as the port's option. **Removed:** the assertion on the CLI's private `_is_probable_chem_comp_id`, since Stage 23 EC3 forbids a component-id function in the CLI, so no row may require it to exist. Nothing loosened (owner, `/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`). Status stays DONE.
+Acceptance re-frozen 2026-12-24 (`/approve-stage 6b 7 8 9 10 11 12 12b 17 22`)
 
 Kind: **structural** · Module: M1 · Closes: R0-45
 (`.scratch/r0-baseline/issues/02-stage-a-chemistry-output-integrity.md`); answers R0-79's trigger if

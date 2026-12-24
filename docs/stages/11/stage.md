@@ -4,6 +4,7 @@ Status: DONE (2026-12-07)
 
 Design approved 2026-12-07 (owner, no changes requested; the two items in "Risks and open questions" stay open, as recommended).
 Acceptance amended 2026-12-24: four fixtures whose fake LLM reply carries a box now have request texts holding those numbers, through an additive `BOXED_REQUEST` in `stage11_support.py`, so the rows go on checking the registry entry, the GUI chat and the failed-`new` fallback rather than stalling on a box question (R9-14, Stage 23 EC5). `REQUEST` itself is unchanged, since Stages 12 and 17 import it. Nothing removed or loosened (owner, `/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`). Status stays DONE.
+Acceptance re-frozen 2026-12-24 (`/approve-stage 6b 7 8 9 10 11 12 12b 17 22`)
 
 Kind: **structural** · Module: M2 · Closes: R0-16, R0-17, R0-43, R0-61, R0-A2 (its 1 ratchet line)
 (`.scratch/r0-baseline/issues/05-stage-c-ports-and-contracts.md`)

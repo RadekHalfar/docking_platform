@@ -37,6 +37,23 @@ amending). Four changes, none removing a check or loosening an assertion:
   co-dock-off case would exit 1 for a reason other than the co-dock rule; same assertions, and the
   folder refusal it checks is still the co-dock rule's alone.
 
+**Amended 2026-12-24** (`/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`, owner): the checks hold
+under Stage 23's box-number rule (EC5, R9-14, whose second defect is this stage's own
+`.scratch/stage12b-findings/issues/03`, a lost minus sign) — a box number in an LLM reply is kept
+only when the user's text holds it, sign included, and otherwise that box (`center` or `box_size`)
+is dropped from the reader's result and the front end asks for the box again. One change, in
+`tests/acceptance/12b/test_stage12b_front_ends.py`: the five CLI rows whose fake workflow reply
+carries `BOX` (A6, A7, A11, A21) now type `BOX`'s own numbers in their request, through the new
+`asking(request)` helper (`"dock 6lu7 with two ATP"` → `"dock 6lu7 with two ATP, center 1 2 3, box
+20 20 20"`), so the reply's box is the user's and each row still reaches the co-dock rule it is
+about. No check was removed, loosened, retargeted or renamed, and no expected value changed: the box
+those rows carry is the same `BOX`, and the requests still read as a user's words (the counted "two
+ATP" and the co-dock words `request_copies` reads are untouched). Nothing else in
+`tests/acceptance/12b/` or `tests/characterization/12b/` feeds a box to an LLM reader: the engine,
+orchestrator, sources, results, GUI and Docker checks pass `center`/`box_size` to the runner, the
+parser, the Session or the form directly, which the rule does not touch, and the `evals/12b/`
+phrasings name no box.
+
 Spec-test folders: `tests/acceptance/12b/` (222 checks: 204 host tier, 6 chemistry, 6 GUI, 3
 `docker`, 3 `image`), `tests/characterization/12b/` (25 checks, all green on today's code) and
 `evals/12b/` (12 phrasings, live tier). Host tier, about 20 seconds:
@@ -193,7 +210,19 @@ Expected:
 - An empty `ligand_paths` list → unchanged (it raises today; pinned in characterisation).
 
 ## Conflicts with frozen checks
-None open. Checked 2026-12-16 against Stages 15–17's designs (not yet built), beyond the four
+None open. Checked 2026-12-24 against Stage 23's design (not yet built):
+- **Stage 23 EC5, the box-number rule (R9-14).** Settled by the owner on 2026-12-24 to cover every
+  reader, the initial workflow parse included. It reached the five CLI rows of
+  `test_stage12b_front_ends.py` listed in the 2026-12-24 amendment above, which now type their box;
+  with the box dropped the CLI would have asked for the centre and their scripted answers would have
+  run out. Nothing here contradicts `tests/acceptance/23/test_stage23_parameters.py`'s reading of
+  "held by the text": those rows' numbers are the user's, and 12b pins no reply whose box the text
+  does not hold (the lost-minus reproduction is Stage 23's own row).
+- Not touched here, and left to their own amendments: 12b's empty-ligand-list rows, in particular
+  `tests/characterization/12b/test_12b_screening_unchanged.py::test_an_empty_ligand_list_raises_today_whatever_the_docstring_says`
+  (`.scratch/stage12b-findings/issues/01`), which Stage 24 settles with the `run_docking` contract.
+
+Checked 2026-12-16 against Stages 15–17's designs (not yet built), beyond the four
 amended above:
 - Checked without conflict: the rest of `tests/acceptance/12b/` and `tests/characterization/12b/`
   (Stage 15 is a refactor of the runner, Stage 16 keeps the `ValueError` refusals' messages and

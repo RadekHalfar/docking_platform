@@ -37,6 +37,18 @@ def workflow_reply(**parameters) -> str:
     return reply(**parameters)
 
 
+def asking(request: str) -> str:
+    """*request* with the Docking box its fake reply carries named in it.
+
+    A box number in an LLM reply is kept only when the user's own text holds that number,
+    sign included; otherwise that box is dropped and the front end asks for the box again.
+    These rows are about the co-dock rule, not about the box, so each request types `BOX`'s
+    own numbers (`1.0` as a user types it, "1") and the reply's box is the user's.
+    """
+    typed = [f"{number:g}" for number in (*BOX["center"], *BOX["box_size"])]
+    return "{}, center {} {} {}, box {} {} {}".format(request, *typed)
+
+
 def _form(**form):
     """A GUI session whose form is filled, with the Docking box already set."""
     return gui_state(**form)
@@ -57,7 +69,7 @@ def test_the_cli_refuses_copies_the_llm_read_without_co_dock(monkeypatch, tmp_pa
     co-docking, nothing is downloaded and no Job folder is left behind."""
     reply = workflow_reply(protein_id="6LU7", ligand_ids=["ATP", "ATP"], **BOX)
 
-    code, _client, tools = cli(monkeypatch, tmp_path, "dock 6lu7 with two ATP",
+    code, _client, tools = cli(monkeypatch, tmp_path, asking("dock 6lu7 with two ATP"),
                                replies=[reply], answers=["y", "y"])
 
     out = capsys.readouterr().out
@@ -71,7 +83,7 @@ def test_the_cli_docks_copies_when_the_llm_asks_to_co_dock(monkeypatch, tmp_path
     """EC2: "With `co_dock` true they pass all four"; EC1 through the CLI."""
     reply = workflow_reply(protein_id="6LU7", ligand_ids=["ATP", "ATP"], co_dock=True, **BOX)
 
-    code, _client, tools = cli(monkeypatch, tmp_path, "dock 6lu7 with two ATP",
+    code, _client, tools = cli(monkeypatch, tmp_path, asking("dock 6lu7 with two ATP"),
                                replies=[reply], answers=["y", "y"])
 
     assert code == 0, capsys.readouterr().out
@@ -83,7 +95,7 @@ def test_the_cli_refuses_co_dock_beside_a_ligand_folder(monkeypatch, tmp_path, c
     """EC3: ""`co_dock` true beside `ligand_folder` ... in the CLI"."""
     reply = workflow_reply(protein_id="6LU7", ligand_folder="/data/ligs", co_dock=True, **BOX)
 
-    code, _client, tools = cli(monkeypatch, tmp_path, "co-dock the folder /data/ligs",
+    code, _client, tools = cli(monkeypatch, tmp_path, asking("co-dock the folder /data/ligs"),
                                replies=[reply], answers=["y", "y"])
 
     out = capsys.readouterr().out
@@ -171,7 +183,7 @@ def test_the_cli_and_the_gui_send_the_same_run_docking_request(monkeypatch, tmp_
     """EC8: "The same request through the chat/CLI path and the same choice in the GUI form
     produce the same `co_dock`, the same refusals and the same `run_docking` request"."""
     reply = workflow_reply(protein_id="6LU7", ligand_ids=["ATP", "ATP"], co_dock=True, **BOX)
-    code, _client, _tools = cli(monkeypatch, tmp_path / "cli", "dock 6lu7 with two ATP",
+    code, _client, _tools = cli(monkeypatch, tmp_path / "cli", asking("dock 6lu7 with two ATP"),
                                 replies=[reply], answers=["n"])
     assert code == 0
     from_cli = saved_parameters(tmp_path / "cli")
@@ -215,7 +227,7 @@ def test_both_front_ends_agree_on_the_folder_refusal(co_dock, monkeypatch, tmp_p
     folder.mkdir(parents=True)
     (folder / "benzene.sdf").write_text("benzene\n", encoding="utf-8")
 
-    code, _client, _tools = cli(monkeypatch, out, "dock the folder",
+    code, _client, _tools = cli(monkeypatch, out, asking("dock the folder"),
                                 replies=[reply], answers=["y", "y"])
 
     state = _form(input_mode="folder", param_protein_id="6LU7", param_co_dock=co_dock)

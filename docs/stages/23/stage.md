@@ -644,4 +644,12 @@ of the stages it reaches. Slices 1-3 come first: most of the 56 amended rows wai
   message during an active Job now goes through `read_change` in the GUI too, so the GUI test that
   scripted `parse_followup_with_llm` for one patches `read_change`. CI `gui-tier` and CLAUDE.md's
   GUI command list `tests/acceptance/23/test_stage23_gui.py`. GUI tier (image `r12`, working tree
-  mounted): 296 passed. Next: slice 10 (R10-14 and the docs).
+  mounted): 296 passed.
+- 2026-12-24, slice 10 (R10-14 and the docs) done. R10's real-data criterion reads "identical
+  Revisions, identical inputs and identical derived files", with the Poses exempt (unseeded
+  docking); the plan's Future Work has the recorded-seed row; `docs/architecture.md` names
+  `run_lock`, `job_run`, the parameter table, `read_change`, `box_numbers`, `llm_policy`,
+  `intent_names` and the upload limits. All ten slices are built. Next: the close checks (full
+  host suite, chemistry/receptor tiers, the Linux run-lock test, lint-imports, gitleaks), then
+  /close-stage 23. Still red until the owner's `/amend-acceptance 14 12 6b`: characterisation
+  14's four failed-run rows, A35's gate half and A37 (issues 01-03).

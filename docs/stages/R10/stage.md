@@ -34,7 +34,7 @@ It also carries the hand review that import-linter cannot do for `nlp_orchestrat
 - Method: `development_process_rules.md` section 4, Tier 3, with a second-model pass.
 
 ## Real-data example
-One real Session driven through the GUI in a headless browser and the same Session driven through the CLI: identical Revisions and identical saved bundle contents.
+One real Session driven through the GUI in a headless browser and the same Session driven through the CLI: identical Revisions, identical inputs and identical derived files. The Poses are exempt: docking is unseeded and no seed is recorded (R10-14; relaxed 2026-12-24 by the owner's decision, Stage 23), so two docks of the same inputs may differ there.
 
 ## Design
 ### Approach

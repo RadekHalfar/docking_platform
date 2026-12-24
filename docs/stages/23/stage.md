@@ -1,7 +1,9 @@
 # Stage 23 - M2 hardening (structural and defect)
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 Batch: 23 24 25 → review R13
+Stop after close: yes (approved 2026-12-24)
+Design approved 2026-12-24 (`/approve-stage 23 24 25 [stop-after=23]`; no owner notes beyond the stop: the forks as settled 2026-12-24 in Working notes)
 
 Kind: **structural** and **defect** · Modules: M2 (orchestrator and state), M3 (front ends) ·
 Closes: R9-4, R9-7, R9-8, R9-11, R9-14, R9-27, R9-30, R9-33, R9-36, R6-A1, R10-12, R10-14,

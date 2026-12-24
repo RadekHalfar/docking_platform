@@ -1,7 +1,8 @@
 # Stage 25 - M4 hardening (the Q6 guards, the ratchet, the installer under WSL, mutation over the image tiers)
 
-Status: AWAITING APPROVAL
+Status: APPROVED
 Batch: 23 24 25 → review R13
+Design approved 2026-12-24 (`/approve-stage 23 24 25 [stop-after=23]`; no owner notes beyond the stop: the forks as settled 2026-12-24 in Working notes)
 
 Kind: **tooling** · Module: M4 · Closes: R12-18, R12-19, R12-20, R12-21, R12-23, R12-25, R12-40,
 R10-19 (carried), R1-12, R1-19, R10-50, R11-25; issues `.scratch/r12-findings/issues/05`,

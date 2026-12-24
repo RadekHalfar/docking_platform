@@ -1,7 +1,8 @@
 # Stage 24 - M1 hardening (scientific integrity and the envelope type check)
 
-Status: AWAITING APPROVAL
+Status: APPROVED
 Batch: 23 24 25 → review R13
+Design approved 2026-12-24 (`/approve-stage 23 24 25 [stop-after=23]`; no owner notes beyond the stop: the forks as settled 2026-12-24 in Working notes)
 
 Kind: **defect** · Module: M1 (and the M3 form, for R10-13's bounds) · Closes: R11-1, R11-2,
 R11-3, R11-4, R11-5, R10-13; issues `.scratch/r11-findings/issues/01`, `03`, `06`, `08`,

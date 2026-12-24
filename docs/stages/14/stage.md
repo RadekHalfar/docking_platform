@@ -7,6 +7,7 @@ Design approved 2026-12-14 (`/approve-stage 13 14`; Stage 13 re-approved after i
 Acceptance amended 2026-12-15: the unknown ligand in the partial-download checks (A8, A9) is `00Z`, which RCSB lacks; `ZZZ` is a real component (6-formyltetrahydropterin)
 Re-approved 2026-12-15 (`/approve-stage 14`)
 Acceptance amended 2026-12-24: the characterisation row `test_cli_rereads_the_results_after_a_failed_run_and_falls_back_to_an_empty_failed_result` types the box its fake reply holds ("dock MK1 into 1HSG at 1 2 3 with a box of 20 20 20"), because Stage 23 drops a box the user did not type (A25); its assertions are unchanged (`.scratch/stage23-findings/issues/01`, owner, /amend-acceptance 14 12 6b). Status stays DONE.
+Acceptance re-frozen 2026-12-24 (`/approve-stage 14 12 6b`)
 
 Kind: **structural** · Module: M1 · Closes: R0-46, CF-6, CF-7, R2-48 · Built as a batch stage with
 `/define-contract`'s method (P-5)

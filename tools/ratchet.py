@@ -96,7 +96,7 @@ def cmd_check(base: str) -> int:
     # Revisit (R1-19, docs/reviews/R1-2026-12-03.md): this compares counts, so swapping one
     # suppression for another passes, and a file deleted at HEAD counts as 0. Fix: compare
     # the sets of (file, rule) pairs and ignore lines, and treat a missing file at HEAD as
-    # an error. Trigger: the next change to the ratchet, or before Stage 20 takes it to 0.
+    # an error. Trigger: the next change to the ratchet (plan Future Work, R1-19 row).
     grew = []
     for name, old in before.items():
         new = after[name] or 0

@@ -25,7 +25,8 @@ jobs:
       - run: pip install import-linter==2.15
       - run: lint-imports          # contracts and ratchet exceptions in .importlinter
 
-  # ruff (installed by its own pre-commit repo), the import contracts and gitleaks, on every file.
+  # ruff (installed by its own pre-commit repo), the import contracts and mypy, on every file.
+  # The gitleaks hook scans staged changes only, so it finds nothing here: the `secrets` job scans.
   lint:
     runs-on: ubuntu-latest
     steps:

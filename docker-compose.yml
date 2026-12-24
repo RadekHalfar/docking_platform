@@ -254,7 +254,7 @@ services:
   # Redocking validation runner (the `validation` tier; no venv, no rebuild)
   # The tier's measuring step needs RDKit, Meeko and the services' hostnames at once, which
   # only a chemistry image inside the project has, so it runs here rather than in
-  # script-runner (whose image, mcp-docking-base, has no RDKit). Driven by
+  # script-runner (whose image, mcp-docking-base-test, has no RDKit). Driven by
   # tests/validation/test_redocking.py through tools/stack_harness.py, in a throwaway project:
   #   docker compose --profile dev run --rm chem-runner python -I tools/redocking_run.py
   chem-runner:

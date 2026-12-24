@@ -45,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          fetch-depth: 0              # the spec gate needs the stage-<id>-start tags
+          fetch-depth: 0              # full history like the other jobs (with -c ui_nice/pytest.ini the spec gate is not loaded)
 
       - name: Build the base and ui images and their test images
         run: ./docker_build.sh --service base --service ui --test

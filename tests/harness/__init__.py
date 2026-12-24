@@ -19,9 +19,8 @@ The stage design names the functions the spec tests use; when one is missing, th
 acceptance-author states its signature in docs/stages/<id>/acceptance.md under
 "Harness needed", and the builder adds it here.
 
-The functions below follow docs/stages/13/stage.md ("Harness functions" and "Harness for the
-migration"): the orchestrator, the CLI and the GUI bridge are built on a tool-call port
-(`common.tool_port`), servers are given their `ServerSettings` and the shared secret.
+The orchestrator, the CLI and the GUI bridge are built here on the tool-call port
+(`common.tool_port`), and servers are given their `ServerSettings` and the shared secret.
 
 Imports of the code under test happen inside the functions, so this package imports in a plain
 interpreter and inside any service image (no Flask, RDKit or NiceGUI at import time).

@@ -9,7 +9,7 @@ docking platform, served at http://localhost:3000 by the `ui` service in
 - a **chat drawer** on the right, for chat commands and LLM requests;
 - three tabs: **Setup** (the parameter form on the left, the 3D box picker
   on the right, with a draggable divider), **Results** (the viewed
-  session's results, and Compare Sessions) and **Sessions** (the active
+  session's results, and Compare Jobs) and **Jobs** (the active
   session's revision history, and every session on disk).
 
 The Setup tab takes its inputs as **RCSB IDs**, **Local Files** (a protein
@@ -277,7 +277,7 @@ saved with.
 
 The **Current parameters** summary shows the selected algorithm, the Results
 tab says which one produced a session's results ("Docked with …"), and the
-Compare Sessions table has an **Algorithm** row. A session saved without
+Compare Jobs table has an **Algorithm** row. A session saved without
 an algorithm setting reads as Moldina (PSO), the default it ran with. Switching
 algorithm in an active session and clicking **Run Docking** redocks only
 docking and visualization.
@@ -329,7 +329,7 @@ unrelated session — it redocks the same one.
 
 Every parameter checkpoint (first run, each redock, each restore) is a
 numbered **revision** of the session. While a session is active, the
-**Revision history** panel at the top of the **Sessions** tab (under
+**Revision history** panel at the top of the **Jobs** tab (under
 **Active session**) shows them as a table (revision, time, event, details),
 with a caption naming the revision the parameters are currently at.
 
@@ -342,7 +342,7 @@ revisions that have parameters. Restoring:
   replacing everything, including fields the revision didn't set;
 - is recorded as a new `undo_restore` revision, so it is in `job.log` and
   can itself be undone;
-- discards any **Save Session** draft and any staged redock plan;
+- discards any **Save Job** draft and any staged redock plan;
 - does **not** change the Results tab, which still shows the last run.
   Click **Run Docking** afterwards. The plan reruns the steps affected by
   what differs from the last run. If the results already come from the restored
@@ -365,7 +365,7 @@ revisions marked `[params]` in the table.
 
 To keep a copy of a run's results under a name of your own, before a redock
 replaces them, open **Save results as…** on the Results tab. It sits right
-below the 3D viewer and its grids, above **Session Log**.
+below the 3D viewer and its grids, above **Job Log**.
 It appears only when you view the **active** session's completed results.
 Enter a **Bundle name**, choose what to **Include** (docking + visualization,
 docking results only, or visualization only) and click **Save results
@@ -414,11 +414,11 @@ points you to the same Overwrite / Save as buttons.
 Copying a session's results can take a while (half a minute for a large
 session on a Docker Desktop bind mount), so it runs in the background, from
 the panel, the conflict buttons or the chat: the chat shows "Saving
-results...", and the chat input, **Run Docking**, **New Session** and
+results...", and the chat input, **Run Docking**, **New Job** and
 **Reset** are off until the reply comes, while other browser tabs keep
 working.
 
-Not to be confused with **Save Session** (next section), which saves the
+Not to be confused with **Save Job** (next section), which saves the
 form's *parameters* as a draft, not results.
 
 ## Saving Parameters Without Docking
@@ -426,24 +426,24 @@ form's *parameters* as a draft, not results.
 Editing a parameter (e.g. the docking box size) does **not** persist to
 disk by itself — it only lives in the form until you either click **Run
 Docking** (which checkpoints it as part of starting or redocking) or
-click **Save Session**, next to **Run Docking**. **Save Session** writes
+click **Save Job**, next to **Run Docking**. **Save Job** writes
 your current form values to disk as a draft without running or
 redocking anything, so they survive switching to a different session
 (**Load**) and back. It's disabled when there's no active session to
 save into, and reports "No parameter changes to save" if the form matches
 the session's last checkpoint. In that case it also removes any draft saved
-earlier, so setting a field back and clicking **Save Session** really undoes
+earlier, so setting a field back and clicking **Save Job** really undoes
 the saved edit (otherwise **Load** would bring the draft back).
 
 If you edit a parameter and switch sessions **without** clicking **Save
 Session** first, that edit is lost — it's an explicit, not automatic, save.
 
-## Starting Fresh: New Session vs. Reset
+## Starting Fresh: New Job vs. Reset
 
 Once a session is active, the button row next to **Run Docking** offers two
 different ways to move on, each preserving something different:
 
-- **New Session** — detaches from the current session (job ID, chat, the
+- **New Job** — detaches from the current session (job ID, chat, the
   active `WorkflowStateManager`) but keeps your entered parameters and LLM
   settings, so you can immediately start a related but independent docking
   run without retyping the form. Disabled when there's no active session to
@@ -453,13 +453,13 @@ different ways to move on, each preserving something different:
 - **Reset** — clears everything in the form, including entered parameters
   (only your LLM provider settings survive). Use this when you want a
   genuinely blank slate. Disabled while this browser tab has a session
-  actively running, for the same reason as New Session above.
+  actively running, for the same reason as New Job above.
 
 Both are also off while results are being saved or a session deleted.
 
-## Session History
+## Job History
 
-The **Sessions** tab lists every completed session (one whose
+The **Jobs** tab lists every completed session (one whose
 `workflow_results.json` has `"status": "completed"`) under **Session
 History**, newest first — all of them, not only the newest few. If you
 gave the session a name, that name is shown in bold ahead of the job ID;
@@ -475,14 +475,14 @@ only. The lists reflect sessions run from the GUI or the CLI
   by **Load** picks a session back up exactly where you left off, rather
   than starting a new one on the next "Run Docking". It also restores that
   session's parameters into the **Current parameters** summary and the
-  Setup form (preferring anything saved via **Save Session** over the last
+  Setup form (preferring anything saved via **Save Job** over the last
   checkpoint, if the two differ), and the session indicator above the chat
   updates to it. A session whose Revision history cannot be read (a corrupt
   or missing `workflow_manifest.json`) is not loaded: the tab shows "Could not
   load <job id>: …" and stays on the current session (see
   [STATE_PERSISTENCE_STRATEGY.md](STATE_PERSISTENCE_STRATEGY.md)). Every **Load** button is disabled while this browser tab
   has a session actively running — switching sessions mid-run would leave
-  the running one orphaned in the background, same as New Session/Reset
+  the running one orphaned in the background, same as New Job/Reset
   above.
 - A **Rename** button — opens an inline text field to change the session's
   name after the fact (e.g. once you know which run turned out to matter).
@@ -499,7 +499,7 @@ only. The lists reflect sessions run from the GUI or the CLI
   acting on the same job ID.
 
 While results are being saved (or a session deleted), Load, Delete, Rename
-and Restore revision are off, as Run, New Session and Reset are: deleting
+and Restore revision are off, as Run, New Job and Reset are: deleting
 the session being copied, or loading another one, would leave the save
 writing into, or reporting to, the wrong place.
 
@@ -507,19 +507,19 @@ writing into, or reporting to, the wrong place.
 Rename / Delete, while the tab is open when a run finishes or another
 session becomes active, and on **Refresh**. Reading them parses every
 session's results file, which takes seconds with many sessions, so a chat
-reply (Save Session, `undo`) re-reads only the revision history. A session
+reply (Save Job, `undo`) re-reads only the revision history. A session
 another tab or the CLI finished meanwhile shows up on the next read, so
 click **Refresh** if you are waiting for one.
 
-## Failed Sessions
+## Failed Jobs
 
 A session that ended with `"status": "failed"` or `"cancelled"` (stopped via
-the **Stop** button, see below) doesn't show up in Session History — it
-appears instead in the Sessions tab's **Failed Sessions** list, with the
+the **Stop** button, see below) doesn't show up in Job History — it
+appears instead in the Jobs tab's **Failed Jobs** list, with the
 same Load/Rename/Delete controls, plus a short preview of the first
 recorded error in place of the ligand count. This keeps a failed or
 intentionally stopped run from silently disappearing while still keeping it
-out of the "successful runs" list Session History and job comparison rely
+out of the "successful runs" list Job History and job comparison rely
 on.
 
 ## Stopping a Running Session
@@ -539,7 +539,7 @@ happens depends on the step that's running:
 
 The session then settles as `"cancelled"` in `job.log` and
 `workflow_results.json` (the chat shows "Session stopped."), and shows up
-under **Failed Sessions** so it can be inspected, redocked, or deleted like
+under **Failed Jobs** so it can be inspected, redocked, or deleted like
 any other non-completed session. Ligands docked before the stop keep their
 output files in `docking_results/`, but the session isn't treated as
 docked: a later redock docks every ligand again. A stopped redock marks the
@@ -548,13 +548,13 @@ earlier run's results.
 
 ## Viewing a Session (Live or Historical)
 
-The Results tab's **Session Viewer** shows either:
+The Results tab's **Job Viewer** shows either:
 
 - the session you just started with **Run Docking** — while it runs, the tab
-  says so and shows the Session Log as it grows (progress and **Stop** are
+  says so and shows the Job Log as it grows (progress and **Stop** are
   on the Setup tab); the tab **opens by itself** when the run (or redock)
   finishes, completed or failed (a run you stopped leaves you on Setup); or
-- a past session you clicked **Load** on in the Sessions tab — its results
+- a past session you clicked **Load** on in the Jobs tab — its results
   are read directly from `workflow_results.json` on disk, so this works for
   sessions from a previous browser session or run via the CLI, with no
   re-run needed.
@@ -585,7 +585,7 @@ Once a session's results are showing, you get:
   docked ligand with its best affinity, number of poses and the pose shown.
   Click a ligand to list its poses below, then click a pose to show it in
   the viewer; the caption names the pose and its affinity.
-- **Save results as…** (above), then a **Session Log** expander (running,
+- **Save results as…** (above), then a **Job Log** expander (running,
   completed, or failed/cancelled) — the last ~500 lines of `job.log`, the
   same human-readable narration the CLI's interactive session writes
   (start/step/finish lines, parameter diffs, full tracebacks on failure),
@@ -654,15 +654,15 @@ center" / "look across all protein" compute the same kind of values
 without needing to click an atom or step the size.
 
 A receptor loaded here belongs to one protein. It is discarded when you
-start a **New Session** or a fresh job, and when a **Load** or **Restore
+start a **New Job** or a fresh job, and when a **Load** or **Restore
 revision** switches to a different protein — so a geometry command never
 computes from a protein that is no longer in play. Load the receptor again
 for the new protein if you want to pick visually.
 
 ## Comparing Sessions
 
-Tick two or more sessions in the Sessions tab's Session History and click
-**Compare selected sessions**: it opens **Results › Compare Sessions**, a
+Tick two or more sessions in the Jobs tab's Job History and click
+**Compare selected Jobs**: it opens **Results › Compare Jobs**, a
 table with ligands as rows and sessions as columns — column headers use each
 session's name when it has one, falling back to the job ID otherwise; cells
 are the best binding affinity (kcal/mol) for that ligand in that session,
@@ -698,7 +698,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network container:mcp-ui     -v "$(pwd -W):
 ```
 
 The pipeline starts a real docking run on the live stack, so a new session
-appears in Session History. It takes about 5 minutes. The Box X steps are
+appears in Job History. It takes about 5 minutes. The Box X steps are
 made in + / − pairs, so the box ends where it started.
 
 ### Reference session
@@ -777,12 +777,12 @@ The GUI's logic lives in framework-free `ui/core/`, and `ui_nice/` draws it:
 - **`ui/core/`** — framework-free, no GUI framework import:
   - `state.py`: `GuiSession`, one browser client's state, never module-global.
   - `form.py`: form ↔ workflow parameters, the "Current parameters"
-    summary, the worker-count bound, Protein/Ligand ID commits, New Session
+    summary, the worker-count bound, Protein/Ligand ID commits, New Job
     and Reset.
   - `uploads.py`: saving an uploaded file (basename only, in a new
     directory of its own under the shared upload dir) and taking uploads
     into the parameters (each drop is added to the list).
-  - `run_control.py`: Run, redock plan/confirm/cancel, Stop, Save Session,
+  - `run_control.py`: Run, redock plan/confirm/cancel, Stop, Save Job,
     bridge polling. A run's log lines go to `state.run_log`, a fresh list
     per run, never into the chat messages.
   - `sessions.py`: Load, rename, delete, revision history and undo, and
@@ -836,7 +836,7 @@ The GUI's logic lives in framework-free `ui/core/`, and `ui_nice/` draws it:
     settings dialog, chat drawer, tabs and the Setup splitter, and returns
     them as `PageParts`. It gives the controller `show_results`, which the
     timer calls when a run finishes as completed or failed, and tells the
-    Sessions tab when it is opened.
+    Jobs tab when it is opened.
   - `controller.py`: `PageController`, one per client. It holds the state,
     `output_base` and the bridge class, and runs the 1 s `ui.timer` that
     folds the background jobs into the state. Every handler calls a
@@ -851,10 +851,10 @@ The GUI's logic lives in framework-free `ui/core/`, and `ui_nice/` draws it:
       from the chat (`run_save()`), the Results tab's panel or its
       conflict buttons. While a save runs, or a session is deleted,
       `busy` (the `GuiSession`'s `busy`) holds the session: chat input,
-      Run, Confirm redock, Save Session, New Session, Reset, the save
-      buttons, and the Sessions tab's Load, Delete and Restore revision.
+      Run, Confirm redock, Save Job, New Job, Reset, the save
+      buttons, and the Jobs tab's Load, Delete and Restore revision.
       `blocked_reason()` (`ui.core.run_control.blocked_reason`) says why
-      they are off; Run, Confirm redock and Save Session also refuse in
+      they are off; Run, Confirm redock and Save Job also refuse in
       `ui/core` itself.
     - `syncing` is set while views write widgets: NiceGUI fires change
       handlers on those writes too, and the handlers ignore them.
@@ -875,7 +875,7 @@ The GUI's logic lives in framework-free `ui/core/`, and `ui_nice/` draws it:
     `vendor/VENDOR.json` (3Dmol.js 2.5.5, BSD-3-Clause; licence files beside it).
   - `results_tab.py`: the Results tab. Like the box picker,
     its `sync()` reads no file. When what is shown changes (a run
-    finishing, a redock, a Load, New Session), one `run.io_bound` trip
+    finishing, a redock, a Load, New Job), one `run.io_bound` trip
     reads the result, `ui/core/results_view.read_results_data` (receptor,
     poses, download lists) and `job.log`. While a run goes, `poll()`
     re-reads `job.log` only if its size or mtime changed
@@ -884,7 +884,7 @@ The GUI's logic lives in framework-free `ui/core/`, and `ui_nice/` draws it:
     can't send `rowClicked`: serializing its event args fails in the
     browser). Save results as… computes
     its block reason in `run.io_bound` too.
-  - `sessions_tab.py`: the Sessions tab. Its `sync()` reads
+  - `sessions_tab.py`: the Jobs tab. Its `sync()` reads
     no file either: the lists and the active session's revisions are read
     in one `run.io_bound` trip when the tab is opened, after its own
     actions, on Refresh, and, while it is open, when its change key

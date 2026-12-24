@@ -411,3 +411,12 @@ def test_the_saved_results_folder_name_is_exported_by_name():
 
     assert "SAVED_RESULTS_DIRNAME" in results_view.__all__
     assert all(hasattr(results_view, name) for name in results_view.__all__)
+
+
+def test_a_download_is_named_by_its_file_and_the_pymol_scene_by_what_it_is():
+    from pathlib import Path
+
+    from ui.core.results_view import download_label
+
+    assert download_label(Path("/x/docking_results/MK1_out.pdbqt")) == "Download MK1_out.pdbqt"
+    assert download_label(Path("/x/visualization/session.pml")) == "Download the PyMOL scene (.pml)"

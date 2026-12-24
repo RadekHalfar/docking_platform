@@ -176,7 +176,7 @@ Open your web browser and go to:
 You'll see the **Molecular Docking Platform** page:
 
 - three tabs: **Setup** (enter what to dock), **Results** (see and download
-  the results) and **Sessions** (your past runs);
+  the results) and **Jobs** (your past runs);
 - a **gear icon** (top right) for **Settings**;
 - a **chat icon** (top right) that shows or hides the **Chat** panel.
 
@@ -260,7 +260,7 @@ The **Results** tab shows:
 - **Docked Poses** downloads: choose a **Download format** — `pdbqt`, `pdb`,
   `sdf` or `mol2` — and download each ligand's poses for use in PyMOL,
   Chimera, Maestro or other tools.
-- **Session Log**: a readable record of everything the run did, useful if
+- **Job Log**: a readable record of everything the run did, useful if
   something went wrong.
 
 The same files are also saved on your disk, in the project folder under
@@ -279,11 +279,11 @@ The same files are also saved on your disk, in the project folder under
   [DOCKING_PARAMETERS.md](DOCKING_PARAMETERS.md).
 - **Keep a result before changing things:** on the Results tab, use **Save
   results as…** and give it a name.
-- **Go back:** the **Sessions** tab lists every past run (**Load** to reopen
+- **Go back:** the **Jobs** tab lists every past run (**Load** to reopen
   one, **Rename**, **Delete**), shows the revision history of the current
   session (**Restore revision**), and can **compare** several runs: tick two
-  or more and click **Compare selected sessions**.
-- **Start over:** **New Session** keeps your entered values for a new,
+  or more and click **Compare selected Jobs**.
+- **Start over:** **New Job** keeps your entered values for a new,
   separate run; **Reset** clears the form.
 
 ### Docking your own files
@@ -421,7 +421,7 @@ Everything stays in the project folder:
 | `cache\` | downloaded PDB/ligand files |
 | `ui_settings\` | your Settings (and a remembered API key) |
 
-To free space, delete old runs from the **Sessions** tab, or delete their
+To free space, delete old runs from the **Jobs** tab, or delete their
 `job_…` folders.
 
 ### Updating to a new version
@@ -472,8 +472,8 @@ already uses port 3000, the start command reports *port is already
 allocated* — close that program.
 
 **A run fails.**
-Open the **Session Log** on the Results tab (failed runs are listed under
-**Failed Sessions** on the Sessions tab; **Load** opens them). Common causes:
+Open the **Job Log** on the Results tab (failed runs are listed under
+**Failed Jobs** on the Jobs tab; **Load** opens them). Common causes:
 a mistyped PDB or ligand ID (check it on <https://www.rcsb.org/>), a ligand
 name instead of its three-letter component ID, or a docking box that is
 missing or lies outside the protein.

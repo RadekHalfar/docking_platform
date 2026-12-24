@@ -629,4 +629,19 @@ of the stages it reaches. Slices 1-3 come first: most of the 56 amended rows wai
   because the frozen `SpyStateManager` has no run-record methods (`.scratch/stage23-findings/
   issues/03`). **Owner decision 2026-12-24:** add 6b to the amendment
   (`/amend-acceptance 14 12 6b`). Save refusals and Step facts already had one home (their rows
-  pass). Next: slice 9 (words and uploads).
+  pass).
+- 2026-12-24, slice 9 (words and uploads) done. Every user-visible GUI string that called a Job a
+  "session" says "Job" (52 strings in `ui/`, `ui/core/`, `ui_nice/`; tab "Jobs", "Job Viewer",
+  "Compare Jobs", "Job Log", "Job History", "Failed Jobs", "New Job", "Save Job"); element marks
+  (`new-session`, `session-log`, ...) and identifiers are unchanged, so no frozen row's selector
+  moved. The PyMOL `session.pml` download is labelled "Download the PyMOL scene (.pml)"
+  (`results_view.download_label`): the frozen GUI row reads every shown text. The user docs'
+  label names follow (GUI_GUIDE, GETTING_STARTED, ...); their prose still says "session" in
+  places (Future Work below the close). Uploads: `ui/core/upload_limits.json` (100 MiB a file,
+  1,000 files a drop, the CLI's ligand-file cap), `upload_limits()`, `UploadRefused` (a
+  `ValueError`, so the setup tab's existing handler shows it), `save_uploads(files, upload_dir)`
+  refusing a drop before writing; the widgets set `max_file_size`/`max_files`. A "use …"/"set …"
+  message during an active Job now goes through `read_change` in the GUI too, so the GUI test that
+  scripted `parse_followup_with_llm` for one patches `read_change`. CI `gui-tier` and CLAUDE.md's
+  GUI command list `tests/acceptance/23/test_stage23_gui.py`. GUI tier (image `r12`, working tree
+  mounted): 296 passed. Next: slice 10 (R10-14 and the docs).

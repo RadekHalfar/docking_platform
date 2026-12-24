@@ -443,14 +443,14 @@ async def test_a_geometry_command_reads_the_receptor_off_the_event_loop(user: Us
 
 
 async def test_a_geometry_command_is_dropped_when_the_session_changed(user: User, page, monkeypatch):
-    """The receptor is read off the event loop: a Load or New Session in that
+    """The receptor is read off the event loop: a Load or New Job in that
     window must not put the old receptor's box into the new session's form."""
     from common import pdb_geometry
 
     real = pdb_geometry.compute_protein_center_and_box
 
     def compute(text):
-        # What a Load or New Session does while the read is in flight.
+        # What a Load or New Job does while the read is in flight.
         page.state.job_id = "job_20261222_000000_other"
         return real(text)
 

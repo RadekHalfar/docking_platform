@@ -398,13 +398,13 @@ docking_platform/
 │
 ├── ui_nice/                     # The web GUI (NiceGUI, port 3000; persistent sessions: redock, history/undo, save-as)
 │   ├── app.py                  # Entry point: the page (one GuiSession per client), /health, /files downloads
-│   ├── layout.py               # Header, settings dialog, chat drawer, Setup/Results/Sessions tabs
+│   ├── layout.py               # Header, settings dialog, chat drawer, Setup/Results/Jobs tabs
 │   ├── controller.py           # Per-client page controller: progress timer, sync of the views
 │   ├── setup_tab.py            # Setup tab: inputs, Docking Box, Advanced, actions, redock dialog, progress
 │   ├── chat_drawer.py          # Chat drawer: messages, Run log, input (LLM parse via run.io_bound)
 │   ├── box_picker_panel.py     # Setup tab's right side: the visual box picker
-│   ├── results_tab.py          # Results tab: viewer + ligand/pose grids, save-as, Session Log, downloads, compare
-│   ├── sessions_tab.py         # Sessions tab: revision history + Restore, session lists (Load/Rename/Delete/Compare)
+│   ├── results_tab.py          # Results tab: viewer + ligand/pose grids, save-as, Job Log, downloads, compare
+│   ├── sessions_tab.py         # Jobs tab: revision history + Restore, session lists (Load/Rename/Delete/Compare)
 │   ├── settings_dialog.py      # Settings dialog: LLM provider, endpoint, model (Ollama list), API key
 │   ├── mol_viewer.py           # 3Dmol.js viewer element (camera kept; box/poses redrawn in place)
 │   ├── mol_viewer.js           # Its Vue component (3Dmol.js scene, box overlay, poses)

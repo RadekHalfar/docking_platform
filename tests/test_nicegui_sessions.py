@@ -1,5 +1,5 @@
-"""The NiceGUI Sessions tab: Session History and
-Failed Sessions (Load, Rename, Delete, Compare) and the active session's
+"""The NiceGUI Sessions tab: Job History and
+Failed Jobs (Load, Rename, Delete, Compare) and the active session's
 revision history with Restore.
 
 Runs in the GUI test tier only (see tests/test_nicegui_setup.py).
@@ -94,7 +94,7 @@ def _form_at_checkpoint(state):
 
 
 # ---------------------------------------------------------------------------
-# Session History / Failed Sessions (ported)
+# Job History / Failed Jobs (ported)
 # ---------------------------------------------------------------------------
 
 async def test_sidebar_lists_completed_and_failed_sessions(user: User, page, output_base):
@@ -230,7 +230,7 @@ async def test_redock_after_load_of_never_run_restore_plans_full_rerun(user: Use
 async def test_restore_drops_box_picker_receptor_only_for_another_protein(
     user: User, page, output_base, protein_id, kept
 ):
-    # Not only New Session / a fresh job clear a stale picker receptor: a
+    # Not only New Job / a fresh job clear a stale picker receptor: a
     # Load or restore of another protein must too, or geometry commands
     # compute from the wrong protein.
     revisions = []
@@ -252,7 +252,7 @@ async def test_restore_drops_box_picker_receptor_only_for_another_protein(
 
 
 # ---------------------------------------------------------------------------
-# Save Session, then Load (ported)
+# Save Job, then Load (ported)
 # ---------------------------------------------------------------------------
 
 async def test_save_session_saves_a_real_change_with_defaults(user: User, page, output_base):
@@ -304,7 +304,7 @@ async def test_save_session_with_form_back_at_checkpoint_clears_stale_draft(user
 async def test_loaded_session_without_algorithm_reads_as_moldina_with_nothing_to_redock(user: User, page, output_base):
     # Its checkpoint has no docking_algorithm key while the form sends
     # "moldina": a key on one side only counted as changed, so every old
-    # session planned a bogus dock/visualize redock (and Save Session always
+    # session planned a bogus dock/visualize redock (and Save Job always
     # found a change).
     def seed(state):
         state_manager = completed_session_with_artifacts(state, output_base)
@@ -342,7 +342,7 @@ async def test_load_shows_the_session_on_results_and_fills_the_form(user: User, 
     assert state.interactive_session.has_active_job()
     assert element(user, "param_center_x").value == "1.0"
     assert page.tab == "Results"
-    assert page.results.inner_tabs.value == "Session Viewer"
+    assert page.results.inner_tabs.value == "Job Viewer"
     assert JOB_A in element(user, "chat-session").content
 
 
@@ -363,7 +363,7 @@ async def test_load_after_a_run_shows_the_loaded_session_not_the_run(user: User,
     click(user, f"load-{JOB_A}")
     await results_loaded(page)
 
-    assert "Viewing session" in element(user, "results-status").content
+    assert "Viewing Job" in element(user, "results-status").content
     assert {row["ligand"] for row in page.results._ligand_rows()} == {"ATP", "HEM"}
     assert page.state.bridge is None
 
@@ -570,7 +570,7 @@ async def test_compare_two_sessions_opens_compare_sessions(user: User, page, out
     await eventually(lambda: page.state.comparison is not None)
 
     assert page.tab == "Results"
-    assert page.results.inner_tabs.value == "Compare Sessions"
+    assert page.results.inner_tabs.value == "Compare Jobs"
 
 
 async def test_a_failed_comparison_is_shown(user: User, page, output_base, monkeypatch):
@@ -588,7 +588,7 @@ async def test_a_failed_comparison_is_shown(user: User, page, output_base, monke
     await eventually(lambda: element(user, "sessions-error").visible)
 
     assert element(user, "sessions-error").text == "Comparison failed: unreadable session"
-    assert page.state.comparison is None and page.tab == "Sessions"
+    assert page.state.comparison is None and page.tab == "Jobs"
 
 
 # ---------------------------------------------------------------------------

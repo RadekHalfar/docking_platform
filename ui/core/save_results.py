@@ -41,8 +41,8 @@ SCOPE_LABELS = {
 
 # The GUI's words for each reason the save gate refuses.
 SAVE_REFUSALS: Dict[SaveBlockCode, Callable[[SaveBlock], str]] = {
-    SaveBlockCode.NO_JOB: lambda block: "No active session — run or load one first.",
-    SaveBlockCode.RUNNING: lambda block: "A session is running — wait for it to finish before saving results.",
+    SaveBlockCode.NO_JOB: lambda block: "No active Job — run or load one first.",
+    SaveBlockCode.RUNNING: lambda block: "A Job is running — wait for it to finish before saving results.",
     SaveBlockCode.PENDING_CHANGES: lambda block: (
         f"Parameters changed since the last completed run ({', '.join(block.changed)}) — "
         "click **Run Docking** first, or restore a revision."
@@ -53,9 +53,9 @@ SAVE_REFUSALS: Dict[SaveBlockCode, Callable[[SaveBlock], str]] = {
         "Click **Run Docking** first, or restore the revision the results came from."
     ),
     SaveBlockCode.LAST_RUN_NOT_COMPLETED: lambda block: (
-        "A run of this session has not finished — wait for it, or if it was interrupted, "
+        "A run of this Job has not finished — wait for it, or if it was interrupted, "
         "click **Run Docking** again."
-    ) if block.status == "running" else "The session's last run did not complete — there are no results to save.",
+    ) if block.status == "running" else "The Job's last run did not complete — there are no results to save.",
 }
 
 
@@ -153,7 +153,7 @@ def plan_conflict_save(
         # Raised for a Job no longer active (a Load or New since): its
         # Overwrite would replace a same-named bundle in the Job now active.
         state.save_conflict = None
-        return "That name clash was in another session — save again.", None
+        return "That name clash was in another Job — save again.", None
     name = conflict["name"] if overwrite else conflict["suggested"]
     return plan_save(state, output_base, name, conflict["scope"], overwrite=overwrite)
 

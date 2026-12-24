@@ -65,6 +65,15 @@ JOB_LOG_TAIL_LINES = 500
 
 POSE_DOWNLOAD_FORMATS = ["pdbqt", "pdb", "sdf", "mol2"]
 
+#: What a download link calls a file whose name alone would mislead: PyMOL's
+#: ``session.pml`` is a scene, not a Job (the GUI calls a stored run a Job).
+_DOWNLOAD_NAMES = {"session.pml": "the PyMOL scene (.pml)"}
+
+
+def download_label(path: Path) -> str:
+    """The text of the download link for the Job file *path*."""
+    return f"Download {_DOWNLOAD_NAMES.get(path.name, path.name)}"
+
 # "Other Files" offers only these; the poses have their own downloads.
 OTHER_DOWNLOAD_SUFFIXES = {".pml", ".json", ".png"}
 

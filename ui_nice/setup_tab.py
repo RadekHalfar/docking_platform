@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path, PurePath
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Optional
 
 from nicegui import run, ui
 
@@ -55,11 +55,6 @@ _CENTER_FIELDS = (("param_center_x", "Center X"), ("param_center_y", "Center Y")
 _BOX_FIELDS = (("param_box_x", "Box X"), ("param_box_y", "Box Y"), ("param_box_z", "Box Z"))
 
 
-def _save_uploads(files: Sequence[tuple[str, bytes]], upload_dir: Path) -> list[Path]:
-    """One drop's files, saved in one trip off the event loop."""
-    return [uploads.save_upload(name, data, upload_dir) for name, data in files]
-
-
 class SetupView:
     def __init__(self, controller: PageController) -> None:
         self.controller = controller
@@ -82,8 +77,8 @@ class SetupView:
             self._build_docking_box()
             self._build_advanced()
             ui.separator()
-            self._text("param_job_name", "Session name (optional)").props(f"maxlength={JOB_NAME_MAX_CHARS}").tooltip(
-                "A label to help you find this session later in the Sessions tab."
+            self._text("param_job_name", "Job name (optional)").props(f"maxlength={JOB_NAME_MAX_CHARS}").tooltip(
+                "A label to help you find this Job later in the Jobs tab."
             )
             ui.separator()
             self._build_actions()
@@ -162,6 +157,7 @@ class SetupView:
     def _protein_upload(self, marker: str) -> ui.upload:
         return ui.upload(
             label="Protein file (.pdb, .cif, .mmcif)", auto_upload=True, on_upload=self._on_protein_upload,
+            max_file_size=uploads.upload_limits().max_file_size,
         ).props('accept=".pdb,.cif,.mmcif"').classes("w-full").mark(marker)
 
     def _protein_caption_row(self) -> tuple[ui.row, ui.label]:
@@ -174,6 +170,7 @@ class SetupView:
         return ui.upload(
             label=LIGAND_UPLOAD_LABEL, multiple=True, auto_upload=True,
             on_multi_upload=lambda e: self._on_ligand_upload(e, folder_mode=folder_mode),
+            max_file_size=uploads.upload_limits().max_file_size, max_files=uploads.upload_limits().max_files,
         ).props(f'accept="{LIGAND_ACCEPT}"').classes("w-full").mark(marker)
 
     def _ligand_caption_row(self) -> tuple[ui.row, ui.label]:
@@ -224,11 +221,11 @@ class SetupView:
             with self.run_button:
                 self.run_tip = ui.tooltip()
             self.save_button = (
-                ui.button("Save Session", on_click=self._on_save_session)
+                ui.button("Save Job", on_click=self._on_save_session)
                 .props("outline").classes("grow").tooltip("Save current parameters without docking.")
                 .mark("save-session")
             )
-            self.new_button = ui.button("New Session", on_click=self._on_new_session).props("outline").classes(
+            self.new_button = ui.button("New Job", on_click=self._on_new_session).props("outline").classes(
                 "grow"
             ).mark("new-session")
             with self.new_button:
@@ -341,7 +338,7 @@ class SetupView:
         # and orphan its job. The same while a save copies the results.
         self.run_button.set_enabled(idle)
         self.run_tip.set_text(
-            "Start docking, or redock the active session with the changed parameters."
+            "Start docking, or redock the active Job with the changed parameters."
             if idle else f"{blocked} before docking again."
         )
         # Save Session writes a draft into the session's folder: off while a
@@ -349,7 +346,7 @@ class SetupView:
         self.save_button.set_enabled(has_job and idle)
         self.new_button.set_enabled(has_job and idle)
         self.new_tip.set_text(
-            "Keep your parameters, start a fresh session."
+            "Keep your parameters, start a fresh Job."
             if idle else f"{blocked} before starting a new one."
         )
         self.reset_button.set_enabled(idle)
@@ -371,7 +368,7 @@ class SetupView:
         self.run_card.set_visibility(job_id is not None)
         if job_id is None:
             return
-        self.run_label.set_content(f"Session {results_view.job_label(job_id, state.job_name)} is running...")
+        self.run_label.set_content(f"Job {results_view.job_label(job_id, state.job_name)} is running...")
 
         polled_job, progress = self._progress
         if polled_job != job_id:
@@ -477,7 +474,8 @@ class SetupView:
         controller.start_action()
         try:
             named = [(file.name, await file.read()) for file in files]
-            return await run.io_bound(_save_uploads, named, controller.upload_dir)
+            # One trip off the event loop for the whole drop.
+            return await run.io_bound(uploads.save_uploads, named, controller.upload_dir)
         except (OSError, ValueError) as exc:
             controller.error = f"{failure}: {exc}"
             return None

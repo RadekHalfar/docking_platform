@@ -64,6 +64,7 @@ jobs:
           tests/acceptance/12b/test_stage12b_gui.py
           tests/acceptance/16/test_stage16_gui.py
           tests/acceptance/17/test_stage17_gui.py
+          tests/acceptance/23/test_stage23_gui.py
 
   # The chemistry tier: RDKit, Meeko, gemmi and dimorphite-dl exist only in the preparer images.
   chemistry:

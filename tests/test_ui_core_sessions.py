@@ -253,14 +253,14 @@ def test_revision_panel_data(state, tmp_path, job):
 # ---------------------------------------------------------------------------
 
 def test_undo_without_active_session(state):
-    assert sessions.undo_to_revision(state, 1) == "No active session — run or load one first."
+    assert sessions.undo_to_revision(state, 1) == "No active Job — run or load one first."
 
 
 def test_undo_refused_while_a_run_is_going(state, tmp_path, job):
     sessions.resume_session(state, job, tmp_path)
     state.bridge = _Bridge(running=True)
 
-    assert sessions.undo_to_revision(state, 1) == "A session is running — Stop it before restoring a revision."
+    assert sessions.undo_to_revision(state, 1) == "A Job is running — Stop it before restoring a revision."
     assert _sm(state).get_parameters_revision() == 2
 
 
@@ -342,7 +342,7 @@ def test_revision_panel_reports_an_unreadable_history(state, tmp_path, job, monk
 
 
 def test_history_chat_reply(state, tmp_path, job):
-    assert sessions.history_chat_reply(state, {"intent": "show_history"}) == "No active session — no history yet."
+    assert sessions.history_chat_reply(state, {"intent": "show_history"}) == "No active Job — no history yet."
     sessions.resume_session(state, job, tmp_path)
 
     shown = sessions.history_chat_reply(state, {"intent": "show_history"})

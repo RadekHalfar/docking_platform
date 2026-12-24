@@ -159,13 +159,13 @@ async def test_run_docking_starts_a_job_and_shows_its_progress(user: User, page,
 
     state = page.state
     assert started and state.bridge is started[0]
-    assert page.chat_texts()[-1] == f"Starting docking session `{state.job_id}`..."
+    assert page.chat_texts()[-1] == f"Starting Job `{state.job_id}`..."
     # The timer streams the log into the Run log, not into the chat.
     await eventually(lambda: state.run_log == ["STEP 1: get_input_files"])
-    assert page.chat_texts()[-1] == f"Starting docking session `{state.job_id}`..."
+    assert page.chat_texts()[-1] == f"Starting Job `{state.job_id}`..."
     await eventually(lambda: element(user, "run-status").visible)
     assert element(user, "run-log").visible
-    # Run Docking / New Session / Reset are off while the run goes.
+    # Run Docking / New Job / Reset are off while the run goes.
     assert not element(user, "run-docking").enabled
     assert not element(user, "reset").enabled
 
@@ -413,7 +413,7 @@ async def test_ligand_uploads_replace_the_ligand_list(user: User, page, output_b
 
 
 # ---------------------------------------------------------------------------
-# Save Session / New Session / Reset
+# Save Job / New Job / Reset
 # ---------------------------------------------------------------------------
 
 async def test_save_session_replies_without_rerun(user: User, page, output_base):
@@ -471,7 +471,7 @@ async def test_reset_clears_the_form_but_keeps_llm_settings(user: User, page, ou
     [
         ({"status": "completed", "results": {}}, None, "Workflow completed successfully!"),
         ({"status": "failed", "errors": ["dock exploded"]}, None, "Workflow failed: dock exploded"),
-        ({"status": "cancelled"}, None, "Session stopped."),
+        ({"status": "cancelled"}, None, "Job stopped."),
         (None, "boom", "Workflow failed: boom"),
     ],
 )
@@ -649,7 +649,7 @@ async def test_a_second_ligand_drop_adds_to_the_list(user: User, page):
 
 
 async def test_dropping_a_listed_ligand_again_replaces_it(user: User, page):
-    # New Session keeps the inputs, so dropping the same file again listed
+    # New Job keeps the inputs, so dropping the same file again listed
     # it twice and the run failed.
     page.seed(lambda state: state.form.update(input_mode="local_files"))
     await user.open("/")

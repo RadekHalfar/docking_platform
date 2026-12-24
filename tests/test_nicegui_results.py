@@ -1,5 +1,5 @@
-"""The NiceGUI Results tab: the Session Viewer,
-Save results as…, the Session Log, the downloads and their route, Compare
+"""The NiceGUI Results tab: the Job Viewer,
+Save results as…, the Job Log, the downloads and their route, Compare
 Sessions, and the switch to Results when a run finishes.
 
 Runs in the GUI test tier only (see tests/test_nicegui_setup.py).
@@ -81,7 +81,7 @@ def _all(user, marker):
 
 
 # ---------------------------------------------------------------------------
-# Session Viewer (ported)
+# Job Viewer (ported)
 # ---------------------------------------------------------------------------
 
 async def test_completed_session_from_disk_renders_results_and_viewer(user: User, page, output_base):
@@ -96,7 +96,7 @@ async def test_completed_session_from_disk_renders_results_and_viewer(user: User
     open_results(user, page)
     await results_loaded(page)
 
-    await user.should_see("Viewing session")
+    await user.should_see("Viewing Job")
     assert "trial" in _text(user, "results-status")
     viewer = element(user, "results-viewer")
     assert viewer.mode == "view"
@@ -143,13 +143,13 @@ async def test_a_session_with_every_ligand_downloaded_shows_no_skip_note(user: U
     await user.open("/")
     await results_loaded(page)
 
-    await user.should_see("Viewing session")
+    await user.should_see("Viewing Job")
     assert _all(user, "results-outcome-note") == []
 
 
 async def test_save_results_sits_between_viewer_and_session_log(user: User, page, output_base):
     # Re-specified for the tab: the viewer (with the pose grids) comes
-    # first, then Save results as…, then the Session Log, then downloads.
+    # first, then Save results as…, then the Job Log, then downloads.
     def seed(state):
         completed_session_with_artifacts(state, output_base)
         completed_job_on_disk(output_base, HISTORY_JOB_ID)
@@ -191,7 +191,7 @@ async def test_failed_session_shows_its_errors_and_log(user: User, page, output_
     await user.open("/")
     await results_loaded(page)
 
-    await user.should_see(f"Session `{JOB_ID}` failed.")
+    await user.should_see(f"Job `{JOB_ID}` failed.")
     await user.should_see("no ligands")
     assert "ERROR: no ligands" in _text(user, "session-log-text")
 
@@ -675,7 +675,7 @@ async def test_new_session_empties_the_results_tab(user: User, page, output_base
 
 
 # ---------------------------------------------------------------------------
-# Compare Sessions
+# Compare Jobs
 # ---------------------------------------------------------------------------
 
 async def test_comparison_table_is_shown(user: User, page):

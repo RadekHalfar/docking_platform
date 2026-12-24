@@ -85,14 +85,14 @@ def load_params_into_form(state, params: dict) -> None:
 
 
 NO_PARAMETERS_REPLY = (
-    "Showing session `{job_id}`. It has no saved parameters (e.g. a box-picker "
+    "Showing Job `{job_id}`. It has no saved parameters (e.g. a box-picker "
     "receptor preparation), so it can't be redocked here — **Run Docking** starts "
-    "a new session with the form's parameters."
+    "a new Job with the form's parameters."
 )
 UNSHOWABLE_SOURCE_REPLY = (
-    "Showing session `{job_id}`. Its parameters combine sources no input mode can "
+    "Showing Job `{job_id}`. Its parameters combine sources no input mode can "
     "show (e.g. a Protein ID together with a protein file), so it can't be redocked "
-    "here — **Run Docking** starts a new session with the form's parameters."
+    "here — **Run Docking** starts a new Job with the form's parameters."
 )
 
 
@@ -236,11 +236,11 @@ def undo_to_revision(state, revision: int) -> str:
     """
     session = state.interactive_session
     if not session.has_active_job():
-        return "No active session — run or load one first."
+        return "No active Job — run or load one first."
     if active_bridge_job_id(state) is not None:
         # The orchestrator re-reads the latest parameters before every
         # step, so a restore now would change the running job mid-flight.
-        return "A session is running — Stop it before restoring a revision."
+        return "A Job is running — Stop it before restoring a revision."
     if state.busy is not None:
         # A save reads the Revision and Parameters on its worker: a restore
         # in between would label the bundle with Parameters it did not check.
@@ -322,7 +322,7 @@ def history_chat_reply(state, intent: dict) -> str:
     session = state.interactive_session
     if intent["intent"] == "show_history":
         if not session.has_active_job():
-            return "No active session — no history yet."
+            return "No active Job — no history yet."
         try:
             current = session.state_manager.get_parameters_revision()
             revisions = session.state_manager.list_revisions()

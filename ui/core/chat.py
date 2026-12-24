@@ -57,7 +57,7 @@ NO_LLM_REPLY = (
 )
 
 STALE_PARSE_REPLY = (
-    "The session changed while I was reading that message, so I didn't "
+    "The active Job changed while I was reading that message, so I didn't "
     "apply it — please send it again."
 )
 

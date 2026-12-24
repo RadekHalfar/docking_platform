@@ -33,8 +33,8 @@ machinery:
   `save_results_bundle()` (see
   [docs/GUI_GUIDE.md](GUI_GUIDE.md#saving-results-bundles) and
   [Save blocked when parameters are pending](#save-blocked-when-parameters-are-pending)).
-- **Session resumption.** The GUI's **Load** button (both Session History
-  and Failed Sessions) reconstructs a `WorkflowStateManager` against the
+- **Session resumption.** The GUI's **Load** button (both Job History
+  and Failed Jobs) reconstructs a `WorkflowStateManager` against the
   selected job's existing `job_dir` and calls
   `session.activate(job_id, state_manager, last_results=...)`, so a session
   picked up after a browser refresh (which resets the GUI's in-memory state
@@ -42,7 +42,7 @@ machinery:
   Load also restores the session's parameters and the parameter widgets
   from that job's saved parameters (draft or checkpoint, see
   `draft_parameters.json` below). See
-  [docs/GUI_GUIDE.md](GUI_GUIDE.md#session-history).
+  [docs/GUI_GUIDE.md](GUI_GUIDE.md#job-history).
 - **Stop.** The GUI's **Stop** button cancels cooperatively: it is checked
   between steps (see `WorkflowOrchestrator.execute_workflow`'s
   `cancel_event` parameter) and halts a running dock step within about a
@@ -50,8 +50,8 @@ machinery:
   [docs/MOLDINA_DOCKING.md](MOLDINA_DOCKING.md#stopping-a-run)). The job is
   persisted with a `"cancelled"` workflow status alongside `"completed"` and
   `"failed"`; a cancelled job is not "completed", so it appears in the
-  Failed Sessions list, not Session History (see
-  [docs/GUI_GUIDE.md](GUI_GUIDE.md#failed-sessions)).
+  Failed Jobs list, not Job History (see
+  [docs/GUI_GUIDE.md](GUI_GUIDE.md#failed-jobs)).
 
 The rest of this document describes the interactive CLI session, except
 where a section calls out GUI behavior explicitly.
@@ -69,7 +69,7 @@ For each job directory (`orchestrator_output/job_<id>/`), the system writes:
   - monotonic revision counter and event log
   - includes `current_revision`, `events[]`
 - `draft_parameters.json`
-  - in-progress parameter edits saved via the GUI's **Save Session**
+  - in-progress parameter edits saved via the GUI's **Save Job**
     button, before any Run Docking/redock. Deliberately outside the
     revision/manifest system: written via
     `save_draft_parameters()`/read via `load_draft_parameters()`/removed
@@ -80,9 +80,9 @@ For each job directory (`orchestrator_output/job_<id>/`), the system writes:
     regardless of whether a draft exists. A GUI Load (`ui/core/sessions.py::resume_session()`) prefers
     this file over `workflow_parameters.json` when both are present; it's
     deleted the next time a real checkpoint is saved for that job, and by
-    a **Save Session** that finds no change against the checkpoint (a
+    a **Save Job** that finds no change against the checkpoint (a
     stale draft would otherwise bring back an edit the form was set back
-    from). Save Session diffs the form against the checkpoint with
+    from). Save Job diffs the form against the checkpoint with
     `compute_changed_params()`, so an unchanged form is reported as
     unchanged.
   - **Defaults are filled in one place.** `WorkflowStateManager` stores
@@ -306,7 +306,7 @@ the outputs on disk do not come from. `parameters_ran()` is its negation.
   stale record): `CORE_PARAMS`, i.e. a full rerun, if no Step ran after the
   latest Parameters, else nothing.
 
-`pending_changed_params` lives in memory only, so a Load (Sessions tab)
+`pending_changed_params` lives in memory only, so a Load (Jobs tab)
 refreshes it from there (`InteractiveSession.refresh_pending()`). This keeps a
 loaded session consistent: redock and save agree on whether the current
 parameters have been docked.
@@ -447,7 +447,7 @@ read-only operation over completed jobs.
 
 Column headers use each job's top-level `job_name` field when present (the optional,
 non-unique display label set from the GUI's **Session name** field or renamed later via the
-Sessions tab's **Rename** button — see [docs/GUI_GUIDE.md](GUI_GUIDE.md#naming-a-session)), falling
+Jobs tab's **Rename** button — see [docs/GUI_GUIDE.md](GUI_GUIDE.md#naming-a-session)), falling
 back to the job directory basename (i.e. the job ID) when a job has no name. Since the
 label isn't unique, a label shared by several of the compared jobs gets each one's job ID
 appended (`trial_a (job_…)`), in the GUI and the CLI alike, so every column label is distinct.

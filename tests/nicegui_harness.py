@@ -27,7 +27,7 @@ The Results tab reads a result off the event loop: tests wait
 for :func:`results_loaded`. :func:`completed_job_on_disk` writes a
 completed session with a receptor and multi-pose SDFs to view.
 
-The Sessions tab reads its listing off the event loop too:
+The Jobs tab reads its listing off the event loop too:
 :func:`open_sessions` opens the tab as a user does, and tests wait for
 :func:`sessions_listed`.
 """
@@ -127,7 +127,7 @@ class Page:
 
     @property
     def sessions(self):
-        """The last page's Sessions tab view."""
+        """The last page's Jobs tab view."""
         return self.parts[-1].sessions
 
     @property
@@ -417,17 +417,17 @@ def completed_job_on_disk(output_base: Path, job_id: str, **extra) -> Path:
 
 
 # ---------------------------------------------------------------------------
-# The Sessions tab
+# The Jobs tab
 # ---------------------------------------------------------------------------
 
 def open_sessions(user, page: Page) -> None:
-    """Open the Sessions tab, as a user clicks it (that starts a listing)."""
+    """Open the Jobs tab, as a user clicks it (that starts a listing)."""
     with user.client:
-        page.parts[-1].tabs.set_value("Sessions")
+        page.parts[-1].tabs.set_value("Jobs")
 
 
 async def sessions_listed(page: Page) -> None:
-    """Wait until the Sessions tab's listing is read for the current state."""
+    """Wait until the Jobs tab's listing is read for the current state."""
     view = page.sessions
     await eventually(
         lambda: not view.refreshing and view._listing is not None and view._refresh_key == view._change_key()

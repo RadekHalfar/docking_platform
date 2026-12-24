@@ -289,7 +289,7 @@ needs; keeping a cofactor would need a Meeko residue template for it.
   expander ("Moldina (PSO)" / "Vina (Monte Carlo)"); "use vina" / "switch to
   PSO" in chat moves it too. Switching resets "Max parallel workers" to the
   new algorithm's benchmarked best. The Current parameters summary, the
-  results panel ("Docked with …") and the Compare Sessions table (an
+  results panel ("Docked with …") and the Compare Jobs table (an
   Algorithm row) show which algorithm applies; results saved without an
   algorithm setting read as Moldina (PSO), the default they ran with.
 - **Choosing:** PSO is far faster per ligand (seconds vs. ~1.8 minutes, 106 s,

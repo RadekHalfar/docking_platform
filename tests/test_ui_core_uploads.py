@@ -142,3 +142,38 @@ def test_clearing_uploads_drops_only_their_paths(state):
     uploads.clear_ligand_uploads(state)
 
     assert state.params == {"center": [1, 2, 3]}
+
+
+def test_the_upload_limit_matches_the_ligand_file_cap_and_fits_a_large_assembly():
+    from common.file_utils import DEFAULT_MAX_LIGAND_FILES
+    from ui.core.uploads import upload_limits
+
+    limits = upload_limits()
+
+    assert limits.max_files == DEFAULT_MAX_LIGAND_FILES
+    assert limits.max_file_size >= 50 * 2**20
+
+
+def test_a_malformed_limits_file_names_itself(tmp_path, monkeypatch):
+    from ui.core import uploads
+
+    bad = tmp_path / "upload_limits.json"
+    bad.write_text('{"max_file_size": 0, "max_files": "many"}', encoding="utf-8")
+    monkeypatch.setattr(uploads, "UPLOAD_LIMITS_FILE", bad)
+    uploads.upload_limits.cache_clear()
+    try:
+        with pytest.raises(ValueError, match="upload_limits.json: max_file_size, max_files"):
+            uploads.upload_limits()
+    finally:
+        uploads.upload_limits.cache_clear()
+
+
+def test_a_refused_upload_is_a_value_error_so_the_gui_shows_it(tmp_path, monkeypatch):
+    from ui.core import uploads
+
+    monkeypatch.setattr(uploads, "upload_limits", lambda: uploads.UploadLimits(max_file_size=4, max_files=1))
+
+    with pytest.raises(ValueError, match="at most 1 files"):
+        uploads.save_uploads([("a.sdf", b"x"), ("b.sdf", b"y")], tmp_path)
+    with pytest.raises(ValueError, match="'big.pdb' is"):
+        uploads.save_upload("dir/big.pdb", b"12345", tmp_path)

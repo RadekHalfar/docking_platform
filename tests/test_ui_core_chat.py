@@ -202,11 +202,11 @@ def test_dock_with_algorithm_switches_then_runs(state, tmp_path):
 
 def test_history_command_is_answered(state, tmp_path):
     assert _submit(state, "show history", tmp_path) is True
-    assert state.messages[-1]["content"] == "No active session — no history yet."
+    assert state.messages[-1]["content"] == "No active Job — no history yet."
 
 
 @pytest.mark.parametrize("message,reply", [
-    ("save results as run1", "Cannot save: No active session"),
+    ("save results as run1", "Cannot save: No active Job"),
     ("save results as", "Give the bundle a name"),
 ])
 def test_save_command_is_answered(state, tmp_path, message, reply):
@@ -433,7 +433,7 @@ def test_parse_dropped_after_loading_a_session_without_saved_parameters(state, t
 
 
 def test_parse_dropped_after_a_new_session(state):
-    # New Session replaces the interactive session but not the parser.
+    # New Job replaces the interactive session but not the parser.
     from ui.core.form import start_new_session
 
     context = chat.parse_context(state)

@@ -42,18 +42,18 @@ from ui_nice.widgets import markdown
 
 logger = logging.getLogger(__name__)
 
-TAB_VIEWER = "Session Viewer"
-TAB_COMPARE = "Compare Sessions"
+TAB_VIEWER = "Job Viewer"
+TAB_COMPARE = "Compare Jobs"
 NO_SESSION = (
-    "No session selected yet. Configure parameters on the Setup tab and click Run Docking, "
-    "or Load a session from the Sessions tab."
+    "No Job selected yet. Configure parameters on the Setup tab and click Run Docking, "
+    "or Load a Job from the Jobs tab."
 )
 RUNNING_NOTE = "Progress and Stop are on the Setup tab."
-NO_RESULTS = "No results found for this session."
+NO_RESULTS = "No results found for this Job."
 RECEPTOR_MISSING = "Receptor structure not found on disk."
-COMPARE_HINT = "Select 2+ completed sessions in the Sessions tab and click Compare."
-COMPARE_CAPTION = "Green = strongest predicted binding (most negative kcal/mol). N/A = not docked in that session."
-SAVE_CAPTION = f"Copies this session's results into `{SAVED_RESULTS_DIRNAME}/<name>/` inside the session folder."
+COMPARE_HINT = "Select 2+ completed Jobs in the Jobs tab and click Compare."
+COMPARE_CAPTION = "Green = strongest predicted binding (most negative kcal/mol). N/A = not docked in that Job."
+SAVE_CAPTION = f"Copies this Job's results into `{SAVED_RESULTS_DIRNAME}/<name>/` inside the Job folder."
 SHOWN = "●"
 # The statuses a result is drawn for; anything else reads as "no results".
 _RESULT_STATUSES = ("completed", "failed", "cancelled")
@@ -191,7 +191,7 @@ class ResultsView:
                     ).mark("save-cancel")
 
     def _build_log_panel(self) -> None:
-        with ui.expansion("Session Log").classes("w-full").mark("session-log") as self.log_panel:
+        with ui.expansion("Job Log").classes("w-full").mark("session-log") as self.log_panel:
             self.log_code = ui.code(language=None).classes("w-full").style(
                 "max-height: 60vh; overflow: auto"
             ).mark("session-log-text")
@@ -220,7 +220,7 @@ class ResultsView:
                 return
             status = shown.result.get("status")
             if status in ("failed", "cancelled"):
-                markdown(f"Session {code_span(job_id)} failed.").classes("text-negative").mark("results-status")
+                markdown(f"Job {code_span(job_id)} failed.").classes("text-negative").mark("results-status")
                 for err in shown.result.get("errors", []):
                     ui.label(str(err)).classes("text-caption").mark("results-error")
                 return
@@ -250,8 +250,8 @@ class ResultsView:
         shown = self._shown
         label = results_view.job_label(shown.job_id, self._job_name())
         if shown.kind == "running":
-            return f"Session {label} is running..."
-        return f"Session {label} completed" if shown.live else f"Viewing session {label}"
+            return f"Job {label} is running..."
+        return f"Job {label} completed" if shown.live else f"Viewing Job {label}"
 
     def _draw_chart(self) -> None:
         dock_results = self._shown.result.get("results", {}).get("dock", {}).get("results", [])
@@ -332,7 +332,7 @@ class ResultsView:
             draw_pose_links(fmt)
         ui.label("Other Files").classes("text-lg font-medium")
         for path in data.other_files:
-            self._download_link(f"Download {path.name}", job_id, path)
+            self._download_link(results_view.download_label(path), job_id, path)
 
     def _download_link(self, text: str, job_id: str, path: Path) -> None:
         url = results_view.job_file_url(self.output_base, job_id, path)
@@ -478,7 +478,7 @@ class ResultsView:
             if running:
                 shown = _Shown(job_id, "running", live=True)
             elif error:
-                shown = _Shown(job_id, "error", live=True, message=f"Session failed: {plain_text(str(error))}")
+                shown = _Shown(job_id, "error", live=True, message=f"Job failed: {plain_text(str(error))}")
             elif result and result.get("status") in _RESULT_STATUSES:
                 live_result = result
         try:

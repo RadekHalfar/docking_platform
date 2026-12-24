@@ -36,7 +36,7 @@ from ui_nice.setup_tab import SetupView
 PAGE_TITLE = "Molecular Docking Platform"
 TAB_SETUP = "Setup"
 TAB_RESULTS = "Results"
-TAB_SESSIONS = "Sessions"
+TAB_SESSIONS = "Jobs"
 
 
 @dataclass

@@ -61,18 +61,18 @@ def test_a_completed_run_can_be_saved(state, tmp_path):
 
 def test_no_active_session_blocks(tmp_path):
     fresh = GuiSession(worker_cap=WorkerCap(10, "compose"))
-    assert save_results.save_block_reason(fresh, tmp_path) == "No active session — run or load one first."
+    assert save_results.save_block_reason(fresh, tmp_path) == "No active Job — run or load one first."
 
 
 def test_a_running_session_blocks(state, tmp_path):
     state.bridge = _Bridge(running=True)
-    assert "A session is running" in save_results.save_block_reason(state, tmp_path)
+    assert "A Job is running" in save_results.save_block_reason(state, tmp_path)
 
 
 def test_a_run_that_has_not_ended_blocks_naming_both_reasons(state, tmp_path):
     state.interactive_session.state_manager.begin_run(["dock"])
     assert save_results.save_block_reason(state, tmp_path) == (
-        "A run of this session has not finished — wait for it, or if it was interrupted, "
+        "A run of this Job has not finished — wait for it, or if it was interrupted, "
         "click **Run Docking** again."
     )
 
@@ -111,7 +111,7 @@ def test_save_writes_the_bundle_and_says_what_it_copied(state, tmp_path):
 def test_blocked_or_invalid_saves_write_nothing(state, tmp_path):
     assert _save(state, tmp_path, "../x", "all").startswith("Invalid bundle name:")
     state.bridge = _Bridge(running=True)
-    assert _save(state, tmp_path, "ok", "all").startswith("Cannot save: A session is running")
+    assert _save(state, tmp_path, "ok", "all").startswith("Cannot save: A Job is running")
     assert _bundles(tmp_path) == []
 
 
@@ -190,7 +190,7 @@ def test_plan_conflict_save_without_a_conflict_or_while_blocked(state, tmp_path)
     state.save_conflict = {"job_id": JOB_ID, "name": "trial_a", "scope": "all", "suggested": "trial_a_1"}
     state.bridge = _Bridge(running=True)
     message, job = save_results.plan_conflict_save(state, tmp_path, overwrite=True)
-    assert job is None and message.startswith("Cannot save: A session is running")
+    assert job is None and message.startswith("Cannot save: A Job is running")
 
 
 def test_a_conflict_left_from_another_job_saves_nothing_and_is_dropped(state, tmp_path):
@@ -202,7 +202,7 @@ def test_a_conflict_left_from_another_job_saves_nothing_and_is_dropped(state, tm
     message, job = save_results.plan_conflict_save(state, tmp_path, overwrite=True)
 
     assert job is None
-    assert message == "That name clash was in another session — save again."
+    assert message == "That name clash was in another Job — save again."
     assert state.save_conflict is None
     assert _bundles(tmp_path) == ["trial_a"]
 

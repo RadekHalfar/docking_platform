@@ -123,7 +123,7 @@ def test_run_starts_a_job_and_checkpoints(state, tmp_path, factory):
     sm = state.interactive_session.state_manager
     assert sm.load_latest_parameters()["protein_id"] == "6lu7"
     assert state.interactive_session.job_id == state.job_id
-    assert _last_reply(state) == f"Starting docking session `{state.job_id}`..."
+    assert _last_reply(state) == f"Starting Job `{state.job_id}`..."
 
 
 def test_run_validation_error_is_returned_inline(state, tmp_path, factory, monkeypatch):
@@ -242,7 +242,7 @@ def test_confirm_after_the_active_session_changed_is_refused(state, tmp_path, fa
 
     outcome = run_control.confirm_redock(state, tmp_path, factory)
 
-    assert "different session" in outcome.error
+    assert "different Job" in outcome.error
     assert state.pending_rerun is None and factory.made == []
 
 
@@ -385,7 +385,7 @@ def test_each_run_starts_a_new_run_log(state, tmp_path, factory):
         ({"status": "completed", "results": {}}, None, "Workflow completed successfully!"),
         ({"status": "failed", "errors": ["dock exploded"]}, None, "Workflow failed: dock exploded"),
         ({"status": "failed", "errors": []}, None, "Workflow failed: unknown error"),
-        ({"status": "cancelled"}, None, "Session stopped."),
+        ({"status": "cancelled"}, None, "Job stopped."),
         (None, "boom", "Workflow failed: boom"),
     ],
 )

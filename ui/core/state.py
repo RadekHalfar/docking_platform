@@ -35,11 +35,11 @@ DEFAULT_INPUT_MODE = "local_files"
 
 # GuiSession.busy while a results bundle is copied, or a session deleted.
 SAVING = "Saving results..."
-DELETING = "Deleting session..."
+DELETING = "Deleting Job..."
 # Why the actions that change the session are off while busy.
 BUSY_REASONS = {
     SAVING: "Results are being saved — wait for that",
-    DELETING: "A session is being deleted — wait for that",
+    DELETING: "A Job is being deleted — wait for that",
 }
 
 

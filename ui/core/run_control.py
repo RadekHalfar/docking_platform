@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 BridgeFactory = Callable[[], Any]
 
-RUNNING_REASON = "A session is running — Stop it"
+RUNNING_REASON = "A Job is running — Stop it"
 
 
 def active_bridge_job_id(state) -> Optional[str]:
@@ -164,7 +164,7 @@ def run_docking(state, output_base: Path, bridge_factory: BridgeFactory) -> Outc
     new_job.activate(session)
     state.bridge = bridge
 
-    reply(state, f"Starting docking session `{job_id}`...")
+    reply(state, f"Starting Job `{job_id}`...")
     return Outcome()
 
 
@@ -220,7 +220,7 @@ def confirm_redock(state, output_base: Path, bridge_factory: BridgeFactory) -> O
         # staged but before it was confirmed -- the staged steps/params
         # were computed for a different job_id and must not be applied here.
         return Outcome(
-            error="Redock plan was for a different session and has been discarded — please try again.",
+            error="Redock plan was for a different Job and has been discarded — please try again.",
         )
 
     rerun_workflow = {"services": pending["steps"], "parameters": pending["params"]}
@@ -273,7 +273,7 @@ def save_session(state) -> Outcome:
     :func:`blocked_reason` gives a reason."""
     blocked = blocked_reason(state)
     if blocked is not None:
-        return Outcome(error=f"{blocked} before saving the session.")
+        return Outcome(error=f"{blocked} before saving the Job.")
     session = state.interactive_session
     if not session.has_active_job():
         return Outcome()
@@ -328,7 +328,7 @@ def process_docking_bridge(state) -> bool:
             f"- {escape_markdown(note)}" for note in outcome.notes
         )
     elif outcome.verdict is RunVerdict.CANCELLED:
-        outcome_message = "Session stopped."
+        outcome_message = "Job stopped."
     else:
         outcome_message = "Workflow failed: " + plain_text("; ".join(outcome.errors))
     state.job_done = True

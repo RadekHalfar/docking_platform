@@ -478,7 +478,7 @@ in the default hermetic suite (and CI).
   download route is tested with httpx's `ASGITransport`, but the streaming
   test calls the ASGI app directly, because that transport buffers the
   body.
-- The Sessions tab reads its lists off the event loop as well:
+- The Jobs tab reads its lists off the event loop as well:
   `open_sessions(user, page)` opens the tab as a click does, and tests
   `await sessions_listed(page)` before looking at the rows.
 - The test IDs print as `ui_nice::test_...`: with `-c`, pytest takes the

@@ -41,9 +41,9 @@ from ui_nice.widgets import markdown
 
 logger = logging.getLogger(__name__)
 
-NO_COMPLETED = "No completed sessions yet."
-NO_FAILED = "No failed or cancelled sessions."
-LISTING = "Reading the sessions..."
+NO_COMPLETED = "No completed Jobs yet."
+NO_FAILED = "No failed or cancelled Jobs."
+LISTING = "Reading the Jobs..."
 RUNNING_HERE = "Running in this browser tab — use Stop (on the Setup tab) before deleting."
 RESTORE_TIP = (
     "Restore that revision's parameters (recorded as a new revision); Run Docking then reruns with them."
@@ -129,7 +129,7 @@ class SessionsView:
 
         with ui.column().classes("w-full p-2 gap-2"):
             with ui.row().classes("w-full items-center"):
-                ui.label("Sessions").classes("text-lg font-medium")
+                ui.label("Jobs").classes("text-lg font-medium")
                 ui.space()
                 self.spinner = ui.spinner(size="sm")
                 ui.button("Refresh", icon="refresh", on_click=self._on_refresh).props("flat dense").mark(
@@ -137,14 +137,14 @@ class SessionsView:
                 )
             self.error_label = ui.label().classes("text-negative").mark("sessions-error")
             self._build_revision_panel()
-            ui.label("Session History").classes("font-medium")
+            ui.label("Job History").classes("font-medium")
             self.completed_list = ui.column().classes("w-full gap-1").mark("session-history")
             with ui.row().classes("items-center"):
                 self.compare_button = ui.button(
-                    "Compare selected sessions", on_click=self._on_compare
+                    "Compare selected Jobs", on_click=self._on_compare
                 ).props("outline").mark("compare-sessions")
             ui.separator()
-            ui.label("Failed Sessions").classes("font-medium")
+            ui.label("Failed Jobs").classes("font-medium")
             self.failed_list = ui.column().classes("w-full gap-1").mark("failed-sessions")
         self._build_delete_dialog()
 
@@ -268,7 +268,7 @@ class SessionsView:
         for job_id, row in self._rows.items():
             row.load.set_enabled(blocked is None)
             row.load_tip.set_text(
-                "Load this session's results and parameters." if blocked is None
+                "Load this Job's results and parameters." if blocked is None
                 else f"{blocked} before loading another."
             )
             row.delete.set_enabled(job_id != running_id and not busy)
@@ -287,7 +287,7 @@ class SessionsView:
         self.active_card.set_visibility(active)
         if not active:
             return
-        self.active_label.set_content(f"Active session: {results_view.job_label(state.job_id, state.job_name)}")
+        self.active_label.set_content(f"Active Job: {results_view.job_label(state.job_id, state.job_name)}")
         listing = self._listing
         revisions = (
             listing.revisions
@@ -370,7 +370,7 @@ class SessionsView:
             # next change, Refresh or tab open reads again.
             logger.warning("reading the sessions failed", exc_info=True)
             if generation == self._generation:
-                self.read_error = f"Could not read the sessions: {exc}"
+                self.read_error = f"Could not read the Jobs: {exc}"
                 self.refreshing = False
                 self._listed_key = None  # the next refresh re-lists
                 self.sync()
@@ -465,7 +465,7 @@ class SessionsView:
         self._start()
         self._deleting = job
         self.delete_message.set_content(
-            f"Delete session `{job['job_id']}` and all its files? This cannot be undone."
+            f"Delete Job `{job['job_id']}` and all its files? This cannot be undone."
         )
         self.delete_dialog.open()
         self.sync()

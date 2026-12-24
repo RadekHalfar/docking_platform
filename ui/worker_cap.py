@@ -43,7 +43,7 @@ MEASURED_AT_CPUS = 10
 
 _MEMORY_NOTE = (
     "Running many ligands in parallel increases memory usage — lower this if "
-    "docking sessions start failing unexpectedly."
+    "docking Jobs start failing unexpectedly."
 )
 
 

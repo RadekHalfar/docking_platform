@@ -71,7 +71,7 @@ class ChatView:
     def sync(self) -> None:
         state = self.state
         if state.job_id:
-            self.session_label.set_content(f"Session: {results_view.job_label(state.job_id, state.job_name)}")
+            self.session_label.set_content(f"Job: {results_view.job_label(state.job_id, state.job_name)}")
         self.session_label.set_visibility(bool(state.job_id))
         self._sync_messages()
         self._sync_log()

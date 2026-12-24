@@ -197,10 +197,10 @@ fall back to the fixed names when there is no pointer (`common/docking_stop.curr
 
 ## Logs and metadata
 ### `job.log`
-The Session Log: one line per event, appended.
+The Job Log: one line per event, appended.
 - **Writer:** `common/job_log.append_job_log`, from the orchestrator (each Step's start, end and
   warnings, a failure's traceback), `WorkflowStateManager` (each checkpoint) and the save gate.
-- **Readers:** the GUI's Session Log viewer (`ui/core/results_view.job_log_if_changed`, the last 500
+- **Readers:** the GUI's Job Log viewer (`ui/core/results_view.job_log_if_changed`, the last 500
   lines) and people.
 - **Format:** UTF-8 text, one line per entry: `<ISO 8601 UTC timestamp> [<LEVEL>] <message>`;
   a traceback continues over the following lines.

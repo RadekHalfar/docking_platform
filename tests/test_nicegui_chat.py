@@ -17,6 +17,7 @@ pytest.importorskip("nicegui")
 from nicegui import ui  # noqa: E402
 from nicegui.testing import User  # noqa: E402
 
+from services.llm_orchestrator.workflow_llm_parser import ParameterChange  # noqa: E402
 from ui.core.chat import NO_LLM_REPLY, STALE_PARSE_REPLY  # noqa: E402
 from ui.core.form import BOX_FORM_KEYS  # noqa: E402
 from ui_nice.controller import REDOCK_STAGED  # noqa: E402
@@ -64,8 +65,8 @@ async def test_chat_history_without_active_session(user: User, page):
 
     await send_chat(user, page, "show history")
 
-    assert page.chat_texts()[-1] == "No active session — no history yet."
-    await user.should_see("No active session")
+    assert page.chat_texts()[-1] == "No active Job — no history yet."
+    await user.should_see("No active Job")
 
 
 async def test_chat_show_history_and_undo(user: User, page, output_base):
@@ -99,7 +100,7 @@ async def test_chat_undo_refused_while_job_runs(user: User, page, output_base):
 
     await send_chat(user, page, "undo 1")
 
-    assert "A session is running — Stop it before restoring a revision." in page.chat_texts()
+    assert "A Job is running — Stop it before restoring a revision." in page.chat_texts()
     assert page.state.interactive_session.state_manager.get_parameters_revision() == 2
 
 
@@ -136,7 +137,7 @@ async def test_chat_save_refused_while_job_runs(user: User, page, output_base):
 
     await send_chat(user, page, "save results as trial_a")
 
-    assert page.chat_texts()[-1].startswith("Cannot save: A session is running")
+    assert page.chat_texts()[-1].startswith("Cannot save: A Job is running")
     assert not (output_base / HISTORY_JOB_ID / "saved_results").exists()
 
 
@@ -293,11 +294,12 @@ async def test_parse_in_flight_is_dropped_after_new_session(user: User, page, ou
     # must not receive that call's result.
     release = threading.Event()
 
-    def slow_parse(client, message, **_kw):
+    def slow_read(message, *, llm, current):
         release.wait(5)
-        return {"services_add": [], "parameters": {"protein_id": "1abc"}}
+        return ParameterChange(updates={"protein_id": "1abc"})
 
-    monkeypatch.setattr(f"{PARSER}.parse_followup_with_llm", slow_parse)
+    # "use ..." during an active Job is a Session command: the one change reader reads it.
+    monkeypatch.setattr(f"{PARSER}.read_change", slow_read)
 
     def seed(state):
         active_session_with_two_revisions(state, output_base)
@@ -375,7 +377,7 @@ async def test_run_log_streams_apart_from_the_chat(user: User, page, output_base
     bridge._lines = ["STEP 2: prepare_ligands"]
     await eventually(lambda: len(page.state.run_log) == 2)
 
-    assert page.chat_texts()[-2:] == ["show history", "No active session — no history yet."]
+    assert page.chat_texts()[-2:] == ["show history", "No active Job — no history yet."]
     assert element(user, "run-log").visible
 
 
@@ -469,7 +471,7 @@ async def test_chat_run_starts_a_job(user: User, page, monkeypatch):
 
     state = page.state
     assert started and state.bridge is started[0]
-    assert page.chat_texts()[-1] == f"Starting docking session `{state.job_id}`..."
+    assert page.chat_texts()[-1] == f"Starting Job `{state.job_id}`..."
     await eventually(lambda: element(user, "run-status").visible)
     assert not element(user, "run-docking").enabled
 
@@ -523,7 +525,7 @@ async def test_chat_run_while_a_run_goes_is_refused(user: User, page, output_bas
     await send_chat(user, page, "run")
 
     assert page.state.bridge is bridge
-    assert page.chat_texts()[-1] == "A session is running — Stop it before docking again."
+    assert page.chat_texts()[-1] == "A Job is running — Stop it before docking again."
 
 
 # ---------------------------------------------------------------------------

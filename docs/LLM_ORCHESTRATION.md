@@ -859,7 +859,7 @@ as, e.g. `ATP__2`) and `renamed_from` (its own stem).
 `job_name` is an optional, non-unique display label — `job_id` remains the
 sole unique identifier and is unaffected by it. It defaults to `""` when not
 supplied. The GUI sets it from the **Session name** field at submission time
-(or via the Sessions tab's **Rename** button afterward — see
+(or via the Jobs tab's **Rename** button afterward — see
 [docs/GUI_GUIDE.md](GUI_GUIDE.md#naming-a-session)); the CLI (`nlp_orchestrator.py`)
 does not currently set it, so CLI-run jobs always persist `"job_name": ""`
 unless `execute_workflow(..., job_name=...)` is called directly.

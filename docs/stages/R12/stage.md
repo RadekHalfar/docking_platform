@@ -1,6 +1,6 @@
 # Stage R12 - Review: M4 entry points and tooling (Tier 3)
 
-Status: IN PROGRESS (review run 2026-12-23..24; report `docs/reviews/R12-2026-12-24.md`)
+Status: AWAITING ACCEPTANCE (report `docs/reviews/R12-2026-12-24.md`)
 
 Tier: 3 - Module gate for M4 entry points and tooling:
 `installer/`, `docker_build.sh`/`.ps1`, the example and benchmark scripts, the CI
@@ -69,7 +69,20 @@ touched.
 None: a review stage has no acceptance folder.
 
 ## Close report
+In the review report: `docs/reviews/R12-2026-12-24.md`, sections "Results by owning pass" and "Close checklist".
 
 ## Acceptance findings
 
 ## Delivered
+- The full Tier-3 review of M4: six passes plus a second-model pass, re-verification of every
+  earlier finding that named an M4 file (none regressed in its own file; R6-11's class recurred
+  in `ui_nice/pytest.ini` and was fixed), and a clean-checkout build, install and example run.
+- 17 findings fixed in 14 commits: the harness's `health` judged every created service and
+  `down` reported a failed teardown; the ruff baseline shed 18 stale pairs and gained a working
+  regeneration command; the two build scripts agreed on order, folder and name checks; the
+  installer read the image tag from `.env`, warned on a weak secret and caught a missing
+  `docker`; the CI guard caught the paid-provider forms it missed; `mutate.sh` stopped copying
+  `.env`; the import-linter coverage test covered the third contract; comments and 25 doc
+  defects were corrected.
+- 5 defects filed, Future Work rows added, and Stage 25 opened as the home of the four owner
+  decisions.

@@ -200,19 +200,16 @@ stage starts, against the code as it then is. Researched 2026-12-24 against `3e8
   - Pages `docs/contracts/{mcp-envelope,moldina-runner,ligand-preparer,protein-preparer,rcsb-downloader}.md`
     and `docs/API.md`.
 
-### Forks (owner, at approval; each recommended first)
-1. **R11-4's `molecule_index` meaning:**
-   - (a) **File positions** (recommended). The ids stop shifting, which is the defect. A file with
-     no bad record reads the same as before.
-   - (b) Keep "parsed records" and add a separate `record` field.
-2. **R11-2's refusal shape:**
-   - (a) **A whole-run `-32000` before anything is written** (recommended). There is one box per
-     call, and the status enum is unchanged.
-   - (b) A `failed_ligands` entry per ligand with `status: "partial"`.
-3. **The empty-request rule for `run_docking`:**
-   - (a) **A `-32000` refusal** (recommended). Its status enum has no `failed`, and a dock with
-     no ligand has nothing to report on.
-   - (b) Add `failed` to the enum: a wider contract change.
+### Forks (settled by the owner, 2026-12-24)
+1. **R11-4's `molecule_index` meaning:** file positions. The ids stop shifting, which is the
+   defect; a file with no bad record reads the same as before. (Rejected: keeping "parsed records"
+   and adding a separate `record` field, which leaves the shifting ids in place.)
+2. **R11-2's refusal shape:** a whole-run `-32000` before anything is written. There is one box per
+   call, and the status enum is unchanged. (Rejected: a `failed_ligands` entry per ligand with
+   `status: "partial"`, which widens the contract for a whole-call condition.)
+3. **The empty-request rule for `run_docking`:** a `-32000` refusal. Its status enum has no
+   `failed`, and a dock with no ligand has nothing to report on. (Rejected: adding `failed` to the
+   enum, a wider contract change.)
 
 ### Exit criteria checked where
 - Host tier: 1-3, 5-8 (stubs), and 4 through the stubbed preparer.
@@ -251,7 +248,7 @@ None of the frozen checks asserts that a string is accepted where a list is decl
 needs no amendment. Stage 14's envelope checks keep their code set, because only the `-32602`
 row's text grows.
 
-The acceptance-author found one more, which the owner has not yet seen (listed at the stop):
+The acceptance-author found one more:
 - **Stages 4 and 6b dock a real receptor with a box that holds none of its atoms.**
   `tests/acceptance/4/stage4_support.dock`, `tests/characterization/4/char4_support` and
   `tests/characterization/6b/test_6b_status_unchanged.py` dock
@@ -278,3 +275,5 @@ Stages 12b, 16 and 21's stand-in receptors (`ATOM\n`, `X\n`, a path that does no
 ## Working notes
 - 2026-12-24, owner: R11-1..R11-4 as recommended; R10-13 as recommended (runner reports applied
   values, bounds in checked-in config). Its runner half is placed here.
+- 2026-12-24, owner: all three forks settled as recommended - file positions for the SDF ids, a
+  whole-run `-32000` when the box misses the receptor, a `-32000` for an empty dock.

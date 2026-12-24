@@ -137,7 +137,9 @@ under WSL, and mutation testing can reach the image tiers and the spec tests.
     - None of these pages carries a stage id, review id or `.scratch/` pointer: the contract
       changelogs, `LIGAND_PREPARATION.md`, `PROTEIN_PREPARATION.md`, `docs/benchmarks/redocking.md`
       and `DOCKING_PARAMETERS.md`. `docs/security.md` keeps its SEC rows' "Stage N", which Stages 1,
-      16 and 17's frozen checks pin; it loses the rest.
+      16 and 17's frozen checks pin; it loses the rest. The owner settled what "the rest" covers
+      (2026-12-24): the intro's pointer to the R0 baseline report and the `R7 S-1` row both lose
+      their review ids, so only `SEC-NN` rows carry a stage id.
     - `DOCKING_PARAMETERS.md`'s headings read "Step 1: …" to "Step 5: …".
     - A host-tier check resolves every `#anchor` link between the repo's Markdown pages, the ten
       links into those headings included. The research's "three already broken" did not hold:
@@ -166,9 +168,11 @@ stage starts, against the code as it then is. Researched 2026-12-24 against `3e8
   - `_socket` raises `socket.connect`, `socket.sendto`, `socket.bind`, `socket.__new__` and
     `socket.getaddrinfo`.
   - `_overlapped` raises none of them, so the Proactor `ConnectEx` route is **not** seen by
-    `socket.connect`. R12's "the audit hook catches the asyncio route" does not hold. The Windows
-    asyncio route needs its own guard, such as `socket.getaddrinfo` or a patch on the proactor's
-    connect; the detailed design picks one.
+    `socket.connect`. R12's "the audit hook catches the asyncio route" does not hold. The owner
+    settled this (2026-12-24): the Windows asyncio route gets its own guard **alongside** the audit
+    hook, rather than the hook being trusted to cover it. Which one - a `socket.getaddrinfo` event,
+    or a patch on the proactor's connect - the detailed design picks, against whichever covers the
+    route without reddening the allowed calls of EC1's second half.
   - An audit hook cannot be removed, so it is installed once per process and asks the innermost
     active guard set.
 - **Ratchet** (`tools/ratchet.py`):
@@ -284,3 +288,6 @@ None by design:
 ## Working notes
 - 2026-12-24, owner: R12-18, R12-19, R12-20 and R12-21 as recommended; fold in R12-40, R10-19
   and R12-23/25; leave R12-22.
+- 2026-12-24, owner: the Windows asyncio route gets its own guard alongside the audit hook (R12-18's
+  "the hook catches it" does not hold); in `docs/security.md`, the intro's R0 report pointer and the
+  `R7 S-1` row lose their review ids, and only the `SEC-NN` rows keep a stage id.

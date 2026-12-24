@@ -261,17 +261,14 @@ stage starts, against the code as it then is. Researched 2026-12-24 against `3e8
 - **Job folder and bundle contracts:** `docs/contracts/job-folder.md` (the run lock file) and
   `docs/contracts/saved-bundle.md` (`steps_saved`), both additive. R13 checks them.
 
-### Forks (owner, at approval; each recommended first)
-1. **One default box (R10-23):**
-   - (a) **Both front ends propose `DEFAULT_BOX_SIZE` [25, 30, 35]**, from the parameter table
-     (recommended): one value, owned with the other defaults.
-   - (b) Both propose the GUI picker's 20 Å cube.
-2. **The run lock:**
-   - (a) **An OS lock on a file in the Job folder (`common/file_lock`), held for the run's life**
-     (recommended). It frees itself when the process dies, so an interrupted Job is rerunnable at
-     once.
-   - (b) A heartbeat timestamp in the run record. It needs a staleness threshold, so it refuses
-     falsely for a while after a crash.
+### Forks (settled by the owner, 2026-12-24)
+1. **One default box (R10-23):** both front ends propose `DEFAULT_BOX_SIZE` [25, 30, 35], from the
+   parameter table - one value, owned with the other defaults. (Rejected: the GUI picker's 20 Å
+   cube, which leaves the value outside the table.)
+2. **The run lock:** an OS lock on a file in the Job folder (`common/file_lock`), held for the
+   run's life. It frees itself when the process dies, so an interrupted Job is rerunnable at once.
+   (Rejected: a heartbeat timestamp in the run record, which needs a staleness threshold and so
+   refuses falsely for a while after a crash.)
 
 ### Exit criteria checked where
 - Host tier: 1-6, 8-10, through the drivers, `cli_turn`/`gui_turn` and the fakes.
@@ -299,8 +296,8 @@ stage starts, against the code as it then is. Researched 2026-12-24 against `3e8
 
 ### Conflicts with frozen checks (known before the acceptance-author ran)
 Each follows from an owner decision, so each needs an amendment typed before `/approve-stage`
-(`/amend-acceptance 6b 8 9 10 12 22`, with characterisation 7, 8, 9 and 10 where they pin the same
-rows):
+(`/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`, with characterisation 7, 8, 9, 10 and 12 where
+they pin the same rows):
 - **The rerun rule (R10-12/16):**
   - `tests/characterization/9/test_9_session_table_unchanged.py`:
     - `test_rerun_with_nothing_changed_the_cli_runs_every_step`
@@ -343,12 +340,15 @@ The acceptance-author confirmed every row above and added these, which the owner
   text does not hold:** Stages 11 (`test_stage11_swap_and_source.py`, `test_stage11_fallbacks.py`),
   12 (`test_stage12_front_ends.py`), 12b (`test_stage12b_front_ends.py`), 17
   (`test_stage17_ligand_folder.py`) and characterisation 12. Found by reading, not by running the
-  built rule. The owner confirms the scope at approval: either those fixtures' replies gain the
-  numbers in their request text (an amendment per stage), or the rule applies only where the reply
-  is a *change* to an existing box.
+  built rule. **Settled (2026-12-24): the rule covers every reader, the initial workflow parse
+  included**, so those fixtures' replies gain the numbers in their request text (an amendment per
+  stage). The narrower reading - the rule only where the reply changes an existing box - was
+  rejected: it leaves an invented box on the first parse unchecked, which is the same Q1 defect
+  class as R9-14 itself, and the front end never asks the user, so the invented box is docked.
 - **Retargeting `extract_updates_from_command_with_llm` to `read_change` is more than a rename**
-  (the signature and return type differ), so whether it is a rewire or an amendment is an owner
-  decision. It is patched by characterisation 9's `session_driver.CliDriver.change` (used by
+  (the signature and return type differ), so the owner settled it as an amendment, not a rewire:
+  the frozen rows say what they patch, and a changed signature belongs in them. It is patched by
+  characterisation 9's `session_driver.CliDriver.change` (used by
   Stages 9, 10, 12 and 23), Stage 8's `stage8_support.py` and `test_stage8_failed_new.py`, and
   characterisation 8 and 10.
 - **More "session" labels than R10 listed:** Stage 7's `test_stage7_guards.py` and
@@ -373,3 +373,8 @@ Stage 11's `temperature == 0.1` check holds as long as the config value stays 0.
 - 2026-12-24, owner: R10-12 and R10-16 as the GUI-style rule; R10-13, R10-14, R10-15, R10-17 and
   R10-18 as recommended; R10-20's uploads in this stage. R10-19 moved to Stage 25. Stage 23 stays
   one stage (not split).
+- 2026-12-24, owner: both forks settled as recommended - `DEFAULT_BOX_SIZE` [25, 30, 35] for both
+  front ends, and an OS lock on a file in the Job folder. Retargeting
+  `extract_updates_from_command_with_llm` to `read_change` is an amendment, not a rewire.
+  R9-14's box rule covers every reader, the initial workflow parse included, so Stages 11, 12, 12b
+  and 17 and characterisation 12 are amended too.

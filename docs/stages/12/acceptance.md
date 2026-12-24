@@ -35,6 +35,29 @@ result returned or the error raised, nothing on stdout, exactly two messages, th
 the request, the result or error text in the response). No other check's meaning, ID or expected value
 changed.
 
+**Amended 2026-12-24** (`/amend-acceptance 12`, for Stage 23's approved-pending design,
+`docs/stages/23/stage.md`), three changes. No exit criterion of Stage 12 is dropped or weakened; what
+changes is what an LLM reply may carry and which function the CLI reads a change with.
+1. **A key the parameter table does not hold is dropped** (Stage 23 EC4, R9-4). A4's
+   `some_other_key` row expected the key to survive with any value but `null`; it now expects every
+   value of it to be dropped by all four readers (`SHAPES["some_other_key"]`, with no value that is
+   kept). `remove_waters`, the other key every A4 row carries, is in the table and still survives, so
+   each row still asserts what the reader kept as well as what it dropped.
+2. **A box number is kept only when the user's text holds it, sign included** (Stage 23 EC5, R9-14,
+   every reader, the initial workflow parse included — the owner settled this on 2026-12-24). Stage 12
+   pinned no rule of its own about where a box comes from, so no promise here changes: the fixtures
+   whose fake reply carries `BOX` (or `PARAMETERS`, the same box) are now asked with the box typed into
+   the request — `stage12_support.BOXED_REQUEST` (`REQUEST` plus "with center 1 2 3 and box 20 20 20"),
+   `test_stage12_llm_replies.BOX_TYPED` for A4's `center`/`box_size` rows, and `TYPED`/`_typed` in
+   `tests/characterization/12`. `REQUEST` itself is unchanged, because other stages import it;
+   the rows whose reply is rejected before its Parameters are read (A1, A2's wrong-shape case) keep it.
+3. **The CLI's one change reader is `read_change`** (Stage 23 EC4 and public interface:
+   `read_change(user_input, *, llm, current) -> ParameterChange`). A13's two refused-command rows
+   patched `nlp_orchestrator.extract_updates_from_command_with_llm` with a lambda returning a dict;
+   they now install the real `read_change` on a scripted `FakeLLMClient`
+   (`test_stage12_front_ends._reads_the_change`), so the row builds no `ParameterChange` — its fields
+   are Stage 23's detailed design to settle (Stage 23's gap 5). What the rows assert is unchanged.
+
 Spec-test folders: `tests/acceptance/12/` (548 checks) and `tests/characterization/12/` (78 checks, all
 passing on today's code). Host tier, about 80 seconds:
 
@@ -49,7 +72,7 @@ File names below are in `tests/acceptance/12/` unless they say otherwise.
 | A1 | EC1 Request shape: the parser | `test_stage12_llm_replies.py`, "EC1" | Every "rejected" row raises `LLMReplyError` with its field, which the message names; unknown Steps are left out; absent `parameters` is `{}` |
 | A2 | EC1 the CLI | same: `test_the_cli_prints_one_line_...`, `test_the_terminal_shows_no_traceback` | One `❌ Failed to process workflow: <message>` line, exit 1, no Job folder; no traceback on the terminal (the CLI run as a program, three verbosities) or in the log |
 | A3 | EC1 the chat | same: `test_the_chat_says_...` | `Sorry, I couldn't parse that: …`, naming the field; form and Parameters unchanged; no traceback logged |
-| A4 | EC2 Parameter shape | same, "EC2" | For all 15 rows in all four functions: the wrong shapes are left out, the right ones and the other Parameters kept; in the CLI, a left-out Parameter is asked for |
+| A4 | EC2 Parameter shape | same, "EC2" | For all 15 rows in all four functions: the wrong shapes are left out, the right ones and the other Parameters kept; in the CLI, a left-out Parameter is asked for. Amended 2026-12-24: `some_other_key`, which the parameter table does not hold, is dropped whatever its shape, and a `center`/`box_size` row is asked with its numbers typed in (`BOX_TYPED`) |
 | A5 | EC3 Split guard | `test_stage12_parsing_rules.py`, "EC3" | 6 faithful splits accepted, 11 unfaithful ones give the text back |
 | A6 | EC4 Visualize | same, "EC4" | 28 texts add the Step and 19 do not, in both parsers; one the LLM names is kept |
 | A7 | EC5 JSON | `test_stage12_llm_replies.py`, "EC5: finding the JSON" | Read by every function that reads a reply, with another object or braces before or after it; the first object with the key wins |
@@ -58,7 +81,7 @@ File names below are in `tests/acceptance/12/` unless they say otherwise.
 | A10 | EC7 Demo output | same, "EC7" | Nothing on stdout; `on_message` gets exactly two messages, request and response, also for an error response; the CLI still prints both; no call of `print` in `orchestrator.py`. The request block names the Tool and its argument and the response block holds the result or the error text; the service URL and the JSON-RPC envelope are not checked (owner's decision 2026-12-14: Stage 13 shows the service, the Tool, its arguments and its result instead of the envelope). The HTTP call is stubbed on `requests.Session.request`, the class, so the shared session is left as it was found |
 | A11 | EC8, EC9 The rule (Q1) | `test_stage12_sources.py`, "resolve_sources" | Each row of the source table is refused with its field, keys and values; a repeat is refused in each way a run can leave co-docking unasked (absent, false) and the message names the ligand; everything else is resolved; the GUI shares `SOURCE_KEYS`; standard library only |
 | A12 | EC8, EC9 Parser, Session, Step 1 (Q2) | same, "WorkflowParser", "The Session", "Step 1" | Each raises or fails with the rule's message, repeats included while co-docking is unasked or off; the parsed Workflow, Revisions, draft and pending keys are unchanged; no tool is called (Step 1: the Tool fake's recorded calls stay empty) |
-| A13 | EC8, EC9 The CLI (Q3) | `test_stage12_front_ends.py`, "a CLI request", "a clarification answer", "a CLI Session command" | Refused as the callers table says, for what the LLM read (with co-docking unasked and with it read as false), a flag against it, two flags, and a name that resolves to a repeat; nothing downloaded, no Job folder or Revision left; after the criterion's `['ATP', 'ATP']` the results can still be saved, and a command chain stops without running; a flag's path wins over the LLM's for the same key. Two ligand flags without an LLM: Stage 8's `test_valid_local_file_flags_pass_the_startup_check` stays green |
+| A13 | EC8, EC9 The CLI (Q3) | `test_stage12_front_ends.py`, "a CLI request", "a clarification answer", "a CLI Session command" | Refused as the callers table says, for what the LLM read (with co-docking unasked and with it read as false), a flag against it, two flags, and a name that resolves to a repeat; nothing downloaded, no Job folder or Revision left; after the criterion's `['ATP', 'ATP']` the results can still be saved, and a command chain stops without running; a flag's path wins over the LLM's for the same key. Two ligand flags without an LLM: Stage 8's `test_valid_local_file_flags_pass_the_startup_check` stays green. Amended 2026-12-24: the requests whose reply carries the box are `BOXED_REQUEST`, and the two refused-Session-command rows read the change through `read_change` on a scripted LLM reply |
 | A14 | EC8, EC9 The GUI (Q3) | same, "the GUI's form", "the GUI's chat" | Run, box picker, redock and Save Session give the error (today's two texts kept), for a form that asks for no co-docking; the chat says `Sorry, …` and logs no traceback; nothing changes |
 | A15 | EC10 Follow-ups replace (Q3) | `test_stage12_sources.py`, "EC10"; `test_stage12_front_ends.py`, the `..._replace...` checks | The criterion's `--protein-file` example; the same for ligands, a ligand search, a clarification answer and the chat |
 | A16 | EC11 Old Jobs | `test_stage12_front_ends.py`, "EC11" | Duplicates load, and with co-docking off (which is what a Job saved without it loads as) Run refuses until corrected; a contradiction loads view only; undo to either is no error; after both, a message is a new request |
@@ -115,6 +138,31 @@ Not used: `harness.bridge` (the GUI checks stop at `ui/core` and pass their own 
 arguments today). `session_driver.FakeTools` (Stage 9) is used only through its port shape (`call`,
 `healthy`, `calls`); no Stage 12 file uses its old `__call__` any more.
 
+## What the amended rows need from the code (2026-12-24)
+
+Nothing of Stage 12 is rebuilt; these are Stage 23's. Until it is built, the amended rows fail for
+these reasons and no other:
+
+- **`read_change`**: `services.llm_orchestrator.workflow_llm_parser.read_change(user_input, *, llm,
+  current)`, imported into `nlp_orchestrator` and called there for a Session command's Parameter
+  change. Until it exists, A13's two refused-command rows fail inside `_reads_the_change` (nothing to
+  import, nothing to patch) — that is their intended reason, not a missing module at collection. The
+  other Session-command rows of A13 and A15 drive the CLI with an LLM reply (`_session`,
+  `updates_reply`), so they hold with either reader.
+- **`read_change` reads today's `{"parameter_updates": {...}}` reply**, as
+  `extract_updates_from_command_with_llm` does. A13's `_session` rows already rely on that reply shape
+  (`updates_reply`), and `_reads_the_change` relies on it too. Stage 23 pins only `read_change`'s
+  failure path, so a different reply shape would need another amendment here.
+- **The table, not a prompt's allowed-field list, decides what is kept.** The replies of A13's refused
+  rows name `protein_id`, `protein_file`, `ligand_ids`, `ligand_folder`, `ph` and `co_dock`, all of
+  which the parameter table holds (they are in `DEFAULT_PARAMETERS` or `CORE_PARAMS`), so the reader
+  keeps them and the source rule still sees the contradiction. Dropping a source key because it is not
+  LLM-settable would redden these rows.
+- **The box rule is per number.** A reply's box survives when the request text holds each of its
+  numbers, sign included, compared as numbers and not as text (`20` answers "20.0"), as
+  `tests/acceptance/23/test_stage23_parameters.py` pins it. A `center`/`box_size` of `[]` carries no
+  invented number, so characterisation's `{"center": []}` row still passes it on.
+
 ## Real-data run (performed by the owner)
 With `gemma3:4b` in the local Ollama, in Git Bash at the repository root. `<name>` is the
 `dockingtest-…` project that `up` prints; both `-f` files are needed, so that nothing touches the
@@ -147,6 +195,8 @@ The stand-in LLM (`stand_in_llm.py`) listens inside its own container only and s
 - A split that turns `-5` into `5`, `1.5` into `15`, `.5` into `5`, or `1,23,4` into `12,3,4` → not accepted.
 - "surrender", "imagine", "photon" → no visualize Step.
 - An update that makes a valid Parameter invalid → it becomes missing.
+- A key the parameter table does not hold → dropped by all four readers, whatever its shape (amended
+  2026-12-24); a key the table does hold (`remove_waters`) → kept beside it.
 - `ATP`, ` atp ` → one ligand twice, refused while co-docking is unasked or false; the same file twice,
   or `ATP` beside `ATP.sdf` → not a repeat.
 - Contradictory Parameters that are only in the Job's latest checkpoint → Step 1 refuses them too.
@@ -155,6 +205,10 @@ The stand-in LLM (`stand_in_llm.py`) listens inside its own container only and s
 
 ## Not covered
 - What a real model invents beyond these replies.
+- The box-number rule itself and the parameter table (Stage 23's EC4 and EC5, checked in
+  `tests/acceptance/23/test_stage23_parameters.py`): the rows here only stop carrying a box the
+  request never gave. `ParameterChange`'s fields, and whether an `LLMError` in `read_change` reaches
+  the user, are Stage 23's criteria, not pinned here.
 - Anything about co-docking: a run that asks to co-dock, the message that names co-docking as the way to
   dock copies, the `co_dock` Parameter and the form's co-dock choice are Stage 12b's criteria, checked in
   `tests/acceptance/12b/`. The checks here only hold the refusal in place for a run that does not ask for

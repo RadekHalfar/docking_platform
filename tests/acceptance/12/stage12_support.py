@@ -26,6 +26,11 @@ PROTEIN_FILE = REPO / "tests" / "fixtures" / "mini_protein.pdb"
 LIGAND_FILE = REPO / "tests" / "fixtures" / "benzene.sdf"
 FAILED = "❌ Failed to process workflow: "
 BOX = {"center": [1.0, 2.0, 3.0], "box_size": [20.0, 20.0, 20.0]}
+#: `REQUEST` with `BOX` (which is also `PARAMETERS`' box) typed into it. An LLM reply keeps a box
+#: number only when the user's text holds it, sign included, so every fixture below whose fake reply
+#: carries `BOX` or `PARAMETERS` is asked with this text, and the box it answers is the user's own
+#: (amended 2026-12-24).
+BOXED_REQUEST = f"{REQUEST} with center 1 2 3 and box 20 20 20"
 
 
 def workflow_reply(services=tuple(STEPS), **parameters) -> str:

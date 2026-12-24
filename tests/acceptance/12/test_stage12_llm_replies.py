@@ -14,6 +14,7 @@ import sys
 import pytest
 from stage12_support import (
     BOX,
+    BOXED_REQUEST,
     FAILED,
     LLM_ENV,
     PARAMETERS,
@@ -197,7 +198,8 @@ def test_the_terminal_shows_no_traceback(case, flags, tmp_path):
     environment.update(PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
     program = PROGRAM.format(repo=str(REPO), cli=str(REPO / "nlp_orchestrator.py"), reply=reply)
 
-    ran = subprocess.run([sys.executable, "-c", program, *flags, "--output-dir", str(tmp_path / "out"), *args, REQUEST],
+    ran = subprocess.run([sys.executable, "-c", program, *flags, "--output-dir", str(tmp_path / "out"), *args,
+                          BOXED_REQUEST],
                          input="", capture_output=True, encoding="utf-8", cwd=tmp_path, env=environment, timeout=120)
 
     assert len(complaints(ran.stdout)) == 1, ran.stdout + ran.stderr
@@ -218,14 +220,19 @@ def _parser():
 
 
 READ_PARAMETERS = {
-    "parse_workflow_with_llm": lambda p: _parse({"services": ["dock"], "parameters": p})["parameters"],
-    "parse_followup_with_llm": lambda p: parse_followup_with_llm(
-        fake_client(json.dumps({"services_add": [], "parameters": p})), PLAIN, {"protein_id": "6LU7"}, [])["parameters"],
-    "extract_updates_with_llm": lambda p: extract_updates_with_llm(
-        fake_client(json.dumps({"parameter_updates": p})), _parser(), "that one", "protein_id"),
-    "extract_updates_from_command_with_llm": lambda p: extract_updates_from_command_with_llm(
-        fake_client(json.dumps({"parameter_updates": p})), "set it"),
+    "parse_workflow_with_llm": lambda p, text: parse_workflow_with_llm(
+        fake_client(json.dumps({"services": ["dock"], "parameters": p})), text)["parameters"],
+    "parse_followup_with_llm": lambda p, text: parse_followup_with_llm(
+        fake_client(json.dumps({"services_add": [], "parameters": p})), text, {"protein_id": "6LU7"}, [])["parameters"],
+    "extract_updates_with_llm": lambda p, text: extract_updates_with_llm(
+        fake_client(json.dumps({"parameter_updates": p})), _parser(), text, "protein_id"),
+    "extract_updates_from_command_with_llm": lambda p, text: extract_updates_from_command_with_llm(
+        fake_client(json.dumps({"parameter_updates": p})), text),
 }
+#: `PLAIN` with the box numbers of `NUMBERS` typed in, so a reply that gives one of those boxes gives
+#: the user's own numbers and is kept (amended 2026-12-24: a box number the user's text does not hold
+#: is dropped). It names nothing that adds a visualize Step.
+BOX_TYPED = "dock it at 1 2 3, 1.5 wide"
 # Per Parameter: values of the wrong shape, values of the right one.
 TEXT = ([None, "", "  ", 5, True, ["x"], {"x": 1}], ["1abc", " x "])
 NAMES = ([None, "ATP", 5, True, {"ATP": 2}, ["ATP", None], ["ATP", 5], ["ATP", " "], [["ATP"]]], [["ATP"], ["ATP", "HEM"]])
@@ -236,21 +243,27 @@ SHAPES = {
     **dict.fromkeys(["ligand_ids", "ligand_files"], NAMES),
     **dict.fromkeys(["center", "box_size"], NUMBERS),
     **dict.fromkeys(["ph", "exhaustiveness", "cpu", "population", "num_modes", "energy_range"], NUMBER),
-    "some_other_key": ([None], ["x", 1, False, [], {"x": 1}]),
+    # Amended 2026-12-24: a key the parameter table does not hold is dropped whatever its shape
+    # (R9-4), so this Parameter has no value that is kept.
+    "some_other_key": ([None, "x", 1, False, [], {"x": 1}], []),
 }
 
 
 @pytest.mark.parametrize("parameter", SHAPES)
 @pytest.mark.parametrize("function", READ_PARAMETERS)
 def test_a_parameter_of_the_wrong_shape_is_left_out(function, parameter):
-    """EC2: "a value of the wrong shape is left out, as if the LLM had not given it"; the others stay."""
+    """EC2: "a value of the wrong shape is left out, as if the LLM had not given it"; the others stay.
+
+    Amended 2026-12-24: `some_other_key` is a key the parameter table does not hold, so every value of
+    it is dropped, whatever its shape; `remove_waters`, which the table does hold, stays."""
     wrong, right = SHAPES[parameter]
+    text = BOX_TYPED if parameter in ("center", "box_size") else PLAIN
     other = {"remove_waters": True}
 
     for value in wrong:
-        assert READ_PARAMETERS[function]({parameter: value, **other}) == other, value
+        assert READ_PARAMETERS[function]({parameter: value, **other}, text) == other, value
     for value in right:
-        assert READ_PARAMETERS[function]({parameter: value, **other}) == {parameter: value, **other}, value
+        assert READ_PARAMETERS[function]({parameter: value, **other}, text) == {parameter: value, **other}, value
 
 
 @pytest.mark.parametrize("value", [None, "x", 5, {"x": 1}], ids=repr)
@@ -267,7 +280,7 @@ def test_a_left_out_parameter_is_asked_for(monkeypatch, tmp_path, capsys):
     """EC2 through the CLI: a string where the ligands' list belongs is a missing Parameter."""
     asked: list = []
     code, _client, _tools = cli(
-        monkeypatch, tmp_path / "out", "--clarification-mode", "legacy", REQUEST,
+        monkeypatch, tmp_path / "out", "--clarification-mode", "legacy", BOXED_REQUEST,
         replies=[workflow_reply(protein_id="6LU7", ligand_ids="ATP", **BOX)], answers=["HEM", "n"], asked=asked)
 
     assert code == 0, capsys.readouterr().out

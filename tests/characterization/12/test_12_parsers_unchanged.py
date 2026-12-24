@@ -2,6 +2,10 @@
 and the design keeps. Green before and after the stage.
 
     python3 -m pytest tests/characterization/12 -p no:cacheprovider
+
+Amended 2026-12-24 (`/amend-acceptance 12`, for Stage 23): a reply's box number is kept only when the
+user's text holds it, sign included (R9-14), so the requests below are typed with the box numbers the
+replies carry (`TYPED`, `_typed`). What is pinned is unchanged: the Parameters are passed on as read.
 """
 
 from __future__ import annotations
@@ -31,6 +35,9 @@ from services.llm_orchestrator.workflow_definition import get_default_parameters
 
 PARAMETERS = {"protein_id": "6LU7", "ligand_ids": ["ATP", "HEM"], "center": [1.0, 2.0, 3.0], "box_size": [20, 20, 20]}
 STEPS = ["get_input_files", "prepare_ligands", "prepare_protein", "dock"]
+#: A request that holds every number of `PARAMETERS`' box, so a reply that answers that box answers
+#: the user's own numbers. It names nothing that adds a visualize Step.
+TYPED = "dock it with center 1 2 3 and box 20 20 20"
 
 
 def _client(reply):
@@ -39,6 +46,12 @@ def _client(reply):
 
 def _parse(reply, request="dock it"):
     return parse_workflow_with_llm(_client(reply), request)
+
+
+def _typed(text: str, parameters: dict) -> str:
+    """*text* with the numbers of *parameters*' box typed in, so the reply's box is the user's own."""
+    box = [number for key in ("center", "box_size") for number in parameters.get(key) or []]
+    return f"{text} with {' '.join(str(n) for n in box)}" if box else text
 
 
 def _loaded(services=("dock",), **parameters):
@@ -58,7 +71,7 @@ WHOLE = {"services": STEPS, "parameters": PARAMETERS, "missing_required": []}
     "%s", "```json\n%s\n```", "Here it is:\n%s", "%s\nI hope this helps.", "  \n%s\n  ", "<think>hm</think>%s",
 ])
 def test_one_object_is_read_whatever_text_surrounds_it(text):
-    parsed = _parse(text % json.dumps(WHOLE, indent=2))
+    parsed = _parse(text % json.dumps(WHOLE, indent=2), TYPED)
 
     assert parsed["services"] == STEPS and parsed["parameters"] == PARAMETERS
 
@@ -70,13 +83,15 @@ def test_one_object_is_read_whatever_text_surrounds_it(text):
     {"protein_id": "6LU7", "ligand_files": ["a.sdf"], "ligand_ids": ["ATP"]}, {"remove_waters": False}, {},
 ], ids=str)
 def test_parameters_are_passed_on_as_read(parameters):
-    """Their values are not judged here."""
-    assert _parse({"services": STEPS, "parameters": parameters})["parameters"] == parameters
-    assert parse_followup_with_llm(_client({"services_add": [], "parameters": parameters}), "that", PARAMETERS, STEPS) == {
+    """Their values are not judged here. Each reader is asked with the box numbers the reply carries
+    typed in (`_typed`), so none of them is a number the user did not give."""
+    assert _parse({"services": STEPS, "parameters": parameters}, _typed("dock it", parameters))["parameters"] == parameters
+    assert parse_followup_with_llm(_client({"services_add": [], "parameters": parameters}),
+                                   _typed("that", parameters), PARAMETERS, STEPS) == {
         "services_add": [], "parameters": parameters}
     reply = {"parameter_updates": parameters}
-    assert extract_updates_with_llm(_client(reply), _loaded(), "that", "protein_id") == parameters
-    assert extract_updates_from_command_with_llm(_client(reply), "set it") == parameters
+    assert extract_updates_with_llm(_client(reply), _loaded(), _typed("that", parameters), "protein_id") == parameters
+    assert extract_updates_from_command_with_llm(_client(reply), _typed("set it", parameters)) == parameters
 
 
 @pytest.mark.parametrize("reply", ["", "no", "{", "}{", "[1, 2]"])

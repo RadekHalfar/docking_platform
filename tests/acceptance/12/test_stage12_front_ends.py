@@ -6,6 +6,10 @@ Amended 2026-12-09 (`/amend-acceptance 12`): every repeated-ligand check below i
 ask to co-dock -- co-docking is left unasked, or set false. A run that *does* ask to co-dock is Stage
 12b's criterion (`tests/acceptance/12b/test_stage12b_front_ends.py`), so nothing here pins the
 refusal's full wording, only the field, the ligand it names and that nothing was written.
+
+Amended 2026-12-24 (`/amend-acceptance 12`, for Stage 23): a request whose fake reply carries `BOX` is
+typed as `BOXED_REQUEST`, so the box the reply gives is the user's own and is kept (R9-14), and the
+CLI's one change reader is `read_change` (R9-4).
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ import logging
 import pytest
 from stage12_support import (
     BOX,
+    BOXED_REQUEST,
     FAILED,
     LIGAND_FILE,
     PROTEIN_FILE,
@@ -90,7 +95,7 @@ def test_a_contradictory_request_is_refused(case, folder, monkeypatch, tmp_path,
     parameters = {k: str(folder) if v == "FOLDER" else v for k, v in parameters.items()}
     asked: list = []
 
-    code, _client, tools = cli(monkeypatch, tmp_path / "out", *flags, REQUEST, asked=asked,
+    code, _client, tools = cli(monkeypatch, tmp_path / "out", *flags, BOXED_REQUEST, asked=asked,
                                replies=[workflow_reply(**parameters, **BOX)], answers=["y", "y"])
 
     captured = capsys.readouterr()
@@ -104,8 +109,8 @@ def test_a_contradictory_request_is_refused(case, folder, monkeypatch, tmp_path,
 def test_a_flag_beside_what_it_does_not_contradict_is_accepted(monkeypatch, tmp_path, capsys):
     """"`ligand_ids` with `ligand_files` stays allowed"; a protein file with ligand IDs too."""
     code, _client, _tools = cli(
-        monkeypatch, tmp_path / "out", "--protein-file", str(PROTEIN_FILE), "--ligand-files", str(LIGAND_FILE), REQUEST,
-        replies=[workflow_reply(ligand_ids=["ATP"], **BOX)], answers=["n"])
+        monkeypatch, tmp_path / "out", "--protein-file", str(PROTEIN_FILE), "--ligand-files", str(LIGAND_FILE),
+        BOXED_REQUEST, replies=[workflow_reply(ligand_ids=["ATP"], **BOX)], answers=["n"])
 
     assert code == 0, capsys.readouterr().out
     assert sources(saved_parameters(tmp_path / "out")) == {
@@ -122,7 +127,7 @@ def test_a_flag_and_the_llm_giving_the_same_key(flag, key, as_list, folder, monk
     base = {"ligand_ids": ["ATP"]} if key == "protein_file" else {"protein_id": "6LU7"}
     read = {**base, key: ["/llm/a.sdf"] if as_list else "/llm/other"}
 
-    code, _client, _tools = cli(monkeypatch, tmp_path / "out", flag, path, REQUEST,
+    code, _client, _tools = cli(monkeypatch, tmp_path / "out", flag, path, BOXED_REQUEST,
                                 replies=[workflow_reply(**read, **BOX)], answers=["n"])
 
     assert code == 0, capsys.readouterr().out
@@ -148,7 +153,7 @@ def test_two_contradictory_flags_are_refused_at_startup(mode, folder, monkeypatc
 def test_a_repeat_that_appears_once_a_name_is_resolved(ligands, monkeypatch, tmp_path, capsys):
     """EC9: "also when the repeat appears only after a ligand name is resolved to an ID"; the request
     asks for no co-docking."""
-    code, _client, tools = cli(monkeypatch, tmp_path / "out", REQUEST, answers=["1", "1", "y"],
+    code, _client, tools = cli(monkeypatch, tmp_path / "out", BOXED_REQUEST, answers=["1", "1", "y"],
                                replies=[workflow_reply(protein_id="6LU7", ligand_ids=ligands, **BOX)])
 
     [complaint] = complaints(capsys.readouterr().out)
@@ -180,7 +185,7 @@ def test_a_repeated_ligand_in_an_answer_is_asked_again(mode, monkeypatch, tmp_pa
     replies, typed = _clarify(mode, workflow_reply(protein_id="6LU7", **BOX), [["ATP", "atp"], ["HEM"]])
     asked: list = []
 
-    code, _client, _tools = cli(monkeypatch, tmp_path / "out", "--clarification-mode", mode, REQUEST,
+    code, _client, _tools = cli(monkeypatch, tmp_path / "out", "--clarification-mode", mode, BOXED_REQUEST,
                                 replies=replies, answers=[*typed, "n"], asked=asked)
 
     out = capsys.readouterr().out
@@ -195,7 +200,7 @@ def test_an_answer_whose_name_resolves_to_a_repeat_runs_nothing(mode, monkeypatc
     """EC9. Whether it is asked again is open; the input ends here, so no Job is left either way."""
     replies, typed = _clarify(mode, workflow_reply(protein_id="6LU7", **BOX), [["HEM", "protoheme"]])
 
-    code, _client, tools = cli(monkeypatch, tmp_path / "out", "--clarification-mode", mode, REQUEST,
+    code, _client, tools = cli(monkeypatch, tmp_path / "out", "--clarification-mode", mode, BOXED_REQUEST,
                                replies=replies, answers=[*typed, "1"])
 
     out = capsys.readouterr().out
@@ -210,7 +215,7 @@ def test_an_answer_replaces_the_source_it_contradicts(mode, monkeypatch, tmp_pat
     first = workflow_reply(protein_id="6LU7", ligand_folder=str(tmp_path / "no_such_folder"), **BOX)
     replies, typed = _clarify(mode, first, [["ATP"]])
 
-    code, _client, _tools = cli(monkeypatch, tmp_path / "out", "--clarification-mode", mode, REQUEST,
+    code, _client, _tools = cli(monkeypatch, tmp_path / "out", "--clarification-mode", mode, BOXED_REQUEST,
                                 replies=replies, answers=[*typed, "n"])
 
     assert code == 0, capsys.readouterr().out
@@ -224,7 +229,7 @@ def test_an_answer_replaces_the_source_it_contradicts(mode, monkeypatch, tmp_pat
 def _session(monkeypatch, out, flags, first, *commands, replies=(), answers=None):
     """The CLI's Session: a request the LLM reads as *first*, declined; then *commands*."""
     return cli(monkeypatch, out, "--interactive", *flags, replies=[workflow_reply(**first, **BOX), *replies],
-               answers=[f"new {REQUEST}", "n", *commands, "end"])
+               answers=[f"new {BOXED_REQUEST}", "n", *commands, "end"])
 
 
 def test_the_protein_id_replaces_the_protein_file_flag(monkeypatch, tmp_path, capsys):
@@ -266,6 +271,24 @@ def _docked_atp_and_hem(driver):
     return driver
 
 
+def _reads_the_change(monkeypatch, updates):
+    """The CLI's one change reader, given the LLM reply this row needs: the real `read_change` on a
+    scripted `FakeLLMClient`, so what reaches the Session is a real parameter change.
+
+    Amended 2026-12-24: the CLI reads a Session command's Parameter change through
+    `read_change(user_input, *, llm, current)`, not `extract_updates_from_command_with_llm(llm, text)`.
+    `ParameterChange`'s fields are settled in Stage 23's detailed design, so nothing here builds one --
+    the reader itself turns the reply into it. Every key of the replies below is in the parameter
+    table, so none of them is dropped, and none carries a box."""
+    import nlp_orchestrator
+    from services.llm_orchestrator.workflow_llm_parser import read_change
+
+    def scripted(user_input, *, llm, current):
+        return read_change(user_input, llm=fake_client(updates_reply(**updates)), current=current)
+
+    monkeypatch.setattr(nlp_orchestrator, "read_change", scripted)
+
+
 REFUSED_UPDATES = {
     "duplicates": ({"ligand_ids": ["ATP", "ATP"]}, "❌ Ligands: ", "ATP"),
     "duplicates, co-docking off": ({"ligand_ids": ["ATP", "ATP"], "co_dock": False}, "❌ Ligands: ", "ATP"),
@@ -280,12 +303,10 @@ def test_a_refused_session_command_changes_nothing(case, monkeypatch, tmp_path):
     in a run that does not ask to co-dock; "prints `❌ <message>`; nothing changes"."""
     from session_driver import CliDriver
 
-    import nlp_orchestrator
-
     updates, starts, named = REFUSED_UPDATES[case]
     front = _docked_atp_and_hem(CliDriver(tmp_path, monkeypatch))
     before = front.sm.list_revisions(), front.sm.load_latest_parameters()
-    monkeypatch.setattr(nlp_orchestrator, "extract_updates_from_command_with_llm", lambda _l, _t: copy.deepcopy(updates))
+    _reads_the_change(monkeypatch, updates)
 
     _value, printed = front.dispatch({"intent": "update_parameters", "name": None}, "set ligands to ATP")
 
@@ -304,12 +325,10 @@ def test_a_refused_session_command_stops_a_chain(case, monkeypatch, tmp_path):
     """"a command chain stops there, so `… then rerun` does not run the old Parameters"."""
     from session_driver import CliDriver
 
-    import nlp_orchestrator
-
     updates, starts, _named = REFUSED_UPDATES[case]
     front = _docked_atp_and_hem(CliDriver(tmp_path, monkeypatch))
     runs, revisions = list(front.planned), front.sm.list_revisions()
-    monkeypatch.setattr(nlp_orchestrator, "extract_updates_from_command_with_llm", lambda _l, _t: copy.deepcopy(updates))
+    _reads_the_change(monkeypatch, updates)
 
     printed = front.chain("set ligands to ATP", "rerun")
 
@@ -436,7 +455,7 @@ def test_a_contradictory_first_message_is_refused(case, caplog):
     state = gui_state()
     before = _snapshot(state)
 
-    said = chat(state, fake_client(workflow_reply(**parameters, **BOX)), REQUEST)
+    said = chat(state, fake_client(workflow_reply(**parameters, **BOX)), BOXED_REQUEST)
 
     assert said.startswith(SORRY + field) and _snapshot(state) == before
     [record] = [r for r in caplog.records if r.name == "ui.core.chat"]
@@ -542,7 +561,7 @@ def _earlier_chat(state):
 def _next_message_is_a_new_request(state):
     """"the next chat message counts as a new request": the parser is asked for a whole Workflow."""
     client = fake_client(workflow_reply(protein_id="1ABC", ligand_ids=["HEM"], **BOX))
-    said = chat(state, client, REQUEST)
+    said = chat(state, client, BOXED_REQUEST)
     assert said.startswith("Got it!") and "9XYZ" not in client.calls[0][0], said
     assert sources(state.parser.parsed_workflow["parameters"]) == {"protein_id": "1ABC", "ligand_ids": ["HEM"]}
 

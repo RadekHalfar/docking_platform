@@ -278,6 +278,64 @@ The acceptance-author found one more:
 Stages 12b, 16 and 21's stand-in receptors (`ATOM\n`, `X\n`, a path that does not exist) are
 **not** in conflict, because EC2 does not refuse a receptor whose coordinates cannot be read.
 
+### Detailed design (2026-12-25, against `098977d`)
+Settled at approval ("fixed at approval" items):
+- The type message: `Invalid params: <name> must be <a|an> <declared type>, not <a|an> <json type>`
+  (JSON names: string, number, boolean, array, object). `any` takes every shape; `null` skips the
+  check; `integer` refuses a bool and a non-integral number; `number` refuses a bool.
+- The downloader's empty-request entry goes into `errors` (no `failed_ligands` widening).
+- The empty-request entry everywhere: `{"tool": "request", "error": "<input> is empty: nothing to <verb>"}`.
+- EC7's reply field: an `errors` entry `{"tool": "convert_docked_poses", "format": "<name>",
+  "error": "pose format '<name>' is not written (written: sdf, pdb, mol2)"}`; `status` is `failed`
+  when nothing was written, `partial` when a mixed request wrote the rest.
+- EC5's metadata field: the bundle's `parameters` carry the applied values in place of the
+  requested ones (one `exhaustiveness` in the document), plus `applied` beside them.
+
+### Build order
+1. **Envelope types (EC1).** `MCPTool.validate_arguments` gains the type check after the two
+   existing checks (`common/mcp_base.py`); the downloader's two `ValueError` guards go. Docs:
+   `docs/contracts/mcp-envelope.md` 1.3.0, `docs/API.md`'s `-32602` row; contract example in
+   `contracts/mcp-envelope/` if the page has one per error. Depends on nothing.
+2. **Box against receptor (EC2).** `common/docking_box.py` gains `box_holds_any(center, size,
+   coords)` (inclusive faces); the runner reads coordinates through `pdb_geometry` from
+   `prepared_pdb_path(receptor)` or the PDBQT, after the run-id and stem refusals and before
+   `output_dir` is created. Harness `receptor_with_atoms_at`. Page moldina-runner (Errors,
+   Semantics). Unit tests for the geometry rule.
+3. **Empty requests (EC3).** The two preparers, the converter and the downloader use one helper
+   (`common/batch_status.empty_request_entry`); the dock raises `MCPToolError` naming
+   `ligand_paths` before anything; the dead branch goes. Docstrings, `common/batch_status.py`,
+   GLOSSARY **Partial**, the four pages (protein-preparer and rcsb-downloader 1.3.0 rows).
+4. **SDF positions (EC4).** `_read_sdf_records` keeps `None` at its file position; the caller
+   numbers ids and `molecule_index` by position, adds one `errors` entry per `None`, and
+   keeps "No valid molecules in …" when every record is `None`. The stand-in reader in
+   `tests/service_stubs.py` and the harness builder `sdf_with_unreadable_record` agree on the
+   bad-record marker. `tests/test_ligand_preparer.py:335` updates with it. The chemistry file
+   joins the CI `chemistry` job and CLAUDE.md's chemistry command. Page ligand-preparer 1.3.0.
+5. **Stale poses and formats (EC6, EC7).** The runner removes `<id>_out.pdbqt` before it starts
+   a ligand's process (so a run that writes none fails, and the next reader finds no stale
+   file); `convert_docked_poses` writes only the formats it knows and reports the rest. Harness
+   `moldina_runner_writing_nothing`. Page ligand-preparer (the format row).
+6. **Bounds and applied values (EC5).** `common/docking_bounds.json` + `common/docking_bounds.py`
+   (`load_bounds`, `DockingBounds.clamp/issue`); the runner clamps through it and returns
+   `applied`; `ui/core/form.py` refuses out-of-range pH and exhaustiveness; `WorkflowParser`
+   lists an out-of-range bounded Parameter in `missing_required` with a prompt line naming the
+   bounds (and the CLI's clarification loop asks for it again); `_write_bundle_contents` reads
+   the dock result's `applied` from `workflow_results.json`. Harness `docking_bounds`,
+   `form_params`, `cli_parameter_issues`, `saved_bundle_metadata`. Pages moldina-runner
+   (`applied`, 1.4.0), saved-bundle; contract schemas and examples.
+7. **Records (EC8).** ADR 0004; changelog judgements per consumer; `tools/check_contracts.py`
+   and `tools/ci_guard.py` green; `.scratch` issues closed.
+
+### Seams and risks
+- The type check runs on every Tool call of every service: the probes of Stages 13, 16, 17, 19
+  and the contract suites declare `any`; the orchestrator sends `protein_id: None`. A5 pins both.
+- The box check reads the receptor for every dock: the stand-in receptors of 12b/16/21 have no
+  parseable ATOM, and EC2 lets them through.
+- Removing a stale pose file before the process: `_check_unique_stems` already refuses two
+  ligands sharing a stem, so a removal cannot hit another ligand of the same run.
+- The CLI's clarification loop must ask again for a bounded Parameter rather than loop on an
+  unknown name (`nlp_orchestrator._collect_missing_parameters`).
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/24/`
 - Characterisation: none new. The behaviour this stage changes is pinned by Stages 3, 12b and 16's

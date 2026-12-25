@@ -255,6 +255,41 @@ def receptor_with_atoms_at(path: Path, coords: Sequence[Sequence[float]]) -> Rec
     return ReceptorFiles(str(path), str(pdb))
 
 
+#: One SDF record of a single carbon atom; `{name}` is its title line.
+_SDF_RECORD = """{name}
+     RDKit          3D
+
+  1  0  0  0  0  0  0  0  0  0999 V2000
+    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+M  END
+$$$$
+"""
+
+#: The same record with a counts line that promises two atoms and one atom line: RDKit's
+#: `SDMolSupplier` yields None for it, and the stand-in reader of `tests/service_stubs.py`
+#: reports the same record as unreadable.
+_SDF_BAD_RECORD = """{name}
+     RDKit          3D
+
+  2  0  0  0  0  0  0  0  0  0999 V2000
+    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+M  END
+$$$$
+"""
+
+
+def sdf_with_unreadable_record(path: Path, *, records: int = 3, bad: Any = 2) -> Path:
+    """An SDF of *records* records at *path*; *bad* is the 1-based position of the record
+    RDKit cannot read (`0`: no bad record, `"all"`: every record). Parent folders created."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    templates = {False: _SDF_RECORD, True: _SDF_BAD_RECORD}
+    blocks = [templates[bad in ("all", position)].format(name=f"record{position}")
+              for position in range(1, records + 1)]
+    path.write_text("".join(blocks), encoding="utf-8", newline="\n")
+    return path
+
+
 def stubbed_ligand_preparer(root: Path) -> Any:
     """The stand-in `LigandPreparer` of `tests.service_stubs` (cache under *root*); its
     pose-writing step appends the `modes` list it is handed to `tagged_modes`, one entry per

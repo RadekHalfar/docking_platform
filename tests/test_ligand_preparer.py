@@ -332,10 +332,11 @@ def test_prepare_ligands_from_file_multi_molecule_sdf(preparer, fixtures_dir, tm
     assert results[2]["sdf_title"] == "methane"
 
 
-def test_prepare_ligands_from_file_skips_unparseable_records(preparer, fixtures_dir, tmp_path):
-    """A malformed record inside an otherwise-valid multi-molecule SDF is
-    silently skipped during parsing (pre-existing SDMolSupplier behavior),
-    the same way a single-molecule bad SDF is already tolerated elsewhere."""
+def test_prepare_ligands_from_file_reports_an_unreadable_record_by_its_position(
+        preparer, fixtures_dir, tmp_path):
+    """A record RDKit cannot read is reported by its position in the file, and the records
+    after it keep theirs: an id names the record it came from (the fixture's second record of
+    three is the malformed one)."""
     sdf_file = fixtures_dir / "multi_ligand_with_unparseable.sdf"
     if not sdf_file.exists():
         pytest.skip("Fixture file not available")
@@ -343,12 +344,14 @@ def test_prepare_ligands_from_file_skips_unparseable_records(preparer, fixtures_
     output_dir = tmp_path / "multi_with_garbage"
     results, errors = preparer.prepare_ligands_from_file(str(sdf_file), str(output_dir))
 
-    assert errors == []
-    assert len(results) == 2
     assert [r["id"] for r in results] == [
         "multi_ligand_with_unparseable_1",
-        "multi_ligand_with_unparseable_2",
+        "multi_ligand_with_unparseable_3",
     ]
+    assert [r["molecule_index"] for r in results] == [1, 3]
+    assert [r["molecule_count"] for r in results] == [3, 3]
+    assert len(errors) == 1
+    assert "molecule 2/3" in errors[0]["ligand"], errors
 
 
 def test_prepare_ligands_from_file_partial_failure(preparer, fixtures_dir, tmp_path):

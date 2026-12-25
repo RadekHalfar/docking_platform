@@ -88,17 +88,25 @@ class StubMol:
         return self.name
 
 
-def _sdf_records(path: str) -> List[StubMol]:
-    mols = []
+def _sdf_records(path: str) -> List[Optional[StubMol]]:
+    """One entry per `$$$$`-delimited record, `None` where the record cannot be read -- the
+    same list RDKit's `SDMolSupplier` yields."""
+    mols: List[Optional[StubMol]] = []
     for block in Path(path).read_text(encoding="utf-8").split("$$$$"):
         lines = block.strip("\n").splitlines()
         if len(lines) < 4:
             continue
-        count = int(lines[3][:3])
-        atoms = []
-        for line in lines[4:4 + count]:
-            x, y, z, element = line.split()[:4]
-            atoms.append((element, float(x), float(y), float(z)))
+        try:
+            count = int(lines[3][:3])
+            atoms = []
+            for line in lines[4:4 + count]:
+                x, y, z, element = line.split()[:4]
+                atoms.append((element, float(x), float(y), float(z)))
+            if len(atoms) != count:
+                raise ValueError(f"{len(atoms)} atom lines for a counts line of {count}")
+        except (IndexError, ValueError):
+            mols.append(None)
+            continue
         mols.append(StubMol(lines[0].strip(), atoms))
     return mols
 
@@ -124,10 +132,17 @@ def stub_ligand_preparer(cache_dir: str) -> Any:
             self.tagged_modes: List[List[Dict[str, Any]]] = []
 
         def _read_sdf_records(self, file_path: str) -> List[Any]:
-            return _sdf_records(file_path)
+            # The real reader's guard: a file no record of which reads is a typed failure
+            # naming the file, and nothing else about the records is decided here.
+            from services.ligand_preparer import LigandPreparationError
+
+            mols = _sdf_records(file_path)
+            if not any(mol is not None for mol in mols):
+                raise LigandPreparationError(f"No valid molecules in {file_path}", "rdkit")
+            return mols
 
         def read_ligand(self, file_path: str) -> Any:
-            return _sdf_records(file_path)[0]
+            return next(mol for mol in _sdf_records(file_path) if mol is not None)
 
         def _prepare_molecule_reported(self, mol, ph, add_hydrogens, generate_3d, optimize):
             return mol, {"repairs": [], "ph_applied": bool(add_hydrogens),

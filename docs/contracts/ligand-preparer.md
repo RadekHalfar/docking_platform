@@ -58,7 +58,7 @@ and their results. The JSON-RPC envelope around them, with the error codes, is
 | `checksum` | string | MD5 of the written PDBQT |
 | `preparation_params` | object | the parameters the caller **asked for** (empty for `provided`) |
 | `note` | string | present only on `provided`: the file was used as-is |
-| `source_file` / `molecule_index` / `molecule_count` / `sdf_title` | string / integer / integer / string or null | present only when one SDF held several molecules: which file, which record of how many, and its title |
+| `source_file` / `molecule_index` / `molecule_count` / `sdf_title` | string / integer / integer / string or null | present only when one SDF held several molecules: which file, which record of how many, and its title. `molecule_index` is the record's **position in the file**, counted from 1 over every record the file holds, readable or not, and `molecule_count` every record in it |
 
 `note` and the four multi-molecule fields are declared in the schema's `preparedLigand`.
 
@@ -66,6 +66,14 @@ and their results. The JSON-RPC envelope around them, with the error codes, is
 - **Ordering**: `prepared_ligands` follows `ligand_paths`, and a multi-molecule SDF expands
   in file order. A ligand that produced nothing appears in `errors` instead, so the two
   arrays together account for every request.
+- **A record RDKit cannot read**: it is reported as one `errors` entry naming the file and the
+  record's position (`<path> (molecule <n>/<total>)`), and the records after it keep their own
+  positions in their ids and in `molecule_index`; the result is `partial`. A file no record of
+  which can be read is `failed` with `No valid molecules in <path>`.
+- **A pose format the service cannot write**: `convert_docked_poses` writes `sdf`, `pdb` and
+  `mol2`. Any other name in `formats` (`pdbqt`, an unknown name) is **not written** and is
+  reported as an `errors` entry naming the format; the rest of the request is served, and the
+  result is `partial`, or `failed` when nothing could be written.
 - **Idempotency and retries**: a retry with the same input, parameters and pinned chemistry
   stack is safe and overwrites its own output. It is **not** byte-identical: the pipeline
   runs an MMFF force-field optimisation whose last floating-point digits vary. The atom
@@ -163,7 +171,7 @@ ligand's file name is its id percent-encoded outside `[A-Za-z0-9._-]`.
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
-| 1.3.0 | 2026-12-25 | An empty request (`ligand_paths: []`, `pose_results: []`) is `failed` carrying one `tool: "request"` entry naming the input, the same rule in every service (no documented client is affected: the orchestrator skips a Step with no input, and an empty `prepare_ligands` was already `failed` with that entry) | — |
+| 1.3.0 | 2026-12-25 | A record RDKit cannot read is reported as one `errors` entry naming the file and the record's position, and `molecule_index` is now the record's position in the file, so the records after an unreadable one keep their ids (they shifted up before, and the lost record was reported nowhere). A pose format the service cannot write (`pdbqt`, an unknown name) is reported instead of being replaced by all three writable formats. An empty request (`ligand_paths: []`, `pose_results: []`) is `failed` carrying one `tool: "request"` entry naming the input, the same rule in every service (no documented client is affected: the orchestrator skips a Step with no input, and an empty `prepare_ligands` was already `failed` with that entry) | — |
 | 1.2.0 | 2026-12-17 | `prepare_ligands.output_dir` is required (its relative default could only be refused); both Tools' paths are confined to one work folder (-32602 otherwise); a ligand id is percent-encoded outside `[A-Za-z0-9._-]` in file names | — |
 | 1.1.0 | 2026-12-14 | Additive: the schema gains `convert_docked_poses` (result and arguments) and both Tools' arguments; `note` and the multi-molecule fields are declared; `tools/list` declares each result's fields in its `returns` map | — |
 | 1.0.0 | 2026-12-02 | Initial version. Adds `charges`, `ph_applied`, `ph_method`, `repairs`, `preparation_version`, `warnings`, `fallback_reason` and `tool_versions`; `rotatable_bonds` may be `null`; `conversion_method` is one of `meeko`, `openbabel`, `provided`; `status` gains `partial`; error entries gain `tool` | — |

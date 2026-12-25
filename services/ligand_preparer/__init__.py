@@ -160,18 +160,20 @@ class LigandPreparer:
     
     def _read_sdf_records(self, file_path: str) -> List[Any]:
         """
-        Read all valid molecule records from an SDF file.
+        Read every molecule record of an SDF file, in file order.
 
         Unlike read_ligand(), this does not discard extra records — an SDF
-        with multiple `$$$$`-delimited molecules yields one Chem.Mol per
-        valid record, in file order.
+        with multiple `$$$$`-delimited molecules yields one entry per record,
+        `None` where RDKit cannot read it, so a caller can name the record by
+        its position in the file and keep the positions of the records after
+        it.
 
         Raises:
-            ValueError: If no valid molecules are found in the file
+            LigandPreparationError: If no record can be read
         """
         supplier = Chem.SDMolSupplier(file_path, removeHs=False)
-        mols = [mol for mol in supplier if mol is not None]
-        if not mols:
+        mols = list(supplier)
+        if not any(mol is not None for mol in mols):
             # RDKit drops a record it cannot sanitize, so this is also how a chemistry
             # failure in the input arrives. It stays a typed failure naming the file.
             raise LigandPreparationError(f"No valid molecules in {file_path}", "rdkit")
@@ -1015,6 +1017,15 @@ class LigandPreparer:
         total = len(mols)
         for index, mol in enumerate(mols, start=1):
             ligand_id = f"{stem}_{index}"
+            if mol is None:
+                # A record RDKit cannot read is reported by its position in the file, and
+                # the records after it keep theirs: an id names the record it came from.
+                logger.error(f"Cannot read molecule {index}/{total} from {input_path}")
+                errors.append(_error_entry(
+                    f"{input_path} (molecule {index}/{total})",
+                    LigandPreparationError("RDKit cannot read this record", "rdkit"),
+                ))
+                continue
             sdf_title = mol.GetProp("_Name") if mol.HasProp("_Name") else ""
             try:
                 result = self._prepare_mol(

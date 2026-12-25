@@ -1,6 +1,6 @@
 # SDF records RDKit cannot read vanish without a word
 
-Status: open (needs the owner: the behaviour is pinned by a spec test)
+Status: fixed in Stage 24 (2026-12-25): ids and molecule_index are file positions, and every unreadable record is reported
 Severity: medium
 Found in: review R11 (R11-2), 2026-12-23. Found by both reviewers, by reading the code (RDKit is not
 on the host, so it was not reproduced).

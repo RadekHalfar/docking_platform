@@ -117,8 +117,13 @@ def _refusals(work):
     return {
         "invalid-pdb-id": ("rcsb_downloader", "download_structures",
                            {"protein_id": "no!", "save_dir": str(rcsb / "d")}, "Invalid PDB ID: no!"),
-        "max-results": ("rcsb_downloader", "search_ligands", {"name": "indinavir", "max_results": "lots"},
-                        "max_results must be a number, got 'lots'"),
+        # A number the handler's own guard refuses: it takes every finite number (a negative, a
+        # zero and an oversized one are clamped into 1..50), so a non-finite one is what reaches
+        # the refusal. A string here is answered by the envelope's declared-type check instead,
+        # before the handler runs.
+        "max-results": ("rcsb_downloader", "search_ligands",
+                        {"name": "indinavir", "max_results": float("inf")},
+                        "max_results must be a number, got inf"),
         "docking-box": ("moldina_runner", "run_docking",
                         {"receptor_path": str(moldina / "r.pdbqt"), "ligand_paths": [str(moldina / "L.pdbqt")],
                          "output_dir": str(moldina / "out"), "center": [0, 0], "box_size": [20, 20, 20]},

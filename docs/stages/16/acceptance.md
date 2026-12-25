@@ -159,6 +159,18 @@ Design constraints the frozen checks of earlier stages put on the build (not con
     every ligand fails keeps `Moldina execution failed for all ligands: <id>: …` byte for byte.
   - A17a's and A17's stand-in receptors (`X\n`, a path with no file behind it) — the box-against-
     receptor refusal does not refuse a receptor whose ATOM coordinates cannot be read.
+- **The envelope's declared-type check** (`/amend-acceptance 16`, 2026-12-25): A17's and A23's
+  `::test_a_deliberate_refusal_reaches_the_caller_with_its_message[max-results]` sent
+  `max_results: "lots"`, a string where `number` is declared. Stage 24's EC1 checks every argument
+  against its declared type before the handler runs, so that input is now `-32602`
+  (`Invalid params: max_results must be a number, not a string`) and never reaches
+  `search_ligands`. The row's promise is unchanged — a handler's deliberate `ValueError` reaches
+  the caller as `-32000` with its message — and its input is now a number the handler's own guard
+  refuses: `max_results: inf` → `Tool execution failed: max_results must be a number, got inf`.
+  (`_coerce_max_results` clamps every finite number into 1..50, a negative, a zero and an
+  oversized one included, so a non-finite number is the only value of the declared type it
+  refuses; verified against `services/rcsb_downloader/__init__.py` on 2026-12-25.) The row's other
+  three cases (`invalid-pdb-id`, `docking-box`, `duplicate-stem`) and its assertion are unchanged.
 - none other found. Checked: `tests/acceptance/{1,2,3,4,5,6,6b,7,8,10,11,12,12b,13,14}`,
   `tests/characterization/{6b,11,13}`, `tests/contract/{11,13,14}` for the settings file and its
   path, `api_key`, compose parsing of `ui` and the runners (Stage 5 pins `chem-runner`'s `./`

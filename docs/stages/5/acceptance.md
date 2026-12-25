@@ -3,6 +3,15 @@
 Written by the acceptance-author subagent before implementation; frozen when the owner
 approves the stage. Changes only through `/amend-acceptance 5`.
 
+Amended 2026-12-26 (`/amend-acceptance 1 5 21`, owner decision): construction only, no check's
+expected result changed. Stage 25's EC8 makes `tools/` a regular package, so
+`stage5_support.load_redocking()` now returns `importlib.import_module("tools.redocking")` instead
+of building a module spec from `tools/redocking.py`'s file path; its name, signature and every
+caller are unchanged, and the tool must still import where RDKit is absent. Stage 25's frozen
+check A31 (`test_no_test_loads_a_tool_by_file_path`) fails while any module under `tests/` both
+calls `spec_from_file_location`/`SourceFileLoader` and names a `tools/` file, which this helper
+did.
+
 Spec-test folder: `tests/acceptance/5/` — 56 host checks, 10 chemistry-tier checks (they skip
 where RDKit is absent) and 31 validation-tier checks. No characterisation tests (a new tier
 changes no behaviour), no port contract suite (no port is added), and no separate eval set: the

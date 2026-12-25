@@ -1,6 +1,7 @@
 # Stage 5 — A4: redocking validation harness
 
 Status: DONE (2026-12-04)
+Acceptance amended 2026-12-26: `stage5_support.load_redocking()` imports the tool as `tools.redocking` (`importlib.import_module`) instead of building a module spec from its file path, now that Stage 25 makes `tools/` a regular package so mutation testing reaches the tools; construction only, no assertion, case or expected result changed (owner, `/amend-acceptance 1 5 21`). Status stays DONE.
 
 Kind: **defect** · Module: M4 (the harness, tests and docs; the code under test is M1) · Closes:
 the Q1 quality attribute's measured check (CF-2); no R0 finding alone · Opens:

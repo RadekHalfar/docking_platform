@@ -2,7 +2,7 @@
 
 What the checks need, and why each helper exists:
 
-* `load_redocking()` imports `tools/redocking.py` by path (tools/ is not a package). It must
+* `load_redocking()` imports `tools/redocking.py` as `tools.redocking`. It must
   import where RDKit is absent — the host tier — because the design's seam 1 tests the pure
   functions there; so the module's RDKit imports belong inside the chemistry functions.
 * The committed baseline (`docs/benchmarks/redocking_baseline.json`) is read twice over: once
@@ -21,7 +21,7 @@ What the checks need, and why each helper exists:
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import json
 import math
 import os
@@ -94,17 +94,13 @@ THROWAWAY_PREFIX = "dockingtest-"
 # ---------------------------------------------------------------------------
 
 def load_redocking():
-    """`tools/redocking.py`, imported by path.
+    """`tools/redocking.py`, imported as `tools.redocking`.
 
     Imports on the host tier too (no RDKit, no Meeko): the design tests the pure functions
     there, so the chemistry imports must sit inside the functions that need them.
     """
     assert TOOL.exists(), f"the stage's harness module is missing: {TOOL}"
-    spec = importlib.util.spec_from_file_location("stage5_redocking", TOOL)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    return importlib.import_module("tools.redocking")
 
 
 def read_text(relative: str) -> str:

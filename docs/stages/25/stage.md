@@ -1,6 +1,6 @@
 # Stage 25 - M4 hardening (the Q6 guards, the ratchet, the installer under WSL, mutation over the image tiers)
 
-Status: APPROVED
+Status: IN PROGRESS (2026-12-25)
 Batch: 23 24 25 → review R13
 Design approved 2026-12-24 (`/approve-stage 23 24 25 [stop-after=23]`; no owner notes beyond the stop: the forks as settled 2026-12-24 in Working notes)
 
@@ -287,6 +287,22 @@ None by design:
 - Eval set: none (no LLM behaviour).
 
 ## Working notes
+- 2026-12-25, drift check at the stage's start (design researched against `3e84d03`, committed
+  `f523f4e`; Stages 23 and 24 landed since). Three differences, all absorbed, none touching a
+  seam, an exit criterion or a spec test:
+  - `.github/workflows/tests.yml`: the `gui-tier` job's file list gained
+    `tests/acceptance/23/test_stage23_gui.py` and the `chemistry` job's gained
+    `tests/acceptance/24/test_stage24_sdf_records_chemistry.py`; CLAUDE.md's tier bullets carry
+    both already, so the three-way lists still agree. EC6's manifest carries the current lists;
+    the design's line ranges (`gui-tier` :43-66, `chemistry` :69-92) each shift by one.
+  - `.importlinter` gained five `services.llm_orchestrator.*` modules in two contracts'
+    `source_modules`. EC3 counts `ignore_imports`, `allow_indirect_imports` and removed
+    contracts, none of which this touches.
+  - `tests/harness/__init__.py` gained seven functions (+133 lines) and no `harness-ok` line, so
+    EC5's "none of `installer_world`'s `harness-ok` monkeypatch lines is left" still measures the
+    same 24 lines, of which `installer_world` holds 7.
+  `tests/suite_plugin.py`, `tools/ratchet.py`, `installer/install.py`, `tools/mutate.sh` and
+  `requirements/` are untouched since the design, so every line reference in it still holds.
 - 2026-12-24, owner: R12-18, R12-19, R12-20 and R12-21 as recommended; fold in R12-40, R10-19
   and R12-23/25; leave R12-22.
 - 2026-12-24, owner: the Windows asyncio route gets its own guard alongside the audit hook (R12-18's

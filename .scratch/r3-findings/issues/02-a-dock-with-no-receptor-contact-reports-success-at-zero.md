@@ -1,6 +1,6 @@
 # A dock whose box misses the receptor reports success with affinity 0.000
 
-Status: open (owner, 2026-12-06: keep open; not part of R3)
+Status: fixed in Stage 24 (2026-12-25): a box that holds no receptor ATOM is refused before anything is written (EC2)
 Found in: R3's real Session run, 2026-12-06 (`docs/reviews/R3-2026-12-06.md`, R3-52).
 Severity: unknown. The cause is most likely the reviewer's arbitrary box, not a regression.
 

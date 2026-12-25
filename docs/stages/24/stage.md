@@ -368,6 +368,12 @@ Settled at approval ("fixed at approval" items):
   contract row), and `tools/list`'s `returns` maps had to gain `errors` and `applied` (Stage 14's
   frozen row). `APPLIED_PARAMS` lives in `common/docking_bounds.py` because import-linter keeps
   `llm_orchestrator` from importing `services.moldina_runner`.
+- 2026-12-25: every slice of the Build order is built and committed; the host suite is 8685
+  passed with only the two rows below red, the chemistry tier 93 passed
+  (`mcp-ligand-preparer-test:r12`), the GUI tier 296 passed (`mcp-docking-ui-test:r12`),
+  `tools/check_contracts.py` and `tools/ci_guard.py` clean. The close is waiting on the owner's
+  `/amend-acceptance 24 16` (the two conflicts named above); nothing else is open. Still to run
+  at close, on this stage's own images: `-m docker` (A9, A19) and the redocking validation (A42).
 - Python edits on this Windows tree: write with `newline` kept (`open(..., newline="")`);
   `Path.write_text` writes CRLF, and Stage 18's check refuses CRLF in a file with `eol=lf`.
 - 2026-12-25: started (the batch line typed again). Drift check against `098977d`: M1 (`common/mcp_base.py`,

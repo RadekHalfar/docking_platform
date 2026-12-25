@@ -620,3 +620,33 @@ def test_a_tool_registered_without_path_arguments_takes_them_from_the_services_t
     server = _table_server(tmp_path, {"write": ("save_dir",)})
 
     assert server.tools["write"].path_arguments == ("save_dir",)
+
+
+def _typed_tool(declared: str, *, required: bool = False) -> MCPTool:
+    return MCPTool(name="typed", description="one typed argument",
+                   parameters=[MCPToolParameter(name="value", type=declared, description="v",
+                                                required=required)],
+                   handler=lambda **kwargs: kwargs)
+
+
+@pytest.mark.parametrize("declared, value, message", [
+    ("integer", 3.5, "Invalid params: value must be an integer, not a number"),
+    ("integer", 3.0, None),
+    ("integer", 3, None),
+    ("array", "MK1", "Invalid params: value must be an array, not a string"),
+    ("object", [1], "Invalid params: value must be an object, not an array"),
+    ("string", 7, "Invalid params: value must be a string, not a number"),
+    ("number", False, "Invalid params: value must be a number, not a boolean"),
+    ("boolean", 1, "Invalid params: value must be a boolean, not a number"),
+    ("string", None, None),
+])
+def test_an_argument_is_checked_against_its_declared_json_type(declared, value, message):
+    valid, error = _typed_tool(declared).validate_arguments({"value": value})
+
+    assert (valid, error) == (message is None, message)
+
+
+def test_a_required_argument_sent_as_null_is_left_to_the_tool():
+    """A null is taken as absent by the type check; whether a required argument may be null is
+    the Tool's own rule (the path check refuses a null path)."""
+    assert _typed_tool("array", required=True).validate_arguments({"value": None}) == (True, None)

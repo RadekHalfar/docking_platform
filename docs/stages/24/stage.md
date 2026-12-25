@@ -345,6 +345,19 @@ Settled at approval ("fixed at approval" items):
 - Eval set: none (no LLM behaviour).
 
 ## Working notes
+- 2026-12-25, slice 1 (envelope types) built. Two frozen rows conflict with EC1 and need the owner
+  (`/amend-acceptance`); neither can pass without changing the test:
+  - `tests/acceptance/24/test_stage24_declared_types.py::test_every_array_and_object_argument_of_every_tool_is_type_checked[search_ligands]`
+    and its Docker twin `test_stage24_docker.py::test_live_every_array_and_object_argument_is_refused_with_32602[search_ligands]`
+    assert that every Tool declares an `array` or `object` parameter. `search_ligands` declares
+    only `name: string` and `max_results: number`, so EC1 holds for it vacuously; the rows need
+    the `assert declared` dropped for a Tool with none (`/amend-acceptance 24`).
+  - `tests/characterization/16/test_16_requests_unchanged.py::test_a_deliberate_refusal_reaches_the_caller_with_its_message[max-results]`
+    pins `max_results: "lots"` as the handler's `-32000`; EC1 makes a string where `number` is
+    declared `-32602` before the handler (`/amend-acceptance 16`: another case, e.g. a negative
+    `max_results`, keeps the row's promise that a handler's `ValueError` reaches the caller).
+- Python edits on this Windows tree: write with `newline` kept (`open(..., newline="")`);
+  `Path.write_text` writes CRLF, and Stage 18's check refuses CRLF in a file with `eol=lf`.
 - 2026-12-25: started (the batch line typed again). Drift check against `098977d`: M1 (`common/mcp_base.py`,
   the four services, `common/docking_box.py`, `common/pdb_geometry.py`) is unchanged since the design. The
   front-end half moved with Stage 23 and the design absorbs it: the CLI's parameter validation is

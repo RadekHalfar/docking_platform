@@ -104,7 +104,41 @@ class MCPTool:
         unknown = [name for name in arguments if name not in declared]
         if unknown:
             return False, f"Unknown parameter(s): {', '.join(unknown)}"
+        for param in self.parameters:
+            value = arguments.get(param.name)
+            if value is not None and not _has_declared_type(value, param.type):
+                return False, (f"Invalid params: {param.name} must be {_with_article(param.type)}, "
+                               f"not {_with_article(_json_type(value))}")
         return True, None
+
+
+def _json_type(value: Any) -> str:
+    """The JSON type name of a decoded JSON value."""
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float)):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, list):
+        return "array"
+    if isinstance(value, dict):
+        return "object"
+    return type(value).__name__
+
+
+def _has_declared_type(value: Any, declared: str) -> bool:
+    """Whether *value* has the JSON type a parameter declares. `any`, and a name that is not a
+    JSON type, take every value; `integer` takes an integral number but not a boolean."""
+    if declared == "integer":
+        return _json_type(value) == "number" and float(value).is_integer()
+    if declared in ("string", "number", "boolean", "array", "object"):
+        return _json_type(value) == declared
+    return True
+
+
+def _with_article(name: str) -> str:
+    return f"{'an' if name[:1] in 'aeiou' else 'a'} {name}"
 
 
 class MCPServer(ABC):

@@ -33,7 +33,8 @@ the Host rule (400, -32600); the secret (401, -32004); the body is JSON (400, -3
 `jsonrpc` is `"2.0"` and `method` a string (400, -32600); the method is `tools/list` or
 `tool_call` (404, -32601); `params` is an object (-32602); a `tool_call` names a Tool and the
 name is a string (-32602); its `arguments` are an object (-32602); the Tool exists (-32601); every
-required argument is there and every argument name is one the Tool declares (-32602); every path
+required argument is there and every argument name is one the Tool declares (-32602); every
+argument has its declared type, `any` taking every value and `null` taken as absent (-32602); every path
 argument lies in the call's one work folder (-32602, "Paths" below). Errors from the rules after
 the method answer HTTP 200. A body larger than `MCP_MAX_REQUEST_BODY_BYTES` (default 8 MiB) is
 answered 413 by the server before any of these rules, without being read.
@@ -831,7 +832,7 @@ The codes `common/mcp_base.py` returns, with the HTTP status of each; the contra
 | -32700 | Parse error | 400 | The body isn't valid JSON |
 | -32600 | Invalid Request | 400 | The body is a JSON array or value rather than an object, `jsonrpc` isn't `"2.0"`, or `method` is missing or not a string |
 | -32601 | Method not found / Tool not found | 404, 200 | An unknown method (404), or an unknown Tool name (200) |
-| -32602 | Invalid params | 200 | `params` or `arguments` not an object, no Tool `name`, a missing required argument, unknown argument names, or a path argument outside the call's one work folder (all named in the message) |
+| -32602 | Invalid params | 200 | `params` or `arguments` not an object, no Tool `name`, a missing required argument, unknown argument names, an argument that does not have its declared type, or a path argument outside the call's one work folder (all named in the message) |
 | -32603 | Internal error | 500 | An unexpected server error; the message is `Internal error (ref <8 hex>)` and the detail stays in the service log under that ref |
 | -32000 | Tool execution failed | 200 | The Tool refused (a `ValueError` or `MCPToolError`, for example an invalid PDB ID): the message carries the reason. Any other exception: `Tool execution failed: internal error (ref <8 hex>)`, with the exception and its traceback in the service log under that ref |
 | -32003 | Timeout | 200 | The Tool ran past `MAX_JOB_RUNTIME_SECONDS`; a Tool with a stop hook (`run_docking`) is asked to stop |

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.2.0 |
+| Version | 1.3.0 |
 | Status | active |
 | Producer (owner) | `common/mcp_base` (`MCPServer`), in all four Tool services |
 | Consumers | the orchestrator, the CLI and the GUI through the tool-call port's HTTP adapter (`common/mcp_client.HttpToolServices`); `benchmark_docking.py`, `example_complete_workflow.py`, `example_prepare_ligand.py` and the redocking tools through `common/mcp_client.call_mcp_tool`; any MCP client |
@@ -36,7 +36,7 @@ order and answered with the first rule it breaks: the Host rule
 body is JSON; the body is an object; `jsonrpc` is `"2.0"` and `method` a string; the method is
 `tools/list` or `tool_call`; `params` is an object; a `tool_call` names a Tool and the name is a
 string; its `arguments` are an object; the Tool exists; every required argument is
-there and every argument name is one the Tool declares.
+there and every argument name is one the Tool declares; every argument has its declared type.
 
 ## Semantics
 - Ordering: one request, one reply; a service runs at most its pool of Tools at once
@@ -48,6 +48,11 @@ there and every argument name is one the Tool declares.
   reading it, before any check above (so without the secret too). A Tool runs at most
   `MAX_JOB_RUNTIME_SECONDS` (default 3600 s) before the reply is `-32003`; the caller sets its own
   HTTP timeout per call.
+- Types: every argument a Tool declares with a JSON type (`string`, `number`, `integer`,
+  `boolean`, `array`, `object`) must have that type; `any` takes every value, and a `null` is
+  taken as absent. A number is not a boolean, and `integer` takes only an integral number. The
+  refusal is -32602 with the message `Invalid params: <name> must be <a|an> <declared type>, not
+  <a|an> <JSON type>`, checked after the argument names and before the Tool runs.
 - Paths: a Tool's path arguments are confined to one work folder, a first-level folder under the
   service's path roots (`MCP_PATH_ROOTS`; [security](../security.md), "Path confinement"); the
   refusal is -32602, checked after the argument names and before the Tool runs.
@@ -63,7 +68,7 @@ there and every argument name is one the Tool declares.
 | -32700 | Parse error | 400 | The body isn't valid JSON |
 | -32600 | Invalid Request | 400 | The body is a JSON array or value rather than an object, `jsonrpc` isn't `"2.0"`, or `method` is missing or not a string |
 | -32601 | Method not found / Tool not found | 404, 200 | An unknown method (404), or an unknown Tool name (200) |
-| -32602 | Invalid params | 200 | `params` or `arguments` not an object, no Tool `name`, a missing required argument, unknown argument names, or a path argument outside the call's one work folder (all named in the message) |
+| -32602 | Invalid params | 200 | `params` or `arguments` not an object, no Tool `name`, a missing required argument, unknown argument names, an argument that does not have its declared type, or a path argument outside the call's one work folder (all named in the message) |
 | -32603 | Internal error | 500 | An unexpected server error; the message is `Internal error (ref <8 hex>)` and the detail stays in the service log under that ref |
 | -32000 | Tool execution failed | 200 | The Tool refused (a `ValueError` or `MCPToolError`, for example an invalid PDB ID): the message carries the reason. Any other exception: `Tool execution failed: internal error (ref <8 hex>)`, with the exception and its traceback in the service log under that ref |
 | -32003 | Timeout | 200 | The Tool ran past `MAX_JOB_RUNTIME_SECONDS`; a Tool with a stop hook (`run_docking`) is asked to stop |
@@ -97,6 +102,7 @@ secret authenticates the caller as part of this installation; it does not tell c
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.3.0 | 2026-12-25 | An argument that does not have its declared type is -32602 naming the argument and its declared type, before the Tool runs (`ligand_ids: "MK1"` was read one character at a time); `null` is taken as absent and `any` takes every value; the code set is unchanged (no documented client is affected: the orchestrator, the CLI and the GUI send each argument with its declared type or `null` (`protein_id: None`), and the example scripts and redocking tools send lists and objects where those are declared) | — |
 | 1.2.0 | 2026-12-17 | A request body larger than `MCP_MAX_REQUEST_BODY_BYTES` (8 MiB) is answered 413 unread; a path argument outside the call's one work folder is -32602 (no documented client is affected: each sends absolute paths inside one Job or work folder) | — |
 | 1.1.0 | 2026-12-16 | The Host rule: a request whose `Host` names no allowed host is refused with 400 and -32600 before any other check, on `/health` too (no documented client is affected: each reaches a service as `localhost:<port>` or by its Compose name). The -32603 reply and the -32000 reply to an unexpected exception carry `internal error (ref <8 hex>)` in place of the exception text; a refusal (`ValueError`, `MCPToolError`) keeps its message | — |
 | 1.0.0 | 2026-12-14 | Initial version, describing the envelope as the services answer it: `tools/list`, `tool_call`, the Bearer shared secret on every `/mcp` request (Stage 13), `/health` open, the request rules and the error table | — |

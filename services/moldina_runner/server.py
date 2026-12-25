@@ -160,6 +160,9 @@ class MoldinaRunnerServer(MCPServer):
                 "docking_algorithm": "string",
                 "co_dock": "boolean",
                 "workers": "number",
+                # The search numbers this dock ran with, after clamping.
+                "applied": {"exhaustiveness": "number", "population": "number",
+                            "num_modes": "number", "energy_range": "number"},
                 "skipped": "number",
                 "receptor": "string",
                 "total": "number",

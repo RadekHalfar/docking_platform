@@ -50,6 +50,7 @@ from common.docking_stop import (
 from common import batch_status as rule
 from common.config import ServerSettings, load_server_settings
 from common.docking_budget import co_dock_seconds
+from common.docking_bounds import APPLIED_PARAMS, load_bounds  # noqa: F401  (re-exported)
 from common.docking_box import box_holds_any, require_docking_box
 from common.file_io import atomic_write_json
 from common.receptor_files import receptor_atoms
@@ -115,16 +116,11 @@ def _detect_effective_cpu_count() -> int:
     return max(1, min(quota, os_count))
 
 
-# (min, max) bounds for each run_docking numeric parameter. Values outside
-# these are clamped rather than rejected -- an LLM-parsed or slightly
-# out-of-range request shouldn't hard-fail a whole job, it should just not
-# be allowed to request pathological resource use or nonsensical Moldina
-# CLI arguments.
-_POPULATION_BOUNDS = (5, 5000)  # docstring's documented minimum is 5
-_EXHAUSTIVENESS_BOUNDS = (1, 64)
-_NUM_MODES_BOUNDS = (1, 50)
-_ENERGY_RANGE_BOUNDS = (0.1, 1000.0)
-
+# The search numbers are clamped rather than rejected -- an LLM-parsed or slightly
+# out-of-range request shouldn't hard-fail a whole job, it should just not be allowed to
+# request pathological resource use or nonsensical Moldina CLI arguments -- and the reply
+# reports what was applied. The bounds themselves live in common/docking_bounds.json, which
+# the GUI form and the CLI read too, so a front end refuses what this would silently change.
 
 def _clamp_docking_params(
     cpu: int,
@@ -139,11 +135,12 @@ def _clamp_docking_params(
     _detect_effective_cpu_count()) the same way max_workers already is --
     requesting more than that just contends with itself for no benefit.
     """
+    bounds = load_bounds()
     clamped_cpu = max(1, min(int(cpu), _detect_effective_cpu_count()))
-    clamped_population = max(_POPULATION_BOUNDS[0], min(int(population), _POPULATION_BOUNDS[1]))
-    clamped_exhaustiveness = max(_EXHAUSTIVENESS_BOUNDS[0], min(int(exhaustiveness), _EXHAUSTIVENESS_BOUNDS[1]))
-    clamped_num_modes = max(_NUM_MODES_BOUNDS[0], min(int(num_modes), _NUM_MODES_BOUNDS[1]))
-    clamped_energy_range = max(_ENERGY_RANGE_BOUNDS[0], min(float(energy_range), _ENERGY_RANGE_BOUNDS[1]))
+    clamped_population = bounds.clamp("population", population)
+    clamped_exhaustiveness = bounds.clamp("exhaustiveness", exhaustiveness)
+    clamped_num_modes = bounds.clamp("num_modes", num_modes)
+    clamped_energy_range = bounds.clamp("energy_range", energy_range)
 
     clamped = (clamped_cpu, clamped_population, clamped_exhaustiveness, clamped_num_modes, clamped_energy_range)
     requested = (cpu, population, exhaustiveness, num_modes, energy_range)
@@ -905,7 +902,9 @@ class MoldinaRunner:
 
         Returns:
             Dictionary with docking results, including the canonical
-            ``docking_algorithm`` that produced them and ``workers``, the
+            ``docking_algorithm`` that produced them, ``applied`` (the
+            search numbers the dock ran with, after clamping to
+            ``common/docking_bounds.json``) and ``workers``, the
             number of ligands actually docked at a time after the clamp. ``stopped`` is True when a stop
             was requested mid-run (a ``STOP_REQUESTED`` flag file appeared in
             *output_dir*, see ``common/docking_stop.py``): no further ligands
@@ -1149,6 +1148,12 @@ size_z = {box_size[2]}
             "errors": errors,
             "failed_ligands": failed_ligands,
             "results": results,
+            "applied": {
+                "exhaustiveness": settings.exhaustiveness,
+                "population": settings.population,
+                "num_modes": settings.num_modes,
+                "energy_range": settings.energy_range,
+            },
             "config_file": config_path,
             "parameters_file": params_path,
             "progress_file": progress_path,

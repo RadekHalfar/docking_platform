@@ -356,6 +356,18 @@ Settled at approval ("fixed at approval" items):
     pins `max_results: "lots"` as the handler's `-32000`; EC1 makes a string where `number` is
     declared `-32602` before the handler (`/amend-acceptance 16`: another case, e.g. a negative
     `max_results`, keeps the row's promise that a handler's `ValueError` reaches the caller).
+- 2026-12-25, slices 2-6 built: the box check (`common/receptor_files.py`, `box_holds_any`), one
+  empty-request rule (`common/batch_status.empty_request_entry`), SDF file positions (checked at
+  the chemistry tier in `mcp-ligand-preparer-test:r12`: 93 passed), stale poses and unwritable
+  formats, and the bounds config with `applied`. Decisions taken while building, each recorded in
+  the detailed design's "settled at approval" list: the type message's wording, `errors` for the
+  downloader's entry, the empty-request sentence, EC7's `errors` entry with `format`, and the
+  bundle's `parameters` carrying the applied numbers with `applied` beside them.
+- Two things the spec tests caught that the design did not name: the orchestrator's
+  `step_outcome._download_notes` had to read the downloader's new `errors` (Stage 14's frozen
+  contract row), and `tools/list`'s `returns` maps had to gain `errors` and `applied` (Stage 14's
+  frozen row). `APPLIED_PARAMS` lives in `common/docking_bounds.py` because import-linter keeps
+  `llm_orchestrator` from importing `services.moldina_runner`.
 - Python edits on this Windows tree: write with `newline` kept (`open(..., newline="")`);
   `Path.write_text` writes CRLF, and Stage 18's check refuses CRLF in a file with `eol=lf`.
 - 2026-12-25: started (the batch line typed again). Drift check against `098977d`: M1 (`common/mcp_base.py`,

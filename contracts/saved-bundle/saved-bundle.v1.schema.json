@@ -87,6 +87,24 @@
             "null"
           ],
           "description": "The receptor provenance (`version`, `method`, `charges`, `ph`) with the ligand's under `ligand`; null when unknown."
+        },
+        "applied": {
+          "type": "object",
+          "description": "The search numbers the dock ran with, as its result reported them. Absent for a Job whose dock reported none.",
+          "properties": {
+            "exhaustiveness": {
+              "type": "number"
+            },
+            "population": {
+              "type": "number"
+            },
+            "num_modes": {
+              "type": "number"
+            },
+            "energy_range": {
+              "type": "number"
+            }
+          }
         }
       }
     },

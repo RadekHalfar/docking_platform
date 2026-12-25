@@ -290,6 +290,72 @@ def sdf_with_unreadable_record(path: Path, *, records: int = 3, bad: Any = 2) ->
     return path
 
 
+def docking_bounds() -> Dict[str, Any]:
+    """The checked-in bounds as `{name: (low, high)}` for the five bounded parameters
+    (`common/docking_bounds.py`)."""
+    from common.docking_bounds import load_bounds
+
+    bounds = load_bounds()
+    return {name: (bounds.low(name), bounds.high(name)) for name in bounds.names()}
+
+
+def form_params(**fields: Any) -> Dict[str, Any]:
+    """The Parameters `ui.core.form.collect_form_params` reads from a plain `GuiSession` whose
+    form holds *fields* over the defaults, its Docking Box filled so only the field under test
+    can refuse the form. A `FormError` propagates to the caller."""
+    from ui.core.form import collect_form_params
+    from ui.core.state import GuiSession
+    from ui.worker_cap import WorkerCap
+
+    state = GuiSession(worker_cap=WorkerCap(10, "compose"))
+    state.form = {**state.form_defaults, "input_mode": "rcsb",
+                  "param_protein_id": "1HSG", "param_ligand_ids_text": "MK1",
+                  "param_center_x": "1", "param_center_y": "2", "param_center_z": "3",
+                  "param_box_x": "20", "param_box_y": "20", "param_box_z": "20",
+                  **fields}
+    return collect_form_params(state)
+
+
+def cli_parameter_issues(parameters: Mapping[str, Any]) -> Any:
+    """The CLI's own parameter validation of a dock Workflow carrying *parameters*: the
+    parameter names it refuses, and the prompt it shows for them
+    (`WorkflowParser.validate_workflow` with `format_missing_prompt`, which the CLI's
+    clarification loop reads)."""
+    from services.llm_orchestrator.workflow_parser import WorkflowParser
+
+    parser = WorkflowParser()
+    parser.validate_workflow({
+        "services": ["dock"],
+        "parameters": {"protein_id": "1HSG", "ligand_ids": ["MK1"], "center": [1.0, 2.0, 3.0],
+                       "box_size": [20.0, 20.0, 20.0], **parameters},
+    })
+    return parser.get_missing_parameters(), parser.format_missing_prompt()
+
+
+def saved_bundle_metadata(root: Path, *, parameters: Mapping[str, Any],
+                          applied: Mapping[str, Any]) -> Dict[str, Any]:
+    """The `metadata.json` of a results bundle saved from a Job under *root* whose dock Step
+    reported a result carrying *applied* and whose Parameters are *parameters*."""
+    import json
+
+    from services.llm_orchestrator.interactive_session import save_results_bundle
+
+    job_dir = Path(root) / "job_bundle"
+    (job_dir / "docking_results").mkdir(parents=True, exist_ok=True)
+    (job_dir / "docking_results" / "LIG_out.pdbqt").write_text("MODEL 1\nENDMDL\n", encoding="utf-8")
+    results = {
+        "job_id": job_dir.name,
+        "status": "completed",
+        "results": {
+            "dock": {"status": "ok", "applied": dict(applied),
+                     "results": [{"ligand_id": "LIG", "best_affinity": -9.1}]},
+        },
+    }
+    (job_dir / "workflow_results.json").write_text(json.dumps(results), encoding="utf-8")
+    outcome = save_results_bundle(job_dir, "bundle", "docking", 1, dict(parameters))
+    return json.loads((Path(outcome["bundle_path"]) / "metadata.json").read_text(encoding="utf-8"))
+
+
 def moldina_runner_writing_nothing(root: Path, stdout: str, *, stderr: str = "") -> Any:
     """As `moldina_runner_printing`, but its process step exits 0 printing *stdout* and writes
     no pose file at all (a Moldina run that writes nothing)."""

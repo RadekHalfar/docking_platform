@@ -53,6 +53,12 @@
       22.0
     ]
   },
+  "applied": {
+    "exhaustiveness": 8,
+    "population": 500,
+    "num_modes": 15,
+    "energy_range": 100.0
+  },
   "preparation_version": 2,
   "preparation": {
     "version": 2,

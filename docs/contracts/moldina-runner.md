@@ -66,6 +66,7 @@ assembly fits (four ATP in a 24 Å box scored −0.1 kcal/mol and still exited 0
 | `docking_algorithm` | `"moldina"` / `"vina"` | the search that ran |
 | `co_dock` | bool | true when the call docked its ligands together (two or more ligands with `co_dock` asked for) |
 | `workers` | int | ligands docked at a time, after the CPU clamp; 1 for a co-dock call |
+| `applied` | object | the search numbers this dock ran with, after clamping: `exhaustiveness`, `population`, `num_modes`, `energy_range` |
 | `total`, `successful`, `failed`, `skipped` | int | `skipped` counts ligands never docked because of a stop |
 | `errors` | array of string | one `"<ligand_id>: <reason>"` per failed ligand |
 | `failed_ligands` | array | one `{ligand_id, ligand_path, error}` per failed ligand, `error` without the id prefix; a failed co-dock call has one entry keyed by the assembly id, with `ligand_ids` and `ligand_paths` instead of `ligand_path` |
@@ -142,11 +143,13 @@ when it is absent.
   holding every ligand, bounded by `MAX_CO_DOCK_LIGANDS` and by its time estimate against
   `MAX_JOB_RUNTIME_SECONDS`.
 - **Clamping**: a search number outside its range is brought into range rather than refused,
-  and the reply does not say so -- `population` to 5-5000, `exhaustiveness` to 1-64,
-  `num_modes` to 1-50, `energy_range` to 0.1-1000, and `cpu` to the container's CPU budget.
-  `parameters_<run_id>.txt` records the values the dock actually used; `workers` is the one
-  clamp the reply reports. A number an algorithm ignores (`cpu` under PSO, `population` under
-  Vina) is likewise not reported as ignored.
+  and the reply reports what ran: `applied` carries `exhaustiveness`, `population`,
+  `num_modes` and `energy_range` as the dock used them. The ranges live in one checked-in
+  config, `common/docking_bounds.json` (today `population` 5-5000, `exhaustiveness` 1-64,
+  `num_modes` 1-50, `energy_range` 0.1-1000), which the GUI form and the CLI read too and
+  refuse a value outside; `cpu` is clamped to the container's CPU budget and `workers`
+  reports that clamp. `parameters_<run_id>.txt` records the same applied values. A number an
+  algorithm ignores (`cpu` under PSO, `population` under Vina) is not reported as ignored.
 - **Time, ids and units**: `run_id` matches `^[A-Za-z0-9_-]{1,64}$`. Affinities are
   kcal/mol, coordinates and box sizes ångström, `started_at` ISO-8601 UTC, `checksum` MD5.
 
@@ -189,7 +192,7 @@ and `output_dir` are confined: Each path argument must be absolute and lie, with
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
-| 1.4.0 | 2026-12-25 | `ligand_paths: []` is refused with `-32000` naming the input, where the reply was `ok` with no results (no documented client is affected: the orchestrator skips the dock Step when it has no ligand, and the GUI and CLI refuse a run without one). A box that holds no ATOM of the receptor (its prepared PDB, else the PDBQT) is refused with `-32000` before anything is written; a receptor whose atoms cannot be read is let through (no documented client is affected: the orchestrator, the GUI and the CLI dock in a box drawn on the protein or the ligand, `benchmark_docking.py` and the redocking validation in the crystal ligand's box, and the pose converter reads results only) | — |
+| 1.4.0 | 2026-12-25 | Additive: the result's `applied` names the search numbers the dock ran with after clamping (they were only logged and written into `parameters_<run_id>.txt`), and the ranges move into the checked-in `common/docking_bounds.json` that the GUI form and the CLI read. `ligand_paths: []` is refused with `-32000` naming the input, where the reply was `ok` with no results (no documented client is affected: the orchestrator skips the dock Step when it has no ligand, and the GUI and CLI refuse a run without one). A box that holds no ATOM of the receptor (its prepared PDB, else the PDBQT) is refused with `-32000` before anything is written; a receptor whose atoms cannot be read is let through (no documented client is affected: the orchestrator, the GUI and the CLI dock in a box drawn on the protein or the ligand, `benchmark_docking.py` and the redocking validation in the crystal ligand's box, and the pose converter reads results only) | — |
 | 1.3.0 | 2026-12-17 | `receptor_path`, `ligand_paths` and `output_dir` are confined to one work folder (-32602 otherwise) | — |
 | 1.2.0 | 2026-12-14 | Active (Stage 14). The schema (arguments and result) and examples; `tools/list` declares the result's fields in a `returns` map | — |
 | 1.1.0 | 2026-12-09 | Additive: the optional request field `co_dock`; the result's top-level `co_dock` and each entry's `co_dock` and `affinity_scope`; an assembly entry's `ligand_ids` and `ligand_paths`; the assembly id as a file stem; two new `-32000` refusals (the cap and the time budget) | — |

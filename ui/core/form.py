@@ -20,6 +20,7 @@ from common.docking_algorithm import (
     docking_algorithm_label,
     normalize_docking_algorithm,
 )
+from common.docking_bounds import load_bounds
 from common.utils import whole_number
 from services.llm_orchestrator.interactive_session import InteractiveSession
 from services.llm_orchestrator.run_sources import CONTRADICTS, SOURCE_KEYS, SourceError, resolve_sources
@@ -242,6 +243,16 @@ def _number_field(state, key: str, cast):
         raise FormError(FIELD_LABELS[key], f"{text!r} is not {kind}.") from None
 
 
+def _bounded_number_field(state, key: str, parameter: str, cast):
+    """:func:`_number_field`, refused when it is outside *parameter*'s bounds
+    (``common/docking_bounds.json``), with a FormError naming both bounds."""
+    value = _number_field(state, key, cast)
+    issue = load_bounds().issue(parameter, value)
+    if issue is not None:
+        raise FormError(FIELD_LABELS[key], f"{issue}.")
+    return value
+
+
 def read_box_fields(state) -> tuple[Optional[list[float]], Optional[list[float]]]:
     """``(center, box_size)`` from the Docking Box fields; each is None
     unless all three of its fields parse as numbers."""
@@ -396,13 +407,12 @@ def collect_form_params(state) -> dict:
     if box_size is not None:
         params["box_size"] = box_size
 
-    # Both fields refuse a non-finite number but not an out-of-range one: the
-    # docking runner clamps exhaustiveness to its own limits and only logs it,
-    # so a saved bundle can record a value the dock did not use. Validate here
-    # against bounds the runner publishes, once it reports the values it
-    # applied.
-    params["ph"] = _number_field(state, "param_ph", float)
-    params["exhaustiveness"] = _number_field(state, "param_exhaustiveness", int)
+    # Both fields are checked against the bounds the dock applies
+    # (common/docking_bounds.json), so a run is never saved under a number the dock
+    # silently clamped away.
+    params["ph"] = _bounded_number_field(state, "param_ph", "ph", float)
+    params["exhaustiveness"] = _bounded_number_field(state, "param_exhaustiveness",
+                                                     "exhaustiveness", int)
     params["docking_algorithm"] = selected_docking_algorithm(state)
     params["cpu"] = effective_cpu(state)
 

@@ -5,6 +5,12 @@
   "docking_algorithm": "moldina",
   "co_dock": false,
   "workers": 1,
+  "applied": {
+    "exhaustiveness": 8,
+    "population": 500,
+    "num_modes": 15,
+    "energy_range": 100.0
+  },
   "skipped": 0,
   "receptor": "/app/orchestrator_output/job_20261214_120000_s14ex1/prepared/receptor/1HSG.pdbqt",
   "total": 2,

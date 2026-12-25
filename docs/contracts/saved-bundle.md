@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.1.0 |
+| Version | 1.2.0 |
 | Status | active |
 | Producer (owner) | the save gate: `services/llm_orchestrator/interactive_session.save_results_bundle`, called by the CLI's `save` command and the GUI's Save button (`ui/core/save_results`) |
 | Consumers | people, who keep, move or archive a bundle; no code reads a bundle back today (the Results view's file downloads skip `saved_results/`) |
@@ -40,7 +40,8 @@ The folder `<job>/saved_results/<bundle name>/` holds:
 | `scope` | `"docking"` / `"visualization"` / `"all"` | what was asked for |
 | `artifacts` | array | what was really included: `docking_results`, `visualization`, `docking_box.json` |
 | `steps_saved` | array | the Steps whose results it saves, in Workflow order: those the Job's `workflow_results.json` lists as run and the scope keeps; absent before 1.1.0 |
-| `parameters` | object | the Parameters of that Revision |
+| `parameters` | object | the Parameters of that Revision, with the search numbers the dock really ran with in place of the ones asked for (a run asked for with `exhaustiveness: 1000` that ran at 64 records 64) |
+| `applied` | object | those search numbers on their own, as the dock's result reported them (`exhaustiveness`, `population`, `num_modes`, `energy_range`); absent before 1.2.0, and for a Job whose dock reported none |
 | `preparation_version` | integer or null | the receptor **Preparation version** behind the affinities; null for results from before versioning |
 | `preparation` | object or null | the receptor provenance (`version`, `method`, `charges`, `ph`) and the ligand's under `ligand`; null when unknown |
 
@@ -81,5 +82,6 @@ anything is written.
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.2.0 | 2026-12-25 | `applied` in `metadata.json` (additive), and `parameters` now carries the search numbers the dock applied rather than the ones requested, so a bundle never records a value that was clamped away (no documented client is affected: the GUI's and CLI's readers show the Parameters as they find them, and a clamped number was wrong where it was shown) | — |
 | 1.1.0 | 2026-12-24 | `steps_saved` in `metadata.json` (additive) | — |
 | 1.0.0 | 2026-12-14 | Initial version: the folder's layout, `metadata.json` and `docking_box.json` with the v1 schema and examples | — |

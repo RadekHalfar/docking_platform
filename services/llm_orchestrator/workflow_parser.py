@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Dict, Any, List, Optional
 
 from common.docking_algorithm import normalize_docking_algorithm
+from common.docking_bounds import load_bounds
 from common.docking_box import box_size_issue, center_issue
 from common.file_utils import LIGAND_EXTENSIONS
 from common.utils import validate_pdb_id, whole_number
@@ -127,6 +128,11 @@ class WorkflowParser:
         if param == "docking_algorithm":
             return None if normalize_docking_algorithm(value) else "invalid"
 
+        # A value the dock would clamp away is asked for again rather than saved as asked
+        # for: the bounds are the ones the runner applies (common/docking_bounds.json).
+        if load_bounds().issue(param, value) is not None:
+            return "out_of_range"
+
         if param in ["center", "box_size"]:
             if not isinstance(value, list) or len(value) == 0:
                 return "missing"
@@ -180,6 +186,11 @@ class WorkflowParser:
         # surface it now, through the same clarification prompt.
         if "dock" in services and self.get_parameter_issue("docking_algorithm") is not None:
             missing.append("docking_algorithm")
+
+        # The same for a bounded search number the dock would clamp: the user's own number
+        # must be the one that runs, or they are asked for another.
+        missing += [name for name in load_bounds().names()
+                    if name in parameters and self.get_parameter_issue(name) == "out_of_range"]
 
         self.parsed_workflow["missing_required"] = missing
         return self.parsed_workflow
@@ -243,6 +254,8 @@ class WorkflowParser:
                     f"  - Docking algorithm '{params.get('docking_algorithm')}' is not recognised. "
                     "Use 'moldina' (PSO) or 'vina' (Monte Carlo)."
                 )
+            elif issue == "out_of_range":
+                lines.append(f"  - {load_bounds().issue(param, params.get(param))}.")
             else:
                 lines.append(f"  - Please provide {param}.")
         

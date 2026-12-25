@@ -1,0 +1,10 @@
+{
+  "_comment": "The range each bounded docking parameter is accepted in. The docking runner clamps a request to these and reports what it applied; the GUI form and the CLI refuse a value outside them and name the bounds. One home for the numbers (common/docking_bounds.py reads this file).",
+  "bounds": {
+    "ph": {"low": 0.0, "high": 14.0, "whole": false},
+    "exhaustiveness": {"low": 1, "high": 64, "whole": true},
+    "population": {"low": 5, "high": 5000, "whole": true},
+    "num_modes": {"low": 1, "high": 50, "whole": true},
+    "energy_range": {"low": 0.1, "high": 1000.0, "whole": false}
+  }
+}

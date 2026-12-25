@@ -14,8 +14,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import StrEnum
 from pathlib import Path
-from typing import AbstractSet, Any, Dict, List, Optional, Set, cast
+from typing import AbstractSet, Any, Dict, List, Mapping, Optional, Set, cast
 
+from common.docking_bounds import APPLIED_PARAMS
 from common.docking_stop import read_current_run, run_id_of
 from common.file_io import JsonFileError, atomic_write_json, load_json_dict, retry_while_busy
 from common.job_log import append_job_log
@@ -28,6 +29,7 @@ from .rerun_planner import compute_rerun_steps, missing_required_params
 from .run_sources import replace_sources, resolve_sources
 from .workflow_parser import LOCAL_FILE_EXTENSIONS, WorkflowParser, validate_local_file, validate_local_folder
 from .workflow_definition import (
+    DEFAULT_PARAMETERS,
     STEP_LABELS,
     WORKFLOW_STEPS,
     get_ligand_display_names,
@@ -287,6 +289,20 @@ def _ligands_listed(job_dir: Path, step: str, key: str) -> Optional[Set[str]]:
     return {e["ligand_id"] for e in entries if isinstance(e, dict) and isinstance(e.get("ligand_id"), str)}
 
 
+def _applied_parameters(job_dir: Path, parameters: Dict[str, Any]) -> Dict[str, Any]:
+    """*parameters* with the search numbers the dock really ran with (its result's ``applied``)
+    in place of the ones that were asked for, so a bundle never records a value that was
+    clamped away. A run that reported none leaves the Parameters as they are."""
+    on_disk = read_results(job_dir, strict=False)
+    steps = (on_disk.raw if on_disk else {}).get("results")
+    dock = steps.get("dock") if isinstance(steps, dict) else None
+    applied = dock.get("applied") if isinstance(dock, dict) else None
+    if not isinstance(applied, Mapping):
+        return parameters
+    return {**parameters, **{name: value for name, value in applied.items()
+                             if name in parameters or name in DEFAULT_PARAMETERS}}
+
+
 def _docked_ligand_ids(job_dir: Path) -> Optional[Set[str]]:
     """The ligands the last run's dock Step lists in ``workflow_results.json``,
     or None when the file is missing or unreadable (the save gate refuses that
@@ -429,6 +445,9 @@ def _write_bundle_contents(
             included.append("docking_box.json")
 
     preparation = preparation_of_job(job_dir)
+    # The numbers the dock applied, not the ones it was asked for: `exhaustiveness: 1000`
+    # cannot be recorded for a dock that ran at 64.
+    applied = _applied_parameters(job_dir, parameters)
     metadata: Dict[str, Any] = {
         "name": name,
         "job_id": job_dir.name,
@@ -437,7 +456,10 @@ def _write_bundle_contents(
         "scope": scope,
         "artifacts": included,
         "steps_saved": steps_saved(job_dir, scope),
-        "parameters": parameters,
+        "parameters": applied,
+        # The search numbers the dock ran with, as its result reported them.
+        "applied": {name: value for name, value in applied.items()
+                    if name in APPLIED_PARAMS},
         # Which receptor pipeline produced the affinities in this bundle (None for a run
         # that predates versioning), and the full receptor and ligand provenance beside
         # it: the two pipelines are versioned separately, and a reader compares bundles

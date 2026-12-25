@@ -59,6 +59,7 @@ from services.llm_orchestrator.orchestrator import VERBOSITY_LOW, VERBOSITY_NORM
 from services.llm_orchestrator.step_outcome import RunVerdict, run_outcome
 from common.config import ConfigError, load_ligand_folder_roots, load_tool_service_settings
 from common.docking_algorithm import DEFAULT_DOCKING_ALGORITHM, docking_algorithm_label, normalize_docking_algorithm
+from common.docking_bounds import load_bounds
 from common.pdb_geometry import read_protein_geometry
 from common.path_utils import from_container_path
 from common.file_io import JsonFileError
@@ -1524,6 +1525,23 @@ def _collect_missing_parameters(parser_obj: WorkflowParser) -> None:
                         parser_obj.update_parameters({"box_size": sizes})
                         break
                     print("Box size format is invalid. Please use exactly 3 numbers greater than 0, for example: 25,30,35")
+
+        elif parser_obj.get_parameter_issue(current_param) == "out_of_range":
+            bounds = load_bounds()
+            low, high = bounds.low(current_param), bounds.high(current_param)
+            while True:
+                value = input(
+                    f"{current_param} must be between {low} and {high}. Please enter a value: "
+                ).strip()
+                try:
+                    number = float(value)
+                except ValueError:
+                    print(f"{value!r} is not a number.")
+                    continue
+                if bounds.issue(current_param, number) is None:
+                    parser_obj.update_parameters({current_param: number})
+                    break
+                print(f"{current_param} must be between {low} and {high}.")
 
         elif current_param == "docking_algorithm":
             while True:

@@ -33,7 +33,8 @@
         "config_file",
         "parameters_file",
         "progress_file",
-        "output_dir"
+        "output_dir",
+        "applied"
       ],
       "properties": {
         "status": {
@@ -113,6 +114,30 @@
         },
         "output_dir": {
           "type": "string"
+        },
+        "applied": {
+          "type": "object",
+          "description": "The search numbers this dock ran with, after clamping to common/docking_bounds.json.",
+          "required": [
+            "exhaustiveness",
+            "population",
+            "num_modes",
+            "energy_range"
+          ],
+          "properties": {
+            "exhaustiveness": {
+              "type": "integer"
+            },
+            "population": {
+              "type": "integer"
+            },
+            "num_modes": {
+              "type": "integer"
+            },
+            "energy_range": {
+              "type": "number"
+            }
+          }
         }
       }
     },

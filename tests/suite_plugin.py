@@ -5,9 +5,14 @@ deselected unless the ``-m`` expression selects that tier (``tiers_selected_by``
 run, any ``-m`` that does not name a tier, and one that names a tier only to exclude it
 (``-m "not integration"``) select only the hermetic host tier.
 
-Guards, active only when no opt-in tier is selected: a socket connect, a ``docker`` process and a
-new file anywhere in the repository (ignored folders included) are each recorded and fail the
-session at the end, even when the code under test swallowed the error.
+Guards, active only when no opt-in tier is selected: a socket connect or send, a ``docker``
+process (wherever in the command the word appears) and a new or rewritten file in the repository
+(ignored folders included) are each recorded and fail the session at the end, even when the code
+under test swallowed the error. A write this process made is reported with the test that made it;
+a write by a **child process** is found by its effect at the end of the session and named without
+a test, because no in-process guard reaches another interpreter. The folders a container mounts
+(``orchestrator_output``, ``cache``, ``demo_output``) are watched for new entries only: the live
+stack writes into them while a session runs.
 DOCKING_REPO_WRITE_GUARD=off switches off the repository check only; tools/mutate.sh sets it,
 because mutmut runs the suite inside its own copy of the repository and writes into it.
 
@@ -139,15 +144,14 @@ def _innermost() -> "_Guards | None":
     return _SESSIONS[-1] if _SESSIONS else None
 
 
-def repo_entries(root: Path = REPO) -> set[str]:
-    """Every file and directory under ``root``, ignored folders included.
+#: Folders a running container bind-mounts: another process writes into them while a session
+#: runs, so their files' sizes and times say nothing about this session. A *new* entry there is
+#: still a leftover and still named.
+_MOUNTED = {"orchestrator_output", "cache", "demo_output"}
 
-    Revisit (R1-12, docs/reviews/R1-2026-12-03.md): the guard diffs the whole tree once per
-    session and names no writer, so another process writing into the tree (a second pytest
-    session, or the live stack's bind-mounted output folders) fails an unrelated session.
-    Fix: record new entries per test, and keep the guard's own probes out of folders a
-    container mounts. Trigger: a live-stack write is seen to fail a run.
-    """
+
+def repo_entries(root: Path = REPO) -> set[str]:
+    """Every file and directory under ``root``, ignored folders included."""
     found: set[str] = set()
     for base, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in _WALK_SKIP]
@@ -158,8 +162,39 @@ def repo_entries(root: Path = REPO) -> set[str]:
     return found
 
 
-#: `docker` as a word of its own: the CLI, not `dockerize` or `docker-compose.yml`.
-_DOCKER_WORD = re.compile(r"(?:^|[\s/\\'\"])docker(?:\.exe)?(?:$|[\s'\"])", re.IGNORECASE)
+def repo_stats(root: Path = REPO) -> dict[str, tuple[int, int]]:
+    """Size and modification time of each file under ``root`` whose content a session owns.
+
+    The folders a container mounts are left out: the live stack writes into them throughout a
+    run, and a session is not answerable for that.
+    """
+    found: dict[str, tuple[int, int]] = {}
+    for base, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in _WALK_SKIP and d not in _MOUNTED]
+        rel = Path(base).relative_to(root)
+        for name in files:
+            if rel == Path(".") and _is_coverage_data(name):
+                continue
+            try:
+                stat = (root / rel / name).stat()
+            except OSError:          # removed between the walk and the stat
+                continue
+            found[(rel / name).as_posix()] = (stat.st_size, stat.st_mtime_ns)
+    return found
+
+
+def content_changes(before: dict[str, tuple[int, int]],
+                    after: dict[str, tuple[int, int]]) -> list[str]:
+    """Files both snapshots hold whose size or modification time moved: a file rewritten or
+    truncated in place, which a diff of names cannot see."""
+    return sorted(path for path, stat in after.items()
+                  if path in before and before[path] != stat)
+
+
+#: Where one command ends and the next program begins: a shell operator, or the `-c`/`/c` of a
+#: shell that takes its command as text (`sh -c "docker version"`, `cmd.exe /c ...`).
+_NEXT_PROGRAM = re.compile(r"&&|\|\||[;|&\n]|(?<=\s)[-/]c(?=\s)")
+_DOCKER_NAMES = ("docker", "docker.exe")
 
 
 def command_text(args, executable=None) -> str:
@@ -174,19 +209,42 @@ def command_text(args, executable=None) -> str:
 
 
 def reaches_docker(command: str) -> bool:
-    """Whether *command* runs the docker CLI, as the program or anywhere in a shell string.
+    """Whether *command* runs the docker CLI, as its program or behind a shell.
 
-    The first word is not enough: `sh -c "docker version"` and `echo hi && docker ps` both reach
-    the CLI with another program in front (R12-18).
+    The first word of the whole command is not enough: `sh -c "docker version"` and
+    `echo hi && docker ps` both reach the CLI with another program in front (R12-18). Each
+    program position is read, rather than every word: `docker` inside a `-m` marker expression or
+    a file name is not a call, and `docker-compose` is another program.
     """
-    return bool(_DOCKER_WORD.search(f" {command} "))
+    for segment in _NEXT_PROGRAM.split(command):
+        words = segment.replace('"', " ").replace("'", " ").split()
+        if words and Path(words[0]).name.lower() in _DOCKER_NAMES:
+            return True
+    return False
+
+
+def runs_docker(args, executable=None) -> bool:
+    """Whether a process launch reaches the docker CLI.
+
+    The program is read from the launch itself, where it arrives whole (a path with spaces in it
+    included); the command text is read for the program positions behind a shell.
+    """
+    programs = [part for part in (executable, args if isinstance(args, (str, bytes, os.PathLike))
+                                 else next(iter(args), None)) if part]
+    if any(Path(os.fsdecode(part)).name.lower() in _DOCKER_NAMES for part in programs):
+        return True
+    return reaches_docker(command_text(args, executable))
 
 
 class _Guards:
     def __init__(self) -> None:
         self.current = "<collection>"
         self.violations: list[str] = []
+        self.watch_repo = False
         self.repo_before: set[str] = set()
+        self.stats_before: dict[str, tuple[int, int]] = {}
+        #: Repository file -> the test that opened it for writing in this process.
+        self.writers: dict[str, str] = {}
         self._local = threading.local()
         self._saved: list[tuple[object, str, object]] = []
 
@@ -238,6 +296,7 @@ class _Guards:
 
         self.watch_repo = os.environ.get("DOCKING_REPO_WRITE_GUARD", "on") != "off"
         self.repo_before = repo_entries() if self.watch_repo else set()
+        self.stats_before = repo_stats() if self.watch_repo else {}
         self._patch(socket.socket, "connect", connect)
         self._patch(socket.socket, "connect_ex", connect_ex)
         self._patch(socket, "socketpair", socketpair)
@@ -250,9 +309,33 @@ class _Guards:
             owner, name, old = self._saved.pop()
             setattr(owner, name, old)
 
+    def note_write(self, path: object, mode: object) -> None:
+        """Remember which test opened a repository file for writing, so the report can name it.
+
+        A child process opens its files in its own interpreter, where no hook of ours runs: its
+        writes are found at the end of the session by their effect, and named without a test.
+        """
+        if not self.watch_repo or not isinstance(mode, str) or not set(mode) & set("wax+"):
+            return
+        try:
+            relative = Path(os.fsdecode(path)).resolve().relative_to(REPO)
+        except (OSError, TypeError, ValueError):
+            return
+        if relative.parts and relative.parts[0] not in _WALK_SKIP:
+            self.writers.setdefault(relative.as_posix(), self.current)
+
+    def _by(self, path: str) -> str:
+        writer = self.writers.get(path)
+        return f" (written by {writer})" if writer else ""
+
     def problems(self) -> list[str]:
-        new = sorted(repo_entries() - self.repo_before) if self.watch_repo else []
-        return self.violations + [f"new file left in the repo: {path}" for path in new]
+        if not self.watch_repo:
+            return list(self.violations)
+        new = sorted(repo_entries() - self.repo_before)
+        changed = content_changes(self.stats_before, repo_stats())
+        return (self.violations
+                + [f"new file left in the repo: {path}{self._by(path)}" for path in new]
+                + [f"repo file rewritten: {path}{self._by(path)}" for path in changed])
 
 
 # ---------------------------------------------------------------------------
@@ -272,15 +355,17 @@ def _audit(event: str, args: tuple) -> None:
     guards = _innermost()
     if guards is None or guards.allowed():
         return
+    if event == "open":
+        guards.note_write(args[0], args[1])
+        return
     if event == "socket.sendto":
         raise guards._record(f"socket send to {args[1]!r}")
     if event == "socket.connect":
         raise guards._record(f"socket connect to {args[1]!r}")
     if event in ("os.system", "subprocess.Popen"):
-        command = command_text(args[1] if event == "subprocess.Popen" else args[0],
-                               args[0] if event == "subprocess.Popen" else None)
-        if reaches_docker(command):
-            raise guards._record(f"docker process `{command.strip()}`")
+        launched, executable = (args[1], args[0]) if event == "subprocess.Popen" else (args[0], None)
+        if runs_docker(launched, executable):
+            raise guards._record(f"docker process `{command_text(launched, executable).strip()}`")
 
 
 def _install_audit_hook() -> None:

@@ -505,6 +505,18 @@ def run_example(stack: Any, script: str) -> Any:
     return stack.run("script-runner", "python", script)
 
 
+def guarded_repo(root: Path, files: Mapping[str, str]) -> Path:
+    """A throwaway git repository at *root* (created) whose own default-tier guards watch it: this
+    suite's `pytest.ini`, a tracked `ruff.toml`, the `tests` package files the plugin needs, a root
+    `conftest.py` loading them, and *files* (test modules, written as given), in one commit.
+
+    A probe may rewrite or truncate a tracked file there without touching this working tree
+    (`tests/guarded_repos.py`)."""
+    from tests import guarded_repos
+
+    return guarded_repos.build(Path(root), files)
+
+
 def installer_world(monkeypatch: Any, root: Path, *, os_name: str, machine: str, run: Any, which: Any,  # harness-ok: the test's monkeypatch undoes the world at teardown
                     downloads: Mapping[str, bytes]) -> Any:
     """`installer.install`'s surroundings for one test (`tests/installer_fakes.py`): its OS and

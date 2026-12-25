@@ -313,6 +313,27 @@ class TestDockerRoutesBeyondTheFirstWord:
         """)
         assert inner.runpytest_inprocess().ret == 0
 
+    @pytest.mark.parametrize("command, expected", [
+        ("docker ps", True),
+        ("/usr/bin/docker info", True),
+        (r"C:\Docker\docker.exe version", True),
+        ("echo hi && docker ps", True),
+        ("sh -c docker version", True),
+        ("cmd.exe /c docker version", True),
+        ("echo hi | docker load", True),
+        # A program position is not every word: an inner pytest session names the docker tier in
+        # its -m expression, and the suite would have failed on its own test command.
+        ('python -m pytest -m "integration or docker or image" tests', False),
+        ("python -c import docker", False),
+        ("docker-compose up", False),
+        ("echo dockerized docker-compose.yml", False),
+        ("grep -rn docker tools", False),
+    ])
+    def test_a_program_position_is_a_docker_call_and_a_mere_word_is_not(self, command, expected):
+        from tests.suite_plugin import reaches_docker
+
+        assert reaches_docker(command) is expected, command
+
     def test_a_word_that_merely_contains_docker_is_not_a_docker_call(self, inner):
         """`dockerize`, `my_docker_notes.txt` and the like are not the CLI."""
         inner.makepyfile(test_probe="""
@@ -325,9 +346,12 @@ class TestDockerRoutesBeyondTheFirstWord:
 
 
 class TestRepoWriteGuard:
-    @pytest.mark.parametrize("relative", ["guard-probe-{n}.txt", "orchestrator_output/guard_probe_{n}/x.json"])
+    # An ignored folder counts too, but not `orchestrator_output/`: the live stack bind-mounts
+    # that one, and a probe there is a write into a running system's working folder.
+    @pytest.mark.parametrize("relative", ["guard-probe-{n}.txt", "test_output/guard_probe_{n}/x.json"])
     def test_a_new_repo_entry_fails_the_session_and_is_named(self, inner, relative, request):
         target = REPO / relative.format(n=abs(hash(request.node.nodeid)) % 10**8)
+        made = [p for p in target.parents if REPO in p.parents and not p.exists()]
         inner.makepyfile(test_probe=f"""
             from pathlib import Path
 
@@ -341,9 +365,11 @@ class TestRepoWriteGuard:
             assert result.ret != 0
             result.stdout.fnmatch_lines([f"*{target.name}*"])
         finally:
+            # Every folder the probe created goes too, innermost first: a folder left behind is
+            # itself a new repository entry, which would fail the session that ran this test.
             target.unlink(missing_ok=True)
-            if target.parent != REPO:
-                target.parent.rmdir()
+            for folder in made:
+                folder.rmdir()
 
     def test_coverage_output_is_not_a_leftover(self, inner):
         """pytest --cov writes .coverage and htmlcov/ into the repo by design (git-ignored)."""
@@ -387,6 +413,45 @@ class TestRepoWriteGuard:
                 assert (tmp_path / "a").exists()
         """)
         assert inner.runpytest_inprocess().ret == 0
+
+
+class TestRepoContentWatch:
+    """The pieces that see a file rewritten in place: a name diff cannot."""
+
+    def test_the_stats_cover_the_tree_but_not_what_another_process_writes(self, tmp_path):
+        from tests import suite_plugin
+
+        (tmp_path / "ruff.toml").write_text("[lint]\n", encoding="utf-8")
+        (tmp_path / ".coverage.probe").write_text("x", encoding="utf-8")
+        for folder in ("orchestrator_output", "cache", "__pycache__"):
+            (tmp_path / folder).mkdir()
+            (tmp_path / folder / "written.txt").write_text("x", encoding="utf-8")
+
+        stats = suite_plugin.repo_stats(tmp_path)
+
+        assert set(stats) == {"ruff.toml"}, stats
+
+    def test_a_rewritten_file_is_reported_and_an_untouched_one_is_not(self, tmp_path):
+        from tests import suite_plugin
+
+        target = tmp_path / "ruff.toml"
+        target.write_text("[lint]\n", encoding="utf-8")
+        (tmp_path / "left.toml").write_text("x", encoding="utf-8")
+        before = suite_plugin.repo_stats(tmp_path)
+        target.write_text("[lint]\nselect = []\n", encoding="utf-8")
+
+        assert suite_plugin.content_changes(before, suite_plugin.repo_stats(tmp_path)) == ["ruff.toml"]
+
+    def test_a_file_that_appears_or_goes_is_not_a_content_change(self, tmp_path):
+        """A new file is the name diff's business, and a removed one is nobody's."""
+        from tests import suite_plugin
+
+        (tmp_path / "gone.txt").write_text("x", encoding="utf-8")
+        before = suite_plugin.repo_stats(tmp_path)
+        (tmp_path / "gone.txt").unlink()
+        (tmp_path / "new.txt").write_text("x", encoding="utf-8")
+
+        assert suite_plugin.content_changes(before, suite_plugin.repo_stats(tmp_path)) == []
 
 
 class TestFailOnSkip:

@@ -9,7 +9,7 @@ public interface (`services.moldina_runner.pose_table`, `MoldinaRunner.run_moldi
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -122,9 +122,5 @@ def model_count(pdbqt_path: str) -> int:
 
 
 def load_redocking() -> Any:
-    """`tools/redocking.py` (tools/ is not a package), imported by path; it imports without
-    RDKit."""
-    spec = importlib.util.spec_from_file_location("_stage21_redocking", REPO / "tools" / "redocking.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    """`tools/redocking.py`, imported as `tools.redocking`; it imports without RDKit."""
+    return importlib.import_module("tools.redocking")

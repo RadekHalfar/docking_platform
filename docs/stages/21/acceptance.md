@@ -4,6 +4,15 @@ Written by the acceptance-author subagent before implementation; frozen when the
 approves the stage. Changes only through `/amend-acceptance 21`, or as a rewire by the
 builder (playbook rule P-1.10, commit footer `Rewire: 21`).
 
+Amended 2026-12-26 (`/amend-acceptance 1 5 21`, owner decision): construction only, no check's
+expected result changed. Stage 25's EC8 makes `tools/` a regular package, so
+`stage21_support.load_redocking()` now returns `importlib.import_module("tools.redocking")`
+instead of building a module spec from `tools/redocking.py`'s file path; its name, signature and
+its one caller (A11, `test_stage21_results_and_poses.py::test_redocking_reads_the_same_mode_list`)
+are unchanged, and the tool must still import where RDKit is absent. Stage 25's frozen check A31
+(`test_no_test_loads_a_tool_by_file_path`) fails while any module under `tests/` both calls
+`spec_from_file_location`/`SourceFileLoader` and names a `tools/` file, which this helper did.
+
 Criteria are the sharpened exit criteria of the stage design (EC1–EC6), plus fork 1 and the
 public interface. Run: `python3 -m pytest tests/acceptance/21 tests/characterization/21
 -p no:cacheprovider` (host); the chemistry-tier file as in its header.

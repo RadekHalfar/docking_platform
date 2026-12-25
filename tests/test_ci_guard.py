@@ -1,12 +1,10 @@
 """tools/ci_guard.py: no workflow may configure a paid LLM provider or pass an LLM key (Q7)."""
 
-import importlib.util
 from pathlib import Path
 
+from tools import ci_guard
+
 REPO = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("ci_guard_under_test", REPO / "tools" / "ci_guard.py")
-ci_guard = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(ci_guard)
 
 
 def _findings(tmp_path, text):

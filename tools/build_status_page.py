@@ -10,6 +10,7 @@ Edit `docs/status/status.json` only; this script never edits it.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -37,7 +38,18 @@ def build() -> Path:
     return OUTPUT
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
+    """Build the page. Arguments are parsed first, so `--help` answers without writing."""
+    parser = argparse.ArgumentParser(
+        prog="tools/build_status_page.py",
+        description="Write docs/status/status.html: index.html with status.json inlined, so the "
+                    "page opens from the file system. Edit status.json only.")
+    parser.parse_args(argv)
     written = build()
     stages = len(json.loads(DATA.read_text(encoding="utf-8"))["stages"])
     print(f"wrote {written} ({stages} stages)", file=sys.stdout)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

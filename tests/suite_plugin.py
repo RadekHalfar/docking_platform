@@ -297,21 +297,12 @@ def pytest_unconfigure(config: pytest.Config) -> None:
 # The throwaway stack (docker tier)
 # ---------------------------------------------------------------------------
 
-def _load_harness():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("stack_harness", REPO / "tools" / "stack_harness.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 @pytest.fixture(scope="session")
 def throwaway_stack():
     """A started stack of the four tool services under its own compose project, torn down
     (containers, network, volumes) when the session ends, whether its tests pass or fail. The
     MCP_*_URL variables point at it for the session. Image tag: DOCKING_IMAGE_TAG (default latest)."""
-    harness = _load_harness()
+    from tools import stack_harness as harness
     stack = harness.ThrowawayStack(tag=os.environ.get("DOCKING_IMAGE_TAG", "latest"))
     saved = {var: os.environ.get(var) for var in harness.URL_ENV.values()}
     with stack:

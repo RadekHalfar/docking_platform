@@ -1,17 +1,14 @@
 """tools/build_status_page.py: the standalone status page carries its data inline."""
 
-import importlib.util
 import json
 import subprocess
 from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[1]
+from tools import build_status_page
 
-_spec = importlib.util.spec_from_file_location("build_status_page_under_test", REPO / "tools" / "build_status_page.py")
-build_status_page = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(build_status_page)
+REPO = Path(__file__).resolve().parents[1]
 
 TEMPLATE = "<html><script>\nconst LABEL = {};\nrender(window.__STATUS__);\n</script></html>"
 
@@ -69,6 +66,35 @@ def test_the_checked_in_page_and_data_build_together():
 
     assert build_status_page.ANCHOR in template
     assert {s["status"] for s in data["stages"]} <= {"done", "progress", "todo"}
+
+
+def test_help_prints_usage_and_builds_nothing(capsys):
+    """`--help` answers about the script; it does not rebuild the page as a side effect."""
+    with pytest.raises(SystemExit) as exit_info:
+        build_status_page.main(["--help"])
+
+    assert exit_info.value.code == 0
+    printed = capsys.readouterr().out
+    assert printed.lower().startswith("usage"), printed
+    assert "status.html" in printed, printed
+
+
+def test_an_unknown_option_is_refused_and_builds_nothing(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        build_status_page.main(["--rebuild-everything"])
+
+    assert exit_info.value.code == 2
+    assert "unrecognized arguments" in capsys.readouterr().err
+
+
+def test_main_builds_the_page_and_reports_what_it_wrote(status_dir, capsys):
+    (status_dir / "status.json").write_text(json.dumps({"stages": [{"id": "4"}, {"id": "5"}]}),
+                                            encoding="utf-8")
+
+    assert build_status_page.main([]) == 0
+
+    assert (status_dir / "status.html").exists()
+    assert "2 stages" in capsys.readouterr().out
 
 
 def test_the_built_page_is_ignored_by_git():

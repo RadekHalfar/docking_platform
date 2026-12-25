@@ -1,12 +1,13 @@
 """tools/ratchet.py: the ruff baseline and the import-linter exceptions may only shrink."""
 
-import importlib.util
 import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from tools import ratchet
 
 REPO = Path(__file__).resolve().parents[1]
 TOOL = REPO / "tools" / "ratchet.py"
@@ -25,16 +26,6 @@ ignore_imports =
     # finding 1
     a.b -> c.d
 """
-
-
-def _load():
-    spec = importlib.util.spec_from_file_location("ratchet_under_test", TOOL)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-ratchet = _load()
 
 
 def _git(repo, *args):

@@ -20,12 +20,10 @@ because Vina ranks an X77 pose 6.2 A from the crystal pose first on 6W63.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import shutil
 import statistics
-import sys
 from pathlib import Path
 
 import pytest
@@ -45,16 +43,8 @@ pytestmark = pytest.mark.validation
 OWNER_FOLDERS = ("orchestrator_output", "cache")
 
 
-def _module(name: str, relative: str):
-    spec = importlib.util.spec_from_file_location(name, REPO / relative)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-redocking = _module("redocking_tier_tools", "tools/redocking.py")
-harness = _module("redocking_tier_harness", "tools/stack_harness.py")
+from tools import redocking  # noqa: E402  (after this module's own constants)
+from tools import stack_harness as harness  # noqa: E402
 
 
 def _baseline_path() -> Path:

@@ -44,6 +44,16 @@ def empty_request_error(argument: str, verb: str) -> List[Dict[str, Any]]:
     return [rule.empty_request_entry([argument], verb)]
 
 
+def unwritable_format_error(fmt: Any, supported: Sequence[str]) -> Dict[str, Any]:
+    """The entry a pose format this service cannot write is reported with, so a caller that
+    asked for it is never handed the formats it did not ask for instead."""
+    return {
+        "tool": "convert_docked_poses",
+        "format": fmt,
+        "error": f"pose format {fmt!r} is not written (written: {', '.join(supported)})",
+    }
+
+
 def pose_status(
     converted: Sequence[Dict[str, Any]],
     errors: Sequence[Dict[str, Any]],

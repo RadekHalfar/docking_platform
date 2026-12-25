@@ -204,6 +204,20 @@ def _pose_scores(poses: Optional[int]) -> Tuple[str, ...]:
     return tuple(f"{-9.0 + 0.1 * n:.3f} {n:.3f} {2 * n:.3f}" for n in range(poses))
 
 
+def stub_moldina_runner_writing_nothing(cache_dir: str, *, stdout: str = "", stderr: str = "") -> Any:
+    """A `MoldinaRunner` whose process step exits 0 printing *stdout* and *stderr* and writes no
+    pose file at all, as a Moldina run that finds nothing to write does."""
+    runner = stub_moldina_runner(cache_dir, stdout=stdout, stderr=stderr)
+
+    def _run_process(cmd: List[str], stop_check: Callable[[], bool]) -> Any:
+        from services.moldina_runner import _ProcessResult
+
+        return _ProcessResult(0, stdout, stderr)
+
+    runner._run_process = _run_process  # type: ignore[method-assign]
+    return runner
+
+
 def stub_moldina_runner(cache_dir: str, *, stdout: str = MODE_TABLE, stderr: str = "",
                         poses: Optional[int] = None) -> Any:
     """A `MoldinaRunner` whose process step exits 0 printing *stdout* and *stderr* and writes

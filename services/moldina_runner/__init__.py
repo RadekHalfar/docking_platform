@@ -740,6 +740,17 @@ class MoldinaRunner:
         output_prefix = os.path.join(output_dir, f"{ligand_id}_out.pdbqt")
         output_prefix_wsl = self._linux_path(output_prefix)
 
+        # An earlier run's poses for this ligand are removed before Moldina starts, so a run
+        # that writes no file of its own is a failure instead of reporting the old poses as
+        # this run's. Every path here is this unit's own (unique stems), so no concurrent unit
+        # of the same run can be reading it.
+        try:
+            Path(output_prefix).unlink(missing_ok=True)
+        except OSError as e:
+            logger.error(f"Cannot clear the earlier pose file for {ligand_id}: {e}")
+            progress.finish(ligand_id, failed=True)
+            return None, f"cannot clear the earlier pose file: {e}", False
+
         moldina_cmd = _build_docking_command(
             self.moldina_path, receptor_wsl, ligands_wsl, config_wsl, output_prefix_wsl,
             algorithm=settings.algorithm, cpu=settings.cpu, population=settings.population,

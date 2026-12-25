@@ -49,6 +49,7 @@ from services.ligand_preparer.status import (
     pose_status,
     skipped_pose_error,
     unusable_ligand_id_error,
+    unwritable_format_error,
 )
 
 logger = logging.getLogger(__name__)
@@ -587,10 +588,16 @@ class LigandPreparer:
             Dictionary with per-ligand conversion results and any errors.
         """
         ensure_directory(output_dir)
-        formats = tuple(f for f in formats if f in self._SUPPORTED_POSE_FORMATS) or self._SUPPORTED_POSE_FORMATS
+        unwritable = tuple(f for f in formats if f not in self._SUPPORTED_POSE_FORMATS)
+        formats = tuple(f for f in formats if f in self._SUPPORTED_POSE_FORMATS)
 
         converted = []
         errors: List[Dict[str, Any]] = []
+
+        # A format this service cannot write is reported, never replaced by the ones it can:
+        # a caller that asked for `pdbqt` must not be handed sdf, pdb and mol2 in silence.
+        errors.extend(unwritable_format_error(fmt, self._SUPPORTED_POSE_FORMATS)
+                      for fmt in unwritable)
 
         if not pose_results:
             # One rule for an empty request: `failed` carrying the reason it is empty.

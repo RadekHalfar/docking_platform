@@ -1,6 +1,6 @@
 # A stale pose file can count as this run's poses
 
-Status: open (needs triage)
+Status: fixed in Stage 24 (2026-12-25)
 Severity: low
 Found in: review R11 (R11-3), 2026-12-23, by reading the code.
 

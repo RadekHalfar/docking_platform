@@ -290,6 +290,14 @@ def sdf_with_unreadable_record(path: Path, *, records: int = 3, bad: Any = 2) ->
     return path
 
 
+def moldina_runner_writing_nothing(root: Path, stdout: str, *, stderr: str = "") -> Any:
+    """As `moldina_runner_printing`, but its process step exits 0 printing *stdout* and writes
+    no pose file at all (a Moldina run that writes nothing)."""
+    from tests import service_stubs
+
+    return service_stubs.stub_moldina_runner_writing_nothing(str(root), stdout=stdout, stderr=stderr)
+
+
 def stubbed_ligand_preparer(root: Path) -> Any:
     """The stand-in `LigandPreparer` of `tests.service_stubs` (cache under *root*); its
     pose-writing step appends the `modes` list it is handed to `tagged_modes`, one entry per

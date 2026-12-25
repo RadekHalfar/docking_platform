@@ -1,6 +1,6 @@
 # Unrecognised pose formats are dropped silently
 
-Status: open (needs triage)
+Status: fixed in Stage 24 (2026-12-25)
 Severity: low
 Found in: review R11 (R11-11), 2026-12-23, by reading the code.
 

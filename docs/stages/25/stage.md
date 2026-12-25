@@ -444,6 +444,16 @@ guards next (they decide whether any later run is trustworthy), and the docs las
     (A8).
   - New harness function `guarded_repo` (logic in `tests/guarded_repos.py`, as the harness may not
     branch). Its probes are written dedented: the checks pass indented triple-quoted bodies.
+- 2026-12-25, slice 5 built (`d72c8b2`, `f49df0c`): EC3 green (23 checks). The ratchet reads
+  eleven kinds as sets. Two things the design did not foresee:
+  - Reading `# noqa` from `git grep` lines counted the repository's own prose and fixtures: a note
+    about `` `# noqa` `` in a comment, a docstring quoting one, a fixture string. The reader now
+    tokenises each candidate file and takes a comment only where code precedes it on the line. A
+    bare `# noqa` on a comment line of its own is therefore not counted; no file in the repository
+    has one. Real counts: 110 `noqa`, 6 `type: ignore`, 88 ruff pairs, 0 `ignore_imports`, 3
+    `allow_indirect_imports`, 6 selected families, 8 contracts.
+  - The ratchet caught my own slice 1: the two tool imports in `tests/validation/test_redocking.py`
+    had `# noqa: E402`. They moved to the top of the module instead, so no suppression was added.
 - 2026-12-25, drift check at the stage's start (design researched against `3e84d03`, committed
   `f523f4e`; Stages 23 and 24 landed since). Three differences, all absorbed, none touching a
   seam, an exit criterion or a spec test:

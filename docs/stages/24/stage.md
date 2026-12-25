@@ -548,7 +548,27 @@ leaks found; `git diff stage-24-start..HEAD | grep -nE 'key|token|secret|passwor
 KEY|Authorization:|sk-|ghp_|glpat-|AKIA'` matched only prose about the shared secret, no values.
 `.gitignore` still covers `.env`, `ui_settings/` and the output folders.
 
-**7. Commits in this stage:** see below; the stage does not close yet.
+**7. Commits in this stage:**
+
+```
+7974862 test(24): kill the mutation survivors and finish the close sweep
+b8ebed3 docs(24,16): re-freeze acceptance
+5a64ed8 docs(plan): re-freeze line for stages 24 and 16
+d3dd424 test(acceptance): amend stage 16
+48c5927 test(acceptance): amend stage 24
+5c2e142 docs(24): build complete, the close waits on two amendments
+c9935ad feat(m1): the dock reports the values it applied, from one checked-in bounds config
+c171a1f fix(m1): a stale pose file is never this run's, and an unwritable format is reported
+589fb8b fix(m1): an unreadable SDF record is reported and the records after it keep their ids
+53314d5 feat(m1): one rule for a request with nothing in it
+1710bb1 feat(m1): a dock refuses a box that holds no receptor atom
+3b0dfef feat(m1): the envelope checks each argument against its declared type
+2ef98d7 docs(24): detailed design
+```
+
+Status: IN PROGRESS - not CLOSED, because of the one frozen row below. No throwaway stack or
+image of this close is left behind (`docker compose ls` shows no `dockingtest-` project; the
+`s24` images stay for the re-run after the amendment).
 
 **Blocked, and why this stage is not CLOSED:** one frozen spec row contradicts EC7, found by the
 chemistry tier (it never runs on the host, which is why the approval-time conflict sweep missed

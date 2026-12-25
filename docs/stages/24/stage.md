@@ -347,6 +347,12 @@ Settled at approval ("fixed at approval" items):
 - Eval set: none (no LLM behaviour).
 
 ## Working notes
+- 2026-12-25: `/amend-acceptance 3` done and committed (`0974140`). Stage 3 stays DONE; the
+  amended rows need no new code (the chemistry tier measures 82 passed against this stage's
+  build), so nothing was left to build but the stale docstring the acceptance-author noticed:
+  `convert_docked_poses` still documented `formats` as "unrecognized values are ignored"
+  (`d991849`). Waiting on the owner's `/approve-stage 3` to re-freeze; then the close report's
+  one red row is the last item and the stage goes CLOSED.
 - 2026-12-25, at the close: the chemistry tier on the `s24` images found a third frozen row in
   conflict with this stage, `tests/characterization/3/test_pose_conversion_unchanged.py::test_an_unknown_format_falls_back_to_all_three`
   (EC7). It is chemistry-tier only, so neither the host suite nor the approval-time sweep saw it.

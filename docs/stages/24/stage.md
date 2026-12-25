@@ -1,6 +1,6 @@
 # Stage 24 - M1 hardening (scientific integrity and the envelope type check)
 
-Status: APPROVED
+Status: IN PROGRESS
 Batch: 23 24 25 → review R13
 Design approved 2026-12-24 (`/approve-stage 23 24 25 [stop-after=23]`; no owner notes beyond the stop: the forks as settled 2026-12-24 in Working notes)
 
@@ -287,6 +287,13 @@ Stages 12b, 16 and 21's stand-in receptors (`ATOM\n`, `X\n`, a path that does no
 - Eval set: none (no LLM behaviour).
 
 ## Working notes
+- 2026-12-25: started (the batch line typed again). Drift check against `098977d`: M1 (`common/mcp_base.py`,
+  the four services, `common/docking_box.py`, `common/pdb_geometry.py`) is unchanged since the design. The
+  front-end half moved with Stage 23 and the design absorbs it: the CLI's parameter validation is
+  `WorkflowParser.validate_workflow` with `format_missing_prompt`, over Stage 23's table
+  `workflow_definition.PARAMETERS`; the bundle's `metadata.json` is written by
+  `interactive_session._write_bundle_contents` (both front ends), and the dock's result sits in the Job's
+  `workflow_results.json`; `contracts/saved-bundle` gained fields in Stage 23.
 - 2026-12-24, owner: R11-1..R11-4 as recommended; R10-13 as recommended (runner reports applied
   values, bounds in checked-in config). Its runner half is placed here.
 - 2026-12-24, owner: all three forks settled as recommended - file positions for the SDF ids, a

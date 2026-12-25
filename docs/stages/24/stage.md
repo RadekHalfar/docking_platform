@@ -1,6 +1,6 @@
 # Stage 24 - M1 hardening (scientific integrity and the envelope type check)
 
-Status: IN PROGRESS
+Status: CLOSED (2026-12-25)
 Batch: 23 24 25 → review R13
 Design approved 2026-12-24 (`/approve-stage 23 24 25 [stop-after=23]`; no owner notes beyond the stop: the forks as settled 2026-12-24 in Working notes)
 Acceptance amended 2026-12-25: A2's and A9's per-Tool rows asserted that every Tool declares an `array` or `object` parameter, which `search_ligands` (only `name: string`, `max_results: number`) does not; EC1 holds for such a Tool with nothing to check. The assertion is gone, every per-argument refusal check is kept, and two new rows require the six Tools together to declare at least one of each shape, so the pair cannot pass with the type check never reached (owner, `/amend-acceptance 24 16`).
@@ -446,8 +446,9 @@ the runner, the GUI form and the CLI alike, and the saved bundle records the app
 **1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `8688 passed, 291 skipped, 262
 deselected in 1146.80s` · spec tests: `tests/acceptance/24` 109 passed, 1 skipped, 13 deselected
 (host) and 13 passed, 1 skipped (`-m docker`, `s24` stack `dockingtest-ffe836e5`);
-characterisation — Stages 2, 3, 12b and 16's rows run in their tiers, **one red**: see
-"Blocked" below · chemistry tier (`mcp-ligand-preparer-test:s24`) 248 passed, 1 failed ·
+characterisation — Stages 2, 3, 12b and 16's rows run in their tiers, all green once the owner
+amended the one conflicting Stage 3 row (below) · chemistry tier
+(`mcp-ligand-preparer-test:s24`) 250 passed ·
 receptor tier (`mcp-protein-preparer-test:s24`) 108 passed · GUI tier
 (`mcp-docking-ui-test:s24`) 296 passed · lint / types / architecture: `pre-commit run
 --all-files` all Passed (gitleaks, ruff, import-linter, mypy); `tools/ratchet.py count` →
@@ -483,7 +484,7 @@ the plan's Future Work already records as log-only or unobservable).
 
 | What | Where | Observed how | Recommendation | Recorded in |
 |---|---|---|---|---|
-| A frozen Stage 3 characterisation row pins the behaviour EC7 replaces | `tests/characterization/3/test_pose_conversion_unchanged.py::test_an_unknown_format_falls_back_to_all_three` | chemistry tier on `mcp-ligand-preparer-test:s24`: `formats=("xyz",)` no longer yields `sdf_path`, `pdb_path`, `mol2_path` | **The owner types `/amend-acceptance 3`** — the row is a spec test and cannot be changed here (G2) | the stop below; not a defect |
+| A frozen Stage 3 characterisation row pins the behaviour EC7 replaces | `tests/characterization/3/test_pose_conversion_unchanged.py::test_an_unknown_format_falls_back_to_all_three` | chemistry tier on `mcp-ligand-preparer-test:s24`: `formats=("xyz",)` no longer yields `sdf_path`, `pdb_path`, `mol2_path` | **The owner types `/amend-acceptance 3`** — the row is a spec test and cannot be changed here (G2) | resolved the same day: amended and re-frozen (`0974140`, `1e505e9`); not a defect |
 | The redocking affinity tolerance missed once on 1STP/moldina and passed on the re-run | `tests/validation/test_redocking.py::test_the_affinity_statistic_is_inside_its_committed_tolerance` | `DOCKING_IMAGE_TAG=s24 python3 -m pytest tests/validation -m validation`: first run `1STP/moldina: affinity -6.8 kcal/mol is outside the recorded -5.7 +/- 1.0` (repeats `[-6.9, -6.1, -6.8]`), second run 15 passed | Leave the gate as it is. It is the documented flake, not a regression: the RMSD gate held in both runs, the recorded baseline's own five repeats span -5.1 to -6.9 (its repeat 1, -6.9, is itself outside the band its median sets), and `common/docking_bounds.json` carries the same numbers the deleted `_*_BOUNDS` constants did, so nothing this stage changed can move a score. Worth a row, because the band is narrower than the method's own spread on this complex | plan Future Work |
 
 **3. Docs updated:** `docs/API.md` (the `-32602` case, the request order, `formats`, the empty
@@ -557,6 +558,11 @@ KEY|Authorization:|sk-|ghp_|glpat-|AKIA'` matched only prose about the shared se
 **7. Commits in this stage:**
 
 ```
+1e505e9 docs(3): re-freeze acceptance
+8108055 docs(plan): stage 3 amended, waiting on its re-freeze
+d991849 docs(m1): the pose converter's docstring states what it now does
+0974140 test(acceptance): amend stage 3
+5656f68 docs(24): close report
 7974862 test(24): kill the mutation survivors and finish the close sweep
 b8ebed3 docs(24,16): re-freeze acceptance
 5a64ed8 docs(plan): re-freeze line for stages 24 and 16
@@ -572,16 +578,17 @@ c171a1f fix(m1): a stale pose file is never this run's, and an unwritable format
 2ef98d7 docs(24): detailed design
 ```
 
-Status: IN PROGRESS - not CLOSED, because of the one frozen row below. No throwaway stack or
-image of this close is left behind (`docker compose ls` shows no `dockingtest-` project; the
-`s24` images stay for the re-run after the amendment).
+Status: CLOSED. No throwaway stack or image of this close is left behind (`docker compose ls`
+shows no `dockingtest-` project).
 
-**Blocked, and why this stage is not CLOSED:** one frozen spec row contradicts EC7, found by the
+**The one blocker, and how it cleared:** one frozen spec row contradicted EC7, found by the
 chemistry tier (it never runs on the host, which is why the approval-time conflict sweep missed
 it). `tests/characterization/3/test_pose_conversion_unchanged.py::test_an_unknown_format_falls_back_to_all_three`
-asserts that `formats=("xyz",)` still yields `sdf_path`, `pdb_path` and `mol2_path` — "an
+asserted that `formats=("xyz",)` still yields `sdf_path`, `pdb_path` and `mol2_path` — "an
 unrecognised value never produces nothing" — which is exactly the silent replacement EC7 removes
-(issue r11-06). Everything else this stage promises is built and green. The row needs
-`/amend-acceptance 3`; its promise survives the change, because an unrecognised value now
-produces a named reason rather than nothing, and a mixed request (`("xyz", "sdf")`) still writes
-the sdf it can.
+(issue r11-06). The owner typed `/amend-acceptance 3`; the `acceptance-author` re-aimed the row
+(a named `errors` entry, nothing written, no `*_path` keys) and added a mixed-request row
+(`("xyz", "sdf")` writes the sdf and reports the `xyz`), and `/approve-stage 3` re-froze them.
+The row's promise survives: an unrecognised value now produces a named reason rather than
+nothing. The amended set needed no new code — the chemistry tier on the same `s24` images reads
+250 passed — and Stage 3 stayed DONE throughout.

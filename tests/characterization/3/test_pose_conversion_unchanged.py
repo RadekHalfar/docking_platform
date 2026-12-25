@@ -2,8 +2,9 @@
 
 What the stage must leave alone: the Meeko PDBQT->RDKit round trip and the per-pose
 affinity/RMSD properties it writes, MOL2 derived from the SDF this call wrote rather than
-straight from the PDBQT, the subset-of-formats behaviour, the Open Babel fallback for a pose
-file Meeko cannot round-trip, and the entry shape `ui/core/results_view.py:95-151` reads.
+straight from the PDBQT, the behaviour of a *supported* subset of formats, the Open Babel
+fallback for a pose file Meeko cannot round-trip, and the entry shape
+`ui/core/results_view.py:95-151` reads.
 
 Chemistry tier, run with the rest of `tests/characterization/3` (see
 `test_ligand_preparer_unchanged.py`'s header).
@@ -178,17 +179,59 @@ def test_only_the_requested_formats_are_written(preparer, tmp_path):
     assert sorted(path.name for path in output.iterdir()) == ["ethanol_poses.pdb"]
 
 
-def test_an_unknown_format_falls_back_to_all_three(preparer, tmp_path):
-    """`formats` is filtered against the supported set, and an empty filter means the
-    default — an unrecognised value never produces nothing."""
+def test_an_unrecognised_format_is_reported_and_is_never_replaced_by_the_others(
+    preparer, tmp_path
+):
+    """An unrecognised `formats` value never produces nothing: the caller gets a named
+    reason for it, and the formats it did not ask for are not written in its place.
+
+    (Amended 2026-12-25 — Stage 24's EC7. The frozen row pinned the silent replacement:
+    `formats=("xyz",)` yielded `sdf_path`, `pdb_path` and `mol2_path`. The standing promise,
+    that an unrecognised value never leaves the caller without an answer, is re-pinned here
+    as a named reason in the reply. The wording is left free, as Stage 24's own checks leave
+    it; only that some string of the entry names the format.)
+    """
     pose = docked_pose_file(tmp_path / "ethanol_out.pdbqt", poses=1)
+    output = tmp_path / "viz"
 
     result = preparer.convert_docked_poses(
-        pose_results(pose, poses=1), str(tmp_path / "viz"), formats=("xyz",)
+        pose_results(pose, poses=1), str(output), formats=("xyz",)
     )
 
-    entry = result["converted"][0]
-    assert {"sdf_path", "pdb_path", "mol2_path"} <= set(entry)
+    assert result["status"] != "ok", result
+    assert len(result["errors"]) == 1, result["errors"]
+    entry_text = " ".join(str(value) for value in result["errors"][0].values())
+    assert "xyz" in entry_text, result["errors"][0]
+
+    assert list(output.iterdir()) == [], "a format the caller did not ask for was written"
+    converted = result["converted"][0]
+    assert converted["ligand_id"] == "ethanol"
+    assert {"sdf_path", "pdb_path", "mol2_path"}.isdisjoint(converted), converted
+
+
+def test_a_mixed_request_writes_the_format_it_can_and_reports_the_one_it_cannot(
+    preparer, tmp_path
+):
+    """The unrecognised value costs the caller only itself: the sdf of the same request is
+    still written, beside the one report (Stage 24's EC7, the mixed case)."""
+    pose = docked_pose_file(tmp_path / "ethanol_out.pdbqt", poses=1)
+    output = tmp_path / "viz"
+
+    result = preparer.convert_docked_poses(
+        pose_results(pose, poses=1), str(output), formats=("xyz", "sdf")
+    )
+
+    assert result["status"] != "ok", result
+    assert len(result["errors"]) == 1, result["errors"]
+    assert "xyz" in " ".join(str(value) for value in result["errors"][0].values())
+
+    converted = result["converted"][0]
+    assert converted["sdf_path"] == str(output / "ethanol_poses.sdf")
+    assert {"pdb_path", "mol2_path"}.isdisjoint(converted), converted
+    assert sorted(path.name for path in output.iterdir()) == ["ethanol_poses.sdf"]
+    assert len(
+        [m for m in Chem.SDMolSupplier(converted["sdf_path"]) if m is not None]
+    ) == 1
 
 
 # ---------------------------------------------------------------------------

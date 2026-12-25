@@ -99,19 +99,47 @@ removes, so one check is re-pinned to Stage 24's promise and one is added for th
 rule Stage 24 leaves alone. Stage 3 stays **done**; both rows are red until Stage 24 is built,
 which is expected — they define what "behaviour unchanged" means for this file from Stage 24 on.
 
+**Amended 2026-12-25 (`/amend-acceptance 3`) — what an unrecognised pose format does.** Forced
+by Stage 24's exit criterion 7 (R11-06): "`convert_docked_poses` with `formats: ["pdbqt"]` reports
+in its reply that the format was not written. It does not silently write the other three." Stage
+3's characterisation pinned exactly that silent replacement, so one check is re-pinned to Stage
+24's promise and one is added for the mixed request. The row's standing promise — that an
+unrecognised value never produces nothing — survives: it now produces a **named reason** instead
+of three files nobody asked for. Stage 3 stays **done**. The conflict reached the build rather
+than the approval-time sweep because `tests/characterization/3` runs in the chemistry tier only
+(real RDKit inside `mcp-ligand-preparer-test:<tag>`), never on the host.
+
 ### Conflicts with frozen checks
 
 | Frozen check | What Stage 24 contradicts | Resolution |
 |---|---|---|
+| `tests/characterization/3/test_pose_conversion_unchanged.py::test_an_unknown_format_falls_back_to_all_three` | It pinned the silent replacement: `formats=("xyz",)` still yielded `sdf_path`, `pdb_path` and `mol2_path`, so a caller asking for `pdbqt` was handed the three formats it did not ask for. Stage 24's EC7 forbids that and requires the reply to name the format it did not write, with `status` not `ok` | Renamed to `test_an_unrecognised_format_is_reported_and_is_never_replaced_by_the_others` and re-pinned to EC7: exactly one `errors` entry whose strings name `xyz`, `status` not `ok`, the output folder holding **no** file, and the ligand's `converted` entry still present (named, with none of the three `*_path` keys) — so the caller still gets an answer, which is the frozen row's promise. The wording of the entry and which field carries the format are left free, as Stage 24's own checks leave them (EC7 gap G6), and the batch `status` is asserted only as "not `ok`", because this module deliberately does not pin that status |
 | `tests/characterization/3/test_ligand_preparer_unchanged.py::test_an_unparseable_record_inside_an_sdf_is_skipped_during_parsing` | It pinned today's silent drop: `errors == []`, and the third record of `tests/fixtures/multi_ligand_with_unparseable.sdf` reported as `multi_ligand_with_unparseable_2` — the id of the record before it. Stage 24's EC4 requires `multi_ligand_with_unparseable_1` and `_3`, one `errors` entry naming the file and record 2, and `status: "partial"` | Renamed to `test_an_unreadable_record_is_reported_and_the_records_after_it_keep_their_ids` and re-pinned to EC4: the two ids, `molecule_index` `[1, 3]` and `molecule_count` `[3, 3]` as file positions, `total_ligands: 2` with `failed: 1`, `status: "partial"`, and exactly one `errors` entry that names the file and the position `2`. The position is looked for in the entry with the input path removed, so a `2` in a directory name cannot stand in for the record number; the wording itself is left free, as Stage 24's own checks leave it (`tests/acceptance/24/stage24_support.py::check_one_unreadable_record`). Observed through `prepare_ligands` rather than `prepare_ligands_from_file`, because `status` lives on the batch interface |
 
-Added at the same time, because a rule with two halves needs both pinned:
+Added by the 2026-12-25 amendment, because EC7's promise has a second half — the request that
+can be served in part: `test_a_mixed_request_writes_the_format_it_can_and_reports_the_one_it_cannot`
+— `formats=("xyz", "sdf")` writes `ethanol_poses.sdf` and nothing else, the entry carries
+`sdf_path` and neither `pdb_path` nor `mol2_path`, the SDF holds the one pose, and the same single
+`errors` entry names `xyz` with `status` not `ok`. So the unrecognised value costs the caller only
+itself, and the formats it did ask for still arrive.
+
+Added by the 2026-12-24 amendment, because a rule with two halves needs both pinned:
 `test_an_sdf_whose_every_record_is_unreadable_is_still_a_named_failure` — a file built from two
 copies of that fixture's malformed record prepares nothing, reports `status: "failed"` and
 carries `No valid molecules in <path>`, which is EC4's "still fails as today" and is today's
 behaviour, so it is a true characterisation pin on both sides of Stage 24.
 
-Nothing else of Stage 3's is touched. Checked row by row against the new rule:
+Nothing else of Stage 3's is touched by either amendment. The 2026-12-25 amendment's own sweep:
+`test_only_the_requested_formats_are_written` (a **supported** subset, `formats=("pdb",)`, which
+EC7 leaves exactly as it is — one file, no keys for the others),
+`test_mol2_is_derived_from_the_sdf_this_call_wrote` (`("sdf", "mol2")`, both supported),
+`test_every_requested_format_comes_from_one_meeko_round_trip` and
+`test_the_output_directory_is_created_and_nothing_else_is_written` (the default, all three) all
+stay true and stay as they are; and in `tests/acceptance/3/`, the only rows that pass `formats`
+are A7's two (`formats=("mol2",)`) and A25's handler rows (`None` and `["pdb"]`) — all supported
+values, so no acceptance row pins the replaced behaviour.
+
+Checked row by row against EC4's rule (the 2026-12-24 amendment):
 `test_one_failing_record_does_not_abort_the_rest_of_the_file` (a record that *reads* and then
 fails to prepare: already reported with its position, `errors` already non-empty),
 `test_every_record_of_a_multi_molecule_sdf_is_read` and
@@ -119,8 +147,9 @@ fails to prepare: already reported with its position, `errors` already non-empty
 which EC4 leaves reading exactly as before), `test_read_ligand_refuses_a_file_with_no_valid_molecule`
 and A18 (`C::test_a_sanitization_failure_stays_a_typed_failure_from_read_ligand`, a
 single-record unsanitizable SDF — EC4's "still fails as today" case) all stay true and stay as
-they are. No check of Stage 3's was removed, loosened or given a wider tolerance, and A1–A36
-are otherwise the frozen checks.
+they are. No check of Stage 3's was removed or given a wider tolerance by either amendment —
+two rows were re-aimed at the promise that replaced the one they pinned, and two were added —
+and A1–A36 are otherwise the frozen checks.
 
 Executable checks live in `tests/acceptance/3/` (all marked `acceptance`; the image-budget
 ones that inspect an image also carry `docker`, the two that read only the repository are
@@ -185,7 +214,7 @@ File names below are relative to `tests/acceptance/3/`; `C` =
 | A23 | EC9 "the Comparison view warns when rows differ in **ligand** preparation as well as receptor preparation" — the data side | `V::test_compare_jobs_distinguishes_runs_that_differ_only_in_ligand_preparation`, `V::test_compare_jobs_still_distinguishes_a_receptor_only_difference`, `V::test_compare_jobs_of_two_runs_of_this_pipeline_is_uniform`, `V::test_compare_jobs_tolerates_a_job_with_no_prepare_ligands_step`, `V::test_compare_jobs_reads_the_step_result_not_the_runs_timestamp` | two jobs with the **same** receptor side and different ligand sides give different `preparation` entries, naming `dimorphite-dl` and version 2; a receptor-only difference still differs; two runs of this pipeline are equal; a results file with no `prepare_ligands` step still compares and the affinity table is unaffected; the version is read from the step, not the run (the merged-`workflow_results.json` trap) |
 | A24 | EC9 "the Comparison view warns ..." — the rendered banner and the GUI | `G::test_the_banner_warns_when_only_the_ligand_preparation_differs`, `G::test_the_banner_still_warns_when_only_the_receptor_preparation_differs`, `G::test_a_comparison_that_is_not_mixed_shows_no_warning[both-this-pipeline, both-pre-stage, no-preparation-steps]`, `G::test_a_hand_built_comparison_without_preparation_data_still_renders`, `G::test_the_banner_escapes_what_it_shows`, `G::test_the_ligand_preparation_warning_is_visible_in_the_gui`, `G::test_no_warning_is_mounted_for_a_uniform_comparison` | a ligand-only difference produces a warning whose text names the **ligand** and HTML that says "preparation" and warns; a receptor-only difference still names the receptor; uniform, both-pre-stage, no-step and hand-built comparisons contain none of "warn/⚠/not comparable/differ(ent)" and still render the table; a `<script>` in a method name is escaped; in the running GUI `compare-version-warning` is mounted, visible and mentions the ligand beside `compare-table`, and absent for a uniform comparison |
 | A25 | EC10 "The mutable default `formats: list = None` is gone (`Optional[List[str]] = None` with the tuple built inside)" | `V::test_the_mcp_handler_has_no_mutable_default`, `V::test_the_handler_still_accepts_no_formats_and_a_subset`, `V::test_the_mcp_tools_declare_what_they_return` | `server.py` no longer matches `formats: list = None` and does match `formats: Optional[List[str]] = None`; the registered handler passes no `formats` when none was asked for and `("pdb",)` when one was; both tools are registered with a `returns=` map naming `preparation_version`, `charges`, `ph_applied`, `ph_method` and `repairs` |
-| A26 | EC11 "Characterisation tests over the rest of `ligand_preparer` stay green" | `V::test_the_characterisation_set_for_this_stage_exists`; Manual: the chemistry run below | `tests/characterization/3/` holds modules naming `ligand_preparer` and `convert_docked_poses`; the chemistry run is green — 37 tests (36 measured against today's code at `stage-3-start`, plus the one the 2026-12-24 amendment above adds; its two unreadable-record rows are red until Stage 24 is built) |
+| A26 | EC11 "Characterisation tests over the rest of `ligand_preparer` stay green" | `V::test_the_characterisation_set_for_this_stage_exists`; Manual: the chemistry run below | `tests/characterization/3/` holds modules naming `ligand_preparer` and `convert_docked_poses`; the chemistry run is green — 38 tests (36 measured against today's code at `stage-3-start`, plus the one the 2026-12-24 amendment adds and the one the 2026-12-25 amendment adds. The rows those two amendments re-aim and add are red until Stage 24 is built, and green with it: measured 38 passed in `mcp-ligand-preparer-test:s24` against the built Stage 24 code, 2026-12-25) |
 | A26b | The spec tests are the owner's contract, "frozen at approval, changed only after the owner types `/amend-acceptance`" | `V::test_only_an_amendment_may_change_the_spec_tests_while_the_stage_builds` | once `stage-3-start` is tagged: every commit in `stage-3-start..HEAD` touching `tests/acceptance/3`, `tests/characterization/3` or this file has a subject matching `test(acceptance)!?:`, and `git status --porcelain` over those paths is empty. The whole range is checked, so a `fix:` cannot hide under a later amendment |
 | A27 | EC12 image budget (CF-5): "`mcp-ligand-preparer` is no larger than **1 958 000 000** bytes ... and its `pip freeze` is unchanged against `:stage2`"; the other four "do not grow at all" | `I::test_the_ligand_preparer_stays_under_its_stated_ceiling`, `I::test_the_ligand_preparer_adds_no_dependency`, `I::test_the_four_other_images_do_not_grow_at_all[mcp-docking-ui, mcp-moldina-runner, mcp-protein-preparer, mcp-rcsb-downloader]` (docker) | `docker image inspect --format {{.Size}}` ≤ 1 958 000 000 (baseline 1 946 135 551, so the growth this stage is charged with is code only); `pip freeze` adds no package and changes no version of a package present on both sides against `:stage2` (a removed package is allowed: later stages slim the runtime images, Stage 18 drops the test tooling); each of the four others ≤ its `stage-2-done` size (1 948 145 264 / 1 484 443 112 / 1 503 442 522 / 1 759 000 392 — the amendment above records how these were measured and why they are not the `:stage2` images' sizes). Measured with `DOCKING_IMAGE_TAG=stage3`: all six pass, and the four fail when the baselines are lowered by a single byte |
 | A27c | EC12 read as what it says — that **this stage** grows none of the four — so that a baseline measured from the wrong build cannot present itself as a code defect again | `I::test_the_four_other_images_own_layers_do_not_grow[the same four]` (docker), `I::test_the_baselines_of_the_four_images_are_a_like_for_like_measurement`, `I::test_no_commit_of_this_stage_touches_what_those_four_images_copy` (host tier, so a plain `pytest` runs them) | each image's size **minus** the `mcp-docking-base` image of the same tag — its own layers — is no larger than at the baseline tag, so an inherited base change can neither be charged to this stage nor hide growth in it (measured identical across `:stage2` and `:stage3`: 463 721 714 / 19 562 / 19 018 972 / 274 576 842); every repository path those images copy, read from the `COPY`/`ADD` lines of their Dockerfiles and `docker/base.Dockerfile` rather than from a hand-kept list, is the same git object at `stage-2-done` as at the stage's end revision; and `git log stage-3-start..<end>` over those paths is empty. The end revision is `stage-3-done` once tagged and `HEAD` while the stage is open, and the Dockerfiles are read at it (the R1-33 amendment above), so a later work item's commit is not charged to this stage. The first failure names the image, the second the path that moved, the third the commit |
@@ -262,9 +291,11 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace \
   -m image -p no:cacheprovider
 ```
 
-Expected: step 1 green with 0 skipped — with the one exception the 2026-12-24 amendment
-records: until Stage 24 is built, `tests/characterization/3`'s two unreadable-record rows fail
-there, on the ids (`..._2` instead of `..._3`) and on the missing `errors` entry. Step 2 prints `status: "partial"`, `successful: 1`,
+Expected: step 1 green with 0 skipped — with the exceptions the two amendments record, which hold
+only against a tree where Stage 24 is not yet built: `tests/characterization/3`'s unreadable-record
+row fails there on the ids (`..._2` instead of `..._3`) and on the missing `errors` entry, and its
+two pose-format rows fail there because an unrecognised format is silently replaced by all three
+(2026-12-25). With Stage 24 built, all 38 pass. Step 2 prints `status: "partial"`, `successful: 1`,
 `failed: 1`, an error naming `sodium_acetate` with its tool and reason, **no**
 `sodium_acetate.pdbqt` (or a non-empty one), and a HEM entry with
 `repairs: ["metal_ligated_charge"]`, `rotatable_bonds: 8` (the default pH 7.4 ionises haem's
@@ -316,6 +347,12 @@ pin and has no `dimorphite_dl` module, so every protonation check fails there wi
   shape, because the Results view reads it.
 - A failed MOL2 conversion → no `tmp*.sdf`, no leaked descriptor; a successful one → the same
   (A7), so the cleanup cannot live only on the error path.
+- An unrecognised `formats` value (`("xyz",)`, and the real caller's `["pdbqt"]`) → one `errors`
+  entry naming the format, `status` not `ok`, and **nothing** written — never the three formats
+  the caller did not ask for; a mixed request (`("xyz", "sdf")`) → the sdf written, the same one
+  report, and no `pdb_path` or `mol2_path` (the 2026-12-25 amendment). A fix that answered an
+  unrecognised value with an empty reply and no reason would fail both rows as surely as the
+  silent replacement does. A **supported** subset is untouched (`("pdb",)` → one file, no error).
 - A comparison of two runs of this pipeline, of two pre-stage runs, of runs with no
   preparation step, and a hand-built comparison dict with no `preparation` key → no banner
   and no exception (A24).
@@ -372,6 +409,15 @@ pin and has no `dimorphite_dl` module, so every protonation check fails there wi
   (hydrogen counts, formal charges, atom types, `TORSDOF`) are what these checks assert, and
   no byte-exact golden file is used — deliberately, because this pipeline runs an MMFF
   optimisation.
+- **The wording of the unwritable-format `errors` entry, and the batch `status` it produces.**
+  The amended characterisation requires some string of the entry to name the format and the
+  status not to be `ok` — which is how Stage 24's EC7 itself puts it (gap G6). Which field
+  carries the format, the sentence, and whether a request that wrote nothing is `failed` while a
+  mixed one is `partial` are Stage 24's checks to pin, not this module's: its header records that
+  the batch `status` of a mixed run is deliberately left free. What the amended row does pin is
+  the observable promise: the ligand still appears in `converted`, named, carrying none of the
+  three `*_path` keys, and no file is written. What its entry says about `conversion_method` or
+  `num_poses` when nothing was written is not pinned.
 - **The wording of the unreadable-record `errors` entry.** The amended characterisation
   requires the entry to name the file and the record's position; which field carries it and
   how the sentence reads are the build's choice, as Stage 24's own checks leave them. Nor does

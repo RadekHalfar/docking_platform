@@ -188,22 +188,33 @@ allow_indirect_imports = True
         assert found["contracts"] == {"importlinter:contract:layers", "importlinter:contract:forbidden"}
 
     def test_noqa_and_type_ignore_are_read_per_file_and_code(self):
-        lines = [
-            "pkg/a.py:12:import json  # noqa: F401",
-            "pkg/a.py:40:import os  # noqa: F401, E501",
-            "pkg/b.py:3:x = 1  # noqa",
-            "pkg/c.py:9:    return items[0]  # type: ignore[index]",
-            "pkg/c.py:11:    y = f()  # type: ignore",
-            "pkg/d.py:2:# the word noqa in prose is not a suppression",
-        ]
+        files = {
+            "pkg/a.py": "import json  # noqa: F401\nimport os  # noqa: F401, E501\n",
+            "pkg/b.py": "x = 1  # noqa\n",
+            "pkg/c.py": "y = f()  # type: ignore[index]\nz = g()  # type: ignore\n",
+        }
 
-        found = ratchet.comment_suppressions(lines)
+        found = ratchet.comment_suppressions(files)
 
         assert found["noqa"] == {"pkg/a.py:F401", "pkg/a.py:E501", "pkg/b.py:<all>"}
         assert found["type_ignore"] == {"pkg/c.py:index", "pkg/c.py:<all>"}
 
+    def test_the_word_in_prose_or_in_a_fixture_is_not_a_suppression(self):
+        """This repository writes about suppressions: a comment line of its own, a docstring and
+        a fixture string all hold `# noqa` without suppressing anything."""
+        files = {"pkg/d.py": '\'\'\'A fixture: "import os  # noqa: F401".\'\'\'\n'
+                             "# A note about `# noqa` and `# type: ignore`.\n"
+                             'FIXTURE = """import json  # noqa: F401\\n"""\n'}
+
+        found = ratchet.comment_suppressions(files)
+
+        assert found["noqa"] == set() and found["type_ignore"] == set()
+
+    def test_unparsable_text_yields_no_suppressions(self):
+        assert ratchet.suppression_comments("def broken(:\n") == []
+
     def test_a_noqa_that_moves_down_its_file_is_the_same_suppression(self):
-        before = ratchet.comment_suppressions(["pkg/a.py:12:import json  # noqa: F401"])
-        after = ratchet.comment_suppressions(["pkg/a.py:40:import json  # noqa: F401"])
+        before = ratchet.comment_suppressions({"pkg/a.py": "import json  # noqa: F401\n"})
+        after = ratchet.comment_suppressions({"pkg/a.py": "x = 1\ny = 2\nimport json  # noqa: F401\n"})
 
         assert before["noqa"] == after["noqa"]

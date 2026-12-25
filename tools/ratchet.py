@@ -20,12 +20,14 @@ from __future__ import annotations
 
 import argparse
 import configparser
+import io
 import json
 import re
 import subprocess
 import sys
+import tokenize
 import tomllib
-from collections.abc import Iterable
+from collections.abc import Mapping
 from pathlib import Path
 
 RUFF_FILE = "ruff.toml"
@@ -76,8 +78,8 @@ ALL_CODES = "<all>"
 _NOQA = re.compile(r"#\s*noqa(?::\s*(?P<codes>[A-Z]+[0-9]+(?:\s*,\s*[A-Z]+[0-9]+)*))?",
                    re.IGNORECASE)
 _TYPE_IGNORE = re.compile(r"#\s*type:\s*ignore(?:\[(?P<codes>[^\]]*)\])?")
-#: `git grep -n <pattern> <ref>` prints `<ref>:<path>:<line number>:<text>`.
-_GREP_LINE = re.compile(r"^(?:[^:]*:)?(?P<path>[^:]+):(?P<line>\d+):(?P<text>.*)$")
+#: `git grep -ln <pattern> <ref>` prints `<ref>:<path>`.
+_GREP_PATH = re.compile(r"^(?:[^:]*:)?(?P<path>.+)$")
 
 
 def _as_set(value) -> set[str]:
@@ -120,18 +122,36 @@ def linter_suppressions(text: str | None) -> dict[str, set[str]]:
             "contracts": set(contracts)}
 
 
-def comment_suppressions(lines: Iterable[str]) -> dict[str, set[str]]:
-    """`# noqa` and `# type: ignore` per file and code, from `git grep -n` output lines."""
+def suppression_comments(text: str) -> list[str]:
+    """The comments of *text* that sit after code on their line.
+
+    A comment on a line of its own is prose: this repository's own notes and fixtures hold
+    ``# noqa`` and ``# type: ignore`` as the subject they write about, and counting those would
+    make a sentence about a suppression into one. Unparsable text yields nothing.
+    """
+    comments: list[str] = []
+    code_lines: set[int] = set()
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type == tokenize.COMMENT:
+                comments.append((token.start[0], token.string))
+            elif token.type not in (tokenize.NL, tokenize.NEWLINE, tokenize.INDENT,
+                                    tokenize.DEDENT, tokenize.ENDMARKER, tokenize.ENCODING):
+                code_lines.add(token.start[0])
+    except (SyntaxError, tokenize.TokenError, IndentationError, UnicodeDecodeError):
+        return []
+    return [string for line, string in comments if line in code_lines]
+
+
+def comment_suppressions(files: Mapping[str, str]) -> dict[str, set[str]]:
+    """`# noqa` and `# type: ignore` per file and code, over *files* (path -> source)."""
     found: dict[str, set[str]] = {"noqa": set(), "type_ignore": set()}
-    for raw in lines:
-        match = _GREP_LINE.match(raw)
-        if match is None:
-            continue
-        path, text = match.group("path"), match.group("text")
-        for kind, pattern in (("noqa", _NOQA), ("type_ignore", _TYPE_IGNORE)):
-            for hit in pattern.finditer(text):
-                codes = [c.strip() for c in (hit.group("codes") or "").split(",") if c.strip()]
-                found[kind].update(f"{path}:{code}" for code in (codes or [ALL_CODES]))
+    for path, text in files.items():
+        for comment in suppression_comments(text):
+            for kind, pattern in (("noqa", _NOQA), ("type_ignore", _TYPE_IGNORE)):
+                for hit in pattern.finditer(comment):
+                    codes = [c.strip() for c in (hit.group("codes") or "").split(",") if c.strip()]
+                    found[kind].update(f"{path}:{code}" for code in (codes or [ALL_CODES]))
     return found
 
 
@@ -179,13 +199,21 @@ KIND_SOURCE = {
 _GREP_PATTERNS = ("noqa", "type: ignore", "type:ignore")
 
 
-def _grep_lines(ref: str) -> list[str]:
-    """Every tracked `.py` line at *ref* that could hold an inline suppression."""
+def _suppression_files(ref: str) -> dict[str, str]:
+    """The tracked `.py` files at *ref* whose text holds one of the suppression words, by path."""
     patterns: list[str] = []
     for pattern in _GREP_PATTERNS:
         patterns += ["-e", pattern]
-    proc = _git("grep", "-nIF", "--no-color", *patterns, ref, "--", "*.py")
-    return proc.stdout.splitlines()
+    proc = _git("grep", "-lIF", "--no-color", *patterns, ref, "--", "*.py")
+    files = {}
+    for raw in proc.stdout.splitlines():
+        match = _GREP_PATH.match(raw.strip())
+        if match is None:
+            continue
+        path = match.group("path")
+        text = _show(ref, path)
+        files[path] = text or ""
+    return files
 
 
 def suppressions_at(ref: str) -> tuple[dict[str, set[str]], set[str]]:
@@ -194,7 +222,7 @@ def suppressions_at(ref: str) -> tuple[dict[str, set[str]], set[str]]:
     found: dict[str, set[str]] = {}
     found.update(ruff_suppressions(texts[RUFF_FILE]))
     found.update(linter_suppressions(texts[LINTER_FILE]))
-    found.update(comment_suppressions(_grep_lines(ref)))
+    found.update(comment_suppressions(_suppression_files(ref)))
     return found, {name for name, text in texts.items() if text is None}
 
 

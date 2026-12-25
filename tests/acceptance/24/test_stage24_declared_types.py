@@ -203,13 +203,17 @@ def real(tmp_path):
 @pytest.mark.parametrize("service, tool", TOOL_PAIRS, ids=[t for _s, t in TOOL_PAIRS])
 def test_every_array_and_object_argument_of_every_tool_is_type_checked(real, tmp_path, service, tool):
     """EC1: "Checked through the real `MCPServer` on every `array` and `object` parameter of
-    the six Tools". Nothing is written: the handler never runs."""
+    the six Tools". A Tool that declares none of them has nothing to refuse and holds the
+    promise with an empty map: `search_ligands` declares only `name: "string"` and
+    `max_results: "number"`. That the suite really exercises both declarations is
+    `test_the_six_tools_together_declare_an_array_and_an_object_parameter`. Nothing is written:
+    the handler never runs."""
     server = real(service)
     client = server.app.test_client()
-    declared = {p["name"]: p["type"] for p in declared_parameters(server, tool)
-                if p["type"] in WRONG_VALUE}
+    parameters = declared_parameters(server, tool)
+    declared = {p["name"]: p["type"] for p in parameters if p["type"] in WRONG_VALUE}
 
-    problems = []
+    refused, problems = [], []
     for argument, kind in declared.items():
         arguments = {**valid_arguments(tool, work(tmp_path, service)), argument: WRONG_VALUE[kind]}
         status, body = post(client, call(tool, arguments))
@@ -217,10 +221,27 @@ def test_every_array_and_object_argument_of_every_tool_is_type_checked(real, tmp
         if error.get("code") != -32602 or argument not in error.get("message", "") \
                 or kind not in error.get("message", ""):
             problems.append((argument, kind, status, body))
+        else:
+            refused.append(argument)
 
-    assert declared, f"{tool} declares no array or object parameter"
     assert problems == []
+    assert sorted(refused) == sorted(declared), (refused, declared)
+    assert [p["name"] for p in parameters], f"{tool} declares no parameters at all"
     assert files_under(work(tmp_path, service)) == []
+
+
+def test_the_six_tools_together_declare_an_array_and_an_object_parameter(real):
+    """The row above runs per Tool, and a Tool with no `array` or `object` parameter refuses
+    nothing, so on its own that row could pass with the type check never reached. Over the six
+    Tools the real services must declare at least one `array` and at least one `object`
+    parameter, so the check above is exercised on both shapes."""
+    declared = {}
+    for service, tool in TOOL_PAIRS:
+        for parameter in declared_parameters(real(service), tool):
+            if parameter["type"] in WRONG_VALUE:
+                declared.setdefault(parameter["type"], []).append(f"{tool}.{parameter['name']}")
+
+    assert sorted(declared) == sorted(WRONG_VALUE), declared
 
 
 @pytest.mark.parametrize("service, tool, argument, value", [

@@ -71,11 +71,15 @@ def _valid(tool, folder):
 @pytest.mark.parametrize("service, tool", TOOL_PAIRS, ids=[t for _s, t in TOOL_PAIRS])
 def test_live_every_array_and_object_argument_is_refused_with_32602(throwaway_stack, folder, service, tool):
     """EC1 over the wire: the deployed service, not a test client, answers `-32602` naming the
-    argument and its declared type; the Tool does not run, so nothing is downloaded or docked."""
+    argument and its declared type; the Tool does not run, so nothing is downloaded or docked.
+    A Tool that declares no `array` or `object` parameter has nothing to refuse and holds the
+    promise with an empty map (`search_ligands`: `name: "string"`, `max_results: "number"`);
+    `test_live_the_six_tools_together_declare_an_array_and_an_object_parameter` keeps the row
+    from passing with the check never reached."""
     declaration = _tools_list(throwaway_stack, service)[tool]
     checked = {p["name"]: p["type"] for p in declaration["parameters"] if p["type"] in WRONG_VALUE}
 
-    problems = []
+    refused, problems = [], []
     for argument, kind in checked.items():
         arguments = {**_valid(tool, folder), argument: WRONG_VALUE[kind]}
         reply = harness.stack_call(throwaway_stack, service, tool, arguments)
@@ -83,9 +87,25 @@ def test_live_every_array_and_object_argument_is_refused_with_32602(throwaway_st
         if error.get("code") != -32602 or argument not in error.get("message", "") \
                 or kind not in error.get("message", ""):
             problems.append((argument, kind, reply))
+        else:
+            refused.append(argument)
 
-    assert checked, f"{tool} declares no array or object parameter"
     assert problems == []
+    assert sorted(refused) == sorted(checked), (refused, checked)
+    assert [p["name"] for p in declaration["parameters"]], f"{tool} declares no parameters at all"
+
+
+def test_live_the_six_tools_together_declare_an_array_and_an_object_parameter(throwaway_stack):
+    """The row above runs per Tool, and a Tool with no `array` or `object` parameter refuses
+    nothing. Over the six Tools the deployed services must declare at least one `array` and at
+    least one `object` parameter, so the live type check is exercised on both shapes."""
+    declared = {}
+    for service, tool in TOOL_PAIRS:
+        for parameter in _tools_list(throwaway_stack, service)[tool]["parameters"]:
+            if parameter["type"] in WRONG_VALUE:
+                declared.setdefault(parameter["type"], []).append(f"{tool}.{parameter['name']}")
+
+    assert sorted(declared) == sorted(WRONG_VALUE), declared
 
 
 def test_live_a_bare_ligand_id_string_is_refused_instead_of_fetched(throwaway_stack, folder):

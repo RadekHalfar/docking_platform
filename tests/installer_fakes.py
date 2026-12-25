@@ -1,6 +1,12 @@
 """The surroundings `harness.installer_world` gives `installer.install` in a test: a fake clock,
-URL fetches answered from a table, every process routed to the test's `run`, and stand-ins for
-the modules the installer calls through (`install.subprocess`, `install.shutil`, ...).
+URL fetches answered from a table, every process routed to the test's `run`, and the machine the
+installer believes it runs on.
+
+`World` is a host: `installer.install.main(argv, host=world)` takes it, and so does every step
+function. Because the frozen checks of stage 19 call `main([...])` and `install_docker(...)`
+with no host, a world also makes itself the installer's current host while it exists
+(`install.use_host`); `tests/conftest.py` puts the real host back after each test. Nothing patches
+a module attribute.
 
 Not a test module. The logic lives here so the harness (which may not branch) only wires it.
 """
@@ -11,18 +17,9 @@ import io
 import subprocess
 import urllib.error
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping
+from typing import Any, Callable, List, Mapping
 
-
-class Proxy:
-    """A module stand-in: the names given in *overrides*, everything else from *real*."""
-
-    def __init__(self, real: Any, **overrides: Any) -> None:
-        self._real = real
-        self.__dict__.update(overrides)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._real, name)
+from installer import install
 
 
 class _Response(io.BytesIO):
@@ -34,24 +31,35 @@ class _Response(io.BytesIO):
         return self.status
 
 
+#: What `platform.system()` answers on each system the installer knows.
+SYSTEM_NAMES = {"windows": "Windows", "mac": "Darwin", "linux": "Linux"}
+#: A kernel release with and without the mark a WSL distribution carries.
+RELEASES = {True: "5.15.167.4-microsoft-standard-WSL2", False: "6.8.0-51-generic"}
+
+
 class World:
-    """One test's installer surroundings; the harness reads `waited`, `fetched`, `temp_dir` and
-    `program_files` from it."""
+    """One test's installer surroundings, and the host the installer reaches them through; the
+    harness reads `waited`, `fetched`, `temp_dir` and `program_files` from it."""
 
     def __init__(self, root: Path, *, os_name: str, machine: str, run: Callable[..., Any],
-                 which: Callable[..., Any], downloads: Mapping[str, bytes]) -> None:
+                 which: Callable[..., Any], downloads: Mapping[str, bytes], wsl: bool = False) -> None:
         self.os_name = os_name
-        self.machine = machine
+        self.cpu = machine
+        self.wsl = wsl
         self.run = run
         self.which = which
         self.downloads = {self._key(url): body for url, body in downloads.items()}
         self.waited = 0.0
         self.now = 1_000_000.0
         self.fetched: List[str] = []
+        self.opened: List[str] = []
         self.temp_dir = Path(root) / "tmp"
         self.program_files = Path(root) / "ProgramFiles"
         self.temp_dir.mkdir(parents=True, exist_ok=True)
         self.program_files.mkdir(parents=True, exist_ok=True)
+        self.environ = {"ProgramFiles": str(self.program_files)}
+        self._made = 0
+        install.use_host(self)
 
     @staticmethod
     def _key(url: str) -> str:
@@ -92,18 +100,25 @@ class World:
     def check_output(self, args: Any, **kwargs: Any) -> Any:
         return self.run(args, check=True, **kwargs).stdout
 
-    # -- module stand-ins --------------------------------------------------------------------
-    def modules(self, real: Dict[str, Any]) -> Dict[str, Proxy]:
-        """Stand-ins for the installer's `subprocess`, `shutil`, `time`, `urllib`, `platform` and
-        `webbrowser`, given the real modules by name."""
-        request = Proxy(real["urllib"].request, urlopen=self.urlopen, urlretrieve=self.urlretrieve,
-                        build_opener=lambda *a, **k: Proxy(object(), open=self.urlopen))
-        return {
-            "subprocess": Proxy(real["subprocess"], run=self.run, Popen=self.popen, call=self.call,
-                                check_call=self.check_call, check_output=self.check_output),
-            "shutil": Proxy(real["shutil"], which=self.which),
-            "time": Proxy(real["time"], sleep=self.sleep, time=self.time, monotonic=self.time),
-            "urllib": Proxy(real["urllib"], request=request, error=urllib.error),
-            "platform": Proxy(real["platform"], machine=lambda: self.machine),
-            "webbrowser": Proxy(real["webbrowser"], open=lambda *a, **k: True),
-        }
+    # -- the machine -------------------------------------------------------------------------
+    def system(self) -> str:
+        return SYSTEM_NAMES[self.os_name]
+
+    def machine(self) -> str:
+        return self.cpu
+
+    def release(self) -> str:
+        return RELEASES[bool(self.wsl)]
+
+    def getenv(self, name: str, default: str = "") -> str:
+        return self.environ.get(name, default)
+
+    def make_temp_dir(self, prefix: str) -> Path:
+        folder = self.temp_dir / f"{prefix}{self._made}"
+        self._made += 1
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+    # -- the desktop -------------------------------------------------------------------------
+    def open_browser(self, url: str) -> None:
+        self.opened.append(url)

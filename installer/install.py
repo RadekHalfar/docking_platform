@@ -50,6 +50,80 @@ RESTART_SHELL_MESSAGE = (
 )
 
 
+class Host:
+    """Everything outside this process that the installer touches.
+
+    One object, so that a test can answer all of it at once (`tests/installer_fakes.py`) and so
+    this file has a single place where the real world is reached: processes, downloads, the clock,
+    the machine it runs on, the environment and temporary folders. Every other function here takes
+    a host and reaches nothing itself.
+    """
+
+    # -- processes ---------------------------------------------------------------------------
+    def run(self, args, **kwargs):
+        return subprocess.run(args, **kwargs)
+
+    def popen(self, args, **kwargs):
+        return subprocess.Popen(args, **kwargs)
+
+    def which(self, name):
+        return shutil.which(name)
+
+    # -- downloads ---------------------------------------------------------------------------
+    def urlopen(self, url, **kwargs):
+        return urllib.request.urlopen(url, **kwargs)
+
+    def urlretrieve(self, url, filename):
+        return urllib.request.urlretrieve(url, filename)
+
+    # -- clock -------------------------------------------------------------------------------
+    def sleep(self, seconds: float) -> None:
+        time.sleep(seconds)
+
+    def time(self) -> float:
+        return time.time()
+
+    # -- the machine -------------------------------------------------------------------------
+    def system(self) -> str:
+        return platform.system()
+
+    def machine(self) -> str:
+        return platform.machine()
+
+    def release(self) -> str:
+        """The kernel release, which is where a WSL distribution says what it is."""
+        return platform.release()
+
+    def getenv(self, name: str, default: str = "") -> str:
+        return os.environ.get(name, default)
+
+    def make_temp_dir(self, prefix: str) -> Path:
+        """A fresh folder only this user can open."""
+        return Path(tempfile.mkdtemp(prefix=prefix))
+
+    # -- the desktop -------------------------------------------------------------------------
+    def open_browser(self, url: str) -> None:
+        webbrowser.open(url)
+
+
+_REAL_HOST = Host()
+#: The host the functions here use when they are given none. A test world registers itself
+#: (`tests/installer_fakes.World`), so the frozen checks that call `main([...])` with no host
+#: still reach the world rather than this machine; `tests/conftest.py` puts it back afterwards.
+_CURRENT_HOST: List[Host] = []
+
+
+def use_host(host: Optional[Host]) -> None:
+    """Make *host* the one the installer uses when it is given none; None restores the real one."""
+    _CURRENT_HOST.clear()
+    if host is not None:
+        _CURRENT_HOST.append(host)
+
+
+def current_host() -> Host:
+    return _CURRENT_HOST[0] if _CURRENT_HOST else _REAL_HOST
+
+
 class InstallStepError(RuntimeError):
     """Installing Docker failed at *step* (what the installer was doing) for *reason*."""
 
@@ -59,9 +133,9 @@ class InstallStepError(RuntimeError):
         self.reason = reason
 
 
-def detect_os() -> str:
+def detect_os(host: Optional[Host] = None) -> str:
     """Return 'windows', 'mac', or 'linux'."""
-    system = platform.system().lower()
+    system = (host or current_host()).system().lower()
     if system == "windows":
         return "windows"
     if system == "darwin":
@@ -69,19 +143,50 @@ def detect_os() -> str:
     return "linux"
 
 
-def is_docker_installed() -> bool:
-    """True if the `docker` CLI is on PATH and runs."""
+#: What a WSL kernel release carries, whichever distribution it is.
+WSL_RELEASE_MARK = "microsoft"
+
+WSL_MESSAGE = (
+    "This looks like a WSL distribution, and `docker` is not on its PATH. Do not install a second "
+    "Docker engine here: install Docker Desktop on Windows and turn on its WSL integration for "
+    "this distribution (Docker Desktop -> Settings -> Resources -> WSL integration), then re-run "
+    "the installer."
+)
+
+
+def is_wsl(host: Optional[Host] = None) -> bool:
+    """True inside a WSL distribution: its kernel release names Microsoft."""
+    return WSL_RELEASE_MARK in (host or current_host()).release().lower()
+
+
+def _docker_probe(question: str, *, run) -> Optional[subprocess.CompletedProcess]:
+    """Ask the docker CLI *question* ("version" or "info"); None when it cannot be started.
+
+    The only place the CLI is called: "is it installed", "is the daemon up" and "may this user
+    use it" were three overlapping probes, which disagreed about what counted as installed.
+    """
+    probes = {"version": ["docker", "--version"], "info": ["docker", "info"]}
     try:
-        result = subprocess.run(["docker", "--version"], capture_output=True, check=False)
-        return result.returncode == 0
+        return run(probes[question], capture_output=True, text=True, check=False)
     except (FileNotFoundError, OSError):
-        return False
+        return None
 
 
-def _desktop_docker_exe() -> Path:
+def is_docker_installed(*, host: Optional[Host] = None) -> bool:
+    """True if the `docker` CLI is on PATH and runs."""
+    result = _docker_probe("version", run=(host or current_host()).run)
+    return result is not None and result.returncode == 0
+
+
+def _desktop_docker_root(host: Optional[Host] = None) -> Path:
+    """Where Docker Desktop installs itself on Windows (the one place that path is built)."""
+    program_files = (host or current_host()).getenv("ProgramFiles", "C:/Program Files")
+    return Path(program_files) / "Docker" / "Docker"
+
+
+def _desktop_docker_exe(host: Optional[Host] = None) -> Path:
     """Where Docker Desktop's installer puts its CLI on Windows."""
-    program_files = os.environ.get("ProgramFiles", "C:/Program Files")
-    return Path(program_files) / "Docker" / "Docker" / "resources" / "bin" / "docker.exe"
+    return _desktop_docker_root(host) / "resources" / "bin" / "docker.exe"
 
 
 def docker_problem(
@@ -96,35 +201,33 @@ def docker_problem(
     daemon that is down (it starts it and waits). Two conditions are reported at once instead:
     on Linux, a socket that refuses the user (not in the docker group); on Windows, Docker
     Desktop installed but `docker` not on this shell's PATH (the shell predates the install).
-    *run* and *which* default to `subprocess.run` and `shutil.which`."""
-    run = run or subprocess.run
-    which = which or shutil.which
+    *run* and *which* default to the current host's."""
+    host = current_host()
+    run = run or host.run
+    which = which or host.which
     if which("docker") is None:
         if os_name == "windows" and _desktop_docker_exe().is_file():
             return RESTART_SHELL_MESSAGE
         return None
     if os_name != "linux":
         return None
-    try:
-        result = run(["docker", "info"], capture_output=True, text=True, check=False)
-    except OSError:
+    result = _docker_probe("info", run=run)
+    if result is None:
         return None
     if result.returncode != 0 and "permission denied" in (result.stderr or "").lower():
         return DOCKER_GROUP_MESSAGE
     return None
 
 
-def is_docker_running() -> bool:
+def is_docker_running(*, host: Optional[Host] = None) -> bool:
     """True if the Docker daemon is reachable."""
-    try:
-        result = subprocess.run(["docker", "info"], capture_output=True, check=False)
-        return result.returncode == 0
-    except (FileNotFoundError, OSError):
-        return False
+    result = _docker_probe("info", run=(host or current_host()).run)
+    return result is not None and result.returncode == 0
 
 
 def _download_and_verify(
-    url: str, dest: Path, *, min_size: int = 1024, expect_shebang: bool = False
+    url: str, dest: Path, *, min_size: int = 1024, expect_shebang: bool = False,
+    host: Optional[Host] = None,
 ) -> None:
     """Download url to dest and sanity-check it before it's ever executed.
 
@@ -143,7 +246,7 @@ def _download_and_verify(
     if not url.startswith("https://"):
         raise ValueError(f"Refusing to download over a non-HTTPS URL: {url}")
 
-    urllib.request.urlretrieve(url, dest)
+    (host or current_host()).urlretrieve(url, dest)
 
     size = dest.stat().st_size
     if size < min_size:
@@ -177,10 +280,11 @@ def docker_download_url(os_name: str, machine: str) -> str:
     return _DOCKER_DESKTOP[os_name].format(arch=arch)
 
 
-def _fetch(url: str, dest: Path, *, min_size: int = 1024, expect_shebang: bool = False) -> None:
+def _fetch(url: str, dest: Path, *, min_size: int = 1024, expect_shebang: bool = False,
+           host: Optional[Host] = None) -> None:
     """`_download_and_verify`, its failures as `InstallStepError` naming the download or the check."""
     try:
-        _download_and_verify(url, dest, min_size=min_size, expect_shebang=expect_shebang)
+        _download_and_verify(url, dest, min_size=min_size, expect_shebang=expect_shebang, host=host)
     except (ValueError, RuntimeError) as exc:
         raise InstallStepError("check the Docker download", str(exc)) from exc
     except (OSError, http.client.HTTPException) as exc:  # URLError is an OSError; IncompleteRead is not
@@ -188,17 +292,17 @@ def _fetch(url: str, dest: Path, *, min_size: int = 1024, expect_shebang: bool =
         raise InstallStepError("download the Docker installer", f"could not download {url}: {reason}") from exc
 
 
-def _run_step(step: str, argv: List[str]) -> None:
+def _run_step(step: str, argv: List[str], *, host: Optional[Host] = None) -> None:
     """Run *argv* as *step*; a failure is an `InstallStepError` naming the step."""
     try:
-        subprocess.run(argv, check=True)
+        (host or current_host()).run(argv, check=True)
     except subprocess.CalledProcessError as exc:
         raise InstallStepError(step, f"{Path(argv[0]).name} exited with status {exc.returncode}") from exc
     except OSError as exc:
         raise InstallStepError(step, f"could not start {Path(argv[0]).name}: {exc.strerror or exc}") from exc
 
 
-def install_docker(os_name: str) -> None:
+def install_docker(os_name: str, *, host: Optional[Host] = None) -> None:
     """Download and run the Docker Desktop / Engine installer for os_name.
 
     Windows/Mac use Docker Desktop's own installer (may prompt for admin
@@ -210,38 +314,39 @@ def install_docker(os_name: str) -> None:
     leaves in the shared temp folder is ever run. The download is deleted afterwards; its empty
     folder stays. Any failure raises `InstallStepError` naming the step.
     """
-    url = docker_download_url(os_name, platform.machine())
+    host = host or current_host()
+    url = docker_download_url(os_name, host.machine())
     try:
-        folder = Path(tempfile.mkdtemp(prefix="docking-docker-"))
+        folder = host.make_temp_dir("docking-docker-")
     except OSError as exc:
         raise InstallStepError("make a private download folder",
                                f"could not create a temporary folder: {exc.strerror or exc}") from exc
     try:
         if os_name == "windows":
             installer_path = folder / "DockerDesktopInstaller.exe"
-            _fetch(url, installer_path, min_size=1_000_000)
+            _fetch(url, installer_path, min_size=1_000_000, host=host)
             _run_step("run the Docker Desktop installer",
-                      [str(installer_path), "install", "--quiet", "--accept-license"])
+                      [str(installer_path), "install", "--quiet", "--accept-license"], host=host)
         elif os_name == "mac":
             dmg_path = folder / "Docker.dmg"
-            _fetch(url, dmg_path, min_size=1_000_000)
+            _fetch(url, dmg_path, min_size=1_000_000, host=host)
             mount_point = "/Volumes/Docker"
             _run_step("open the Docker Desktop disk image",
-                      ["hdiutil", "attach", str(dmg_path), "-mountpoint", mount_point])
+                      ["hdiutil", "attach", str(dmg_path), "-mountpoint", mount_point], host=host)
             try:
                 _run_step("copy Docker.app to /Applications",
-                          ["cp", "-R", f"{mount_point}/Docker.app", "/Applications/"])
+                          ["cp", "-R", f"{mount_point}/Docker.app", "/Applications/"], host=host)
             finally:
                 # Best effort: a volume left mounted is harmless, and the copy step's own result
                 # is what the user needs to see.
                 try:
-                    subprocess.run(["hdiutil", "detach", mount_point], check=False)
+                    host.run(["hdiutil", "detach", mount_point], check=False)
                 except OSError:
                     pass
         else:
             script_path = folder / "get-docker.sh"
-            _fetch(url, script_path, min_size=1024, expect_shebang=True)
-            _run_step("run the Docker install script", ["sh", str(script_path)])
+            _fetch(url, script_path, min_size=1024, expect_shebang=True, host=host)
+            _run_step("run the Docker install script", ["sh", str(script_path)], host=host)
     finally:
         # Best effort: a download left in the private folder harms nothing, and a failed delete
         # (a file still locked on Windows) must not replace the step's own result.
@@ -252,24 +357,22 @@ def install_docker(os_name: str) -> None:
                 pass
 
 
-def start_docker_daemon(os_name: str) -> None:
+def start_docker_daemon(os_name: str, *, host: Optional[Host] = None) -> None:
     """Launch the Docker Desktop app so its daemon starts (Windows/Mac only).
 
     Linux manages the Docker daemon via systemd, which should already be
     running as a service — nothing to launch here.
     """
+    host = host or current_host()
     if os_name == "windows":
-        docker_desktop = (
-            Path(os.environ.get("ProgramFiles", "C:/Program Files"))
-            / "Docker" / "Docker" / "Docker Desktop.exe"
-        )
+        docker_desktop = _desktop_docker_root(host) / "Docker Desktop.exe"
         if docker_desktop.exists():
-            subprocess.Popen([str(docker_desktop)])
+            host.popen([str(docker_desktop)])
     elif os_name == "mac":
-        subprocess.Popen(["open", "-a", "Docker"])
+        host.popen(["open", "-a", "Docker"])
 
 
-def build_images(compose_file: str) -> None:
+def build_images(compose_file: str, *, host: Optional[Host] = None) -> None:
     """Build the platform's own images from the Dockerfiles alongside
     compose_file (requires a git clone — there's nothing to pull them from).
 
@@ -279,52 +382,55 @@ def build_images(compose_file: str) -> None:
     # and cwd: passing a relative -f path together with a cwd derived from it
     # would make docker re-resolve that same ".." against the new cwd and
     # land two directories up instead of one.
+    host = host or current_host()
     resolved = str(Path(compose_file).resolve())
     folder = str(Path(resolved).parent)
     # Compose takes the tag from the shell first, then from the .env beside the compose file.
-    tag = os.environ.get("DOCKING_IMAGE_TAG") or _env_file_value(Path(folder), "DOCKING_IMAGE_TAG") or "latest"
-    subprocess.run(
+    tag = host.getenv("DOCKING_IMAGE_TAG") or _env_file_value(Path(folder), "DOCKING_IMAGE_TAG") or "latest"
+    host.run(
         ["docker", "build", "-f", str(Path(folder) / "docker" / "base.Dockerfile"),
          "-t", f"mcp-docking-base:{tag}", folder],
         check=True,
         cwd=folder,
     )
-    subprocess.run(
+    host.run(
         ["docker", "compose", "-f", resolved, "build"],
         check=True,
         cwd=folder,
     )
 
 
-def start_services(compose_file: str) -> None:
+def start_services(compose_file: str, *, host: Optional[Host] = None) -> None:
     # The platform's own services use the images built by build_images()
     # above; the optional Ollama (profile local-llm) isn't started here.
     # --remove-orphans: a service dropped from docker-compose.yml is stopped
     # too, instead of being left running next to the current stack.
     resolved = str(Path(compose_file).resolve())
-    subprocess.run(
+    (host or current_host()).run(
         ["docker", "compose", "-f", resolved, "up", "-d", "--remove-orphans"],
         check=True,
         cwd=str(Path(resolved).parent),
     )
 
 
-def wait_for_health(url: str, timeout: float = 120, poll_interval: float = 2.0) -> bool:
+def wait_for_health(url: str, timeout: float = 120, poll_interval: float = 2.0, *,
+                    host: Optional[Host] = None) -> bool:
     """Poll url until it returns HTTP 200, or timeout seconds elapse."""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
+    host = host or current_host()
+    deadline = host.time() + timeout
+    while host.time() < deadline:
         try:
-            with urllib.request.urlopen(url, timeout=5) as resp:
+            with host.urlopen(url, timeout=5) as resp:
                 if resp.status == 200:
                     return True
         except (urllib.error.URLError, OSError):
             pass
-        time.sleep(poll_interval)
+        host.sleep(poll_interval)
     return False
 
 
-def open_browser(url: str) -> None:
-    webbrowser.open(url)
+def open_browser(url: str, *, host: Optional[Host] = None) -> None:
+    (host or current_host()).open_browser(url)
 
 
 #: Each launcher's name, line end and lines; `{compose}` is the compose file's name, which the
@@ -477,16 +583,35 @@ def move_settings_file(install_dir: Path) -> None:
     print(f"  Moved {old} to {new} (the GUI's settings now live in ui_settings/).")
 
 
+#: What `main` does, in order. `main` prints `[i/N] <step>` from this list and `--dry-run` says
+#: it would do each one, so the two cannot drift apart.
+STEPS = (
+    "Checking Docker",
+    "Checking Docker is running",
+    "Building platform images (first run ~5 min)",
+    "Starting services",
+    "Waiting for UI to be ready",
+)
+#: What `main` does before the numbered steps, printed by `--dry-run` as well.
+PREPARATIONS = (
+    "write a generated MCP_SHARED_SECRET into .env if it has none",
+    "move a settings file left in cache/ into ui_settings/",
+)
+
+
+def _step(number: int) -> None:
+    print(f"[{number}/{len(STEPS)}] {STEPS[number - 1]}...")
+
+
 def _print_dry_run() -> None:
-    print("[DRY RUN] Would check for Docker...")
-    print("[DRY RUN] Would write a generated MCP_SHARED_SECRET into .env if it has none...")
-    print("[DRY RUN] Would move a settings file left in cache/ into ui_settings/...")
-    print("[DRY RUN] Would build platform images from docker-compose.yml...")
-    print("[DRY RUN] Would start services...")
+    for preparation in PREPARATIONS:
+        print(f"[DRY RUN] Would {preparation}...")
+    for number, step in enumerate(STEPS, start=1):
+        print(f"[DRY RUN] [{number}/{len(STEPS)}] Would: {step}...")
     print("[DRY RUN] Would open http://localhost:3000")
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: Optional[List[str]] = None, *, host: Optional[Host] = None) -> int:
     parser = argparse.ArgumentParser(
         description="Docking platform installer — run from inside a clone of the repo."
     )
@@ -497,6 +622,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="Path to docker-compose.yml (defaults to the one in the current directory)",
     )
     args = parser.parse_args(argv)
+    host = host or current_host()
 
     if args.dry_run:
         _print_dry_run()
@@ -519,54 +645,60 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"  Warning: {WEAK_SECRET_MESSAGE}")
     move_settings_file(install_dir)
 
-    os_name = detect_os()
+    os_name = detect_os(host)
 
-    print("[1/5] Checking Docker...")
-    problem = docker_problem(os_name)
-    if problem is None and not is_docker_installed():
+    _step(1)
+    problem = docker_problem(os_name, run=host.run, which=host.which)
+    if problem is None and not is_docker_installed(host=host):
+        if is_wsl(host):
+            # A WSL distribution shares the Windows machine's engine through Docker Desktop.
+            # Installing Docker Engine inside it leaves two engines and a daemon systemd does not
+            # start, so the installer stops here instead.
+            print("\n".join(f"  {line}" for line in WSL_MESSAGE.splitlines()))
+            return 1
         print("  Docker not found. Installing...")
         try:
-            install_docker(os_name)
+            install_docker(os_name, host=host)
         except InstallStepError as exc:
             print(f"  Installing Docker failed: {exc.step}: {exc.reason}")
             return 1
-        problem = docker_problem(os_name)
+        problem = docker_problem(os_name, run=host.run, which=host.which)
     if problem is not None:
         print("\n".join(f"  {line}" for line in problem.splitlines()))
         return 1
 
-    print("[2/5] Checking Docker is running...")
-    if not is_docker_running():
+    _step(2)
+    if not is_docker_running(host=host):
         print("  Starting Docker...")
-        start_docker_daemon(os_name)
-        deadline = time.time() + 60
-        while time.time() < deadline and not is_docker_running():
-            time.sleep(2)
-        if not is_docker_running():
+        start_docker_daemon(os_name, host=host)
+        deadline = host.time() + 60
+        while host.time() < deadline and not is_docker_running(host=host):
+            host.sleep(2)
+        if not is_docker_running(host=host):
             print("  Docker daemon did not start within 60s. Please start Docker manually and re-run.")
             return 1
 
-    print("[3/5] Building platform images (first run ~5 min)...")
+    _step(3)
     try:
-        build_images(compose_file)
+        build_images(compose_file, host=host)
     except (subprocess.CalledProcessError, OSError) as exc:
         print(f"  Building the images failed: {exc}")
         print("  Make sure you're running this from inside a full clone of the repo "
               "(the Dockerfiles must be present alongside docker-compose.yml).")
         return 1
 
-    print("[4/5] Starting services...")
+    _step(4)
     try:
-        start_services(compose_file)
+        start_services(compose_file, host=host)
     except (subprocess.CalledProcessError, OSError) as exc:
         print(f"  'docker compose up' failed: {exc}")
         print("  Run 'docker compose logs' (or check for a port/container-name "
               "conflict with an existing stack) to debug.")
         return 1
 
-    print("[5/5] Waiting for UI to be ready...")
-    if wait_for_health(HEALTH_URL):
-        open_browser("http://localhost:3000")
+    _step(5)
+    if wait_for_health(HEALTH_URL, host=host):
+        open_browser("http://localhost:3000", host=host)
         try:
             write_launcher(os_name, target_dir=str(install_dir), compose_name=compose_path.name)
         except ValueError as exc:

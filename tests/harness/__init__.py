@@ -517,34 +517,22 @@ def guarded_repo(root: Path, files: Mapping[str, str]) -> Path:
     return guarded_repos.build(Path(root), files)
 
 
-def installer_world(monkeypatch: Any, root: Path, *, os_name: str, machine: str, run: Any, which: Any,  # harness-ok: the test's monkeypatch undoes the world at teardown
-                    downloads: Mapping[str, bytes]) -> Any:
-    """`installer.install`'s surroundings for one test (`tests/installer_fakes.py`): its OS and
-    machine, its processes to *run*, its PATH lookups to *which*, a fake clock (`waited`), URL
-    fetches from *downloads* (`fetched`), `temp_dir` as the temp folder and `program_files` as
-    `ProgramFiles`; undone by *monkeypatch* at teardown."""
-    import platform
-    import shutil
-    import subprocess
-    import tempfile
-    import time
-    import urllib.request
-    import webbrowser
+def installer_world(_patcher: Any, root: Path, *, os_name: str, machine: str, run: Any, which: Any,
+                    downloads: Mapping[str, bytes], wsl: bool = False) -> Any:
+    """`installer.install`'s surroundings for one test, as the host it takes
+    (`tests/installer_fakes.py`): its OS and machine, its processes to *run*, its PATH lookups to
+    *which*, a fake clock (`waited`), URL fetches from *downloads* (`fetched`), `temp_dir` as the
+    temp folder, `program_files` as `ProgramFiles`, and a kernel release that names Microsoft when
+    *wsl*.
 
-    from installer import install
+    Nothing is patched: `main(argv, host=world)` takes the world, and a world also registers
+    itself as the installer's current host, which `tests/conftest.py` releases after each test.
+    The first parameter is ignored: the checks pass pytest's patcher there, and it is kept so
+    they keep calling as they do."""
     from tests.installer_fakes import World
 
-    world = World(Path(root), os_name=os_name, machine=machine, run=run, which=which, downloads=downloads)
-    real = {"subprocess": subprocess, "shutil": shutil, "time": time, "urllib": urllib,
-            "platform": platform, "webbrowser": webbrowser}
-    for name, stand_in in world.modules(real).items():
-        monkeypatch.setattr(install, name, stand_in)  # harness-ok: the installer's module seams, undone at teardown
-    monkeypatch.setattr(install, "detect_os", lambda: os_name)  # harness-ok: the OS under test
-    monkeypatch.setattr(tempfile, "tempdir", str(world.temp_dir))  # harness-ok: the temp folder under test
-    for variable in ("TMP", "TEMP", "TMPDIR"):
-        monkeypatch.setenv(variable, str(world.temp_dir))  # harness-ok: the temp folder under test
-    monkeypatch.setenv("ProgramFiles", str(world.program_files))  # harness-ok: Docker Desktop's install root under test
-    return world
+    return World(Path(root), os_name=os_name, machine=machine, run=run, which=which,
+                 downloads=downloads, wsl=wsl)
 
 
 def run_installer_in_container(argv: Sequence[str] = ()) -> Any:

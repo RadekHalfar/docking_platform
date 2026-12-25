@@ -1,6 +1,7 @@
 """Shared pytest fixtures for test-suite mock setup."""
 
 import os
+import sys
 from unittest.mock import Mock
 
 import pytest
@@ -53,6 +54,17 @@ def umask_022():
     old = os.umask(0o022)
     yield
     os.umask(old)
+
+
+@pytest.fixture(autouse=True)
+def _installer_host_left_as_found():
+    """A test world makes itself `installer.install`'s current host, so the frozen checks that
+    call `main([...])` with no host reach the world rather than this machine
+    (`tests/installer_fakes.World`). Put the real host back, so no later test inherits it."""
+    yield
+    install = sys.modules.get("installer.install")
+    if install is not None:
+        install.use_host(None)
 
 
 @pytest.fixture(autouse=True)

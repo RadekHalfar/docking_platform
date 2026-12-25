@@ -62,6 +62,23 @@ class Host:
         return [argv for argv, _ in self.calls]
 
 
+def _refusing(host, word, *, reported=None):
+    """*host*, but every `run` of an argv holding *word* fails as *reported* (the argv by default)."""
+
+    class Refusing:
+        which = host.which
+        calls = host.calls
+        argvs = host.argvs
+
+        def run(self, argv, **kwargs):
+            argv = [str(a) for a in argv]
+            if word in argv:
+                raise subprocess.CalledProcessError(1, reported or argv)
+            return host.run(argv, **kwargs)
+
+    return Refusing()
+
+
 @pytest.fixture
 def world(monkeypatch, tmp_path):
     def make(os_name, host, *, machine="x86_64", downloads=None):
@@ -122,8 +139,8 @@ def test_the_checks_capture_output_and_never_raise(world, tmp_path, capsys):
 
     problem, version, running = (kwargs for _, kwargs in host.calls[:3])
     assert problem == {"capture_output": True, "text": True, "check": False}
-    assert version == {"capture_output": True, "check": False}
-    assert running == {"capture_output": True, "check": False}
+    assert version == {"capture_output": True, "text": True, "check": False}
+    assert running == {"capture_output": True, "text": True, "check": False}
 
 
 def test_a_daemon_that_comes_up_during_the_wait_ends_it(world, tmp_path, capsys):
@@ -165,16 +182,9 @@ def test_the_health_timeout_message(world, tmp_path, capsys):
 
 
 def test_a_failed_build_says_what_to_check(world, tmp_path, capsys):
-    host = Host()
-    world("linux", host)
-    real = host.run
+    world("linux", _refusing(Host(), "build"))
 
-    def failing(argv, **kwargs):
-        if "build" in argv:
-            raise subprocess.CalledProcessError(1, argv)
-        return real(argv, **kwargs)
-    with patch.object(install.subprocess, "run", failing):
-        code, out = _main(tmp_path, capsys)
+    code, out = _main(tmp_path, capsys)
 
     assert code == 1
     assert out.endswith(
@@ -184,16 +194,9 @@ def test_a_failed_build_says_what_to_check(world, tmp_path, capsys):
 
 
 def test_a_failed_up_says_what_to_check(world, tmp_path, capsys):
-    host = Host()
-    world("linux", host)
-    real = host.run
+    world("linux", _refusing(Host(), "up", reported=["docker", "compose", "up"]))
 
-    def failing(argv, **kwargs):
-        if "up" in argv:
-            raise subprocess.CalledProcessError(1, ["docker", "compose", "up"])
-        return real(argv, **kwargs)
-    with patch.object(install.subprocess, "run", failing):
-        code, out = _main(tmp_path, capsys)
+    code, out = _main(tmp_path, capsys)
 
     assert code == 1
     assert out.endswith(
@@ -215,11 +218,13 @@ def test_a_missing_compose_file_says_where_to_run_it(tmp_path, capsys):
 def test_the_dry_run_prints_every_step(capsys):
     assert install.main(["--dry-run"]) == 0
     assert capsys.readouterr().out == (
-        "[DRY RUN] Would check for Docker...\n"
         "[DRY RUN] Would write a generated MCP_SHARED_SECRET into .env if it has none...\n"
         "[DRY RUN] Would move a settings file left in cache/ into ui_settings/...\n"
-        "[DRY RUN] Would build platform images from docker-compose.yml...\n"
-        "[DRY RUN] Would start services...\n"
+        "[DRY RUN] [1/5] Would: Checking Docker...\n"
+        "[DRY RUN] [2/5] Would: Checking Docker is running...\n"
+        "[DRY RUN] [3/5] Would: Building platform images (first run ~5 min)...\n"
+        "[DRY RUN] [4/5] Would: Starting services...\n"
+        "[DRY RUN] [5/5] Would: Waiting for UI to be ready...\n"
         "[DRY RUN] Would open http://localhost:3000\n")
 
 
@@ -406,7 +411,8 @@ def test_fetch_passes_the_destination_and_checks_on(tmp_path):
     with patch.object(install, "_download_and_verify") as verify:
         install._fetch(LINUX_URL, tmp_path / "x", min_size=7, expect_shebang=True)
 
-    verify.assert_called_once_with(LINUX_URL, tmp_path / "x", min_size=7, expect_shebang=True)
+    verify.assert_called_once_with(LINUX_URL, tmp_path / "x", min_size=7, expect_shebang=True,
+                                   host=None)
 
 
 # --- docker_download_url ------------------------------------------------------------------------

@@ -7,7 +7,7 @@ Inner sessions: a throwaway pytest run in a temporary directory that loads the s
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import json
 import os
 import re
@@ -119,13 +119,8 @@ def output_of(proc: subprocess.CompletedProcess) -> str:
 
 
 def load_tool(name: str):
-    """Import tools/<name>.py by path (tools/ is not a package)."""
-    path = REPO / "tools" / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(f"stage1_tool_{name}", path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    """Import the tool module as `tools.<name>` (tools/ is a regular package)."""
+    return importlib.import_module(f"tools.{name}")
 
 
 def run_tool(script: str, *args: str, cwd: Path | None = None, stdin: str | None = None,

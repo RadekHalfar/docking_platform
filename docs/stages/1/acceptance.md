@@ -11,6 +11,14 @@ Amended 2026-12-16 (`/amend-acceptance 1 6 6b 12b 13`, owner decision): A24 no l
 the `types` CI job to be report-only; it still requires the job to exist and run mypy on push
 and pull_request, so the check holds both before and after Stage 15 makes the job blocking.
 
+Amended 2026-12-25 (`/amend-acceptance 1 5 21`, owner decision): construction only, no check's
+expected result changed. Stage 25's EC8 makes `tools/` a regular package, so
+`stage1_support.load_tool(name)` now returns `importlib.import_module(f"tools.{name}")` instead of
+building a module spec from the tool's file path; its name, signature and every caller are
+unchanged. Stage 25's frozen check A31 (`test_no_test_loads_a_tool_by_file_path`) fails while any
+module under `tests/` both calls `spec_from_file_location`/`SourceFileLoader` and names a `tools/`
+file, which this helper did.
+
 Executable checks live in `tests/acceptance/1/` (all marked `acceptance`; the ones that drive
 Docker also carry `docker`). Run them with:
 

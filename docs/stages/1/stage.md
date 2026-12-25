@@ -7,6 +7,7 @@ Design re-approved 2026-12-05 (owner: /approve-stage 1 after the amendment; noth
 <!-- NOT STARTED · DESIGNING · AWAITING APPROVAL · IN PROGRESS · AWAITING ACCEPTANCE · BLOCKED (reason) · DONE (YYYY-MM-DD) -->
 Acceptance amended 2026-12-16: the CI `types` job is no longer required to be report-only, since Stage 15 makes mypy blocking (`/amend-acceptance 1 6 6b 12b 13`)
 Acceptance re-frozen 2026-12-16 (`/approve-stage 1 6 6b 12b 13`)
+Acceptance amended 2026-12-26: `stage1_support.load_tool(name)` imports the tool as `tools.<name>` (`importlib.import_module`) instead of building a module spec from its file path, now that Stage 25 makes `tools/` a regular package so mutation testing reaches the tools; construction only, no assertion, case or expected result changed (owner, `/amend-acceptance 1 5 21`). Status stays DONE.
 
 Kind: **tooling** · Module: M4 · Closes: R0-10, R0-40, R0-42, R0-49, R0-80, R0-81, R0-82, R0-84
 (`.scratch/r0-baseline/issues/01-stage-t-tooling-and-test-hygiene.md`) and R0-95

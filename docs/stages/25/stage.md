@@ -454,8 +454,9 @@ guards next (they decide whether any later run is trustworthy), and the docs las
     `allow_indirect_imports`, 6 selected families, 8 contracts.
   - The ratchet caught my own slice 1: the two tool imports in `tests/validation/test_redocking.py`
     had `# noqa: E402`. They moved to the top of the module instead, so no suppression was added.
-- 2026-12-26, slice 6 in progress (the installer host seam and WSL). How the three constraints
-  that pull against each other are met:
+- 2026-12-26, slice 6 built (`2de4e79`): the installer host seam and WSL. Green together with
+  Stage 19's frozen installer set (134 checks). How the three constraints that pull against
+  each other are met:
   - A17 wants every process, network, clock, platform, environment and temp-folder access inside
     **one** top-level definition. That is the new `Host` class; every other function takes
     `host=None` and falls back to `current_host()`, so the frozen calls `main([...])` and
@@ -476,6 +477,18 @@ guards next (they decide whether any later run is trustworthy), and the docs las
     refuses before installing anything when `docker` is missing in a WSL distribution.
   The module stand-ins (`tests/installer_fakes.Proxy`, `World.modules`) are gone with the patching
   they served.
+  - Two things the build found. The spec gate's harness lint flags the *name* `monkeypatch`
+    anywhere in the harness, the parameter of `installer_world` included, so every pytest run
+    aborted before collection until that parameter was renamed (the frozen checks pass it
+    positionally, so nothing else changed). And `tests/test_installer_flows.py`, my own unit
+    file, pinned the old probe keywords and the old dry-run wording; its two failure-path tests
+    patched `install.subprocess.run`, which the host seam no longer routes through, so they now
+    refuse the command through the world's own `run`.
+- 2026-12-26, the amendment of Stages 1, 5 and 21 is done (`52e1d19`, `0b75ded`, `a6168da`),
+  each written by an acceptance-author subagent and verified on its own stage (114, 56 and 67
+  checks passed): the three frozen helpers import the tool with `importlib.import_module`,
+  construction only. A31 and EC8 are green. Waiting on the owner's `/approve-stage 1 5 21` to
+  re-freeze them; it opens nothing, so slices 7-10 go on meanwhile.
 - 2026-12-25, drift check at the stage's start (design researched against `3e84d03`, committed
   `f523f4e`; Stages 23 and 24 landed since). Three differences, all absorbed, none touching a
   seam, an exit criterion or a spec test:

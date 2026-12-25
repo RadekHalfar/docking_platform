@@ -175,6 +175,25 @@
           "items": {
             "$ref": "#/$defs/nameResolution"
           }
+        },
+        "errors": {
+          "type": "array",
+          "description": "The request's own failure, when it had nothing to download: one `{tool: \"request\", error}` entry naming the missing inputs. Absent otherwise.",
+          "items": {
+            "type": "object",
+            "required": [
+              "tool",
+              "error"
+            ],
+            "properties": {
+              "tool": {
+                "const": "request"
+              },
+              "error": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },

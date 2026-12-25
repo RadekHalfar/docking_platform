@@ -838,7 +838,9 @@ class MoldinaRunner:
 
         Args:
             receptor_path: Path to receptor PDBQT file
-            ligand_paths: List of paths to ligand PDBQT files
+            ligand_paths: List of paths to ligand PDBQT files. An empty list is
+                refused before anything is written (zero work is not success,
+                and this result has no ``failed`` status).
             output_dir: Directory for output files
             center: (x, y, z) coordinates of search box center
             box_size: (x, y, z) dimensions of search box in Angstroms. Both
@@ -924,6 +926,10 @@ class MoldinaRunner:
                 f"Unknown docking_algorithm {docking_algorithm!r}; expected one of "
                 + ", ".join(repr(a) for a in DOCKING_ALGORITHMS)
             )
+        if not ligand_paths:
+            # Zero work is not success: a dock with no ligand has nothing to report on, and
+            # this Tool's status enum has no `failed`, so it refuses before anything is written.
+            raise MCPToolError("ligand_paths is empty: nothing to dock")
         center, box_size = require_docking_box(center, box_size)
         run_id = new_run_id() if run_id is None else validate_run_id(run_id)
         co_dock = bool(co_dock) and len(ligand_paths) > 1
@@ -1113,12 +1119,9 @@ size_z = {box_size[2]}
 
         if was_stopped:
             status = "stopped"
-        elif not ligand_paths:
-            # Nothing was asked for: reported ok, an exception to the batch
-            # rule, which counts an empty batch as failed (GLOSSARY: Partial).
-            status = rule.OK
         else:
-            # Every ligand that docked is trusted; a failure makes the run partial.
+            # Every ligand that docked is trusted; a failure makes the run partial. An empty
+            # request never reaches here: it is refused before anything is written.
             status = rule.batch_status(results, errors)
         return {
             "status": status,

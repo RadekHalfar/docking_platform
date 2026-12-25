@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.2.0 |
+| Version | 1.3.0 |
 | Status | active |
 | Producer (owner) | `services/rcsb_downloader` |
 | Consumers | `services/llm_orchestrator` (`download_structures`), the CLI's ligand search in `nlp_orchestrator.py` (`search_ligands`) |
@@ -84,6 +84,7 @@ the rule is not served and is replaced by a fresh download.
 | Code | Meaning | Consumer should |
 |---|---|---|
 | entry in `failed_ligands` | that ligand has no file; `error` says why (`Ligand X not found on RCSB`, a network failure, or an unusable body) | report the ligand as skipped |
+| entry in `errors` with `tool: "request"` | the request had nothing to download (no `protein_id`, and no usable `ligand_ids` token), and `error` names the inputs; the result is `failed` with this as its one entry, and no metadata file is written | fix the request; zero work is not success |
 | entry in `name_resolutions` | the service chose this component for a name | show the user which component was docked for their name |
 | `-32000 Tool execution failed: Invalid PDB ID ...` / `Failed to download ...` / `... is not usable: ...` | the protein could not be downloaded | stop the workflow |
 
@@ -108,6 +109,7 @@ confined: Each path argument must be absolute and lie, with symbolic links follo
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.3.0 | 2026-12-25 | A request with nothing to download is `failed` carrying one `errors` entry (`tool: "request"`) naming the inputs, and writes no `ligands_download_meta.json`, the same rule in every service (no documented client is affected: the orchestrator calls this Tool only with a protein id or ligand ids, and the reply was already `failed`, with no reason and a metadata file nobody reads for an empty call) | — |
 | 1.2.0 | 2026-12-17 | `save_dir` is required and confined to one work folder (-32602 otherwise; its relative default could only be refused); component ids may have five characters; a PDB id is ASCII only | — |
 | 1.1.0 | 2026-12-14 | Active (Stage 14). The schema (both Tools' arguments and results) and examples; `status` says whether the call delivered what it was asked for (`partial`, `failed`) instead of always `ok`, a change made while the contract was a draft; the orchestrator, its one reader, the one reader of `download_structures`, reads all three through `step_outcome` | — |
 | 1.0.0 | 2026-12-03 | Result fields written. Adds `name_resolutions`; an empty, HTML or truncated body is a download failure and is never cached; `max_results` is coerced before the cache | — |

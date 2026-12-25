@@ -1,4 +1,5 @@
-"""The one rule that turns a tool's batch into ``ok``, ``partial`` or ``failed``.
+"""The one rule that turns a tool's batch into ``ok``, ``partial`` or ``failed``, and the one
+refusal of a request with nothing in it.
 
 Pure (no filesystem, no chemistry), so every tool service and every consumer can share it:
 ligand preparation and pose conversion (`services/ligand_preparer/status.py`), receptor
@@ -8,7 +9,7 @@ is the same for all of them.
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, Mapping, Optional, Sequence
 
 OK = "ok"
 PARTIAL = "partial"
@@ -27,7 +28,8 @@ def batch_status(
     """``ok``, ``partial`` or ``failed`` for one batch.
 
     - ``failed``: nothing was delivered, or nothing was asked for (*total* of 0 or less) --
-      zero work is not success.
+      zero work is not success. A request with nothing in it is that case, and carries
+      :func:`empty_request_entry` as its one reason.
     - ``ok``: nothing failed, and every delivered item passes *trusted* (every item does
       when *trusted* is None).
     - ``partial``: anything in between: an error, or an item delivered by a degraded method.
@@ -42,6 +44,20 @@ def batch_status(
     if trusted is not None and not all(trusted(entry) for entry in delivered):
         return PARTIAL
     return OK
+
+
+def empty_request_entry(arguments: Sequence[str], verb: str) -> Dict[str, Any]:
+    """The one entry a request with nothing in it is refused with: *arguments* are the inputs
+    that are empty and *verb* what the Tool would have done with them. ``tool: "request"`` tells
+    a caller this is the request's own failure and not one item's.
+
+    Every Tool answers an empty request the same way: ``failed`` carrying exactly this entry.
+    ``run_docking`` is the one that refuses instead (``-32000`` naming ``ligand_paths``), since
+    its result has no ``failed`` status and a dock with no ligand has nothing to report on.
+    """
+    named = " and ".join(arguments)
+    is_are = "is" if len(arguments) == 1 else "are"
+    return {"tool": "request", "error": f"nothing to {verb}: {named} {is_are} empty"}
 
 
 def is_usable(status: object) -> bool:

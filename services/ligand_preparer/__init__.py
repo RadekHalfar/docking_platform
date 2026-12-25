@@ -588,7 +588,11 @@ class LigandPreparer:
         formats = tuple(f for f in formats if f in self._SUPPORTED_POSE_FORMATS) or self._SUPPORTED_POSE_FORMATS
 
         converted = []
-        errors = []
+        errors: List[Dict[str, Any]] = []
+
+        if not pose_results:
+            # One rule for an empty request: `failed` carrying the reason it is empty.
+            errors.extend(empty_request_error("pose_results", "convert"))
 
         for pose in pose_results:
             ligand_id = pose.get("ligand_id")
@@ -1072,7 +1076,7 @@ class LigandPreparer:
 
         if not ligand_paths:
             # Zero work is not success, and a failure always says why.
-            errors.extend(empty_request_error())
+            errors.extend(empty_request_error("ligand_paths", "prepare"))
 
         for ligand_path in ligand_paths:
             try:

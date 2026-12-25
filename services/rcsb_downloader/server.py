@@ -93,6 +93,8 @@ class RCSBDownloaderServer(MCPServer):
                 "checksums": {"protein": "string", "ligands": "array"},
                 "failed_ligands": [{"ligand_id": "string", "error": "string"}],
                 "name_resolutions": [{"query": "string", "component_id": "string", "via": "string"}],
+                # The request's own failure, when it had nothing to download.
+                "errors": [{"tool": "string", "error": "string"}],
             },
         )
 

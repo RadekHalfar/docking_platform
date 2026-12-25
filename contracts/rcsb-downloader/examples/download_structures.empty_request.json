@@ -1,0 +1,21 @@
+{
+  "protein_path": null,
+  "ligand_paths": [],
+  "sources": {
+    "protein": null,
+    "ligands": []
+  },
+  "checksums": {
+    "protein": null,
+    "ligands": []
+  },
+  "failed_ligands": [],
+  "name_resolutions": [],
+  "errors": [
+    {
+      "tool": "request",
+      "error": "nothing to download: protein_id and ligand_ids are empty"
+    }
+  ],
+  "status": "failed"
+}

@@ -16,7 +16,7 @@ from common.utils import (
     ensure_directory, compute_file_checksum,
     validate_pdb_id, sanitize_filename
 )
-from common.batch_status import batch_status
+from common.batch_status import FAILED, batch_status, empty_request_entry
 from common.file_io import atomic_write_bytes, atomic_write_json
 from common.tool_errors import MCPToolError
 
@@ -441,6 +441,20 @@ class RCSBDownloader:
                     to_download.append((token, token, False))
             else:
                 to_download.append((token, token.upper() if id_shaped else token, id_shaped))
+
+        if not protein_id and not to_download:
+            # One rule for an empty request: `failed` carrying the reason it is empty, and no
+            # metadata file for a call that fetched nothing.
+            return {
+                "protein_path": None,
+                "ligand_paths": [],
+                "sources": {"protein": None, "ligands": []},
+                "checksums": {"protein": None, "ligands": []},
+                "failed_ligands": [],
+                "name_resolutions": [],
+                "errors": [empty_request_entry(["protein_id", "ligand_ids"], "download")],
+                "status": FAILED,
+            }
 
         # Download protein (skipped when no protein_id is supplied)
         protein_result = None

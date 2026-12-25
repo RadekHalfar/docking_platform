@@ -75,7 +75,9 @@ delivered less than it was asked for: some items failed, or some took a **Fallba
 *ok* (everything came through the trustworthy path) and *failed* (nothing did, or nothing was
 asked for). One rule decides it for every preparation, docking and pose-conversion **Tool**
 (`common/batch_status.py`), including `download_structures`, which lists what it could not fetch
-in `failed_ligands`; the one exception is a docking call with no ligands, which reports *ok*.
+in `failed_ligands`. A request with nothing in it is *failed* carrying one entry that names the
+missing input (`tool: "request"`); `run_docking`, whose result has no *failed*, refuses such a
+call outright instead.
 
 **Dropped residues**:
 The non-standard residues -- ligands, cofactors, metal ions -- that **Receptor** preparation

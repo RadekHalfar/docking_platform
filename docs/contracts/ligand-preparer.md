@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.2.0 |
+| Version | 1.3.0 |
 | Status | active |
 | Producer (owner) | `services/ligand_preparer` |
 | Consumers | `services/llm_orchestrator`, the Results and Comparison views, the pose viewer, the saved-bundle writer, the redocking validation tier (`tools/redocking_run.py`) |
@@ -121,7 +121,7 @@ ligand side or both differ.
 | entry in `errors` | that ligand produced nothing; `error` names why and `tool` names which tool refused it | report the ligand as skipped, never substitute a default |
 | `status: "partial"` | some ligand failed, or one took the fallback | keep the results, and label them as not comparable with a fully prepared run |
 | `status: "failed"` | no ligand was produced | stop the workflow; there is nothing to dock |
-| `tool: "request"` | the request itself carried no ligand paths | fix the request; zero work is not success |
+| `tool: "request"` | the request itself was empty (`ligand_paths` or `pose_results`), and `error` names the input; the result is `failed` with this as its one entry | fix the request; zero work is not success |
 | `rotatable_bonds: null` | the converter wrote no `TORSDOF` | show the count as unknown, never as 0 — a rigid ligand really reports 0 |
 | `charges: "unknown"` | the caller supplied the PDBQT | report the provenance as the caller's, not this service's |
 
@@ -163,6 +163,7 @@ ligand's file name is its id percent-encoded outside `[A-Za-z0-9._-]`.
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.3.0 | 2026-12-25 | An empty request (`ligand_paths: []`, `pose_results: []`) is `failed` carrying one `tool: "request"` entry naming the input, the same rule in every service (no documented client is affected: the orchestrator skips a Step with no input, and an empty `prepare_ligands` was already `failed` with that entry) | — |
 | 1.2.0 | 2026-12-17 | `prepare_ligands.output_dir` is required (its relative default could only be refused); both Tools' paths are confined to one work folder (-32602 otherwise); a ligand id is percent-encoded outside `[A-Za-z0-9._-]` in file names | — |
 | 1.1.0 | 2026-12-14 | Additive: the schema gains `convert_docked_poses` (result and arguments) and both Tools' arguments; `note` and the multi-molecule fields are declared; `tools/list` declares each result's fields in its `returns` map | — |
 | 1.0.0 | 2026-12-02 | Initial version. Adds `charges`, `ph_applied`, `ph_method`, `repairs`, `preparation_version`, `warnings`, `fallback_reason` and `tool_versions`; `rotatable_bonds` may be `null`; `conversion_method` is one of `meeko`, `openbabel`, `provided`; `status` gains `partial`; error entries gain `tool` | — |

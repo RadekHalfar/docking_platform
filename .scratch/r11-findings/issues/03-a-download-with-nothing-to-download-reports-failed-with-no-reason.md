@@ -1,6 +1,6 @@
 # A download with nothing to download reports failed with no reason
 
-Status: open (needs triage)
+Status: fixed in Stage 24 (2026-12-25): one rule for an empty request in all four services
 Severity: low
 Found in: review R11 (R11-5), 2026-12-23, by reading the code.
 

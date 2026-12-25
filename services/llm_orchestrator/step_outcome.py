@@ -60,7 +60,9 @@ def _error_line(entry: Any) -> str:
 
 
 def _download_notes(result: Mapping[str, Any]) -> List[str]:
-    notes = [
+    # A request with nothing to download reports its own failure in `errors`.
+    notes = [_error_line(entry) for entry in _list(result.get("errors"))]
+    notes += [
         f"{_subject(entry)}: {entry.get('error') or 'unknown error'} -- not docked"
         for entry in _list(result.get("failed_ligands")) if isinstance(entry, Mapping)
     ]

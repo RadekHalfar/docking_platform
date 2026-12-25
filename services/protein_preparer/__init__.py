@@ -620,7 +620,8 @@ class ProteinPreparer:
         errors: List[Dict[str, Any]] = []
 
         if not protein_paths:
-            errors.append({"protein": None, "error": "no protein paths were given"})
+            # One rule for an empty request: `failed` carrying the reason it is empty.
+            errors.append(rule.empty_request_entry(["protein_paths"], "prepare"))
 
         for allocation in allocate_output_paths(protein_paths, output_dir):
             try:

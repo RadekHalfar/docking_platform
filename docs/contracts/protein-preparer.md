@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.2.0 |
+| Version | 1.3.0 |
 | Status | active |
 | Producer (owner) | `services/protein_preparer` |
 | Consumers | `services/llm_orchestrator`, the Results and Comparison views, the saved-bundle writer, the redocking validation tier (`tools/redocking_run.py`) |
@@ -110,6 +110,7 @@ bundle records the version of the run it was saved from.
 | entry in `errors` | that receptor produced nothing; `error` names why | report the receptor as skipped, never substitute a default |
 | `status: "partial"` | some receptor failed, or one fell back and so has no real charges | keep the results, and label them as not comparable with a fully prepared run |
 | `status: "failed"` | no receptor was produced | stop the workflow; there is nothing to dock |
+| `tool: "request"` | the request itself was empty (`protein_paths: []`), and `error` names the input; the result is `failed` with this as its one entry | fix the request; zero work is not success |
 | `charges: "none"` with `fallback_reason` | the hand-written writer ran | treat the affinities as indicative only; do not compare them with `amber` results |
 
 A result that reports success always names an existing, non-empty PDBQT. No field is a
@@ -148,6 +149,7 @@ calls. The caller is authenticated by the envelope's shared secret ([mcp-envelop
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.3.0 | 2026-12-25 | An empty request (`protein_paths: []`) is `failed` carrying one `tool: "request"` entry naming the input, the same rule in every service (no documented client is affected: the orchestrator skips a Step with no input, and the entry's `error` text is the only change to a reply that was already `failed`) | — |
 | 1.2.0 | 2026-12-17 | `protein_paths` and `output_dir` are confined to one work folder (-32602 otherwise) | — |
 | 1.1.0 | 2026-12-14 | Additive: the schema gains the Tool's arguments (`$defs.prepare_proteins_request`); the result moves under `$defs.prepare_proteins`; `tools/list` declares the result's fields in its `returns` map | — |
 | 1.0.0 | 2026-12-02 | Initial version. Adds `charges`, `ph_applied`, `ph_method`, `preparation_version`, `dropped_residues`, `warnings`, `fallback_reason` and `tool_versions`; `conversion_method` gains `meeko_polymer`; `status` gains `partial` | — |

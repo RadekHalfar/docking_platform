@@ -37,9 +37,11 @@ def _undegraded(entry: Mapping[str, Any]) -> bool:
     return entry.get("conversion_method") in UNDEGRADED_METHODS
 
 
-def empty_request_error() -> List[Dict[str, Any]]:
-    """The reason an empty batch reports, so `failed` never arrives without one."""
-    return [{"ligand": None, "error": "no ligand paths were given", "tool": "request"}]
+def empty_request_error(argument: str, verb: str) -> List[Dict[str, Any]]:
+    """The one reason an empty request reports, so `failed` never arrives without one
+    (`common.batch_status.empty_request_entry`): *argument* is the empty input, *verb* what
+    the Tool would have done with it."""
+    return [rule.empty_request_entry([argument], verb)]
 
 
 def pose_status(

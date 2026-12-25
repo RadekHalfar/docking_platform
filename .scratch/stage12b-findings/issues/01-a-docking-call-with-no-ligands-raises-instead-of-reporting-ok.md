@@ -1,6 +1,6 @@
 # A docking call with no ligands raises instead of reporting ok
 
-Status: open
+Status: fixed in Stage 24 (2026-12-25): one rule for an empty request in all four services
 Severity: low
 
 ## Evidence

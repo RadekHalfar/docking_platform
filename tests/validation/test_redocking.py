@@ -28,6 +28,9 @@ from pathlib import Path
 
 import pytest
 
+from tools import redocking
+from tools import stack_harness as harness
+
 REPO = Path(__file__).resolve().parents[2]
 BASELINE = REPO / "docs" / "benchmarks" / "redocking_baseline.json"
 NOTE = "docs/benchmarks/redocking.md"
@@ -43,8 +46,6 @@ pytestmark = pytest.mark.validation
 OWNER_FOLDERS = ("orchestrator_output", "cache")
 
 
-from tools import redocking  # noqa: E402  (after this module's own constants)
-from tools import stack_harness as harness  # noqa: E402
 
 
 def _baseline_path() -> Path:

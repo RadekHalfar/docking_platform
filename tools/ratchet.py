@@ -19,11 +19,13 @@ Works on the git repository of the current directory.
 from __future__ import annotations
 
 import argparse
+import configparser
 import json
 import re
 import subprocess
 import sys
 import tomllib
+from collections.abc import Iterable
 from pathlib import Path
 
 RUFF_FILE = "ruff.toml"
@@ -53,6 +55,84 @@ def count_import_ignores(text: str | None) -> int:
         elif inside and stripped:
             inside = False
     return count
+
+
+# ---------------------------------------------------------------------------
+# Suppressions, read as sets
+# ---------------------------------------------------------------------------
+# A count cannot tell a swap from no change at all, and it sees only the two files it counts.
+# Each kind below is a set of the suppressions themselves, so `check` can say which one appeared
+# (R1-19, R12-19). A suppression's key leaves the line number out: moving a `# noqa` down its file
+# is the same suppression, while a new code on it is another.
+
+#: Kinds a *new* member of which is a growth.
+GROWTH_KINDS = ("ruff_baseline", "noqa", "type_ignore", "lint_ignore", "lint_extend_ignore",
+                "exclude", "extend_exclude", "importlinter_ignores", "allow_indirect_imports")
+#: Kinds a *lost* member of which is a growth: dropping a rule family or a contract suppresses
+#: everything it used to catch.
+LOSS_KINDS = ("select", "contracts")
+
+ALL_CODES = "<all>"
+_NOQA = re.compile(r"#\s*noqa(?::\s*(?P<codes>[A-Z]+[0-9]+(?:\s*,\s*[A-Z]+[0-9]+)*))?",
+                   re.IGNORECASE)
+_TYPE_IGNORE = re.compile(r"#\s*type:\s*ignore(?:\[(?P<codes>[^\]]*)\])?")
+#: `git grep -n <pattern> <ref>` prints `<ref>:<path>:<line number>:<text>`.
+_GREP_LINE = re.compile(r"^(?:[^:]*:)?(?P<path>[^:]+):(?P<line>\d+):(?P<text>.*)$")
+
+
+def _as_set(value) -> set[str]:
+    if isinstance(value, str):
+        return {value}
+    return {str(item) for item in (value or [])}
+
+
+def ruff_suppressions(text: str | None) -> dict[str, set[str]]:
+    """Every suppression `ruff.toml` holds: the per-file pairs, the ignored and excluded entries,
+    and the rule families it selects."""
+    data = tomllib.loads(text or "")
+    lint = data.get("lint", {})
+    table = lint.get("per-file-ignores", {})
+    return {
+        "ruff_baseline": {f"{path}:{rule}" for path, rules in table.items() for rule in rules},
+        "lint_ignore": _as_set(lint.get("ignore")),
+        "lint_extend_ignore": _as_set(lint.get("extend-ignore")),
+        "exclude": _as_set(data.get("exclude")),
+        "extend_exclude": _as_set(data.get("extend-exclude")),
+        "select": _as_set(lint.get("select")),
+    }
+
+
+def linter_suppressions(text: str | None) -> dict[str, set[str]]:
+    """Every exception `.importlinter` holds, and the contracts themselves."""
+    parser = configparser.ConfigParser(strict=False)
+    parser.read_string(text or "")
+    contracts = [name for name in parser.sections() if name.startswith("importlinter:contract:")]
+    ignores: set[str] = set()
+    indirect: set[str] = set()
+    for name in contracts:
+        for line in parser[name].get("ignore_imports", "").splitlines():
+            entry = line.strip()
+            if entry and not entry.startswith(("#", ";")) and "->" in entry:
+                ignores.add(f"{name}: {entry}")
+        if parser[name].get("allow_indirect_imports", "").strip().lower() in ("true", "yes", "1"):
+            indirect.add(name)
+    return {"importlinter_ignores": ignores, "allow_indirect_imports": indirect,
+            "contracts": set(contracts)}
+
+
+def comment_suppressions(lines: Iterable[str]) -> dict[str, set[str]]:
+    """`# noqa` and `# type: ignore` per file and code, from `git grep -n` output lines."""
+    found: dict[str, set[str]] = {"noqa": set(), "type_ignore": set()}
+    for raw in lines:
+        match = _GREP_LINE.match(raw)
+        if match is None:
+            continue
+        path, text = match.group("path"), match.group("text")
+        for kind, pattern in (("noqa", _NOQA), ("type_ignore", _TYPE_IGNORE)):
+            for hit in pattern.finditer(text):
+                codes = [c.strip() for c in (hit.group("codes") or "").split(",") if c.strip()]
+                found[kind].update(f"{path}:{code}" for code in (codes or [ALL_CODES]))
+    return found
 
 
 def _git(*args: str) -> subprocess.CompletedProcess:
@@ -88,24 +168,56 @@ def cmd_count() -> int:
     return 0
 
 
+#: Which file each kind is read from; the comment kinds are read from the tracked `.py` files.
+KIND_SOURCE = {
+    "ruff_baseline": RUFF_FILE, "lint_ignore": RUFF_FILE, "lint_extend_ignore": RUFF_FILE,
+    "exclude": RUFF_FILE, "extend_exclude": RUFF_FILE, "select": RUFF_FILE,
+    "importlinter_ignores": LINTER_FILE, "allow_indirect_imports": LINTER_FILE,
+    "contracts": LINTER_FILE, "noqa": None, "type_ignore": None,
+}
+#: Both spellings of the inline suppressions, as fixed strings for `git grep -F`.
+_GREP_PATTERNS = ("noqa", "type: ignore", "type:ignore")
+
+
+def _grep_lines(ref: str) -> list[str]:
+    """Every tracked `.py` line at *ref* that could hold an inline suppression."""
+    patterns: list[str] = []
+    for pattern in _GREP_PATTERNS:
+        patterns += ["-e", pattern]
+    proc = _git("grep", "-nIF", "--no-color", *patterns, ref, "--", "*.py")
+    return proc.stdout.splitlines()
+
+
+def suppressions_at(ref: str) -> tuple[dict[str, set[str]], set[str]]:
+    """Every suppression at *ref*, and the ratchet files missing there (nothing to compare)."""
+    texts = {name: _show(ref, name) for name in (RUFF_FILE, LINTER_FILE)}
+    found: dict[str, set[str]] = {}
+    found.update(ruff_suppressions(texts[RUFF_FILE]))
+    found.update(linter_suppressions(texts[LINTER_FILE]))
+    found.update(comment_suppressions(_grep_lines(ref)))
+    return found, {name for name, text in texts.items() if text is None}
+
+
 def cmd_check(base: str) -> int:
     if _git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
         print(f"ratchet: unknown base ref {base!r}", file=sys.stderr)
         return 2
-    before, after = _counts_at(base), _counts_at("HEAD")
-    # Revisit (R1-19, docs/reviews/R1-2026-12-03.md): this compares counts, so swapping one
-    # suppression for another passes, and a file deleted at HEAD counts as 0. Fix: compare
-    # the sets of (file, rule) pairs and ignore lines, and treat a missing file at HEAD as
-    # an error. Trigger: the next change to the ratchet (plan Future Work, R1-19 row).
-    grew = []
-    for name, old in before.items():
-        new = after[name] or 0
-        if old is None:
-            print(f"{name}: no {COUNTS[name][0]} at the base -> {new}")
+    before, missing_before = suppressions_at(base)
+    after, missing_after = suppressions_at("HEAD")
+    grew: list[str] = []
+    for name in sorted(missing_after - missing_before):
+        grew.append(f"{name} is gone from HEAD, so every rule it held is suppressed")
+    for kind in (*GROWTH_KINDS, *LOSS_KINDS):
+        source = KIND_SOURCE[kind]
+        old, new = before[kind], after[kind]
+        if source in missing_before:
+            print(f"{kind}: no {source} at the base -> {len(new)}")
             continue
-        print(f"{name}: {old} -> {new}")
-        if new > old:
-            grew.append(f"{name} grew from {old} to {new}")
+        print(f"{kind}: {len(old)} -> {len(new)}")
+        added = sorted(new - old) if kind in GROWTH_KINDS else sorted(old - new)
+        verb = "grew" if kind in GROWTH_KINDS else "lost"
+        if added:
+            grew.append(f"{kind} {verb} from {len(old)} to {len(new)}: {', '.join(added)}")
     for line in grew:
         print(f"ratchet: {line}; fix the new violations instead of growing the baseline")
     return 1 if grew else 0

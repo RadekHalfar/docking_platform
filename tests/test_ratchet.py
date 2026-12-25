@@ -129,3 +129,81 @@ class TestBaseline:
         out = ratchet.replace_table(text, ratchet.render_table({"x.py": {"F401"}}))
         assert out.startswith("# the baseline is [lint.per-file-ignores] below\n[lint]")
         assert ratchet.count_ruff_pairs(out) == 1
+class TestSuppressionSets:
+    """Every kind of suppression, read as a set: a swap keeps the totals and still grew."""
+
+    def test_the_ruff_file_yields_each_kind_it_holds(self):
+        text = """\
+exclude = ["vendor"]
+extend-exclude = ["build"]
+
+[lint]
+select = ["E", "F"]
+ignore = ["E501"]
+extend-ignore = ["E402"]
+
+[lint.per-file-ignores]
+"a.py" = ["F401", "F841"]
+"""
+        found = ratchet.ruff_suppressions(text)
+
+        assert found["ruff_baseline"] == {"a.py:F401", "a.py:F841"}
+        assert found["lint_ignore"] == {"E501"}
+        assert found["lint_extend_ignore"] == {"E402"}
+        assert found["exclude"] == {"vendor"}
+        assert found["extend_exclude"] == {"build"}
+        assert found["select"] == {"E", "F"}
+
+    def test_an_absent_table_is_an_empty_set_not_a_missing_kind(self):
+        found = ratchet.ruff_suppressions("[lint]\nselect = []\n")
+
+        assert found["ruff_baseline"] == set() and found["exclude"] == set()
+
+    def test_the_linter_file_yields_contracts_ignores_and_indirect_imports(self):
+        text = """\
+[importlinter]
+root_packages =
+    pkg
+
+[importlinter:contract:layers]
+name = Layers
+ignore_imports =
+    # a finding
+    pkg.a -> pkg.b
+    pkg.c -> pkg.d
+
+[importlinter:contract:forbidden]
+name = Forbidden
+ignore_imports = pkg.e -> requests
+allow_indirect_imports = True
+"""
+        found = ratchet.linter_suppressions(text)
+
+        assert found["importlinter_ignores"] == {
+            "importlinter:contract:layers: pkg.a -> pkg.b",
+            "importlinter:contract:layers: pkg.c -> pkg.d",
+            "importlinter:contract:forbidden: pkg.e -> requests",
+        }
+        assert found["allow_indirect_imports"] == {"importlinter:contract:forbidden"}
+        assert found["contracts"] == {"importlinter:contract:layers", "importlinter:contract:forbidden"}
+
+    def test_noqa_and_type_ignore_are_read_per_file_and_code(self):
+        lines = [
+            "pkg/a.py:12:import json  # noqa: F401",
+            "pkg/a.py:40:import os  # noqa: F401, E501",
+            "pkg/b.py:3:x = 1  # noqa",
+            "pkg/c.py:9:    return items[0]  # type: ignore[index]",
+            "pkg/c.py:11:    y = f()  # type: ignore",
+            "pkg/d.py:2:# the word noqa in prose is not a suppression",
+        ]
+
+        found = ratchet.comment_suppressions(lines)
+
+        assert found["noqa"] == {"pkg/a.py:F401", "pkg/a.py:E501", "pkg/b.py:<all>"}
+        assert found["type_ignore"] == {"pkg/c.py:index", "pkg/c.py:<all>"}
+
+    def test_a_noqa_that_moves_down_its_file_is_the_same_suppression(self):
+        before = ratchet.comment_suppressions(["pkg/a.py:12:import json  # noqa: F401"])
+        after = ratchet.comment_suppressions(["pkg/a.py:40:import json  # noqa: F401"])
+
+        assert before["noqa"] == after["noqa"]

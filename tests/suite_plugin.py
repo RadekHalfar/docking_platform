@@ -17,6 +17,7 @@ missing package cannot turn a tier green).
 
 from __future__ import annotations
 
+import asyncio
 import itertools
 import os
 import re
@@ -117,6 +118,12 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 # Guards
 # ---------------------------------------------------------------------------
 
+#: Windows' asyncio loop connects through `_overlapped.ConnectEx`, which raises no socket audit
+#: event and never touches `socket.socket.connect` (measured on CPython 3.12.10): that route
+#: needs its own guard. None where the class does not exist (every non-Windows platform).
+_PROACTOR = getattr(getattr(asyncio, "windows_events", None), "IocpProactor", None)
+
+
 class GuardViolation(OSError):
     """Raised at a call the default test tier may not make."""
 
@@ -202,6 +209,7 @@ class _Guards:
         real_connect = socket.socket.connect
         real_connect_ex = socket.socket.connect_ex
         real_socketpair = socket.socketpair
+        real_proactor_connect = _PROACTOR.connect if _PROACTOR is not None else None
 
         def allowed() -> bool:
             return guards.allowed()
@@ -223,11 +231,18 @@ class _Guards:
             finally:
                 guards._local.in_socketpair = False
 
+        def proactor_connect(proactor, conn, address):
+            if not allowed():
+                raise guards._record(f"socket connect to {address!r}")
+            return real_proactor_connect(proactor, conn, address)
+
         self.watch_repo = os.environ.get("DOCKING_REPO_WRITE_GUARD", "on") != "off"
         self.repo_before = repo_entries() if self.watch_repo else set()
         self._patch(socket.socket, "connect", connect)
         self._patch(socket.socket, "connect_ex", connect_ex)
         self._patch(socket, "socketpair", socketpair)
+        if _PROACTOR is not None:
+            self._patch(_PROACTOR, "connect", proactor_connect)
         _install_audit_hook()
 
     def restore(self) -> None:

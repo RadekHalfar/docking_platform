@@ -232,6 +232,39 @@ class TestNetworkRoutesBeyondConnect:
         assert result.ret != 0
         result.stdout.fnmatch_lines(["*test_probe.py::test_swallows_a_udp_send*127.0.0.1*"])
 
+    def test_a_swallowed_asyncio_connection_fails_the_session(self, inner):
+        """asyncio reaches the network without `socket.socket.connect` on Windows: the Proactor
+        loop connects through `_overlapped.ConnectEx`, which raises no socket audit event."""
+        inner.makepyfile(test_probe="""
+            import asyncio
+
+            def test_swallows_an_asyncio_connection():
+                async def attempt():
+                    try:
+                        _reader, writer = await asyncio.wait_for(
+                            asyncio.open_connection("127.0.0.1", 9), timeout=15)
+                        writer.close()
+                    except BaseException:
+                        pass
+
+                asyncio.run(attempt())
+        """)
+        result = inner.runpytest_inprocess()
+        assert result.ret != 0
+        result.stdout.fnmatch_lines(["*test_probe.py::test_swallows_an_asyncio_connection*127.0.0.1*"])
+
+    def test_an_event_loop_that_opens_no_connection_is_fine(self, inner):
+        inner.makepyfile(test_probe="""
+            import asyncio
+
+            def test_loop():
+                async def answer():
+                    await asyncio.sleep(0)
+                    return 42
+                assert asyncio.run(answer()) == 42
+        """)
+        assert inner.runpytest_inprocess().ret == 0
+
     def test_a_datagram_socket_that_sends_nothing_is_fine(self, inner):
         inner.makepyfile(test_probe="""
             import socket

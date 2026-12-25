@@ -582,7 +582,10 @@ class LigandPreparer:
                 {mode, affinity, rmsd_lb, rmsd_ub} in pose order).
             output_dir: Directory to write ``<ligand_id>_poses.<format>``
                 files to.
-            formats: Which formats to write; unrecognized values are ignored.
+            formats: Which formats to write. A name this service cannot write
+                is reported in ``errors``, never replaced by the ones it can,
+                so a caller that asked for ``pdbqt`` is not handed sdf, pdb
+                and mol2 in silence.
 
         Returns:
             Dictionary with per-ligand conversion results and any errors.

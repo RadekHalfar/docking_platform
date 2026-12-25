@@ -426,6 +426,24 @@ guards next (they decide whether any later run is trustworthy), and the docs las
   1 5 21` to re-freeze (all three are DONE, so nothing opens). Until then A31 and the `tiers` row
   of `test_each_tool_imports_as_tools_dot_name` stay red; nothing else in the stage depends on
   them.
+- 2026-12-25, slices 2-4 built (`67d167c`, `294489c`, `5a5e0ea`): EC1 and EC2 are green (16 of
+  the stage's acceptance checks), with Stage 1's frozen guard checks green beside them.
+  - The audit hook covers `socket.sendto`, `socket.connect`, `os.system`, `subprocess.Popen` and
+    `open`; `IocpProactor.connect` is patched for the Windows asyncio route; nested sessions moved
+    from a suspend counter to a stack, so the innermost session decides.
+  - One bug my first cut introduced, found by Stage 1's frozen checks and fixed with a regression
+    test: "`docker` anywhere in the command" also matched an inner pytest session's
+    `-m "integration or docker or image"`. The rule is now "a program position": the first word
+    of the command and of each segment after a shell operator or a `-c`/`/c`, plus the launch's
+    own program argument, which arrives whole and may hold spaces.
+  - EC2 needed more than a diff of names, which cannot see a file rewritten in place: the guard
+    also snapshots size and modification time, and the hook records which test opened a repository
+    file for writing. The mounted folders (`orchestrator_output`, `cache`, `demo_output`) are
+    watched for new entries only, or the live stack's writes would redden every host run; the
+    guard's own probe moved from `orchestrator_output/` to `test_output/` for the same reason
+    (A8).
+  - New harness function `guarded_repo` (logic in `tests/guarded_repos.py`, as the harness may not
+    branch). Its probes are written dedented: the checks pass indented triple-quoted bodies.
 - 2026-12-25, drift check at the stage's start (design researched against `3e84d03`, committed
   `f523f4e`; Stages 23 and 24 landed since). Three differences, all absorbed, none touching a
   seam, an exit criterion or a spec test:

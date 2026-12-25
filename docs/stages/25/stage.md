@@ -280,6 +280,132 @@ None by design:
 - CI and the docs keep literal tier paths and job order.
 - Moving the frozen helpers' path loads to package imports is a rewire (P-1.10).
 
+### Detailed design (2026-12-25)
+Written at the stage's start against the code as it is now (`6c41845`). Three measurements taken
+today on this host (CPython 3.12.10, Windows, `ProactorEventLoop`) settle the one fork the batch
+design left open:
+- `os.system`, `subprocess.Popen` and `socket.sendto` each raise their audit event, so EC1's
+  first three routes are reachable from one `sys.addaudithook`.
+- The Windows asyncio route still is **not**: `asyncio.open_connection("127.0.0.1", 9)` reaches
+  `ConnectionRefusedError` with `socket.socket.connect` patched to raise, and the only
+  `socket.connect` audit event it raises carries a *local* ephemeral address — the proactor's own
+  self-pipe, not the target. The owner's decision of 2026-12-24 therefore stands as written: the
+  route gets its own guard, `asyncio.windows_events.IocpProactor.connect`, **alongside** the hook.
+- That self-pipe runs through `socket.socketpair` → `_fallback_socketpair` → `csock.connect`, so
+  the existing `in_socketpair` allowance is what keeps a Windows event loop usable at all. It
+  stays, and the hook needs the same allowance.
+
+### Build order
+Each slice is one commit (footer `Stage: 25`), test-first, with the stage's frozen checks as the
+target. The order puts the package move first (every later check imports `tools.<name>`), the
+guards next (they decide whether any later run is trustworthy), and the docs last.
+
+1. **`tools/` is a regular package** (EC8; A31, A33). `tools/__init__.py`; every test that loads a
+   tool by path switches to `import tools.<name>`. Files: `tools/__init__.py`,
+   `tests/test_ratchet.py`, `tests/test_ci_guard.py`, `tests/test_build_status_page.py`,
+   `tests/suite_plugin.py:300-306` (`_load_harness`), `tests/validation/test_redocking.py:49`,
+   and as rewires (P-1.10, footer `Rewire: 25`) `tests/acceptance/1/stage1_support.py:121-128`,
+   `5/stage5_support.py:103`, `21/stage21_support.py:127`. `tools/build_status_page.py` gains an
+   `argparse` front (`--help` prints usage and writes nothing). Depends on: nothing.
+   Risk: `tools/` on `sys.path` as both a package and a script directory — the modules keep
+   working as `python3 tools/<name>.py`, so each keeps its `if __name__ == "__main__"` block and
+   its imports stay absolute.
+2. **The audit hook and the process routes** (EC1; A1 routes 1-4, A3). One hook installed once per
+   process in `tests/suite_plugin.py`, asking the innermost active `_Guards` (a module-level stack
+   in place of today's `_SUSPENDED` counter, so the hook can find it); events `os.system`,
+   `subprocess.Popen`, `socket.sendto`, `socket.connect`. The `docker` test moves from "the first
+   word of the shell string" (`_program`) to "the word `docker` anywhere in the command", which is
+   what `echo hi && docker ps` and `sh -c "docker version"` need. The patched
+   `socket.socket.connect` stays (Stage 22 reads its `__module__`). Files:
+   `tests/suite_plugin.py`, `tests/test_tiers_and_guards.py`. Depends on: 1 (the plugin's
+   harness load).
+3. **The Windows asyncio route** (EC1; A1 route 5, A2). A patch on
+   `asyncio.windows_events.IocpProactor.connect` beside the existing patches, installed only where
+   that class exists; the `in_socketpair` allowance covers the proactor's self-pipe, and
+   `asyncio.run` of a coroutine that opens nothing stays green. Files: `tests/suite_plugin.py`.
+   Depends on: 2.
+4. **Repo-write attribution** (EC2; A4-A8). The write guard records new entries per test instead
+   of diffing the tree once: `repo_entries` keeps its signature (R1-12's own note), and the plugin
+   takes a snapshot per test so a violation names the node id as well as the path; a write a child
+   process made is still caught at session end, naming the file only, and the module docstring
+   says so. The unit test's probe leaves the live `orchestrator_output/` (A8). Files:
+   `tests/suite_plugin.py`, `tests/test_tiers_and_guards.py:216`. Depends on: 2.
+   Harness: `guarded_repo(root, files)` — a throwaway git repository whose guards watch *root*, so
+   a probe may rewrite and truncate a tracked file without touching this working tree.
+5. **The ratchet compares sets** (EC3; A9-A12). `tools/ratchet.py` gains one reader per
+   suppression kind (per-file-ignores pairs, `# noqa` codes, `# type: ignore`, `[lint] ignore` /
+   `extend-ignore` / `exclude` / `extend-exclude`, the `select` families, `ignore_imports` lines,
+   `allow_indirect_imports`, the contract list) and compares the *sets* at the base with those at
+   HEAD, naming each kind that grew; a missing `ruff.toml` or `.importlinter` at HEAD is an error,
+   not a count of 0. `count` keeps `ruff_baseline=N importlinter_ignores=N` first and adjacent
+   (Stage 1's frozen regex). Files: `tools/ratchet.py`, `tests/test_ratchet.py`. Depends on: 1.
+6. **The installer host seam and WSL** (EC4, EC5; A13-A22). One `Host` in `installer/install.py`
+   holding process, network, clock, platform, environment and temp-dir access; `main(argv=None, *,
+   host=None)` and every step function take it, defaulting to the module's current host. Because
+   Stage 19's frozen checks call `main([...])` and `install_docker("linux")` with no host inside
+   `installer_world`, and A18 forbids the harness to patch, the world registers itself as that
+   default from `tests/installer_fakes.World.__init__` (the file whose stated purpose is to hold
+   what the harness may not), and an autouse fixture in `tests/conftest.py` resets the default
+   after each test. `is_wsl(host)` reads the kernel release (`microsoft`) through the host, so it
+   is a seam `installer_world(..., wsl=True)` drives, and it sits outside `detect_os`, which the
+   world replaces. The three Docker probes collapse into one, with `docker_problem`'s frozen
+   signature on top; `"ProgramFiles"` is read in one place; `--dry-run` prints the same step list
+   `main` runs. Files: `installer/install.py`, `tests/installer_fakes.py`,
+   `tests/harness/__init__.py`, `tests/conftest.py`, `tests/test_installer_flows.py`,
+   `docs/install.md`. Depends on: nothing; Stage 19's checks are the regression net (A22).
+   Risk: the biggest slice. If the one-host rewrite threatens Stage 19's green, it splits in two —
+   the host object and the probes first, `--dry-run` and the WSL branch second.
+7. **The tier manifest** (EC6; A23-A26). `tools/tiers.py` with `TIERS`, `command(tier, tag)` and
+   the two CLI verbs; a host-tier check that the CI job, CLAUDE.md's bullet and
+   `docs/DOCKER_DEPLOYMENT.md` list the same file set per tier (globs expanded), CI keeping its
+   literal paths and job order (Stages 1, 2, 3, 5 and 18 read them). The GUI tier's command gains
+   the root `conftest.py`, so the spec gate loads there (issue r12-05). Files: `tools/tiers.py`,
+   `tests/test_tiers_manifest.py`, `.github/workflows/tests.yml`, `CLAUDE.md`,
+   `docs/DOCKER_DEPLOYMENT.md`. Depends on: 1. The lists to carry are the current ones, including
+   the two files Stages 23 and 24 added (Working notes, drift check).
+8. **Mutation over the tiers** (EC7; A27-A30, A32). `tools/mutate.sh` gains `--tier` and
+   repeatable `--acceptance <id>`, reading both from `tools/tiers.py` (one `python3 tools/tiers.py`
+   call, so the manifest stays the one home) and making exactly one `docker run` in that tier's
+   `-test` image; with neither option the command stays what Stage 18's frozen check pins. Files:
+   `tools/mutate.sh`, `tests/test_mutate_script.py`. Depends on: 7, 1.
+9. **The locks** (EC9; A34-A38). `requirements/tools.in` / `.txt` (import-linter, mutmut, uv);
+   `ci.yml`'s import-linter step, `mutate.sh`'s mutmut install and `lock_requirements.sh`'s uv
+   install all `--require-hashes -r requirements/tools.txt`; `lock_requirements.sh` runs
+   `python:3.12-slim` by digest (the one `docker/base.Dockerfile` already pins); the `secrets` job
+   sets `GITLEAKS_VERSION` to pre-commit's `rev`; `jsonschema` joins the base test image's lock.
+   Files: `requirements/tools.in`, `requirements/tools.txt`, `requirements/test.in`,
+   `requirements/test.txt`, `.github/workflows/ci.yml`, `tools/mutate.sh`,
+   `tools/lock_requirements.sh`, `tests/test_locks.py`. Depends on: 8 (both touch `mutate.sh`).
+10. **The docs sweep** (EC10; A39-A42). History tags out of the contract changelogs,
+    `LIGAND_PREPARATION.md`, `PROTEIN_PREPARATION.md`, `docs/benchmarks/redocking.md` and
+    `DOCKING_PARAMETERS.md`; `docs/security.md` keeps only its `SEC-NN` rows' stage ids;
+    `DOCKING_PARAMETERS.md`'s five headings become `Step 1:` … `Step 5:` with every anchor that
+    points at them; a host-tier check resolves every `#anchor` link between the tracked Markdown
+    pages. Files: those pages plus `GLOSSARY.md` (the **Step** entry) and
+    `tests/test_docs_anchors.py`. Depends on: nothing.
+
+### Seams the checks drive
+- `tests/suite_plugin.py`: an inner pytest session over a generated project (A1-A3) or
+  `harness.guarded_repo` (A4-A6); the guard report's lines are the observable.
+- `tools/ratchet.py`: `main(argv)` and the process exit code, over throwaway git repositories.
+- `installer/install.py`: `main(argv, host=world)`, `install.is_wsl(world)` and the world's
+  `fetched` / the machine's `calls`.
+- `tools/tiers.py`: `TIERS`, `command(tier, tag)`, the CLI's stdout.
+- `tools/mutate.sh`: the single `docker run` argv, read through `harness.stub_docker`.
+- The locks and the docs: the files' own text.
+
+### Risks
+- **Slice 6 is the one that can overrun** (582 lines, 15 call sites, Stage 19 frozen on top). Its
+  split is planned above rather than improvised.
+- **The audit hook cannot be removed** once installed, so it must be inert when no guard set is
+  active: a nested `-m integration` session and the post-session teardown both run with the hook
+  in place (A2's nested cases are the check).
+- **A lock recompile needs Docker** (`tools/lock_requirements.sh`); a day with no Docker blocks
+  slice 9 but nothing before it.
+- **The anchor checker (A42) is new and strict**: it may find drift in pages this stage does not
+  otherwise touch. Fixing pre-existing drift there is in scope (the close's docs sweep); a page
+  whose anchor cannot be fixed without changing a frozen check is a stop.
+
 ## Spec tests (written by the acceptance-author, frozen at approval)
 - Acceptance: [acceptance.md](acceptance.md) and `tests/acceptance/25/`
 - Characterisation: none. The changed code is tooling whose behaviour these checks pin directly.

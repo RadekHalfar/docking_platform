@@ -454,6 +454,28 @@ guards next (they decide whether any later run is trustworthy), and the docs las
     `allow_indirect_imports`, 6 selected families, 8 contracts.
   - The ratchet caught my own slice 1: the two tool imports in `tests/validation/test_redocking.py`
     had `# noqa: E402`. They moved to the top of the module instead, so no suppression was added.
+- 2026-12-26, slice 6 in progress (the installer host seam and WSL). How the three constraints
+  that pull against each other are met:
+  - A17 wants every process, network, clock, platform, environment and temp-folder access inside
+    **one** top-level definition. That is the new `Host` class; every other function takes
+    `host=None` and falls back to `current_host()`, so the frozen calls `main([...])` and
+    `install_docker("linux")` keep working. `docker_problem` keeps its frozen signature and takes
+    its `run`/`which` defaults from the host instead of `subprocess`/`shutil`.
+  - A18 forbids the harness to patch, and the frozen checks give `main` no host. A world therefore
+    registers itself as the installer's current host from `World.__init__` (`install.use_host`),
+    and an autouse fixture in `tests/conftest.py` puts the real host back after each test. The
+    harness only builds the world now; its seven `harness-ok` monkeypatch lines are gone (24
+    `harness-ok` lines before, 18 after).
+  - The `Host` method for a temp folder is `make_temp_dir`, not `temp_dir`: the frozen checks read
+    `world.temp_dir` as the folder itself.
+  - A19's three overlapping probes collapse into `_docker_probe`, the only place that names
+    `docker --version` or `docker info`; A20's `ProgramFiles` is read once, in
+    `_desktop_docker_root`.
+  - A21: `STEPS` and `PREPARATIONS` are the step list `main` prints and `--dry-run` reads.
+  - EC4: `is_wsl(host)` reads the kernel release through the host, outside `detect_os`, and main
+    refuses before installing anything when `docker` is missing in a WSL distribution.
+  The module stand-ins (`tests/installer_fakes.Proxy`, `World.modules`) are gone with the patching
+  they served.
 - 2026-12-25, drift check at the stage's start (design researched against `3e84d03`, committed
   `f523f4e`; Stages 23 and 24 landed since). Three differences, all absorbed, none touching a
   seam, an exit criterion or a spec test:

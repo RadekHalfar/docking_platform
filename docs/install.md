@@ -37,6 +37,10 @@ When the installer stops at once with one of these messages, fix the cause and r
   socket. Run `sudo usermod -aG docker $USER`, log out and back in (or `newgrp docker`).
 - *"Restart your shell so docker is on PATH"* (Windows): Docker Desktop is installed, but this
   terminal was opened before it put `docker` on PATH. Close the terminal and open a new one.
+- *"This looks like a WSL distribution"* (WSL): a distribution shares the Windows machine's
+  engine, so the installer installs nothing there. Install Docker Desktop on Windows and turn on
+  its WSL integration for this distribution (Docker Desktop -> Settings -> Resources -> WSL
+  integration), then run the installer again; with the integration on, it carries on as on Linux.
 - *"Installing Docker failed: <step>: <reason>"*: the step says which part failed (the download,
   its check, or running Docker's installer); install Docker yourself from docs.docker.com and
   run the installer again.

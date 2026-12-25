@@ -212,6 +212,85 @@ class TestDockerGuard:
         assert inner.runpytest_inprocess().ret == 0
 
 
+class TestNetworkRoutesBeyondConnect:
+    """Routes that reach the network or a `docker` CLI without `socket.socket.connect`."""
+
+    def test_a_swallowed_udp_send_fails_the_session_and_names_test_and_address(self, inner):
+        inner.makepyfile(test_probe="""
+            import socket
+
+            def test_swallows_a_udp_send():
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                try:
+                    s.sendto(b"probe", ("127.0.0.1", 9))
+                except BaseException:
+                    pass
+                finally:
+                    s.close()
+        """)
+        result = inner.runpytest_inprocess()
+        assert result.ret != 0
+        result.stdout.fnmatch_lines(["*test_probe.py::test_swallows_a_udp_send*127.0.0.1*"])
+
+    def test_a_datagram_socket_that_sends_nothing_is_fine(self, inner):
+        inner.makepyfile(test_probe="""
+            import socket
+
+            def test_opens_a_datagram_socket():
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                s.close()
+        """)
+        assert inner.runpytest_inprocess().ret == 0
+
+
+class TestDockerRoutesBeyondTheFirstWord:
+    """`docker` reached other than as the first word of an argument list."""
+
+    @pytest.mark.parametrize("call, expected", [
+        ('os.system("docker version")', "docker version"),
+        ('subprocess.run("echo hi && docker ps", shell=True, capture_output=True)', "docker ps"),
+        ('subprocess.run(["sh", "-c", "docker version"], capture_output=True)', "docker version"),
+    ])
+    def test_a_swallowed_docker_call_fails_the_session_and_names_the_command(self, inner, call, expected):
+        inner.makepyfile(test_probe=f"""
+            import os
+            import subprocess
+
+            def test_reaches_docker():
+                try:
+                    {call}
+                except BaseException:
+                    pass
+        """)
+        result = inner.runpytest_inprocess()
+        assert result.ret != 0
+        result.stdout.fnmatch_lines([f"*test_probe.py::test_reaches_docker*{expected}*"])
+
+    @pytest.mark.parametrize("call", [
+        'os.system("echo hi")',
+        'subprocess.run("echo hi && echo ho", shell=True, capture_output=True)',
+    ])
+    def test_a_shell_command_that_does_not_reach_docker_runs(self, inner, call):
+        inner.makepyfile(test_probe=f"""
+            import os
+            import subprocess
+
+            def test_shell():
+                {call}
+        """)
+        assert inner.runpytest_inprocess().ret == 0
+
+    def test_a_word_that_merely_contains_docker_is_not_a_docker_call(self, inner):
+        """`dockerize`, `my_docker_notes.txt` and the like are not the CLI."""
+        inner.makepyfile(test_probe="""
+            import subprocess
+
+            def test_shell():
+                subprocess.run("echo dockerized docker-compose.yml", shell=True, capture_output=True)
+        """)
+        assert inner.runpytest_inprocess().ret == 0
+
+
 class TestRepoWriteGuard:
     @pytest.mark.parametrize("relative", ["guard-probe-{n}.txt", "orchestrator_output/guard_probe_{n}/x.json"])
     def test_a_new_repo_entry_fails_the_session_and_is_named(self, inner, relative, request):

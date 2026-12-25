@@ -20,9 +20,7 @@ from __future__ import annotations
 import itertools
 import os
 import re
-import shlex
 import socket
-import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -123,9 +121,15 @@ class GuardViolation(OSError):
     """Raised at a call the default test tier may not make."""
 
 
-# Depth of nested sessions (pytester in-process runs) that selected an opt-in tier: while it is
-# above zero, outer guards let calls through, as the inner session asked for its tier.
-_SUSPENDED = [0]
+# The sessions running in this process, innermost last: a `_Guards` for a default-tier session,
+# None for one that selected an opt-in tier (pytester runs sessions inside a session). Only the
+# innermost entry decides, so an inner tier session is free and an inner default session records
+# its own violations rather than the session around it.
+_SESSIONS: list["_Guards | None"] = []
+
+
+def _innermost() -> "_Guards | None":
+    return _SESSIONS[-1] if _SESSIONS else None
 
 
 def repo_entries(root: Path = REPO) -> set[str]:
@@ -147,9 +151,28 @@ def repo_entries(root: Path = REPO) -> set[str]:
     return found
 
 
-def _program(args, executable) -> tuple[str, str]:
-    argv = shlex.split(args) if isinstance(args, str) else [os.fspath(a) for a in args]
-    return str(executable or (argv[0] if argv else "")), " ".join(map(str, argv))
+#: `docker` as a word of its own: the CLI, not `dockerize` or `docker-compose.yml`.
+_DOCKER_WORD = re.compile(r"(?:^|[\s/\\'\"])docker(?:\.exe)?(?:$|[\s'\"])", re.IGNORECASE)
+
+
+def command_text(args, executable=None) -> str:
+    """One string for a process launch, whatever shape its arguments arrive in."""
+    if isinstance(args, (str, bytes, os.PathLike)):
+        parts = [os.fsdecode(args)]
+    else:
+        parts = [os.fsdecode(a) if isinstance(a, (str, bytes, os.PathLike)) else str(a) for a in args]
+    if executable:
+        parts.insert(0, os.fsdecode(executable))
+    return " ".join(parts)
+
+
+def reaches_docker(command: str) -> bool:
+    """Whether *command* runs the docker CLI, as the program or anywhere in a shell string.
+
+    The first word is not enough: `sh -c "docker version"` and `echo hi && docker ps` both reach
+    the CLI with another program in front (R12-18).
+    """
+    return bool(_DOCKER_WORD.search(f" {command} "))
 
 
 class _Guards:
@@ -168,16 +191,20 @@ class _Guards:
         self._saved.append((owner, name, getattr(owner, name)))
         setattr(owner, name, new)
 
+    def allowed(self) -> bool:
+        """Whether a call this guard set watches goes through anyway: another session is nearer
+        the call, or the call is `socket.socketpair`'s own (on Windows it connects two loopback
+        sockets, which is how an asyncio event loop builds its self-pipe)."""
+        return _innermost() is not self or getattr(self._local, "in_socketpair", False)
+
     def install(self) -> None:
         guards = self
         real_connect = socket.socket.connect
         real_connect_ex = socket.socket.connect_ex
         real_socketpair = socket.socketpair
-        real_execute = subprocess.Popen._execute_child
 
         def allowed() -> bool:
-            # socket.socketpair() on Windows connects two loopback sockets (asyncio's self-pipe).
-            return _SUSPENDED[0] > 0 or getattr(guards._local, "in_socketpair", False)
+            return guards.allowed()
 
         def connect(sock, address):
             if not allowed():
@@ -196,18 +223,12 @@ class _Guards:
             finally:
                 guards._local.in_socketpair = False
 
-        def execute_child(popen, args, executable, *rest, **kwargs):
-            program, command = _program(args, executable)
-            if _SUSPENDED[0] == 0 and Path(program).name.lower() in ("docker", "docker.exe"):
-                raise guards._record(f"docker process `{command}`")
-            return real_execute(popen, args, executable, *rest, **kwargs)
-
         self.watch_repo = os.environ.get("DOCKING_REPO_WRITE_GUARD", "on") != "off"
         self.repo_before = repo_entries() if self.watch_repo else set()
         self._patch(socket.socket, "connect", connect)
         self._patch(socket.socket, "connect_ex", connect_ex)
         self._patch(socket, "socketpair", socketpair)
-        self._patch(subprocess.Popen, "_execute_child", execute_child)
+        _install_audit_hook()
 
     def restore(self) -> None:
         while self._saved:
@@ -219,6 +240,40 @@ class _Guards:
         return self.violations + [f"new file left in the repo: {path}" for path in new]
 
 
+# ---------------------------------------------------------------------------
+# The audit hook: the routes no patch of ours sits on
+# ---------------------------------------------------------------------------
+# A patched `socket.socket.connect` is the guard a test can see (Stage 22 reads its module), but
+# it is only one door: a UDP `sendto` never connects, `os.system` starts a shell without
+# `subprocess`, and a C extension may call the socket methods directly. The interpreter raises an
+# audit event for each of those, so one hook catches what the patches cannot. An audit hook cannot
+# be removed once installed, so it is installed once per process and asks the innermost session;
+# with no default-tier session active it does nothing.
+
+_HOOK_INSTALLED = [False]
+
+
+def _audit(event: str, args: tuple) -> None:
+    guards = _innermost()
+    if guards is None or guards.allowed():
+        return
+    if event == "socket.sendto":
+        raise guards._record(f"socket send to {args[1]!r}")
+    if event == "socket.connect":
+        raise guards._record(f"socket connect to {args[1]!r}")
+    if event in ("os.system", "subprocess.Popen"):
+        command = command_text(args[1] if event == "subprocess.Popen" else args[0],
+                               args[0] if event == "subprocess.Popen" else None)
+        if reaches_docker(command):
+            raise guards._record(f"docker process `{command.strip()}`")
+
+
+def _install_audit_hook() -> None:
+    if not _HOOK_INSTALLED[0]:
+        sys.addaudithook(_audit)
+        _HOOK_INSTALLED[0] = True
+
+
 class _SessionChecks:
     """Per-config plugin: guards (default tier only) and --fail-on-skip."""
 
@@ -227,10 +282,9 @@ class _SessionChecks:
         self.guards = None if selected_tiers(config) else _Guards()
         self.skipped: list[str] = []
         self.problems: list[str] = []
+        _SESSIONS.append(self.guards)
         if self.guards is not None:
             self.guards.install()
-        else:
-            _SUSPENDED[0] += 1
 
     @pytest.hookimpl(hookwrapper=True)
     def pytest_runtest_protocol(self, item, nextitem):
@@ -264,10 +318,13 @@ class _SessionChecks:
                 terminalreporter.line(line)
 
     def close(self) -> None:
+        # Sessions close innermost first, so this session's entry is the last of its own kind.
+        for index in range(len(_SESSIONS) - 1, -1, -1):
+            if _SESSIONS[index] is self.guards:
+                del _SESSIONS[index]
+                break
         if self.guards is not None:
             self.guards.restore()
-        else:
-            _SUSPENDED[0] -= 1
 
 
 _CHECKS = pytest.StashKey[_SessionChecks]()

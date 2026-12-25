@@ -50,8 +50,9 @@ from common.docking_stop import (
 from common import batch_status as rule
 from common.config import ServerSettings, load_server_settings
 from common.docking_budget import co_dock_seconds
-from common.docking_box import require_docking_box
+from common.docking_box import box_holds_any, require_docking_box
 from common.file_io import atomic_write_json
+from common.receptor_files import receptor_atoms
 from common.tool_errors import MCPToolError
 from common.utils import ensure_directory, compute_file_checksum, sanitize_filename
 
@@ -201,6 +202,10 @@ class DuplicateLigandStemError(ValueError):
     """Two ligand paths share a stem, so their poses and logs would share file names."""
 
 
+class BoxMissesReceptorError(ValueError):
+    """The Docking box holds no atom of the receptor, so a dock in it would score empty space."""
+
+
 class CoDockLimitError(ValueError):
     """A co-dock call holds more ligands than ``MAX_CO_DOCK_LIGANDS`` allows."""
 
@@ -315,6 +320,18 @@ def _claimed_output_dir(output_dir: str, run_id: str) -> Iterator[None]:
 def _live_run_id(output_dir: str) -> Optional[str]:
     with _LIVE_RUNS_LOCK:
         return _LIVE_RUNS.get(os.path.realpath(output_dir))
+
+
+def _check_box_holds_receptor(receptor_path: str, center: Tuple[float, float, float],
+                              box_size: Tuple[float, float, float]) -> None:
+    """Refuse a box that holds no ATOM of the receptor (its prepared PDB, else the PDBQT). A
+    receptor whose atoms cannot be read is let through: that is the preparer's business."""
+    atoms = receptor_atoms(receptor_path)
+    if atoms and not box_holds_any(center, box_size, atoms):
+        raise BoxMissesReceptorError(
+            f"the Docking box (center {list(center)}, size {list(box_size)}) holds no atom of "
+            f"the receptor {receptor_path}"
+        )
 
 
 def _check_unique_stems(ligand_paths: List[str]) -> None:
@@ -865,6 +882,10 @@ class MoldinaRunner:
             CoDockBudgetError: a co-dock call's time estimate
                 (``common/docking_budget.co_dock_seconds``) is past this
                 service's ``MAX_JOB_RUNTIME_SECONDS`` (nothing is written).
+            BoxMissesReceptorError: the box holds no ATOM of the receptor,
+                read from the prepared ``<base>_prepared.pdb`` beside
+                *receptor_path* or else from the PDBQT; a receptor whose atoms
+                cannot be read is not refused (nothing is written).
             DockingRunInProgressError: a run is already live in
                 *output_dir* (nothing is written).
             RuntimeError: every ligand failed; the message lists each one.
@@ -913,6 +934,7 @@ class MoldinaRunner:
         else:
             _check_unique_stems(ligand_paths)
             units = [_DockUnit(Path(path).stem, (path,)) for path in ligand_paths]
+        _check_box_holds_receptor(receptor_path, center, box_size)
 
         cpu, population, exhaustiveness, num_modes, energy_range = _clamp_docking_params(
             cpu, population, exhaustiveness, num_modes, energy_range,

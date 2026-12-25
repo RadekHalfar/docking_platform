@@ -10,7 +10,7 @@ are not checked here.
 from __future__ import annotations
 
 import math
-from typing import Any, Optional, Tuple
+from typing import Any, Iterable, Optional, Tuple
 
 Vector = Tuple[float, float, float]
 
@@ -49,3 +49,12 @@ def require_docking_box(center: Any, box_size: Any) -> Tuple[Vector, Vector]:
     cx, cy, cz = (float(v) for v in center)
     sx, sy, sz = (float(v) for v in box_size)
     return (cx, cy, cz), (sx, sy, sz)
+
+
+def box_holds_any(center: Vector, box_size: Vector, coords: Iterable[Vector]) -> bool:
+    """Whether the box at *center* with *box_size* holds at least one of *coords*; an atom on
+    a face counts as inside."""
+    low = [c - s / 2 for c, s in zip(center, box_size, strict=True)]
+    high = [c + s / 2 for c, s in zip(center, box_size, strict=True)]
+    return any(all(lo <= value <= hi for lo, value, hi in zip(low, point, high, strict=True))
+               for point in coords)

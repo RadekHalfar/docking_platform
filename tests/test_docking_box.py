@@ -95,7 +95,8 @@ def test_the_run_docking_tool_hands_the_runner_tuples(tmp_path):
     assert (call["center"], call["box_size"]) == ((1, 2, 3), (20, 21, 22))
 
 
-def test_the_run_docking_tool_lets_the_runner_name_a_non_list_box(tmp_path):
+def test_the_run_docking_tool_refuses_a_non_list_box_as_an_array_argument(tmp_path):
+    """`center` is declared an array, so the envelope names a bare number before the runner."""
     from services.moldina_runner import MoldinaRunner
     from services.moldina_runner.server import MoldinaRunnerServer
 
@@ -107,5 +108,5 @@ def test_the_run_docking_tool_lets_the_runner_name_a_non_list_box(tmp_path):
 
     reply = _tool_call(server, center=5, box_size=[20, 20, 20])
 
-    assert reply["error"]["code"] == -32000
-    assert "center: expected a list of 3 numbers, got int" in reply["error"]["message"], reply
+    assert reply["error"] == {"code": -32602,
+                              "message": "Invalid params: center must be an array, not a number"}

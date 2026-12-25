@@ -39,7 +39,7 @@ inside the GUI process or the CLI process.
 ## Modules
 | Module | Purpose | Inbound adapters | Depends on (real imports) |
 |---|---|---|---|
-| `common/` | Shared kernel: MCP server base and client, JSON file I/O and locks, path mapping, PDB geometry, docking algorithm names, the Docking box rule, the `ok`/`partial`/`failed` batch rule (`batch_status`), server config with its bounds, path confinement of Tool arguments (`path_confinement`), the Tool refusal (`tool_errors`), the per-run docking files and the cross-container stop signal (`docking_stop`), the docking time budget (`docking_budget`), the kernel lock held for a run's life (`run_lock`) | — | stdlib, flask, waitress, pydantic, requests, urllib3 |
+| `common/` | Shared kernel: MCP server base and client, JSON file I/O and locks, path mapping, PDB geometry, the prepared receptor's files and atoms (`receptor_files`), docking algorithm names, the Docking box rule, the `ok`/`partial`/`failed` batch rule (`batch_status`), server config with its bounds, path confinement of Tool arguments (`path_confinement`), the Tool refusal (`tool_errors`), the per-run docking files and the cross-container stop signal (`docking_stop`), the docking time budget (`docking_budget`), the kernel lock held for a run's life (`run_lock`) | — | stdlib, flask, waitress, pydantic, requests, urllib3 |
 | `services/rcsb_downloader/` | Tools `search_ligands`, `download_structures` | `server.py` (MCP) | `common`; requests |
 | `services/ligand_preparer/` | Tools `prepare_ligands`, `convert_docked_poses` | `server.py` (MCP) | `common`; rdkit, meeko, dimorphite-dl; obabel (subprocess) |
 | `services/protein_preparer/` | Tool `prepare_proteins` | `server.py` (MCP) | `common`; rdkit, gemmi, meeko; pdb2pqr with propka (subprocess) |

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.3.0 |
+| Version | 1.4.0 |
 | Status | active |
 | Producer (owner) | `services/moldina_runner` |
 | Consumers | `services/llm_orchestrator`, the GUI's progress view and Stop button (`ui/core/results_view`, `ui/orchestrator_bridge`), `benchmark_docking.py`, the pose converter in `ligand-preparer`, the redocking validation tier (`tools/redocking_run.py`) |
@@ -26,7 +26,7 @@ as the schema's.
 ## Operations or messages
 | Name | Direction | Request / payload | Response | Errors |
 |---|---|---|---|---|
-| `run_docking` | orchestrator → moldina-runner | `receptor_path`, `ligand_paths`, `output_dir`, `center`, `box_size` (required); `docking_algorithm`, `cpu`, `population`, `exhaustiveness`, `num_modes`, `energy_range`, `parallel`, `max_workers`, `run_id`, `co_dock` (optional) | the result object below | the call fails (`-32000`) when every ligand failed, on duplicate ligand stems without `co_dock`, on a co-dock call past `MAX_CO_DOCK_LIGANDS` or past `MAX_JOB_RUNTIME_SECONDS`, on a live run in `output_dir`, on an invalid `run_id` or algorithm, or on an invalid `center` or `box_size` (each must be three finite numbers, no bools, the sizes > 0; nothing is written); `-32003` on the server's tool timeout |
+| `run_docking` | orchestrator → moldina-runner | `receptor_path`, `ligand_paths`, `output_dir`, `center`, `box_size` (required); `docking_algorithm`, `cpu`, `population`, `exhaustiveness`, `num_modes`, `energy_range`, `parallel`, `max_workers`, `run_id`, `co_dock` (optional) | the result object below | the call fails (`-32000`) when every ligand failed, on duplicate ligand stems without `co_dock`, on a co-dock call past `MAX_CO_DOCK_LIGANDS` or past `MAX_JOB_RUNTIME_SECONDS`, on a live run in `output_dir`, on an invalid `run_id` or algorithm, on an invalid `center` or `box_size` (each must be three finite numbers, no bools, the sizes > 0; nothing is written), or on a box that holds no atom of the receptor (nothing is written); `-32003` on the server's tool timeout |
 
 ### Co-docking (`co_dock`)
 `co_dock: true` docks every path in `ligand_paths` **together in one Docking box, in one
@@ -123,6 +123,12 @@ when it is absent.
   polls. No caller-facing stop exists without the pointer: the service's only MCP tool is
   `run_docking`, and `MoldinaRunner.stop_live_run` is called only by its own timeout hook, so a
   caller that starts runs without the orchestrator must write the pointer or pass the run id.
+- **The box and the receptor**: the Docking box must hold at least one ATOM of the receptor,
+  an atom on a face counting as inside. The atoms are read from the prepared
+  `<base>_prepared.pdb` beside `receptor_path`, or from the PDBQT when there is none. A box
+  that holds none is refused before anything is written (a dock there scored empty space as
+  0.000). A receptor whose ATOM records cannot be read (no file, no parseable record) is not
+  refused by this rule.
 - **Duplicate stems**: without `co_dock`, two ligand paths with the same stem are refused
   before anything is written, naming the stem and both paths, because their pose and log
   files would collide. With `co_dock` a repeated path is a copy, and the copies share the
@@ -150,6 +156,7 @@ when it is absent.
 | `-32000 co_dock asked for <n> ligands; at most <cap> fit one box (MAX_CO_DOCK_LIGANDS)` | the assembly is larger than the deployment allows | co-dock fewer ligands, or raise `MAX_CO_DOCK_LIGANDS` |
 | `-32000 co-docking <n> ligands with the <algorithm> search needs about <s> s, past this service's MAX_JOB_RUNTIME_SECONDS of <limit>; ...` | the call would be cut off by the tool timeout | co-dock fewer ligands, use the moldina search, or raise `MAX_JOB_RUNTIME_SECONDS` |
 | `-32000 ... already live in ...` | another run is docking into this folder | wait for it, or stop it |
+| `-32000 ... the Docking box (center [x, y, z], size [x, y, z]) holds no atom of the receptor <path>` | the box lies off the receptor; nothing is written | move the box onto the protein (the GUI's box picker, or the ligand's or the protein's centre) |
 | `-32003 ...; stop requested` | the call outlived the tool timeout and its run was told to stop | treat the dock step as failed; the run ends `stopped` within seconds |
 
 ## Security
@@ -177,6 +184,7 @@ and `output_dir` are confined: Each path argument must be absolute and lie, with
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.4.0 | 2026-12-25 | A box that holds no ATOM of the receptor (its prepared PDB, else the PDBQT) is refused with `-32000` before anything is written; a receptor whose atoms cannot be read is let through (no documented client is affected: the orchestrator, the GUI and the CLI dock in a box drawn on the protein or the ligand, `benchmark_docking.py` and the redocking validation in the crystal ligand's box, and the pose converter reads results only) | — |
 | 1.3.0 | 2026-12-17 | `receptor_path`, `ligand_paths` and `output_dir` are confined to one work folder (-32602 otherwise) | — |
 | 1.2.0 | 2026-12-14 | Active (Stage 14). The schema (arguments and result) and examples; `tools/list` declares the result's fields in a `returns` map | — |
 | 1.1.0 | 2026-12-09 | Additive: the optional request field `co_dock`; the result's top-level `co_dock` and each entry's `co_dock` and `affinity_scope`; an assembly entry's `ligand_ids` and `ligand_paths`; the assembly id as a file stem; two new `-32000` refusals (the cap and the time budget) | — |

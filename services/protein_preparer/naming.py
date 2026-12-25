@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Dict, List, Optional, Sequence
 
+from common import receptor_files
+
 
 @dataclass(frozen=True)
 class OutputAllocation:
@@ -30,11 +32,11 @@ class OutputAllocation:
 def prepared_pdb_path(pdbqt_path: str) -> str:
     """The intermediate prepared-PDB path beside *pdbqt_path*.
 
-    The 3Dmol viewer and the Docking Box picker read this file, so it is derived from the
-    PDBQT's (already disambiguated) name and inherits its uniqueness.
+    The 3Dmol viewer, the Docking Box picker and moldina-runner's box check read this file, so
+    it is derived from the PDBQT's (already disambiguated) name and inherits its uniqueness;
+    the rule itself is `common.receptor_files.prepared_pdb_path`.
     """
-    base = pdbqt_path[: -len(".pdbqt")] if pdbqt_path.endswith(".pdbqt") else pdbqt_path
-    return f"{base}_prepared.pdb"
+    return receptor_files.prepared_pdb_path(pdbqt_path)
 
 
 def allocate_output_paths(

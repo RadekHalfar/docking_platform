@@ -82,6 +82,6 @@ anything is written.
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
-| 1.2.0 | 2026-12-25 | `applied` in `metadata.json` (additive), and `parameters` now carries the search numbers the dock applied rather than the ones requested, so a bundle never records a value that was clamped away (no documented client is affected: the GUI's and CLI's readers show the Parameters as they find them, and a clamped number was wrong where it was shown) | — |
+| 1.2.0 | 2026-12-25 | `applied` in `metadata.json` (additive), and `parameters` now carries the search numbers the dock applied rather than the ones requested, so a bundle never records a value that was clamped away (no documented client is affected: no code reads a bundle back, and for the people who keep one a clamped number was wrong wherever it was shown) | — |
 | 1.1.0 | 2026-12-24 | `steps_saved` in `metadata.json` (additive) | — |
 | 1.0.0 | 2026-12-14 | Initial version: the folder's layout, `metadata.json` and `docking_box.json` with the v1 schema and examples | — |

@@ -149,7 +149,7 @@ calls. The caller is authenticated by the envelope's shared secret ([mcp-envelop
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
-| 1.3.0 | 2026-12-25 | An empty request (`protein_paths: []`) is `failed` carrying one `tool: "request"` entry naming the input, the same rule in every service (no documented client is affected: the orchestrator skips a Step with no input, and the entry's `error` text is the only change to a reply that was already `failed`) | — |
+| 1.3.0 | 2026-12-25 | An empty request (`protein_paths: []`) is `failed` carrying one `tool: "request"` entry naming the input, the same rule in every service (no documented client is affected: the orchestrator skips a Step with no input; the entry's `error` text is the only change to a reply that was already `failed`, so the Results and Comparison views and the saved-bundle writer read what they read before; and the redocking tier always sends one protein path) | — |
 | 1.2.0 | 2026-12-17 | `protein_paths` and `output_dir` are confined to one work folder (-32602 otherwise) | — |
 | 1.1.0 | 2026-12-14 | Additive: the schema gains the Tool's arguments (`$defs.prepare_proteins_request`); the result moves under `$defs.prepare_proteins`; `tools/list` declares the result's fields in its `returns` map | — |
 | 1.0.0 | 2026-12-02 | Initial version. Adds `charges`, `ph_applied`, `ph_method`, `preparation_version`, `dropped_residues`, `warnings`, `fallback_reason` and `tool_versions`; `conversion_method` gains `meeko_polymer`; `status` gains `partial` | — |

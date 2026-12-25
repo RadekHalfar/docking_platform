@@ -441,7 +441,7 @@ unconverted file `run_docking` wrote.
 |------|------|----------|-------------|
 | `pose_results` | array | Yes | Per-ligand docking result dicts as produced by `run_docking` (`ligand_id`, `output_path` pointing at the multi-model docked-pose PDBQT, `modes`) |
 | `output_dir` | string | Yes | Directory to write `<ligand_id>_poses.<format>` files to |
-| `formats` | array | No | Which formats to write: any of `"sdf"`, `"pdb"`, `"mol2"` (default: all three) |
+| `formats` | array | No | Which formats to write: any of `"sdf"`, `"pdb"`, `"mol2"` (default: all three). Any other name (`"pdbqt"`, an unknown format) is **not** written and is reported as an `errors` entry naming it |
 
 **Request Example:**
 ```json
@@ -493,6 +493,8 @@ unconverted file `run_docking` wrote.
 **Notes:**
 - Requires RDKit + Meeko for the primary path; OpenBabel for the MOL2 derivation step and the fallback path
 - A ligand's entry only carries `<format>_path` keys for formats that were actually written — check for a key's presence rather than assuming all three exist
+- A format this service cannot write is reported, never replaced by the ones it can: the reply carries an `errors` entry (`tool: "convert_docked_poses"`, `format`) and the status is `partial`, or `failed` when nothing could be written
+- An empty `pose_results` is `failed` with one `tool: "request"` entry naming the missing input
 - `conversion_method` is `"meeko"` (bond orders restored, per-pose metadata included) or `"openbabel"` (fallback, no per-pose metadata)
 
 ---
@@ -649,7 +651,7 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `receptor_path` | string | Yes | Path to receptor PDBQT file |
-| `ligand_paths` | array | Yes | List of paths to ligand PDBQT files |
+| `ligand_paths` | array | Yes | List of paths to ligand PDBQT files; an empty list is refused, naming the input |
 | `output_dir` | string | Yes | Directory for output files |
 | `center` | array | Yes | Search box center coordinates `[x, y, z]` in Angstroms: three finite numbers (no bools) |
 | `box_size` | array | Yes | Search box dimensions `[x, y, z]` in Angstroms: three finite numbers greater than 0 (no bools); a request breaking either rule is refused before anything is written |
@@ -787,6 +789,15 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
 - Two ligand paths with the same file stem (from two folders, or one path
   twice) are refused before anything is written, because their pose and log
   files would share names.
+- A box that holds no atom of the receptor is refused before anything is
+  written, naming the box and the receptor: the dock would have searched empty
+  space. The atoms are read from the receptor's prepared PDB beside the PDBQT,
+  else from the PDBQT itself; a receptor whose atoms cannot be read is let
+  through.
+- The result's `applied` object (`exhaustiveness`, `population`, `num_modes`,
+  `energy_range`) names the search numbers this dock ran with, after the
+  ranges in `common/docking_bounds.json` were applied — see
+  [DOCKING_PARAMETERS.md § Where the ranges live](DOCKING_PARAMETERS.md#where-the-ranges-live).
 - One run at a time per `output_dir`: a second call into a folder whose run is
   still live is refused, naming the live run id.
 - Per-run files carry the run id: `center_<run_id>.txt` (the Docking box),

@@ -347,6 +347,15 @@ Settled at approval ("fixed at approval" items):
 - Eval set: none (no LLM behaviour).
 
 ## Working notes
+- 2026-12-25, at the close: the chemistry tier on the `s24` images found a third frozen row in
+  conflict with this stage, `tests/characterization/3/test_pose_conversion_unchanged.py::test_an_unknown_format_falls_back_to_all_three`
+  (EC7). It is chemistry-tier only, so neither the host suite nor the approval-time sweep saw it.
+  The stage stays open at `/amend-acceptance 3`; everything else is built and green, and the
+  close report below records every check that ran.
+- 2026-12-25, at the close: mutation testing measured only the seven small `common/` and status
+  modules; the eleven larger changed files are left to R13's pass, as the close report says. The
+  two real survivors it found (`box_holds_any`'s low face, `empty_request_error`'s verb) are
+  killed by rows added to `tests/test_receptor_box.py` and `tests/test_empty_request_rule.py`.
 - 2026-12-25, slice 1 (envelope types) built. Two frozen rows conflict with EC1 and need the owner
   (`/amend-acceptance`); neither can pass without changing the test:
   - `tests/acceptance/24/test_stage24_declared_types.py::test_every_array_and_object_argument_of_every_tool_is_type_checked[search_ligands]`
@@ -414,3 +423,139 @@ Settled at approval ("fixed at approval" items):
     behaviour, so only the code is left. Correct that line when this stage's build reaches the
     issue (`.scratch` counts as code to the hooks, so it cannot be committed before then). The
     issue already names the unit test at `tests/test_ligand_preparer.py:335-352`.
+
+## Close report (2026-12-25)
+
+**Delivered:** The envelope now refuses an argument that does not have its declared type
+(`-32602`, naming the argument and the type), so `ligand_ids: "MK1"` is answered instead of
+fetched one character at a time. `run_docking` refuses a box that holds no atom of the receptor
+before it writes anything, refuses an empty `ligand_paths`, removes a stale pose file before each
+unit, and reports the search numbers it ran with in `applied`. The four batch Tools answer an
+empty request with one `tool: "request"` entry naming the missing input, the ligand preparer
+reports every SDF record RDKit cannot read and keeps file positions as ids, and
+`convert_docked_poses` reports a format it cannot write instead of replacing it with the three it
+can. The five bounded docking parameters' ranges moved into `common/docking_bounds.json`, read by
+the runner, the GUI form and the CLI alike, and the saved bundle records the applied numbers.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `8688 passed, 291 skipped, 262
+deselected in 1146.80s` · spec tests: `tests/acceptance/24` 109 passed, 1 skipped, 13 deselected
+(host) and 13 passed, 1 skipped (`-m docker`, `s24` stack `dockingtest-ffe836e5`);
+characterisation — Stages 2, 3, 12b and 16's rows run in their tiers, **one red**: see
+"Blocked" below · chemistry tier (`mcp-ligand-preparer-test:s24`) 248 passed, 1 failed ·
+receptor tier (`mcp-protein-preparer-test:s24`) 108 passed · GUI tier
+(`mcp-docking-ui-test:s24`) 296 passed · lint / types / architecture: `pre-commit run
+--all-files` all Passed (gitleaks, ruff, import-linter, mypy); `tools/ratchet.py count` →
+`ruff_baseline=88 importlinter_ignores=0`, unchanged; `tools/check_contracts.py` and
+`tools/ci_guard.py` clean.
+**Rewires:** none · **Harness:** `git diff --stat stage-24-start..HEAD -- tests/harness` →
+`tests/harness/__init__.py | 133 +++` · `harness-ok` lines: none added (24 before, 24 after).
+**Build mode:** in this session · main-session compactions: not measured.
+**Mutation testing:** `tools/mutate.sh --tag s24 common/mcp_base.py common/docking_box.py
+common/receptor_files.py common/docking_bounds.py common/batch_status.py
+services/ligand_preparer/status.py services/protein_preparer/naming.py` → 648/719 killed
+(90.1%; 54 survived, 16 no tests, 1 timeout) · not covered (budget): the eleven other changed
+source files (`services/moldina_runner/__init__.py`, `services/ligand_preparer/__init__.py`,
+`services/rcsb_downloader/__init__.py`, `services/protein_preparer/__init__.py`, the three
+changed `services/llm_orchestrator/` modules, the two `server.py` files, `ui/core/form.py`,
+`nlp_orchestrator.py`) · triage: 23 survivors in the functions this stage added or changed;
+**7 killed by new tests**, 16 equivalent · elsewhere: 31, counts only (`common/mcp_base.py`'s
+older functions — the pool, `_answer`, `_handle_tool_call`, `check_path_arguments`, `run` — which
+the plan's Future Work already records as log-only or unobservable).
+- Killed: `box_holds_any`'s `c - s / 2` → `c - s * 2` and `lo <= value` → `lo < value` (the low
+  face was never measured: every case sat on or past the **high** face) — two rows added to
+  `tests/test_receptor_box.py`; `receptor_atoms`'s four `errors="replace"` mutants (a receptor
+  with a non-UTF-8 byte now has a test); `empty_request_error`'s `verb` → `None` (nothing
+  asserted that the two ligand Tools pass their own verb).
+- Equivalent (re-run of the three files: 103/129 killed, the 12 below the only survivors): nine
+  `strict=True` → `False`/`None`/absent in `box_holds_any` (all three sequences are always
+  length 3), three `encoding="utf-8"` variants in `receptor_atoms` and two in `load_bounds` (the
+  container's default encoding is UTF-8, so no test can tell them apart), `_json_type`'s fallback
+  branch (reached only by `None`, which `validate_arguments` treats as absent) and
+  `_with_article`'s `'aeiou'` → `'XXaeiouXX'` (no declared type name begins with `X`).
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| A frozen Stage 3 characterisation row pins the behaviour EC7 replaces | `tests/characterization/3/test_pose_conversion_unchanged.py::test_an_unknown_format_falls_back_to_all_three` | chemistry tier on `mcp-ligand-preparer-test:s24`: `formats=("xyz",)` no longer yields `sdf_path`, `pdb_path`, `mol2_path` | **The owner types `/amend-acceptance 3`** — the row is a spec test and cannot be changed here (G2) | the stop below; not a defect |
+| The redocking affinity tolerance missed once on 1STP/moldina and passed on the re-run | `tests/validation/test_redocking.py::test_the_affinity_statistic_is_inside_its_committed_tolerance` | `DOCKING_IMAGE_TAG=s24 python3 -m pytest tests/validation -m validation`: first run `1STP/moldina: affinity -6.8 kcal/mol is outside the recorded -5.7 +/- 1.0` (repeats `[-6.9, -6.1, -6.8]`), second run 15 passed | Leave the gate as it is. It is the documented flake, not a regression: the RMSD gate held in both runs, the recorded baseline's own five repeats span -5.1 to -6.9 (its repeat 1, -6.9, is itself outside the band its median sets), and `common/docking_bounds.json` carries the same numbers the deleted `_*_BOUNDS` constants did, so nothing this stage changed can move a score. Worth a row, because the band is narrower than the method's own spread on this complex | plan Future Work |
+
+**3. Docs updated:** `docs/API.md` (the `-32602` case, the request order, `formats`, the empty
+`ligand_paths`, the box-against-receptor refusal, `applied`), `docs/DOCKING_PARAMETERS.md` (a
+"Where the ranges live" section for the five bounded parameters),
+`docs/LIGAND_PREPARATION.md` (the supplier keeps its `None`s; ids are file positions; an
+unreadable record is reported), the six contract pages (`mcp-envelope` 1.3.0, `moldina-runner`
+1.4.0, `ligand-preparer` 1.3.0, `protein-preparer` 1.3.0, `rcsb-downloader` 1.3.0, `saved-bundle`
+1.2.0, each with its changelog row), `docs/architecture.md` (`receptor_files`,
+`docking_bounds`), `docs/adr/0004-contract-tightening-as-a-minor-version.md` (new) · pre-existing
+drift fixed: none found beyond the above · GLOSSARY: **Partial** no longer makes an empty dock an
+exception; no new terms.
+
+**4. Acceptance run sheet** (the two manual rows; A1-A40 are executable):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A41 | each consumer the page lists is named in the judgement, with the reason it is unaffected | Read each changed page's Consumers row against its new changelog row. Four judgements named fewer consumers than their page lists, and each was extended after checking the code: the envelope's now names `benchmark_docking.py` (it sends `ligand_paths`, `center` and `box_size` as lists, `benchmark_docking.py:364-378`); the ligand preparer's names the Results and Comparison views, the pose viewer and the saved-bundle writer (none reads `molecule_index` or `molecule_count` — the keys appear nowhere outside the producer) and the redocking tier (`formats: ["sdf"]`, `tools/redocking_run.py:204`); the protein preparer's names the two views, the bundle writer and the redocking tier; the downloader's names the CLI's `search_ligands`, which the row does not touch; the saved bundle's judgement now matches its Consumers row (no code reads a bundle back). `python3 tools/check_contracts.py` clean afterwards |
+| A42 | the three complexes stay inside the 2.0 Å gate (`docs/benchmarks/redocking.md`), so neither the box check nor the bounds config changed what a real dock does | `DOCKING_IMAGE_TAG=s24 python3 -m pytest tests/validation -m validation` → first run `1 failed, 14 passed` (the affinity tolerance on 1STP/moldina; the RMSD gate held), re-run as `docs/benchmarks/redocking.md` directs → `15 passed in 138.15s`. The RMSD gate held in both runs; the affinity miss is the row in "Unfixed issues" |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/24` → `109 passed, 1 skipped, 13
+deselected`; `DOCKING_IMAGE_TAG=s24 python3 -m pytest tests/acceptance/24 -m docker` → `13 passed,
+1 skipped, 109 deselected` · acceptance files unchanged since approval: amended on 2026-12-25
+(`48c5927`, re-frozen the same day), nothing since.
+
+**5. Real-data example:** a throwaway stack of the `s24` images, 1HSG and MK1 fetched through it
+from RCSB, then the stage's claims against that real receptor and ligand:
+
+```
+--- 1. download_structures with ligand_ids: "MK1" (a string where an array is declared)
+{"code": -32602, "message": "Invalid params: ligand_ids must be an array, not a string"}
+
+--- 2. the real fetch of 1HSG and MK1
+{"status": "ok",
+ "protein_path": "/app/orchestrator_output/s24demo/downloads/1HSG.pdb",
+ "ligand_paths": ["/app/orchestrator_output/s24demo/downloads/MK1.sdf"]}
+
+--- 3. receptor prepared: /app/orchestrator_output/s24demo/prepared/1HSG.pdbqt
+--- 4. ligand prepared:   /app/orchestrator_output/s24demo/prepared/MK1.pdbqt
+
+--- 5. a box centred 60 A away from the real 1HSG receptor
+{"code": -32000, "message": "Tool execution failed: the Docking box (center
+ [73.07300000000001, 82.467, 65.557], size [24.9, 20.2, 20.0]) holds no atom of the receptor
+ /app/orchestrator_output/s24demo/prepared/1HSG.pdbqt"}
+    output_dir after the refusal: ls: cannot access '.../dock_off': No such file or directory
+
+--- 6. the 1HSG crystal box, asked for with exhaustiveness 1000
+{"status": "ok",
+ "applied": {"energy_range": 100.0, "exhaustiveness": 64, "num_modes": 9, "population": 500},
+ "successful": 1, "failed": 0}
+    best affinity: -9.1
+
+--- 7. convert_docked_poses asked for a format it never writes
+{"status": "partial",
+ "errors": [{"tool": "convert_docked_poses", "format": "pdbqt",
+             "error": "pose format 'pdbqt' is not written (written: sdf, pdb, mol2)"}],
+ "converted": [{"ligand_id": "MK1", "conversion_method": "meeko", "num_poses": 9}]}
+```
+
+EC4's half of the example (an SDF with one unreadable record) is shown by the chemistry tier
+instead: a hand-written three-record SDF whose second record breaks the connection table is
+rejected by `SDMolSupplier` as a whole file, so the record-level case needs the harness's
+`sdf_with_unreadable_record`, which `tests/acceptance/24/test_stage24_sdf_records_chemistry.py`
+runs against real RDKit (4 passed).
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-24-start..HEAD"` → 12 commits scanned, no
+leaks found; `git diff stage-24-start..HEAD | grep -nE 'key|token|secret|password|BEGIN .*PRIVATE
+KEY|Authorization:|sk-|ghp_|glpat-|AKIA'` matched only prose about the shared secret, no values.
+`.gitignore` still covers `.env`, `ui_settings/` and the output folders.
+
+**7. Commits in this stage:** see below; the stage does not close yet.
+
+**Blocked, and why this stage is not CLOSED:** one frozen spec row contradicts EC7, found by the
+chemistry tier (it never runs on the host, which is why the approval-time conflict sweep missed
+it). `tests/characterization/3/test_pose_conversion_unchanged.py::test_an_unknown_format_falls_back_to_all_three`
+asserts that `formats=("xyz",)` still yields `sdf_path`, `pdb_path` and `mol2_path` — "an
+unrecognised value never produces nothing" — which is exactly the silent replacement EC7 removes
+(issue r11-06). Everything else this stage promises is built and green. The row needs
+`/amend-acceptance 3`; its promise survives the change, because an unrecognised value now
+produces a named reason rather than nothing, and a mixed request (`("xyz", "sdf")`) still writes
+the sdf it can.

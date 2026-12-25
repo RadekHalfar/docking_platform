@@ -391,6 +391,22 @@ needs; keeping a cofactor would need a Meeko residue template for it.
 - **Typical:** 3-5 kcal/mol for publication
 - **High value (100):** Keeps all poses for analysis
 
+#### Where the ranges live
+
+The ranges of `ph`, `exhaustiveness`, `population`, `num_modes` and
+`energy_range` are checked-in config: `common/docking_bounds.json`, read by the
+docking runner, the GUI form and the CLI alike.
+
+- The **runner** brings a value outside its range back into it and reports what
+  it actually ran with in its result's `applied` object (`exhaustiveness`,
+  `population`, `num_modes`, `energy_range`), which the saved bundle records as
+  its `parameters`, so a bundle never claims a number the dock did not use.
+- The **GUI form** refuses an out-of-range pH or exhaustiveness (the two it
+  offers) and names both ends of the range, rather than letting the runner
+  clamp it afterwards.
+- The **CLI** refuses any of the five when it is out of range, and asks for a
+  value in the range before the workflow runs.
+
 ### Example
 
 ```json

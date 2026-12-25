@@ -34,10 +34,12 @@ Docking (Moldina/Vina) requires ligands in PDBQT format, which includes:
 **Step 1: Read and Sanitize**
 ```python
 supplier = Chem.SDMolSupplier(file_path, removeHs=False)
-mols = [mol for mol in supplier if mol is not None]
+mols = list(supplier)
 ```
-- `SDMolSupplier` parses every record in the file; invalid records are
-  skipped (yielded as `None`) rather than raising
+- `SDMolSupplier` parses every record in the file and yields `None` for one it
+  cannot read rather than raising. The `None`s are kept in place, so each
+  record keeps its position in the file and the preparer can report the ones
+  it could not read (below)
 - Validates chemical structure, checks valence and aromaticity
 - Corrects common issues
 
@@ -165,9 +167,11 @@ not just the first one:
   output is named from the input filename, e.g. `aspirin.sdf` →
   `aspirin.pdbqt`.
 - **Multi-molecule SDF**: each molecule gets a unique id
-  `{filename_stem}_{index}` (1-based), so a 10-compound `screen.sdf` produces
-  `screen_1.pdbqt` … `screen_10.pdbqt`. This guarantees output files never
-  overwrite each other.
+  `{filename_stem}_{index}`, where *index* is the record's 1-based position in
+  the file, so a 10-compound `screen.sdf` produces `screen_1.pdbqt` …
+  `screen_10.pdbqt`. This guarantees output files never overwrite each other,
+  and an id names the record it came from even when an earlier record could
+  not be read.
 - Each prepared-ligand result also includes `source_file` (the original SDF
   path), `molecule_index`/`molecule_count` (position within the file), and
   `sdf_title` (the molecule's title-line name from the SDF, if present —
@@ -177,10 +181,13 @@ not just the first one:
   the file from being processed — you get every molecule that succeeded, plus
   an `errors` entry naming which molecule (e.g. `"molecule 4/10"`) failed and
   why.
-- A record RDKit cannot parse at all (malformed connection table, etc.) is
-  silently skipped during reading, the same way a single bad molecule in an
-  otherwise-fine file has always been tolerated — it simply isn't counted
-  among the file's molecules.
+- A record RDKit cannot read at all (malformed connection table, etc.) is
+  reported as an `errors` entry naming the file and the record's position
+  (`"molecule 2/3"`), and the records after it keep their own positions: a
+  three-record file whose second record is unreadable gives `screen_1` and
+  `screen_3`, with `molecule_index` 1 and 3 and `molecule_count` 3, and the
+  result is `partial`. A file no record of which can be read fails with
+  `No valid molecules in <path>`.
 
 The batch `prepare_ligands()` response distinguishes input files from output
 ligands: `total` is the number of input file paths given, while

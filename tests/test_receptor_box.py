@@ -17,8 +17,11 @@ def _atom(x: float, y: float, z: float) -> str:
 
 @pytest.mark.parametrize("coords, holds", [
     ([(0.0, 0.0, 0.0)], True),
-    ([(10.0, 0.0, 0.0)], True),          # on the face
+    ([(10.0, 0.0, 0.0)], True),          # on the high face
     ([(10.001, 0.0, 0.0)], False),
+    ([(-10.0, 0.0, 0.0)], True),         # on the low face
+    ([(-10.001, 0.0, 0.0)], False),
+    ([(-20.0, 0.0, 0.0)], False),        # half a box-size beyond the low face
     ([(50.0, 50.0, 50.0), (-9.0, 9.0, -9.0)], True),
     ([], False),
 ])
@@ -54,3 +57,12 @@ def test_a_receptor_that_cannot_be_read_has_no_atoms(tmp_path, text):
         pdbqt.write_text(text, encoding="utf-8")
 
     assert receptor_atoms(str(pdbqt)) == []
+
+
+def test_a_byte_that_is_not_utf_8_does_not_hide_the_receptors_atoms(tmp_path):
+    """A prepared receptor carrying a stray non-UTF-8 byte still yields its atoms: the
+    undecodable byte is replaced, not raised over, so the box check still sees the receptor."""
+    pdbqt = tmp_path / "rec.pdbqt"
+    pdbqt.write_bytes(b"REMARK  \xff\n" + _atom(1, 2, 3).encode("utf-8"))
+
+    assert receptor_atoms(str(pdbqt)) == [(1.0, 2.0, 3.0)]

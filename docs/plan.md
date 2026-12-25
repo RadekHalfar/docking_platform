@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** type `/approve-stage 24 16` (one line, both ids) to re-freeze the spec tests `/amend-acceptance 24 16` changed on 2026-12-25: Stage 24's A2/A9 rows no longer assert that every Tool declares an `array` or `object` parameter (`search_ligands` declares neither) and two new rows require the six Tools together to declare both shapes; Stage 16's `max-results` characterisation case now sends a non-finite `max_results` (the only value of the declared type its handler refuses) instead of a string, which EC1 now answers before the handler. That line re-freezes both and opens nothing; Stage 16 stays DONE and needs no code. Stage 24 is then back to IN PROGRESS with every slice built and committed (host suite 8685 passed, chemistry 93, GUI 296), and /close-stage runs its `-m docker` rows and the redocking validation on fresh `s24` images.
+**Next step:** Stage 24 IN PROGRESS, built and its spec tests re-frozen 2026-12-25 (`/approve-stage 24 16`; Stage 16 stays DONE). Next: /close-stage 24, which runs this stage's `-m docker` rows (A9, A19) and the redocking validation (A42) on fresh `s24` images, then the batch continues with Stage 25 and review R13 (R13 is the batch's one acceptance stop).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -326,7 +326,7 @@ adds mutation testing on each stage's changed files.
 | R11 | Review: M1 tool services — Tier 3, the module's acceptance gate | DONE (2026-12-23) (M1 not declared done; gaps → Stage 24) | [stage](stages/R11/stage.md) |
 | R12 | Review: M4 entry points and tooling — Tier 3, the module's acceptance gate | DONE (2026-12-24) (M4 not declared done; gaps → Stage 25) | [stage](stages/R12/stage.md) |
 | 23 | M2 hardening: R9's remaining gaps (structural, defect) | CLOSED (2026-12-24; batch 23 24 25 → R13, stop after close; R9's decisions taken 2026-12-23, R10's 2026-12-24) | [stage](stages/23/stage.md) |
-| 24 | M1 hardening: R11's Q1 gaps (box vs receptor, an empty dock, dropped SDF records) and the envelope type check | AWAITING APPROVAL (acceptance amended 2026-12-25, built; batch 23 24 25 → R13, approved 2026-12-24; R11's decisions taken 2026-12-24) | [stage](stages/24/stage.md) |
+| 24 | M1 hardening: R11's Q1 gaps (box vs receptor, an empty dock, dropped SDF records) and the envelope type check | IN PROGRESS (built; acceptance re-frozen 2026-12-25; batch 23 24 25 → R13, approved 2026-12-24; R11's decisions taken 2026-12-24) | [stage](stages/24/stage.md) |
 | 25 | M4 hardening: the Q6 guards, the ratchet, the installer under WSL, mutation over the image tiers | APPROVED (batch 23 24 25 → R13, approved 2026-12-24; R12's decisions taken 2026-12-24) | [stage](stages/25/stage.md) |
 | R13 | Review: Stages 23–25 (Tier 2), with the compatibility checks of Stage 24's envelope change | NOT STARTED | [stage](stages/R13/stage.md) |
 

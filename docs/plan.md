@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 24 is CLOSED (host suite 8688 passed, `-m docker` 13 passed, chemistry 250, GUI 296, receptor 108, the redocking validation green on the re-run of the documented 1STP flake; mutation 90.1 % with both real survivors killed). Building Stage 25, the last stage of the batch 23 24 25: drift check, detailed design, then test-first slices. Then review R13, which is the batch's one acceptance stop.
+**Next step:** Stage 24 is CLOSED (host suite 8688 passed, `-m docker` 13 passed, chemistry 250, GUI 296, receptor 108, the redocking validation green on the re-run of the documented 1STP flake; mutation 90.1 % with both real survivors killed). Building Stage 25, the last stage of the batch 23 24 25 (drift check and detailed design committed; slice 1 of 10 built). **One owner command is waiting:** `/amend-acceptance 1 5 21`, then `/approve-stage 1 5 21` -- Stage 25's A31 requires the three frozen spec helpers that load a tool by path to import `tools.<name>` instead, and the hook refuses that as a rewire because the body loses five lines. Nothing else in the stage waits on it; building continues. Then review R13, which is the batch's one acceptance stop.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

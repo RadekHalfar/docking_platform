@@ -413,6 +413,19 @@ guards next (they decide whether any later run is trustworthy), and the docs las
 - Eval set: none (no LLM behaviour).
 
 ## Working notes
+- 2026-12-25, slice 1 built (`d3b0d55`): `tools/__init__.py`, the suite's five own loaders
+  moved to `tools.<name>`, and an argparse front on `tools/build_status_page.py`. **Blocked part,
+  needs the owner:** A31 also covers the three frozen spec helpers that load a tool by path
+  (`tests/acceptance/1/stage1_support.py:121-128`, `5/stage5_support.py:103`,
+  `21/stage21_support.py:127`), and the design called that a rewire. The git-guard hook refuses
+  it: its rewire rule (P-1.10) allows changed import *lines* only, and collapsing a
+  `spec_from_file_location` block into `importlib.import_module("tools.<name>")` removes five code
+  lines ("167 code lines before, 162 after"). The helpers are back as they were. The change those
+  three need is exactly that one-line body, with the two docstring phrases that say "tools/ is not
+  a package" following it; the owner types `/amend-acceptance 1 5 21`, then `/approve-stage
+  1 5 21` to re-freeze (all three are DONE, so nothing opens). Until then A31 and the `tiers` row
+  of `test_each_tool_imports_as_tools_dot_name` stay red; nothing else in the stage depends on
+  them.
 - 2026-12-25, drift check at the stage's start (design researched against `3e84d03`, committed
   `f523f4e`; Stages 23 and 24 landed since). Three differences, all absorbed, none touching a
   seam, an exit criterion or a spec test:

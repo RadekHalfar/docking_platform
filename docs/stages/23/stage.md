@@ -678,6 +678,20 @@ passed, 399 skipped, 261 deselected`: characterisation 12b and 16 (Stage 24) and
 tracker-status check, which a `ready-for-agent` status written after close reddened; the issue
 updates that follow set `fixed`. The tables below are as at close.
 
+**Real data after `5b39efe` (2026-12-25):** images `s23b` built from `3465178`, throwaway stack,
+local Ollama `gemma3:4b`, CLI in the stack's `script-runner`.
+- `Download 1HSG and MK1, prepare and dock`, answered `center 13 22.5 5.5, box size 20 20 20`:
+  completed; Revisions `1 initial_parse`, `2 user_clarification`, then the five Step states; the
+  run record's `parameters_revisions` is `[2]`; latest box `[13.0, 22.5, 5.5]` / `[20.0, 20.0, 20.0]`.
+- `Download 1HSG, prepare and dock with center 13 22.5 5.5 and box size 20 20 20`, answered
+  `adenosine triphosphate`, candidate 1 (ATP): completed; Revisions `2 user_clarification`,
+  `3 ligand_search`; the run record names Revision 3. ("aspirin" and "indinavir" find nothing:
+  the search matches `chem_comp.name`, as `docs/LLM_ORCHESTRATION.md` says.)
+- GUI (`ui:s23b`, headless, two tabs): tab B told "Job failed: Job job_20261225_085603_499fc0 is
+  already running; …"; the run record holds A's two completed runs (Revisions `[1]`, `[7, 8]`).
+- Found: answering only the centre question with `13 22.5 5.5` set the box size to the same
+  numbers (issue 06, predates the stage).
+
 **Delivered:** A Job now runs once at a time: an OS lock on `.run.lock` refuses a second run from
 any thread, tab or process before anything is written, and dies with its process. Both front ends
 plan a Rerun by one rule in the Session module (an empty plan says why), read a parameter change

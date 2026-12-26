@@ -184,7 +184,7 @@ single-file vs. batch:
   MCP tool wraps — see [API.md](API.md#3-protein-preparer-service))
 
 For what each parameter means, its valid range, and how it affects docking,
-see [DOCKING_PARAMETERS.md § Stage 3: Protein Preparation](DOCKING_PARAMETERS.md#stage-3-protein-preparation)
+see [DOCKING_PARAMETERS.md § Step 3: Protein Preparation](DOCKING_PARAMETERS.md#step-3-protein-preparation)
 — that table is the canonical reference; this page describes the
 preparation *pipeline*, not a second copy of the parameter definitions.
 

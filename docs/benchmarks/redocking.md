@@ -17,7 +17,7 @@ how to read a failure.
 6LU7 and 3PTB were in the first draft of the set and are not usable: 6LU7's N3 inhibitor is a
 six-residue chain covalently bonded to Cys145, and 3PTB's receptor can only be built by the
 labelled fallback writer, because pdb2pqr writes trypsin's insertion-coded residues 184A/188A/221A
-and Meeko 0.8 parses that field with `int()` (`.scratch/stage5-findings/issues/`).
+and Meeko 0.8 parses that field with `int()`.
 
 ## Re-running it
 

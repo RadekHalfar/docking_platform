@@ -154,8 +154,11 @@ The ordered **Steps** that turn a request into docked **Poses**: get input files
 ligands, prepare protein, dock, visualize.
 
 **Step**:
-One stage of the **Workflow**, which calls at most one **Tool** (getting the input files
+One part of the **Workflow**, which calls at most one **Tool** (getting the input files
 calls none when every input is a local file). A Step runs only after the Steps it depends on.
+The five Steps a docking run goes through are documented as `Step 1:` to `Step 5:` in
+`docs/DOCKING_PARAMETERS.md`.
+_Avoid_: stage (a stage is a unit of this project's plan, not a part of a docking run)
 
 **Step table**:
 The **Workflow**'s **Steps** as rows (name, the Steps whose results it consumes, its work), run

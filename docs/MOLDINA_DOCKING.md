@@ -304,7 +304,7 @@ result = response.json()
 `run_id`, `co_dock` (optional; see [Co-docking](#co-docking-co_dock)). For the full parameter
 table — types, defaults, ranges, tuning guidance, and the `cpu` vs.
 `parallel`/`max_workers` distinction — see
-[DOCKING_PARAMETERS.md § Stage 4: Molecular Docking](DOCKING_PARAMETERS.md#stage-4-molecular-docking).
+[DOCKING_PARAMETERS.md § Step 4: Molecular Docking](DOCKING_PARAMETERS.md#step-4-molecular-docking).
 
 ## Search Box Configuration
 

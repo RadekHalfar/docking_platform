@@ -6,16 +6,16 @@ Complete overview of all parameters used in the molecular docking workflow acros
 
 ## Table of Contents
 
-1. [Stage 1: Structure Download (RCSB Downloader)](#stage-1-structure-download)
-2. [Stage 2: Ligand Preparation](#stage-2-ligand-preparation)
-3. [Stage 3: Protein Preparation](#stage-3-protein-preparation)
-4. [Stage 4: Molecular Docking (Moldina)](#stage-4-molecular-docking)
-5. [Stage 5: Visualization](#stage-5-visualization)
+1. [Step 1: Structure Download (RCSB Downloader)](#step-1-structure-download)
+2. [Step 2: Ligand Preparation](#step-2-ligand-preparation)
+3. [Step 3: Protein Preparation](#step-3-protein-preparation)
+4. [Step 4: Molecular Docking (Moldina)](#step-4-molecular-docking)
+5. [Step 5: Visualization](#step-5-visualization)
 6. [Quick Reference Table](#quick-reference-table)
 
 ---
 
-## Stage 1: Structure Download
+## Step 1: Structure Download
 
 **Service:** RCSB Downloader (port 8001)  
 **Tool:** `download_structures`
@@ -63,7 +63,7 @@ Complete overview of all parameters used in the molecular docking workflow acros
 
 ---
 
-## Stage 2: Ligand Preparation
+## Step 2: Ligand Preparation
 
 **Service:** Ligand Preparer (port 8002)  
 **Tool:** `prepare_ligands`
@@ -145,7 +145,7 @@ Complete overview of all parameters used in the molecular docking workflow acros
 
 ---
 
-## Stage 3: Protein Preparation
+## Step 3: Protein Preparation
 
 **Service:** Protein Preparer (port 8003)  
 **Tool:** `prepare_proteins`
@@ -218,7 +218,7 @@ needs; keeping a cofactor would need a Meeko residue template for it.
 
 ---
 
-## Stage 4: Molecular Docking
+## Step 4: Molecular Docking
 
 **Service:** Moldina Runner (port 8004)  
 **Tool:** `run_docking`
@@ -441,7 +441,7 @@ docking runner, the GUI form and the CLI alike.
 
 ---
 
-## Stage 5: Visualization
+## Step 5: Visualization
 
 **Service:** Ligand Preparer (port 8002)
 **Tool:** `convert_docked_poses`

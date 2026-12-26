@@ -1,8 +1,7 @@
 # Security
 
-Kept current. The findings are from the R0 baseline review
-([report](reviews/R0-baseline-2026-12-01.md), "Security"); each open one names the plan stage
-that closes it. When a stage closes one, it moves to "Closed" with the commit.
+Kept current. The findings come from this project's baseline security review; each open one
+names the plan stage that closes it, and moves to "Closed" with the commit that closes it.
 
 ## Threat model
 A single user runs the platform on their own desktop. The GUI and the four tool services listen on
@@ -94,7 +93,7 @@ None.
 ## Closed
 | Finding | Severity | Surface | Closed by |
 |---|---|---|---|
-| R7 S-1 | low | The installer appended the shared secret to an existing `.env` and kept its mode, which `cp .env.example .env` leaves world-readable on Linux/macOS | Review R7: the installer warns when `.env` has a group or world bit (`env_file_readable_by_others`), and the docs create it readable by its owner only; an existing file's mode is still its owner's choice |
+| SEC-13 | low | The installer appended the shared secret to an existing `.env` and kept its mode, which `cp .env.example .env` leaves world-readable on Linux/macOS | The installer warns when `.env` has a group or world bit (`env_file_readable_by_others`), and the docs create it readable by its owner only; an existing file's mode is still its owner's choice |
 | SEC-04 | medium | The Linux installer wrote its Docker install script to a fixed `/tmp` path, re-opened it and ran it with sudo; no hash pin | Stage 19: every download goes into a fresh `mkdtemp()` folder (0700 on POSIX) and the file run is the one that passed the check (`1129019`); Docker's installers are versioned upstream, so there is still no hash pin, and the SHA-256 of what runs is printed |
 | SEC-11 | low | Base images and `ollama/ollama:latest` not pinned by digest; actions pinned by tag with no `permissions:`; 3Dmol without version or checksum | Stage 18: `python:3.12-slim` and `ollama/ollama:0.40.23` by digest, every action by SHA, `permissions: contents: read` in every workflow (`8efad8c`); 3Dmol.js 2.5.5 recorded with its sha256 and licence (`cd68640`) |
 | SEC-01 | medium | The GUI loaded the stored LLM API key into the Settings field for every browser client | Stage 16: the key stays on the server, the dialog shows "configured" and can replace or forget it, and a notice says the settings are shared (`8ea06f4`, `1764480`) |

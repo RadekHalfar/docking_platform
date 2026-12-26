@@ -417,7 +417,7 @@ installation.
   `conversion_method: "provided"`, `charges: "unknown"` and `ph_applied: false` — this
   service did not compute that file's chemistry and does not claim to know it
 - PDBQT files include TORSDOF (torsional degrees of freedom) for Moldina/Vina
-- See [DOCKING_PARAMETERS.md § Stage 2](DOCKING_PARAMETERS.md#stage-2-ligand-preparation) for tuning guidance on `ph`/`add_hydrogens`/`optimize`
+- See [DOCKING_PARAMETERS.md § Step 2](DOCKING_PARAMETERS.md#step-2-ligand-preparation) for tuning guidance on `ph`/`add_hydrogens`/`optimize`
 
 ### Tool: convert_docked_poses
 
@@ -626,7 +626,7 @@ is not `initial_atoms - atoms_removed`.
 - `preparation_version` changes when the chemistry changes in a way that makes
   affinities from different versions incomparable; a result without it predates
   versioning. See [contracts/protein-preparer.md](contracts/protein-preparer.md)
-- See [DOCKING_PARAMETERS.md § Stage 3](DOCKING_PARAMETERS.md#stage-3-protein-preparation) for tuning guidance on `ph`/`remove_waters`/`remove_heteroatoms`/`keep_residues`
+- See [DOCKING_PARAMETERS.md § Step 3](DOCKING_PARAMETERS.md#step-3-protein-preparation) for tuning guidance on `ph`/`remove_waters`/`remove_heteroatoms`/`keep_residues`
 - See [PROTEIN_PREPARATION.md](PROTEIN_PREPARATION.md) for the preparation pipeline this tool wraps
 
 ---
@@ -826,7 +826,7 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
 - Population size should be ≥ 5; recommended: 100 × rotatable_bonds
 - Higher exhaustiveness and population = more thorough but slower
 - See `docs/MOLDINA_DOCKING.md` for the engine guide, and
-  [DOCKING_PARAMETERS.md § Stage 4](DOCKING_PARAMETERS.md#stage-4-molecular-docking)
+  [DOCKING_PARAMETERS.md § Step 4](DOCKING_PARAMETERS.md#step-4-molecular-docking)
   for tuning guidance and ranges for every parameter above
 
 ---

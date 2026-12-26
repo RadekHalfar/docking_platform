@@ -654,7 +654,7 @@ def main(argv: Optional[List[str]] = None, *, host: Optional[Host] = None) -> in
             # A WSL distribution shares the Windows machine's engine through Docker Desktop.
             # Installing Docker Engine inside it leaves two engines and a daemon systemd does not
             # start, so the installer stops here instead.
-            print("\n".join(f"  {line}" for line in WSL_MESSAGE.splitlines()))
+            print(f"  {WSL_MESSAGE}")
             return 1
         print("  Docker not found. Installing...")
         try:

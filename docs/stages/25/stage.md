@@ -484,6 +484,19 @@ guards next (they decide whether any later run is trustworthy), and the docs las
     file, pinned the old probe keywords and the old dry-run wording; its two failure-path tests
     patched `install.subprocess.run`, which the host seam no longer routes through, so they now
     refuse the command through the world's own `run`.
+- 2026-12-26, slice 7 built (`0d22b39`): EC6 green (12 checks). `tools/tiers.py` carries the
+  four image tiers; CI and CLAUDE.md already agreed, `docs/DOCKER_DEPLOYMENT.md` did not (its
+  GUI command had been missing `tests/acceptance/23/test_stage23_gui.py` since Stage 23).
+  Two things the design did not foresee:
+  - The GUI tier loads the root `conftest.py` through `--confcutdir /workspace`, not by
+    naming the file: `-c ui_nice/pytest.ini` moves pytest's rootdir, and confcutdir is what
+    decides how far up conftest files are read. Verified in `mcp-docking-ui-test:s24`:
+    `--collect-only --trace-config` exits 0, registers `playbook_spec_gate` and collects the
+    same 296 tests (A26).
+  - The GUI tier's files are named one by one instead of `tests/test_nicegui_*.py`:
+    `command()` starts docker without a shell, so nothing expands a glob and pytest exits 4
+    on the pattern. CI and the docs keep the glob; the checks compare expanded sets.
+  The CLI has a third verb, `image <tier> [--tag T]`, which slice 8 needs.
 - 2026-12-26, the amendment of Stages 1, 5 and 21 is done (`52e1d19`, `0b75ded`, `a6168da`),
   each written by an acceptance-author subagent and verified on its own stage (114, 56 and 67
   checks passed): the three frozen helpers import the tool with `importlib.import_module`,

@@ -58,12 +58,19 @@ set -e
 # needs a writable copy, because it rewrites the files it mutates.
 work=\$(mktemp -d)
 # Copy without the large ignored folders (reading them over a Docker Desktop bind mount takes hours)
-# and without the files holding the shared secret and LLM keys: this container has a network.
-# .git comes along: spec tests ask git about the repository, and the spec gate reads its tags.
+# and without the files .gitignore keeps secrets in (the shared secret, LLM keys, the GUI's
+# remembered key, key files): this container has a network. Only the tracked .env.example of the
+# .env files comes along. .git comes too: spec tests ask git about the repository, and the spec
+# gate reads its tags; its config loses any credential a checkout left there.
 tar -C /src --exclude=./mutants --exclude=./orchestrator_output --exclude=./cache \
-    --exclude=./demo_output --exclude=./.env --exclude=./ui_settings \
+    --exclude=./demo_output --exclude='./.env*' --exclude=./ui_settings \
+    --exclude='*.pem' --exclude='*.key' --exclude=./.claude/settings.local.json \
     --exclude='*/__pycache__'${unstarted} -cf - . | tar -C "\$work" -xf -
+[ ! -f /src/.env.example ] || cp /src/.env.example "\$work/"
 cd "\$work"
+git config --unset-all http.extraheader 2>/dev/null || true
+git config --remove-section credential 2>/dev/null || true
+for remote in \$(git remote 2>/dev/null); do git remote remove "\$remote"; done
 # The working tree is the host's checkout, whose line endings git converts (autocrlf), so a
 # copied file compares equal to its committed text.
 git config core.autocrlf true

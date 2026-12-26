@@ -96,7 +96,7 @@ def test_the_stub_runs_a_script_from_the_folder_it_is_given(tmp_path):
     assert Path(done.stdout.strip()).name == "here"
 
 
-def test_mutate_sh_leaves_the_env_file_and_gui_settings_out_of_its_copy(tmp_path):
+def test_mutate_sh_leaves_every_secret_file_out_of_its_copy(tmp_path):
     """The mutation container has a network and runs the whole suite: the secret, the LLM key and
     the GUI's remembered key must not be in the tree it copies."""
     log = docker_stub.write_stub(tmp_path / "bin")
@@ -106,5 +106,9 @@ def test_mutate_sh_leaves_the_env_file_and_gui_settings_out_of_its_copy(tmp_path
 
     [entry] = [e for e in docker_stub.read_log(log) if e["argv"][:1] == ["run"]]
     script = next(a for a in entry["argv"] if "tar -C /src" in a)
-    for excluded in ("--exclude=./.env ", "--exclude=./ui_settings "):
+    for excluded in ("--exclude='./.env*'", "--exclude=./ui_settings ", "--exclude='*.pem'",
+                     "--exclude='*.key'", "--exclude=./.claude/settings.local.json"):
         assert excluded in script, script
+    assert "cp /src/.env.example" in script, "the tracked example is the one .env file copied"
+    for scrub in ("--unset-all http.extraheader", "--remove-section credential", "git remote remove"):
+        assert scrub in script, f"a credential in the copied .git/config is not removed: {scrub}"

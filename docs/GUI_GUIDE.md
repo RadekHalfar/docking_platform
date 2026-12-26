@@ -642,9 +642,10 @@ centred on that atom. A failed receptor load's error stays shown until the
 next **Load receptor for box picking**.
 
 While the Box size fields are empty (or hold something that isn't a
-positive number), the viewer draws a 20 Å placeholder and says so under
-the viewer; a click or a − / + step fills that 20 Å size into all three
-fields (a step then changes its own axis, e.g. **X +** gives 21 / 20 / 20),
+positive number), the viewer draws a placeholder of the default size, 25 × 30 × 35 Å
+(the fields suggest it too), and says so under the viewer; a click or a − / + step
+fills that size into all three fields (a step then changes its own axis, e.g. **X +**
+gives 26 / 30 / 35),
 so the box you saw is the box that gets docked.
 
 Once a receptor is loaded here (or a job has already run

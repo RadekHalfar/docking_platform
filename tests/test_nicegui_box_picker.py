@@ -166,6 +166,13 @@ async def test_typing_box_size_in_docking_box_resizes_picker_box(user: User, pag
     assert _field(user, "param_box_x") == "30"
 
 
+async def test_the_docking_box_fields_suggest_the_default_box(user: User, page):
+    """An empty size field shows the size the platform proposes, as the CLI and the picker do."""
+    await user.open("/")
+    shown = [element(user, key).props["placeholder"] for key in BOX_FORM_KEYS[3:]]
+    assert [float(text) for text in shown] == [25.0, 30.0, 35.0]
+
+
 @pytest.mark.parametrize("typed", ["-1", "0", "abc", ""])
 async def test_undrawable_box_size_shows_placeholder_without_crash(user: User, page, typed):
     shown = await _picker_with_box_set(user, page)

@@ -24,6 +24,7 @@ from nicegui import run, ui
 
 from common.docking_algorithm import DOCKING_ALGORITHMS, docking_algorithm_label
 from ui.core import form, results_view, run_control, uploads
+from ui.core.box_picker import PICKER_DEFAULT_BOX_SIZE
 from ui.core.state import INPUT_MODE_LABELS
 from ui.job_history import JOB_NAME_MAX_CHARS
 from ui.worker_cap import describe_worker_cap
@@ -181,10 +182,10 @@ class SetupView:
 
     def _build_docking_box(self) -> None:
         ui.label("Docking Box").classes("font-medium")
-        for fields, placeholder in ((_CENTER_FIELDS, "0.0"), (_BOX_FIELDS, "20.0")):
+        for fields, shown in ((_CENTER_FIELDS, (0.0, 0.0, 0.0)), (_BOX_FIELDS, PICKER_DEFAULT_BOX_SIZE)):
             with ui.row().classes("w-full no-wrap"):
-                for key, label in fields:
-                    self._text(key, label, placeholder=placeholder).classes("grow")
+                for (key, label), number in zip(fields, shown, strict=True):
+                    self._text(key, label, placeholder=str(number)).classes("grow")
 
     def _build_advanced(self) -> None:
         with ui.expansion("Advanced").classes("w-full").mark("advanced"):

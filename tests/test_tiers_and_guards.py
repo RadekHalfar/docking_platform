@@ -4,6 +4,7 @@ Each test runs an inner pytest session through ``pytester`` with the repo's ``py
 markers and ``tests.conftest`` loaded as a plugin, so the hooks are observed as a user sees them.
 """
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -285,7 +286,10 @@ class TestDockerRoutesBeyondTheFirstWord:
         ('subprocess.run(["sh", "-c", "docker version"], capture_output=True)', "docker version"),
         # A path with spaces (Docker Desktop's own folder): Windows joins and quotes it.
         ('subprocess.run([r"C:\\No Such Folder\\docker.exe", "ps"], capture_output=True)', "docker.exe*ps"),
-        ('os.spawnv(os.P_WAIT, "/no/such/docker", ["docker", "ps"])', "docker*ps"),
+        # Windows starts a spawned program itself; POSIX's os.spawnv forks first and execs in the
+        # child, out of reach, so there the in-process route is os.posix_spawn.
+        ('os.spawnv(os.P_WAIT, "/no/such/docker", ["docker", "ps"])' if sys.platform == "win32"
+         else 'os.posix_spawn("/no/such/docker", ["docker", "ps"], {})', "docker*ps"),
     ])
     def test_a_swallowed_docker_call_fails_the_session_and_names_the_command(self, inner, call, expected):
         inner.makepyfile(test_probe=f"""

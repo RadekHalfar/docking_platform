@@ -197,6 +197,12 @@ _NEXT_PROGRAM = re.compile(r"&&|\|\||[;|&\n]|(?<=\s)[-/]c(?=\s)")
 _DOCKER_NAMES = ("docker", "docker.exe")
 
 
+def program_name(word: str) -> str:
+    """The program a path names, read with both separators whatever this platform's is: a
+    Windows command line can be read on Linux (the mutation container runs this suite)."""
+    return word.replace("\\", "/").rsplit("/", 1)[-1].lower()
+
+
 def command_text(args, executable=None) -> str:
     """One string for a process launch, whatever shape its arguments arrive in."""
     if isinstance(args, (str, bytes, os.PathLike)):
@@ -218,7 +224,7 @@ def reaches_docker(command: str) -> bool:
     """
     for segment in _NEXT_PROGRAM.split(command):
         words = segment.replace('"', " ").replace("'", " ").split()
-        if words and Path(words[0]).name.lower() in _DOCKER_NAMES:
+        if words and program_name(words[0]) in _DOCKER_NAMES:
             return True
     return False
 
@@ -231,7 +237,7 @@ def runs_docker(args, executable=None) -> bool:
     """
     programs = [part for part in (executable, args if isinstance(args, (str, bytes, os.PathLike))
                                  else next(iter(args), None)) if part]
-    if any(Path(os.fsdecode(part)).name.lower() in _DOCKER_NAMES for part in programs):
+    if any(program_name(os.fsdecode(part)) in _DOCKER_NAMES for part in programs):
         return True
     return reaches_docker(command_text(args, executable))
 

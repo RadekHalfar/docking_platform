@@ -68,13 +68,21 @@ def count_import_ignores(text: str | None) -> int:
 # is the same suppression, while a new code on it is another.
 
 #: Kinds a *new* member of which is a growth.
-GROWTH_KINDS = ("ruff_baseline", "noqa", "type_ignore", "lint_ignore", "lint_extend_ignore",
-                "exclude", "extend_exclude", "importlinter_ignores", "allow_indirect_imports")
+GROWTH_KINDS = ("ruff_baseline", "extend_per_file_ignores", "noqa", "type_ignore", "lint_ignore",
+                "lint_extend_ignore", "exclude", "extend_exclude", "lint_exclude",
+                "importlinter_ignores", "allow_indirect_imports")
 #: Kinds a *lost* member of which is a growth: dropping a rule family or a contract suppresses
 #: everything it used to catch.
 LOSS_KINDS = ("select", "contracts")
 
 ALL_CODES = "<all>"
+#: The key of a suppression that covers a whole file (`# ruff: noqa`, a leading `# type: ignore`).
+WHOLE_FILE = "<file>"
+#: Own-line comments that switch a checker off for the whole file. A leading `# type: ignore`
+#: does so only before the first line of code.
+_FILE_NOQA = re.compile(r"#\s*(?:ruff|flake8)\s*:\s*noqa\b", re.IGNORECASE)
+_FILE_MYPY = re.compile(r"#\s*mypy\s*:\s*ignore-errors\b")
+_LEADING_TYPE_IGNORE = re.compile(r"#\s*type:\s*ignore\s*$")
 _NOQA = re.compile(r"#\s*noqa(?::\s*(?P<codes>[A-Z]+[0-9]+(?:\s*,\s*[A-Z]+[0-9]+)*))?",
                    re.IGNORECASE)
 _TYPE_IGNORE = re.compile(r"#\s*type:\s*ignore(?:\[(?P<codes>[^\]]*)\])?")
@@ -94,8 +102,12 @@ def ruff_suppressions(text: str | None) -> dict[str, set[str]]:
     data = tomllib.loads(text or "")
     lint = data.get("lint", {})
     table = lint.get("per-file-ignores", {})
+    extended = lint.get("extend-per-file-ignores", {})
     return {
         "ruff_baseline": {f"{path}:{rule}" for path, rules in table.items() for rule in rules},
+        "extend_per_file_ignores": {f"{path}:{rule}" for path, rules in extended.items()
+                                    for rule in rules},
+        "lint_exclude": _as_set(lint.get("exclude")),
         "lint_ignore": _as_set(lint.get("ignore")),
         "lint_extend_ignore": _as_set(lint.get("extend-ignore")),
         "exclude": _as_set(data.get("exclude")),
@@ -122,14 +134,10 @@ def linter_suppressions(text: str | None) -> dict[str, set[str]]:
             "contracts": set(contracts)}
 
 
-def suppression_comments(text: str) -> list[str]:
-    """The comments of *text* that sit after code on their line.
-
-    A comment on a line of its own is prose: this repository's own notes and fixtures hold
-    ``# noqa`` and ``# type: ignore`` as the subject they write about, and counting those would
-    make a sentence about a suppression into one. Unparsable text yields nothing.
-    """
-    comments: list[str] = []
+def _comments(text: str) -> tuple[list[tuple[int, str]], set[int]]:
+    """Each comment of *text* with its line, and the lines that hold code; nothing for
+    unparsable text."""
+    comments: list[tuple[int, str]] = []
     code_lines: set[int] = set()
     try:
         for token in tokenize.generate_tokens(io.StringIO(text).readline):
@@ -139,19 +147,57 @@ def suppression_comments(text: str) -> list[str]:
                                     tokenize.DEDENT, tokenize.ENDMARKER, tokenize.ENCODING):
                 code_lines.add(token.start[0])
     except (SyntaxError, tokenize.TokenError, IndentationError, UnicodeDecodeError):
-        return []
+        return [], set()
+    return comments, code_lines
+
+
+def suppression_comments(text: str) -> list[str]:
+    """The comments of *text* that sit after code on their line.
+
+    A comment on a line of its own is prose: this repository's own notes and fixtures hold
+    ``# noqa`` and ``# type: ignore`` as the subject they write about, and counting those would
+    make a sentence about a suppression into one. Unparsable text yields nothing.
+    """
+    comments, code_lines = _comments(text)
     return [string for line, string in comments if line in code_lines]
 
 
+def file_suppressions(text: str) -> dict[str, bool]:
+    """Whether *text* switches ruff (`# ruff: noqa`, `# flake8: noqa`) or mypy (`# mypy:
+    ignore-errors`, a `# type: ignore` before the first line of code) off for the whole file,
+    each from a comment on a line of its own."""
+    comments, code_lines = _comments(text)
+    first_code = min(code_lines, default=None)
+    own_line = [(line, string) for line, string in comments if line not in code_lines]
+    return {
+        "noqa": any(_FILE_NOQA.match(string) for _, string in own_line),
+        "type_ignore": any(_FILE_MYPY.match(string)
+                           or (_LEADING_TYPE_IGNORE.match(string)
+                               and (first_code is None or line < first_code))
+                           for line, string in own_line),
+    }
+
+
 def comment_suppressions(files: Mapping[str, str]) -> dict[str, set[str]]:
-    """`# noqa` and `# type: ignore` per file and code, over *files* (path -> source)."""
+    """`# noqa` and `# type: ignore` per file and code, over *files* (path -> source).
+
+    The second and later uses of one code in one file are suppressions of their own
+    (`a.py:F401 (2)`), so another one is seen; a whole-file switch is `a.py:<file>`.
+    """
     found: dict[str, set[str]] = {"noqa": set(), "type_ignore": set()}
     for path, text in files.items():
+        seen: dict[str, int] = {}
         for comment in suppression_comments(text):
             for kind, pattern in (("noqa", _NOQA), ("type_ignore", _TYPE_IGNORE)):
                 for hit in pattern.finditer(comment):
                     codes = [c.strip() for c in (hit.group("codes") or "").split(",") if c.strip()]
-                    found[kind].update(f"{path}:{code}" for code in (codes or [ALL_CODES]))
+                    for code in codes or [ALL_CODES]:
+                        key = f"{kind} {path}:{code}"
+                        seen[key] = seen.get(key, 0) + 1
+                        found[kind].add(f"{path}:{code}" + (f" ({seen[key]})" if seen[key] > 1 else ""))
+        for kind, whole in file_suppressions(text).items():
+            if whole:
+                found[kind].add(f"{path}:{WHOLE_FILE}")
     return found
 
 
@@ -192,11 +238,12 @@ def cmd_count() -> int:
 KIND_SOURCE = {
     "ruff_baseline": RUFF_FILE, "lint_ignore": RUFF_FILE, "lint_extend_ignore": RUFF_FILE,
     "exclude": RUFF_FILE, "extend_exclude": RUFF_FILE, "select": RUFF_FILE,
+    "extend_per_file_ignores": RUFF_FILE, "lint_exclude": RUFF_FILE,
     "importlinter_ignores": LINTER_FILE, "allow_indirect_imports": LINTER_FILE,
     "contracts": LINTER_FILE, "noqa": None, "type_ignore": None,
 }
 #: Both spellings of the inline suppressions, as fixed strings for `git grep -F`.
-_GREP_PATTERNS = ("noqa", "type: ignore", "type:ignore")
+_GREP_PATTERNS = ("noqa", "type: ignore", "type:ignore", "ignore-errors")
 
 
 def _suppression_files(ref: str) -> dict[str, str]:

@@ -130,6 +130,43 @@ class TestBaseline:
         assert out.startswith("# the baseline is [lint.per-file-ignores] below\n[lint]")
         assert ratchet.count_ruff_pairs(out) == 1
 class TestSuppressionSets:
+    def test_another_noqa_with_a_code_the_file_already_uses_is_a_new_suppression(self):
+        before = ratchet.comment_suppressions({"pkg/a.py": "import json  # noqa: F401\n"})
+        after = ratchet.comment_suppressions(
+            {"pkg/a.py": "import json  # noqa: F401\nimport os  # noqa: F401\n"})
+
+        assert after["noqa"] - before["noqa"] == {"pkg/a.py:F401 (2)"}
+
+    @pytest.mark.parametrize("source, kind", [
+        ("# ruff: noqa\nimport os\n", "noqa"),
+        ("# flake8: noqa\nimport os\n", "noqa"),
+        ("# ruff: noqa: F401\nimport os\n", "noqa"),
+        ("# type: ignore\nimport os\n", "type_ignore"),
+        ("# mypy: ignore-errors\nimport os\n", "type_ignore"),
+    ])
+    def test_a_file_level_suppression_on_its_own_line_counts_for_the_whole_file(self, source, kind):
+        found = ratchet.comment_suppressions({"pkg/a.py": source})
+
+        assert found[kind] == {"pkg/a.py:<file>"}
+
+    def test_a_type_ignore_line_after_code_is_prose_not_a_file_suppression(self):
+        found = ratchet.comment_suppressions({"pkg/a.py": "import os\n# type: ignore\n"})
+
+        assert found["type_ignore"] == set()
+
+    def test_the_other_ruff_tables_that_suppress_are_read(self):
+        text = """\
+[lint]
+exclude = ["gen"]
+
+[lint.extend-per-file-ignores]
+"b.py" = ["E501"]
+"""
+        found = ratchet.ruff_suppressions(text)
+
+        assert found["lint_exclude"] == {"gen"}
+        assert found["extend_per_file_ignores"] == {"b.py:E501"}
+
     def test_a_missing_file_reads_as_no_suppressions(self):
         for reader in (ratchet.ruff_suppressions, ratchet.linter_suppressions):
             assert {kind: found for kind, found in reader(None).items() if found} == {}
@@ -230,7 +267,7 @@ allow_indirect_imports = True
 
         found = ratchet.comment_suppressions(files)
 
-        assert found["noqa"] == {"pkg/a.py:F401", "pkg/a.py:E501", "pkg/b.py:<all>"}
+        assert found["noqa"] == {"pkg/a.py:F401", "pkg/a.py:F401 (2)", "pkg/a.py:E501", "pkg/b.py:<all>"}
         assert found["type_ignore"] == {"pkg/c.py:index", "pkg/c.py:<all>"}
 
     def test_the_word_in_prose_or_in_a_fixture_is_not_a_suppression(self):

@@ -374,12 +374,17 @@ image).
 Tests that need a service image's own libraries and run inside its **Test image** with
 `--fail-on-skip`: the *GUI tier* (`mcp-docking-ui-test`, NiceGUI), the *chemistry tier*
 (`mcp-ligand-preparer-test`, RDKit and Meeko) and the *receptor tier*
-(`mcp-protein-preparer-test`, pdb2pqr and PROPKA). CLAUDE.md and the CI jobs name their files.
+(`mcp-protein-preparer-test`, pdb2pqr and PROPKA); the *real-dock* tier runs the Moldina binary
+in the ligand preparer's test image. `tools/tiers.py` is the one home of each tier's image,
+pytest arguments and files (the tier manifest); CLAUDE.md, CI and the deployment page list the
+same sets.
 
 **Ratchet**:
-The rule that the lint suppressions may only shrink: the ruff baseline (the (file, rule) pairs
-in `ruff.toml`'s per-file-ignores) and the import-linter exceptions are counted by
-`tools/ratchet.py`, and CI fails a push that grows either.
+The rule that the lint suppressions may only shrink: `tools/ratchet.py` reads every kind (the
+per-file pairs in `ruff.toml`, its ignore, exclude and select entries, inline `# noqa` and
+`# type: ignore` comments, whole-file switches, the import-linter exceptions and contracts) as
+a set of the suppressions themselves, and CI fails a push that adds one or drops a selected rule
+family or a contract.
 _Avoid_: lint baseline (for the rule)
 
 **Launcher**:

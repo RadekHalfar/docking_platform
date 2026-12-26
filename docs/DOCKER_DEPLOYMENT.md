@@ -191,7 +191,9 @@ No runtime image carries pytest or a compiler. Each has a **test image**,
 `mcp-<image>-test:<tag>`: the image plus the test runner (`docker/test.Dockerfile`
 installs `requirements/test.txt`), built by `./docker_build.sh --test`
 (`.\docker_build.ps1 -Test`). The image test tiers, compose's `script-runner` and
-`tools/mutate.sh` run in test images. To see which repository paths an image is made
+`tools/mutate.sh` run in test images (`mcp-docking-base-test` by default; with
+`--tier <name>` the tier's own test image and files; `--acceptance <id>` adds a stage's spec
+folders). To see which repository paths an image is made
 of, and so which commits changed it:
 
 ```bash

@@ -42,7 +42,7 @@ class Tier(NamedTuple):
 #: `--fail-on-skip` is what makes a tier a check: a missing library must redden the run, not skip
 #: it. The GUI tier reads `ui_nice/pytest.ini` (NiceGUI's own settings), which moves pytest's
 #: rootdir into `ui_nice/`, so `--confcutdir` is what keeps the repository's root `conftest.py`,
-#: and with it the playbook spec gate, in the run (issue r12-05).
+#: and with it the playbook spec gate, in the run.
 TIERS: Dict[str, Tier] = {
     "gui": Tier(
         name="gui",

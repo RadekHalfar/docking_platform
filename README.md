@@ -440,20 +440,23 @@ docking_platform/
 │   └── compose.harness.yml     # Override for a throwaway test stack (tools/stack_harness.py)
 │
 ├── requirements/                # Hashed locks (.in -> .txt): base, ligand-preparer, protein-preparer, ui, dev, test,
-│                                # installer; chemistry.in is shared by the two preparers' .in files
+│                                # installer, tools; chemistry.in is shared by the two preparers' .in files
 ├── contracts/                   # Machine-readable interchange contracts: schemas and examples
 ├── evals/<id>/                  # LLM eval sets: cases and a score threshold (-m integration)
 ├── .github/workflows/           # CI: tests, lint, types, architecture, installer builds
 ├── .playbook/                   # Engineering-playbook config and gates (spec gate, hooks)
 ├── .scratch/                    # Issue tracker: one markdown file per issue (docs/agents/issue-tracker.md)
 ├── .claude/                     # Claude Code project settings
-├── tools/                       # Development tooling
+├── tools/                       # Development tooling (a package: tests import tools.<name>)
+│   ├── __init__.py
 │   ├── stack_harness.py        # Throwaway compose stack for tests (never the owner's stack)
-│   ├── ratchet.py              # ruff baseline / import-linter exceptions may only shrink
+│   ├── ratchet.py              # Every lint suppression kind may only shrink (compared as sets)
 │   ├── check_contracts.py      # Validates contract schemas and both sides' examples
 │   ├── ci_guard.py             # No paid LLM provider or LLM key in CI
 │   ├── lock_requirements.sh    # Recompiles requirements/*.txt with hashes (uv, in a container)
-│   ├── mutate.sh               # mutmut on given files, in a container
+│   ├── mutate.sh               # mutmut on given files, in a container (--tier, --acceptance)
+│   ├── mutation.py             # The plan of one mutation run: its image and test selection
+│   ├── tiers.py                # The image test tiers: image, pytest arguments and files
 │   ├── redocking.py            # Redocking validation: crystal-ligand extraction, in-place RMSD, gates
 │   ├── redocking_run.py        # The validation tier's measuring step (inside its container)
 │   ├── image_inputs.py         # Which repo files each image is built from

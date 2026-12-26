@@ -162,8 +162,8 @@ def is_wsl(host: Optional[Host] = None) -> bool:
 def _docker_probe(question: str, *, run) -> Optional[subprocess.CompletedProcess]:
     """Ask the docker CLI *question* ("version" or "info"); None when it cannot be started.
 
-    The only place the CLI is called: "is it installed", "is the daemon up" and "may this user
-    use it" were three overlapping probes, which disagreed about what counted as installed.
+    The only place the docker CLI is called: "is it installed", "is the daemon up" and "may
+    this user use it" all read its answer.
     """
     probes = {"version": ["docker", "--version"], "info": ["docker", "info"]}
     try:

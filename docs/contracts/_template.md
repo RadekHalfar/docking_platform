@@ -33,6 +33,7 @@
 ## Compatibility policy
 - Additive change (new optional field, new operation): minor version; consumers keep working.
 - Removal, rename or changed meaning: major version, with a deprecation window agreed with every consumer.
+- A tightening (a request refused that used to be accepted, no documented client affected): minor version, described in its changelog row ([ADR 0004](../adr/0004-contract-tightening-as-a-minor-version.md)).
 - Consumers pin a version (`tests/fixtures/contracts/<name>/PINNED_VERSION`, beside their pinned copies of the examples) and `tools/check_contracts.py` validates those copies against the pinned schema in CI; the producer runs every example against its real implementation in CI.
 
 ## Changelog

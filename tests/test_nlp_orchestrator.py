@@ -985,7 +985,7 @@ def test_a_save_after_a_run_that_did_not_complete_names_its_status(capsys, statu
 
 
 def test_a_new_runs_every_step_whatever_the_llm_listed(monkeypatch, tmp_path, llm_client):
-    """The CLI plans all five Steps, as the GUI's Run Docking does (R10-16)."""
+    """The CLI plans all five Steps, as the GUI's Run Docking does."""
     session = _previous_session(tmp_path)
     monkeypatch.setattr(cli, "parse_workflow_with_llm", lambda _llm, _text: dict(_FULL))
     monkeypatch.setattr("builtins.input", lambda _prompt: "y")

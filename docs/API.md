@@ -34,7 +34,8 @@ the Host rule (400, -32600); the secret (401, -32004); the body is JSON (400, -3
 `tool_call` (404, -32601); `params` is an object (-32602); a `tool_call` names a Tool and the
 name is a string (-32602); its `arguments` are an object (-32602); the Tool exists (-32601); every
 required argument is there and every argument name is one the Tool declares (-32602); every
-argument has its declared type, `any` taking every value and `null` taken as absent (-32602); every path
+argument has its declared type, `any` taking every value and a `null` skipping the check (-32602;
+a required argument sent as `null` counts as present and reaches the Tool); every path
 argument lies in the call's one work folder (-32602, "Paths" below). Errors from the rules after
 the method answer HTTP 200. A body larger than `MCP_MAX_REQUEST_BODY_BYTES` (default 8 MiB) is
 answered 413 by the server before any of these rules, without being read.
@@ -713,6 +714,7 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
     "failed": 0,
     "errors": [],
     "failed_ligands": [],
+    "applied": {"exhaustiveness": 8, "population": 500, "num_modes": 15, "energy_range": 100.0},
     "config_file": "/app/orchestrator_output/job_001/docking/center_3f9c0a1b2c4d.txt",
     "parameters_file": "/app/orchestrator_output/job_001/docking/parameters_3f9c0a1b2c4d.txt",
     "progress_file": "/app/orchestrator_output/job_001/docking/docking_progress_3f9c0a1b2c4d.json",

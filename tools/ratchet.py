@@ -1,18 +1,23 @@
-"""The lint ratchet: the ruff baseline and the import-linter exceptions may only shrink.
+"""The lint ratchet: the lint suppressions may only shrink.
 
     python3 tools/ratchet.py count
         print `ruff_baseline=<n> importlinter_ignores=<n>` for the working tree
     python3 tools/ratchet.py check --base <ref>
-        compare HEAD with <ref>; exit 1 naming each count that grew, 2 on an unknown ref;
-        a count whose file does not exist at <ref> has no baseline there and is not compared
+        compare every suppression kind at HEAD with <ref>, as sets: exit 1 naming each
+        suppression that appeared (or, for `select` and the import-linter contracts, each one
+        that went), and when ruff.toml or .importlinter is gone from HEAD; 2 on an unknown ref.
+        A kind whose file does not exist at <ref> has no baseline there and is not compared
     ruff check --output-format json --exit-zero --config 'lint.per-file-ignores = {}' . \
         | python3 tools/ratchet.py baseline [--initial]
         rewrite ruff.toml's [lint.per-file-ignores] from the report (taken with the table switched
         off); without --initial it refuses (exit 1) to add a (file, rule) pair the table does not
         already hold, or to empty a table from a report with no violations
 
-The ruff baseline is the number of (file, rule) pairs in ruff.toml's per-file-ignores; the
-import-linter count is the number of non-comment entries under `ignore_imports`.
+The kinds (`GROWTH_KINDS`, `LOSS_KINDS`): ruff.toml's per-file pairs, extend-per-file pairs,
+ignore, extend-ignore, exclude and select entries; inline `# noqa` and `# type: ignore` per file
+and code, a repeated code counted again, and whole-file switches; the import-linter exceptions,
+`allow_indirect_imports` and contracts. `count` prints the two numbers the baseline started with:
+the (file, rule) pairs in ruff.toml's per-file-ignores and the entries under `ignore_imports`.
 Works on the git repository of the current directory.
 """
 

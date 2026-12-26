@@ -49,8 +49,8 @@ there and every argument name is one the Tool declares; every argument has its d
   `MAX_JOB_RUNTIME_SECONDS` (default 3600 s) before the reply is `-32003`; the caller sets its own
   HTTP timeout per call.
 - Types: every argument a Tool declares with a JSON type (`string`, `number`, `integer`,
-  `boolean`, `array`, `object`) must have that type; `any` takes every value, and a `null` is
-  taken as absent. A number is not a boolean, and `integer` takes only an integral number. The
+  `boolean`, `array`, `object`) must have that type; `any` takes every value, and a `null` skips
+  the check (a required argument sent as `null` counts as present and reaches the Tool). A number is not a boolean, and `integer` takes only an integral number. The
   refusal is -32602 with the message `Invalid params: <name> must be <a|an> <declared type>, not
   <a|an> <JSON type>`, checked after the argument names and before the Tool runs.
 - Paths: a Tool's path arguments are confined to one work folder, a first-level folder under the
@@ -91,6 +91,7 @@ secret authenticates the caller as part of this installation; it does not tell c
 - Additive change (a new optional field in a request or reply, a new method, a new error code):
   minor version; consumers keep working and treat an unknown code as a failure.
 - Removal, rename or changed meaning of a method, field or code: major version, with a
+- A tightening (a request refused that used to be accepted, no documented client affected): minor version, described in its changelog row ([ADR 0004](../adr/0004-contract-tightening-as-a-minor-version.md)).
   deprecation window agreed with every consumer.
 - Adding or removing the authentication requirement is a major version and needs a
   compatibility review of every caller, because a caller on the other side of the change is

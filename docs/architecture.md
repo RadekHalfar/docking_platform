@@ -52,7 +52,7 @@ inside the GUI process or the CLI process.
 | Top-level scripts | `benchmark_*.py`, `benchmark_gui_latency.js`, `example_*.py`, `docker_build.*` | CLI | `common`, `services.llm_orchestrator` (`benchmark_docking.py` reads a Job's results through `workflow_results`); requests, playwright |
 | Build and test configuration | `docker/` (the Dockerfiles and the throwaway stack's compose override), `Dockerfile.ui`, `docker-compose.yml`, `requirements/` (the `.in` files and their hashed locks), `contracts/` (the schemas, owned by the producing service's module), `pytest.ini`, `pyproject.toml`, `ruff.toml`, `.importlinter`, `.pre-commit-config.yaml`, `.github/workflows/` | — | — |
 | Test support | `conftest.py` (loads the playbook's spec gate, `.playbook/spec_gate.py`), `tests/conftest.py`, `tests/suite_plugin.py` (tiers, the socket, docker and repo-write guards, the `throwaway_stack` fixture), `tests/harness/` (the functions spec tests call), the fakes and stubs (`tests/docker_stub.py`, `tests/installer_fakes.py`, `tests/service_stubs.py`) | pytest plugin | `tools.stack_harness`, the code under test |
-| `tools/` | Development tooling: the **Throwaway stack** harness, lint ratchet, contract checker, CI guard, requirement locks, mutation runner, the redocking validation tools (`redocking.py`, `redocking_run.py`), the status-page builder (not part of any image) | CLI | `common` (`pdb_geometry`, `mcp_client`, `batch_status`, `config`, for the redocking tools); stdlib, jsonschema, pyyaml; rdkit (redocking, in the `chem-runner` container only); docker CLI |
+| `tools/` | Development tooling, a regular package (`tools.<name>`): the **Throwaway stack** harness, lint ratchet, contract checker, CI guard, requirement locks, the tier manifest (`tiers.py`), mutation runner (`mutate.sh` with its run plan, `mutation.py`), the redocking validation tools (`redocking.py`, `redocking_run.py`), the status-page builder (not part of any image) | CLI | `common` (`pdb_geometry`, `mcp_client`, `batch_status`, `config`, for the redocking tools); stdlib, jsonschema, pyyaml; rdkit (redocking, in the `chem-runner` container only); docker CLI |
 
 Module-level import graph (from an AST scan of every tracked `.py` file outside `tests/` and `evals/`; no cycles; `.importlinter` does not cover `tools`). The eval sets (`evals/<id>/`) import `services.llm_orchestrator`, as tests do:
 
@@ -152,5 +152,7 @@ numbers; the host-side tier judges them against `docs/benchmarks/redocking_basel
 `lint-imports` reads `.importlinter`. It runs in the pre-commit hook and in the CI job
 `architecture` (`.github/workflows/ci.yml`). Ratchet exceptions remaining: none (`.importlinter` lists no
 `ignore_imports`); `tools/ratchet.py check` in the CI job `ratchet` fails a
-push that grows that count or ruff's baseline. `nlp_orchestrator.py` is a top-level module, which
+push that adds a suppression of any kind it reads (the per-file pairs, ruff's ignore, exclude and
+select entries, inline `# noqa` and `# type: ignore`, whole-file switches, the import-linter
+exceptions and contracts). `nlp_orchestrator.py` is a top-level module, which
 import-linter cannot take as a root, so its imports are checked in review only.

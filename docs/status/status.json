@@ -1,9 +1,9 @@
 {
-  "updated": "2026-12-24",
+  "updated": "2026-12-26",
   "project": "Molecular Docking Platform",
   "goal": "Turn a plain request — \"dock ATP into 6LU7\" — into a finished docking run with poses you can view, download and compare, from a web page on your own computer. Nothing to install but Docker, no scripting, and every number the platform reports has to be one you could defend in a paper.",
   "nowHappening": "The platform already runs end to end. The current work is a staged rebuild of the parts whose output could not be trusted: first the chemistry (protein and ligand preparation, the docking runner), then the saved state and history, then the internal contracts, security and packaging.",
-  "nextStep": "Review R12 (installer, build scripts, example scripts, CI and the docs) is accepted. Every review has now run, but three parts are not yet called done: each has open questions for you, gathered as stages 23 (orchestrator and state), 24 (the four tool services) and 25 (test guards, the lint-exception counter, the installer under Windows-WSL, and mutation testing in the chemistry and GUI test images). Each stage is designed once you have decided its questions (see docs/plan.md).",
+  "nextStep": "Stages 23, 24 and 25 are built and the review that closes them, R13, is finished. Accepting that review accepts all three stages at once. Four things need your decision first, and every one of them is about a test whose wording is fixed until you say otherwise; they are listed in docs/reviews/R13-2026-12-26.md under Owner decisions. After that you can say whether the four parts of the platform are called done.",
   "groups": [
     {
       "id": "chem",
@@ -568,33 +568,50 @@
       "id": "23",
       "group": "final",
       "title": "Hardening the orchestrator and state",
-      "status": "todo",
-      "plain": "Review R9 found gaps that need a planned stage: refusing a second run on a Job while one is going, keeping only parameters the system knows, and one place for the rules of a run.",
-      "testSummary": "Designed once review R10's open questions are decided too (R9's were decided on 23 December).",
+      "status": "done",
+      "plain": "A Job now runs once at a time: a second run while one is going is refused, in the web page and at the command line, and says the Job is running. A parameter the platform does not know is dropped from what the language model sends back, one place decides what a rerun needs to repeat, and the settings that used to sit in the code (the model's temperature, its timeouts, the upload limits) are now in files you can read.",
+      "testSummary": "The full test suite passed (8,536 checks). Three complexes were re-docked on the stage's own images and all three landed inside the 2 angstrom target.",
       "steps": [
-        "Wait for the stage's design, once review R10's open questions are decided."
-      ]
+        "Nothing to do: closed as part of the batch that review R13 accepts."
+      ],
+      "date": "2026-12-24"
     },
     {
       "id": "24",
       "group": "final",
       "title": "Hardening the four tool services",
-      "status": "todo",
-      "plain": "Review R11 found four things that need a planned stage: checking that a request's values have the shape the service declares, checking the docking box against the protein, reporting a dock that had nothing to dock, and reporting a molecule that could not be read instead of dropping it.",
-      "testSummary": "Designed once you have decided the four questions in review R11's report.",
+      "status": "done",
+      "plain": "The four tool services now refuse a request whose values are not the kind they declare, refuse a docking box that holds none of the protein (which used to report success with a score of zero), report a dock that had nothing to dock instead of saying it went fine, and report a molecule that could not be read in its own place in the file instead of quietly dropping it. Every dock also reports the search settings it really used.",
+      "testSummary": "The full test suite passed (8,688 checks) and the three complexes were re-docked inside the target.",
       "steps": [
-        "Wait for the stage's design, once you have decided review R11's four questions."
-      ]
+        "Nothing to do: closed as part of the batch that review R13 accepts."
+      ],
+      "date": "2026-12-25"
     },
     {
       "id": "25",
       "group": "final",
       "title": "Hardening the installer, build and test tooling",
-      "status": "todo",
-      "plain": "Review R12 found four things that need a planned stage: test-suite guards that miss some network and Docker routes, a lint-exception counter that can be sidestepped, an installer with no Windows-WSL path, and mutation testing that cannot reach the chemistry and GUI tests.",
-      "testSummary": "Designed once you have decided the four questions in review R12's report.",
+      "status": "done",
+      "plain": "The test suite's own guards now catch every way a test could reach the network or Docker that the last review demonstrated, including one on Windows that had slipped through. The counter that keeps lint exceptions from growing sees the kinds it used to miss, the installer tells you what to do inside Windows-WSL instead of installing a second Docker, and mutation testing can now run inside the chemistry and web-page test images.",
+      "testSummary": "The full test suite passed (8,909 checks).",
       "steps": [
-        "Wait for the stage's design, once you have decided review R12's four questions."
+        "Nothing to do: closed as part of the batch that review R13 accepts."
+      ],
+      "date": "2026-12-26"
+    },
+    {
+      "id": "R13",
+      "group": "review",
+      "title": "Acceptance review: the three hardening stages",
+      "status": "progress",
+      "date": "2026-12-26",
+      "plain": "The independent check of stages 23, 24 and 25 before they count as finished. It found 31 things, two of them serious, and both are fixed: a test-suite guard on Windows could not see Docker called by its full path, and one service reported an error in a shape that did not match what it promises callers.",
+      "testSummary": "The report is docs/reviews/R13-2026-12-26.md. The full test suite passed (8,942 checks), the web-page, chemistry and protein test images passed (297, 250 and 108), and the three complexes were re-docked inside the target.",
+      "steps": [
+        "Read the report in `docs/reviews/R13-2026-12-26.md`, its summary first.",
+        "Four findings need your decision; they are listed there under Owner decisions.",
+        "Accepting this review accepts stages 23, 24 and 25 with it."
       ]
     }
   ]

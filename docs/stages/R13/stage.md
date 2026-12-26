@@ -62,7 +62,7 @@ ones are `.scratch/r13-findings/issues/01-06` and `.scratch/stage25-findings/iss
 - 31 findings: 2 high, 9 medium, 20 low. Both high ones are fixed: the suite's docker guard was
   blind to a quoted Windows path (a regression of Stage 25's own work, and the hole R12-18 asked
   it to close), and `convert_docked_poses`' two new error entries failed the Tool's own schema.
-- 19 findings fixed in 14 commits, among them the ratchet's unread suppression kinds, the LLM
+- 16 findings fixed and three more in part, among them the ratchet's unread suppression kinds, the LLM
   adapters' last four inline timeouts, four security findings (the mutation copy's secrets and
   git credentials, a saved bundle's provenance, the CI token) and the docs audit's 35 items.
 - R9-38 measured: M2's eleven changed files are 5249 mutants in one run; the 15-minute-per-file

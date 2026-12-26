@@ -428,7 +428,7 @@ hashed `requirements/tools.txt`, the lock script's image is pinned by digest and
 The pages R10 named lost their history tags, and `DOCKING_PARAMETERS.md`'s "Stage N" headings
 became GLOSSARY's Steps.
 
-**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → @@RERUN@@ (first run: `1 failed, 8908 passed, 179 skipped, 263 deselected`, the failure a guard report of my own edit to a `.scratch` issue file during the run; that module re-run alone: `25 passed`) · spec tests: `python3 -m pytest tests/acceptance/25` → `112 passed, 5
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `8909 passed, 179 skipped, 263 deselected` in 21 min 49 s, exit 0, no "test-suite guards" section (at `cf48032`, R13's run) (first run: `1 failed, 8908 passed, 179 skipped, 263 deselected`, the failure a guard report of my own edit to a `.scratch` issue file during the run; that module re-run alone: `25 passed`) · spec tests: `python3 -m pytest tests/acceptance/25` → `112 passed, 5
 deselected`; `DOCKING_IMAGE_TAG=s25 python3 -m pytest tests/acceptance/25 -m docker` → the five
 Docker rows passed (A26, A30, A32, A38 ×2; re-run after `e8248f8`: `5 passed, 112 deselected`; A30 once `mutate.sh` reported an uncovered run as "no
 tests", `eb47d11`); no characterisation, contract or eval set · image tiers through the manifest
@@ -508,7 +508,7 @@ pre-existing drift fixed: `docs/DOCKER_DEPLOYMENT.md`'s GUI command (missing a f
 |---|---|---|
 | A22 | all pass; `git diff stage-25-start -- tests/acceptance/19` shows only `Rewire: 25` changes, if any | `56 passed, 3 deselected`; the diff is empty |
 | A30 | both runs exit 0; host `no tests` > 0 and chemistry `no tests` < host; chemistry `killed` > 0 | `no tests: host tier 133, chemistry tier 0` (the `-m docker` row); with `--acceptance 3` too, the real-data run below: 0 no tests, 82 killed |
-| A43 | exit 0, no "test-suite guards" section | @@RERUN@@ |
+| A43 | exit 0, no "test-suite guards" section | `8909 passed, 179 skipped, 263 deselected` in 21 min 49 s, exit 0, no "test-suite guards" section (at `cf48032`, R13's run) |
 | Real data: WSL, integration **on** | carries on as on Linux (`[1/5] Checking Docker...` and onwards) | WSL Ubuntu, kernel `6.18.58.1-microsoft-standard-WSL2`: `is_wsl()` True, `docker` at `/usr/bin/docker`, `is_docker_installed()` True, so `main` takes the Linux path; the installer itself was not run, because it would start a stack |
 | Real data: WSL, integration **off** | prints advice naming Docker Desktop's WSL integration, exits non-zero, asks for no sudo password and downloads nothing | not run (integration is on in the only distro); for the owner |
 

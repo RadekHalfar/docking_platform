@@ -12,12 +12,13 @@ import threading
 
 import pytest
 
+from services.llm_orchestrator.workflow_llm_parser import ParameterChange
+
 pytest.importorskip("nicegui")
 
 from nicegui import ui  # noqa: E402
 from nicegui.testing import User  # noqa: E402
 
-from services.llm_orchestrator.workflow_llm_parser import ParameterChange  # noqa: E402
 from ui.core.chat import NO_LLM_REPLY, STALE_PARSE_REPLY  # noqa: E402
 from ui.core.form import BOX_FORM_KEYS  # noqa: E402
 from ui_nice.controller import REDOCK_STAGED  # noqa: E402

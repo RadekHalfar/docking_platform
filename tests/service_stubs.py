@@ -214,7 +214,7 @@ def stub_moldina_runner_writing_nothing(cache_dir: str, *, stdout: str = "", std
 
         return _ProcessResult(0, stdout, stderr)
 
-    runner._run_process = _run_process  # type: ignore[method-assign]
+    runner._run_process = _run_process
     return runner
 
 

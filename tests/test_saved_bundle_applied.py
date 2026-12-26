@@ -1,0 +1,32 @@
+"""A saved bundle takes from the dock's result only the four search numbers it really ran with.
+
+The result file sits in a Job folder every service uid can write, so a name the runner never
+reports there (the receptor, a ligand folder) must not overwrite the Parameters the bundle
+records.
+
+    python3 -m pytest tests/test_saved_bundle_applied.py -p no:cacheprovider
+"""
+from __future__ import annotations
+
+from tests import harness
+
+ASKED = {"protein_file": "receptor.pdb", "exhaustiveness": 8,
+         "center": [1.0, 2.0, 3.0], "box_size": [20.0, 20.0, 20.0]}
+
+
+def test_a_name_outside_the_search_numbers_in_the_result_is_not_recorded(tmp_path):
+    metadata = harness.saved_bundle_metadata(
+        tmp_path, parameters=ASKED,
+        applied={"exhaustiveness": 16, "protein_file": "planted.pdb", "box_size": [1, 1, 1]})
+
+    assert metadata["parameters"]["protein_file"] == "receptor.pdb"
+    assert metadata["parameters"]["box_size"] == [20.0, 20.0, 20.0]
+    assert metadata["parameters"]["exhaustiveness"] == 16
+
+
+def test_a_search_number_that_is_not_a_finite_number_is_not_recorded(tmp_path):
+    metadata = harness.saved_bundle_metadata(
+        tmp_path, parameters=ASKED, applied={"exhaustiveness": "lots", "population": True})
+
+    assert metadata["parameters"]["exhaustiveness"] == 8
+    assert "population" not in metadata["applied"]

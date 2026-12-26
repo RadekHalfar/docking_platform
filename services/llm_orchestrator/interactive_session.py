@@ -8,6 +8,7 @@ this module prints or asks.
 from __future__ import annotations
 
 import logging
+import math
 import re
 import shutil
 from dataclasses import dataclass, field
@@ -29,7 +30,6 @@ from .rerun_planner import compute_rerun_steps, missing_required_params
 from .run_sources import replace_sources, resolve_sources
 from .workflow_parser import LOCAL_FILE_EXTENSIONS, WorkflowParser, validate_local_file, validate_local_folder
 from .workflow_definition import (
-    DEFAULT_PARAMETERS,
     STEP_LABELS,
     WORKFLOW_STEPS,
     get_ligand_display_names,
@@ -292,7 +292,10 @@ def _ligands_listed(job_dir: Path, step: str, key: str) -> Optional[Set[str]]:
 def _applied_parameters(job_dir: Path, parameters: Dict[str, Any]) -> Dict[str, Any]:
     """*parameters* with the search numbers the dock really ran with (its result's ``applied``)
     in place of the ones that were asked for, so a bundle never records a value that was
-    clamped away. A run that reported none leaves the Parameters as they are."""
+    clamped away. A run that reported none leaves the Parameters as they are.
+
+    Only the four search numbers are taken, each only as a finite number: the result file sits
+    in a Job folder other uids can write, and nothing else in it may rewrite the record."""
     on_disk = read_results(job_dir, strict=False)
     steps = (on_disk.raw if on_disk else {}).get("results")
     dock = steps.get("dock") if isinstance(steps, dict) else None
@@ -300,7 +303,12 @@ def _applied_parameters(job_dir: Path, parameters: Dict[str, Any]) -> Dict[str, 
     if not isinstance(applied, Mapping):
         return parameters
     return {**parameters, **{name: value for name, value in applied.items()
-                             if name in parameters or name in DEFAULT_PARAMETERS}}
+                             if name in APPLIED_PARAMS and _finite_number(value)}}
+
+
+def _finite_number(value: Any) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value))
 
 
 def _docked_ligand_ids(job_dir: Path) -> Optional[Set[str]]:

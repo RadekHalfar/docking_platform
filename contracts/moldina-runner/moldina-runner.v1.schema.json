@@ -43,7 +43,7 @@
             "partial",
             "stopped"
           ],
-          "description": "`ok`: every unit docked (or none was asked for). `partial`: some failed, each in `failed_ligands`. `stopped`: a stop request ended the run; `skipped` counts the units never docked. A run in which every unit failed raises instead (-32000)."
+          "description": "`ok`: every unit docked. `partial`: some failed, each in `failed_ligands`. `stopped`: a stop request ended the run; `skipped` counts the units never docked. A run in which every unit failed, and an empty `ligand_paths`, raise instead (-32000)."
         },
         "stopped": {
           "type": "boolean"

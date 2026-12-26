@@ -1,0 +1,7 @@
+# Tools that run in their own throwaway container, never beside the platform's own packages:
+# import-linter in the CI `architecture` job, mutmut in tools/mutate.sh, uv in
+# tools/lock_requirements.sh (which compiles this lock too). Not constrained by base.txt: these
+# never share an environment with it.
+import-linter==2.15       # the architecture contracts (.importlinter)
+mutmut==3.9.0             # mutation testing (tools/mutate.sh)
+uv==0.13.10               # compiles every lock in requirements/

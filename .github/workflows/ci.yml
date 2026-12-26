@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       # import-linter reads the source statically; the project's own dependencies are not needed.
-      - run: pip install import-linter==2.15
+      - run: pip install --require-hashes -r requirements/tools.txt
       - run: lint-imports          # contracts and ratchet exceptions in .importlinter
 
   # ruff (installed by its own pre-commit repo), the import contracts and mypy, on every file.
@@ -108,6 +108,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # A leak fails this job; PR review comments would need pull-requests: write.
           GITLEAKS_ENABLE_COMMENTS: "false"
+          # The same version the pre-commit hook pins, so a commit and CI read the same rules.
+          GITLEAKS_VERSION: "8.18.0"
 
   # Backstop (P-7.5): every push to the default branch should land on an accepted stage.
   # A warning means an owner override (git push --no-verify) or a bypass of the playbook hooks.

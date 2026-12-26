@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Mutation testing (mutmut 3.9.0) on the given files, in a throwaway container: mutmut 3 needs
+# Mutation testing (mutmut, from the hashed requirements/tools.txt) on the given files, in a
+# throwaway container: mutmut 3 needs
 # fork(), so it does not run on the Windows host. The repository is mounted read-only and copied
 # inside the container, so nothing is written to the working tree.
 #
@@ -13,7 +14,6 @@
 # spec folders to the tests. Both come from tools/tiers.py through tools/mutation.py, which is
 # the one place that knows what a tier or a stage runs.
 set -euo pipefail
-MUTMUT_VERSION=3.9.0
 TAG=latest
 TIER=""
 acceptance=()
@@ -36,11 +36,11 @@ PLAN=$(printf '%s\n' "$plan_out" | sed -n 2p)
 # needs, so mutmut goes into that user's own site-packages and the host tier's dev tools are left
 # out; the base test image runs as root and runs the host tier, which needs them.
 if [ -n "$TIER" ]; then
-    installs="pip install -q --user --root-user-action=ignore mutmut==${MUTMUT_VERSION}
+    installs="pip install -q --user --root-user-action=ignore --require-hashes -r requirements/tools.txt
 export PATH=\"\$HOME/.local/bin:\$PATH\""
 else
     installs="pip install -q --root-user-action=ignore --require-hashes -r requirements/dev.txt
-pip install -q --root-user-action=ignore mutmut==${MUTMUT_VERSION}"
+pip install -q --root-user-action=ignore --require-hashes -r requirements/tools.txt"
 fi
 # The copy has no .git, so the playbook's spec gate cannot see which stages have started and would
 # run every stage's spec tests. Leave out the spec folders of stages without a stage-<id>-start

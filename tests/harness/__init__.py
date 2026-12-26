@@ -247,8 +247,9 @@ def receptor_with_atoms_at(path: Path, coords: Sequence[Sequence[float]]) -> Rec
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = "".join(
-        f"ATOM  {serial:5d}  CA  ALA A{serial:4d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00     0.000 C\n"
-        for serial, (x, y, z) in enumerate(coords, start=1))  # noqa: E501
+        f"ATOM  {serial:5d}  CA  ALA A{serial:4d}    {x:8.3f}{y:8.3f}{z:8.3f}"
+        "  1.00  0.00     0.000 C\n"
+        for serial, (x, y, z) in enumerate(coords, start=1))
     pdb = Path(prepared_pdb_path(str(path)))
     path.write_text(lines + "TER\n", encoding="utf-8")
     pdb.write_text(lines.replace("     0.000 C\n", "           C\n") + "END\n", encoding="utf-8")

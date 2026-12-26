@@ -21,7 +21,7 @@ from common.path_utils import to_container_path
 from common.tool_port import ToolRefusedError, ToolReplyError, ToolServices
 from common.utils import ensure_shared_directory
 from services.llm_orchestrator.job_comparator import preparation_of_job
-from services.llm_orchestrator.job_run import JobAlreadyRunning, held_run  # noqa: F401  (JobAlreadyRunning: re-exported)
+from services.llm_orchestrator.job_run import held_run
 from services.llm_orchestrator.ligand_inputs import (  # noqa: F401  (re-exported: tests import them from here)
     LigandAllocation,
     allocate_ligand_inputs,

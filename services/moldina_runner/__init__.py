@@ -50,7 +50,7 @@ from common.docking_stop import (
 from common import batch_status as rule
 from common.config import ServerSettings, load_server_settings
 from common.docking_budget import co_dock_seconds
-from common.docking_bounds import APPLIED_PARAMS, load_bounds  # noqa: F401  (re-exported)
+from common.docking_bounds import APPLIED_PARAMS, load_bounds
 from common.docking_box import box_holds_any, require_docking_box
 from common.file_io import atomic_write_json
 from common.receptor_files import receptor_atoms
@@ -1148,12 +1148,7 @@ size_z = {box_size[2]}
             "errors": errors,
             "failed_ligands": failed_ligands,
             "results": results,
-            "applied": {
-                "exhaustiveness": settings.exhaustiveness,
-                "population": settings.population,
-                "num_modes": settings.num_modes,
-                "energy_range": settings.energy_range,
-            },
+            "applied": {name: getattr(settings, name) for name in APPLIED_PARAMS},
             "config_file": config_path,
             "parameters_file": params_path,
             "progress_file": progress_path,

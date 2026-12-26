@@ -1,6 +1,6 @@
 # Stage R13 - Review: Stages 23-25 (Tier 2), with the compatibility checks of Stage 24's contract changes
 
-Status: NOT STARTED
+Status: AWAITING ACCEPTANCE (2026-12-26)
 
 Tier: 2 - Covers: Stages 23, 24, 25 - Target range: R12's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.
@@ -49,3 +49,38 @@ none: review stage, no new behaviour.
 
 ## Spec tests
 None: a review stage has no acceptance folder.
+
+## Close report (2026-12-26)
+In the review report: `docs/reviews/R13-2026-12-26.md`, sections "Results by owning pass" and
+"Owner decisions". The findings, their triage and their one home are in the same file; the open
+ones are `.scratch/r13-findings/issues/01-06` and `.scratch/stage25-findings/issues/01`.
+
+## Delivered
+- A full Tier-2 review of the batch 23 24 25: the main reviewer, the spec and standards axes,
+  /security-review, the docs audit and the mechanical runs, with each stage's detailed design
+  listed and checked against the code (the owner saw only the contracts at approval).
+- 31 findings: 2 high, 9 medium, 20 low. Both high ones are fixed: the suite's docker guard was
+  blind to a quoted Windows path (a regression of Stage 25's own work, and the hole R12-18 asked
+  it to close), and `convert_docked_poses`' two new error entries failed the Tool's own schema.
+- 19 findings fixed in 14 commits, among them the ratchet's unread suppression kinds, the LLM
+  adapters' last four inline timeouts, four security findings (the mutation copy's secrets and
+  git credentials, a saved bundle's provenance, the CI token) and the docs audit's 35 items.
+- R9-38 measured: M2's eleven changed files are 5249 mutants in one run; the 15-minute-per-file
+  budget still is not met, and the survivors with logic in them are now covered by
+  `tests/test_session_planning_gaps.py`.
+- Six issues filed, four Future Work rows added, and three trigger comments written where the
+  deferred findings live.
+
+## Owner decisions (all four are about frozen spec files)
+1. **R13-5**: the batch's push turns the CI ratchet red over 13 `noqa`s in frozen spec files.
+   Recommended: `/amend-acceptance 10 23 24`. (`.scratch/r13-findings/issues/01`)
+2. **R13-6**: Stage 4's A35 requires the words "Stage 14" on two contract pages.
+   Recommended: `/amend-acceptance 4`. (`.scratch/stage25-findings/issues/01`)
+3. **R13-7**: four frozen spec files tell history in their docstrings. Recommended: fold into
+   decision 1's amendment. (`.scratch/r13-findings/issues/02`)
+4. **R13-8**: a number the LLM gives as text is refused as "must be a number". Recommended: a
+   small fix after this review, which changes one test's expectation.
+   (`.scratch/r13-findings/issues/03`)
+
+Whether M1-M4 are declared done is the owner's call; nothing in this review blocks it beyond
+these four.

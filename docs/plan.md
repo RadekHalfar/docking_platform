@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** Stage 25 is CLOSED (spec tests 112 passed, its Docker rows 5 passed, GUI 296, chemistry 250, receptor 108; mutation 1226/1825 killed, the remaining survivors in changed code equivalent; the owner's real-data run 82 killed / 50 survived / 1 segfault in the chemistry tier against 133 "no tests" in the host tier, after `e8248f8`). Running review R13 (batch 23 24 25), the batch's one acceptance stop.
+**Next step:** owner: read the review report `docs/reviews/R13-2026-12-26.md` (a review stage has no acceptance checks of its own), then `/accept-stage R13 accepted` — which accepts the batch 23 24 25 — or `/accept-stage R13 findings: …`. Four owner decisions wait there, all about frozen spec files: **R13-5** the batch's push turns the CI ratchet red over 13 `noqa`s in spec files (recommended `/amend-acceptance 10 23 24`), **R13-6** Stage 4's A35 requires the words “Stage 14” on two contract pages (recommended `/amend-acceptance 4`), **R13-7** four spec files tell history in their docstrings (fold into R13-5's amendment), **R13-8** a number the LLM gives as text is refused as “must be a number” (a small fix after this review). Whether M1–M4 are declared done is yours to say.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -328,7 +328,7 @@ adds mutation testing on each stage's changed files.
 | 23 | M2 hardening: R9's remaining gaps (structural, defect) | CLOSED (2026-12-24; batch 23 24 25 → R13, stop after close; R9's decisions taken 2026-12-23, R10's 2026-12-24) | [stage](stages/23/stage.md) |
 | 24 | M1 hardening: R11's Q1 gaps (box vs receptor, an empty dock, dropped SDF records) and the envelope type check | CLOSED (2026-12-25; batch 23 24 25 → R13, approved 2026-12-24; R11's decisions taken 2026-12-24; forced `/amend-acceptance 3` and 24, 16, all re-frozen) | [stage](stages/24/stage.md) |
 | 25 | M4 hardening: the Q6 guards, the ratchet, the installer under WSL, mutation over the image tiers | CLOSED (2026-12-26; batch 23 24 25 → R13, approved 2026-12-24; R12's decisions taken 2026-12-24) | [stage](stages/25/stage.md) |
-| R13 | Review: Stages 23–25 (Tier 2), with the compatibility checks of Stage 24's envelope change | NOT STARTED | [stage](stages/R13/stage.md) |
+| R13 | Review: Stages 23–25 (Tier 2), with the compatibility checks of Stage 24's envelope change | AWAITING ACCEPTANCE (2026-12-26) | [stage](stages/R13/stage.md) |
 
 Fixes between stages: [devlog](devlog.md). Ids are unique in the repo.
 

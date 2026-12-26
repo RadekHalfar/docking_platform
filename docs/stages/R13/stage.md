@@ -66,12 +66,13 @@ ones are `.scratch/r13-findings/issues/01-06` and `.scratch/stage25-findings/iss
   adapters' last four inline timeouts, four security findings (the mutation copy's secrets and
   git credentials, a saved bundle's provenance, the CI token) and the docs audit's 35 items.
 - R9-38 measured: M2's eleven changed files are 5249 mutants in one run; the 15-minute-per-file
-  budget still is not met, and the survivors with logic in them are now covered by
-  `tests/test_session_planning_gaps.py`.
+  budget still is not met. The logic survivors in changed functions and in the runner were read
+  one by one; the gaps they showed are covered by `tests/test_session_planning_gaps.py` and
+  `tests/test_run_record.py`.
 - Six issues filed, four Future Work rows added, and three trigger comments written where the
   deferred findings live.
 
-## Owner decisions (all four are about frozen spec files)
+## Owner decisions (the first three are about frozen spec files)
 1. **R13-5**: the batch's push turns the CI ratchet red over 13 `noqa`s in frozen spec files.
    Recommended: `/amend-acceptance 10 23 24`. (`.scratch/r13-findings/issues/01`)
 2. **R13-6**: Stage 4's A35 requires the words "Stage 14" on two contract pages.

@@ -1,6 +1,6 @@
 # Orchestrator runner mutation survivors are not yet triaged one by one
 
-Status: open (needs triage)
+Status: resolved in review R13 (2026-12-26): read one by one, see the last section
 Severity: low (test gap; the spec tests and the Stage 15 sixth-row tests cover the runner's promises)
 Found in: review R6, 2026-12-17 (R6-3, mutation pass).
 
@@ -22,3 +22,16 @@ The survivor list is reproducible with the command above.
 ## Recommendation
 Triage these in the next stage that touches the runner: a test where behaviour can tell the
 mutant apart (start with `_reload` #11), else a note why it is equivalent.
+
+## Triage (review R13)
+- Tested now (`tests/test_run_record.py`): `_reload` #5-#7, a Revision saved during a run is added to
+  the run record when the next Step reads it.
+- Equivalent: `_run_steps` #13 and #51 (once a run is cancelled every later Step is skipped, so
+  `break` and `continue` end alike); `_reload` #4 (a run that got no
+  number runs no Step); `_execute_held` #115 (it would end run `None`, which is in no record, so
+  only a log line differs); `_reload` #11 (`load_latest_state` reads the file each time, so nobody shares
+  the object).
+- Nothing reads them: `_context` #3 and #4 (`StepContext.results` and `.tools`; the plan's R6-A6 row).
+- Text only: the `verbosity` headers written to the log, the demo blocks' titles and dots, the
+  labels and summaries of `get_input_files` and `dock`, and `.get` defaults of keys every producer
+  writes.

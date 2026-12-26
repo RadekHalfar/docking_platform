@@ -8,6 +8,9 @@ inside the container. Both halves are pure here: no docker, no mutmut.
 from __future__ import annotations
 
 import json
+import os
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -29,6 +32,10 @@ pytest_add_cli_args = ["-p", "no:cacheprovider", "--ignore=tests/acceptance",
 [tool.ruff]
 line-length = 110
 """
+
+
+PYPROJECT_WITH_COPY = PYPROJECT.replace('also_copy = ["common", "services"]',
+                                       'also_copy = ["common",\n             "services"]')
 
 
 def _applied(plan: dict, *paths: str) -> dict:
@@ -99,6 +106,15 @@ def test_a_tier_and_an_acceptance_id_run_both_sets_in_the_tiers_image():
     assert tiers.TIERS["chemistry"].files[0] in plan["tests_dir"]
 
 
+def test_a_run_over_spec_tests_copies_the_whole_repository_and_a_plain_run_does_not():
+    """Spec tests read the docs, GLOSSARY and the playbook's files, which mutmut copies only
+    when `also_copy` names them."""
+    assert mutation.plan(tag="probe", acceptance=["3"])["also_copy_all"] is True
+    assert mutation.plan(tag="probe", tier="chemistry", acceptance=["3"])["also_copy_all"] is True
+    assert mutation.plan(tag="probe")["also_copy_all"] is False
+    assert mutation.plan(tag="probe", tier="chemistry")["also_copy_all"] is False
+
+
 # --- applying it -------------------------------------------------------------
 
 def test_applying_a_plan_writes_the_files_to_mutate():
@@ -118,6 +134,27 @@ def test_applying_a_tier_plan_replaces_the_test_selection():
     assert mutmut["tests_dir"] == list(tiers.TIERS["receptor"].files)
     assert mutmut["pytest_add_cli_args"] == plan["pytest_add_cli_args"]
     assert mutmut["paths_to_mutate"] == ["services/protein_preparer/__init__.py"]
+
+
+def test_a_plan_that_copies_everything_names_every_top_level_entry_but_the_tests_and_mutmuts_folder():
+    plan = {"tests_dir": None, "pytest_add_cli_args": None, "also_copy_all": True}
+    listing = ["GLOSSARY.md", "tests", "mutants", ".git", ".playbook", "conftest.py", "common"]
+
+    text = mutation.apply(plan, ["common/http_retry.py"], PYPROJECT_WITH_COPY, listing)
+
+    import tomllib
+    assert tomllib.loads(text)["tool"]["mutmut"]["also_copy"] == [
+        ".git", ".playbook", "GLOSSARY.md", "common", "conftest.py"]
+
+
+def test_a_plan_that_does_not_copy_everything_keeps_the_files_also_copy():
+    plan = {"tests_dir": None, "pytest_add_cli_args": None, "also_copy_all": False}
+
+    text = mutation.apply(plan, ["common/http_retry.py"], PYPROJECT_WITH_COPY, ["GLOSSARY.md"])
+
+    import tomllib
+    assert tomllib.loads(text)["tool"]["mutmut"]["also_copy"] == ["common",
+                                                                 "services"]
 
 
 def test_applying_a_plan_leaves_the_rest_of_the_file_alone():
@@ -198,3 +235,19 @@ def test_a_setting_left_out_does_not_stop_the_ones_after_it():
 ])
 def test_a_tier_keeps_its_own_arguments_and_always_skips_the_cache(given, kept):
     assert mutation._tier_args(given) == kept
+
+# --- a real run (-m docker) -------------------------------------------------
+
+@pytest.mark.docker
+def test_a_run_over_a_stages_spec_tests_gives_them_the_repositorys_git_history():
+    """Stage 3's spec tests ask git about the repository (`git ls-files --eol`). The copy
+    mutmut works in has to be one git can read, or the run stops before any mutant does."""
+    bash = shutil.which("bash")
+    assert bash, "bash is needed to run tools/mutate.sh"
+    tag = os.environ.get("DOCKING_IMAGE_TAG", "latest")
+    run = subprocess.run([bash, "tools/mutate.sh", "--tag", tag, "--acceptance", "3", "common/http_retry.py"],
+                         cwd=REPO, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                         timeout=3600, check=False)
+    assert run.returncode == 0, run.stdout[-4000:] + run.stderr[-2000:]
+    assert "not a git repository" not in run.stdout + run.stderr
+    assert re.search(r"^\s*\d+ killed\s*$", run.stdout, re.MULTILINE), run.stdout[-4000:]

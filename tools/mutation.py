@@ -32,6 +32,10 @@ SPEC_DIRS = ("tests/acceptance", "tests/characterization", "tests/contract")
 #: failed baseline, and the conftest cut-off points at the read-only mount, not at mutmut's copy.
 _TIER_ARGS_DROPPED = ("--fail-on-skip",)
 _TIER_ARGS_DROPPED_WITH_VALUE = ("--confcutdir",)
+#: Top-level entries of the copy that `also_copy` never names: mutmut copies the tests itself, and
+#: `mutants/` is its own working folder. `.git` is copied: in `mutants/`, git then answers for the
+#: copy the tests run in, so a path a spec test asks about is the tracked path.
+_NOT_COPIED = ("tests", "mutants")
 
 
 def _settings(repo: Path) -> Dict[str, Any]:
@@ -77,10 +81,12 @@ def _ignores_for(wanted: Sequence[str], args: Sequence[str], repo: Path) -> List
 
 def plan(*, tag: str = "latest", tier: str | None = None, acceptance: Sequence[str] = (),
          repo: Path = REPO) -> Dict[str, Any]:
-    """What the run needs: its `image`, and the `tests_dir` and `pytest_add_cli_args` to write.
+    """What the run needs: its `image`, the `tests_dir` and `pytest_add_cli_args` to write, and
+    whether mutmut's copy takes the whole repository (`also_copy_all`).
 
     Either of the two settings is None when the run takes `pyproject.toml`'s own value, which is
-    what a run with neither `--tier` nor `--acceptance` does.
+    what a run with neither `--tier` nor `--acceptance` does. A run over spec tests copies
+    everything, because they read the docs, the glossary and the playbook's files.
     """
     from tools import tiers
 
@@ -100,18 +106,25 @@ def plan(*, tag: str = "latest", tier: str | None = None, acceptance: Sequence[s
         tests_dir, args = None, None
 
     image = tiers.image(tier, tag) if tier is not None else f"{BASE_IMAGE}:{tag}"
-    return {"image": image, "tests_dir": tests_dir, "pytest_add_cli_args": args}
+    return {"image": image, "tests_dir": tests_dir, "pytest_add_cli_args": args,
+            "also_copy_all": bool(folders)}
 
 
-def apply(settings: Dict[str, Any], paths: Sequence[str], text: str) -> str:
+def apply(settings: Dict[str, Any], paths: Sequence[str], text: str,
+          listing: Sequence[str] = ()) -> str:
     """*text* (a `pyproject.toml`) with the plan's settings and *paths* written into it.
+
+    *listing* is the top-level entries of the copy, which become `also_copy` when the plan
+    copies everything.
 
     The file is edited rather than re-serialised: it carries comments that explain why each
     exclusion is there, and a TOML writer would drop them.
     """
     written = {"paths_to_mutate": list(paths),
                "tests_dir": settings.get("tests_dir"),
-               "pytest_add_cli_args": settings.get("pytest_add_cli_args")}
+               "pytest_add_cli_args": settings.get("pytest_add_cli_args"),
+               "also_copy": (sorted(set(listing) - set(_NOT_COPIED))
+                             if settings.get("also_copy_all") else None)}
     for key, value in written.items():
         if value is None:
             continue
@@ -147,8 +160,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     pyproject = Path("pyproject.toml")
+    listing = [entry.name for entry in Path.cwd().iterdir()]
     pyproject.write_text(apply(json.loads(args.plan), args.paths,
-                               pyproject.read_text(encoding="utf-8")), encoding="utf-8")
+                               pyproject.read_text(encoding="utf-8"), listing), encoding="utf-8")
     return 0
 
 

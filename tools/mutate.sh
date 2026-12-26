@@ -42,9 +42,8 @@ else
     installs="pip install -q --root-user-action=ignore --require-hashes -r requirements/dev.txt
 pip install -q --root-user-action=ignore --require-hashes -r requirements/tools.txt"
 fi
-# The copy has no .git, so the playbook's spec gate cannot see which stages have started and would
-# run every stage's spec tests. Leave out the spec folders of stages without a stage-<id>-start
-# tag, as the host tier skips them (acceptance is ignored in pyproject.toml).
+# Leave out the spec folders of stages without a stage-<id>-start tag, as the host tier skips them
+# (acceptance is ignored in pyproject.toml).
 unstarted=""
 for dir in tests/characterization/*/ tests/contract/*/ evals/*/; do
     [ -d "$dir" ] || continue
@@ -60,10 +59,14 @@ set -e
 work=\$(mktemp -d)
 # Copy without the large ignored folders (reading them over a Docker Desktop bind mount takes hours)
 # and without the files holding the shared secret and LLM keys: this container has a network.
-tar -C /src --exclude=./.git --exclude=./mutants --exclude=./orchestrator_output --exclude=./cache \
+# .git comes along: spec tests ask git about the repository, and the spec gate reads its tags.
+tar -C /src --exclude=./mutants --exclude=./orchestrator_output --exclude=./cache \
     --exclude=./demo_output --exclude=./.env --exclude=./ui_settings \
     --exclude='*/__pycache__'${unstarted} -cf - . | tar -C "\$work" -xf -
 cd "\$work"
+# The working tree is the host's checkout, whose line endings git converts (autocrlf), so a
+# copied file compares equal to its committed text.
+git config core.autocrlf true
 # The paths and the plan arrive as this script's arguments, never as shell text.
 python tools/mutation.py apply "\$PLAN" "\$@"
 ${installs}

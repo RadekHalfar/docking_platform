@@ -55,7 +55,7 @@ sys.exit(1 if any(f in a.replace("\\\\", "/") for a in argv for f in FAIL_ON) el
 #: Commands the build scripts and launchers use, linked into a tools folder on POSIX hosts.
 _SHELL_COMMANDS = ("date", "dirname", "basename", "cat", "head", "tail", "sed", "awk", "grep", "mkdir",
                    "rm", "cp", "mv", "chmod", "env", "printf", "echo", "sleep", "tr", "sort", "uniq",
-                   "wc", "mktemp", "uname", "id", "ls", "true", "false")
+                   "wc", "mktemp", "uname", "id", "ls", "true", "false", "python3")
 
 
 def write_stub(bin_dir: Path, fail_on: Sequence[str] = ()) -> Path:
@@ -115,7 +115,9 @@ def _tools_dir(stub_dir: Path) -> List[str]:
     if os.name == "nt":
         system = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
         git_usr = Path(_git_bash()).parents[1] / "usr" / "bin"
-        folders = [str(git_usr), str(system), str(system / "WindowsPowerShell" / "v1.0")]
+        # tools/mutate.sh reads the mutation plan with python3 before it starts a container.
+        folders = [str(git_usr), str(Path(sys.executable).parent), str(system),
+                   str(system / "WindowsPowerShell" / "v1.0")]
         return [f for f in folders if not (Path(f) / "docker.exe").exists() and not (Path(f) / "docker").exists()]
     tools = Path(stub_dir).parent / f"{Path(stub_dir).name}-tools"
     tools.mkdir(exist_ok=True)

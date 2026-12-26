@@ -3,16 +3,35 @@
 # fork(), so it does not run on the Windows host. The repository is mounted read-only and copied
 # inside the container, so nothing is written to the working tree.
 #
-#   tools/mutate.sh [--tag TAG] <file> [<file> ...]      # e.g. common/http_retry.py
+#   tools/mutate.sh [--tag TAG] [--tier NAME] [--acceptance ID]... <file> [<file> ...]
 #
 # Runs in mcp-docking-base-test:<TAG> (default latest; `./docker_build.sh --test` builds it) with
 # the dev lock installed, against the host tier (tests/, acceptance excluded). Prints mutmut's summary and every surviving mutant's diff.
+#
+# --tier gui|chemistry|receptor runs in that tier's test image against that tier's test files,
+# so a mutant only its library can reach is tried; --acceptance ID, repeatable, adds that stage's
+# spec folders to the tests. Both come from tools/tiers.py through tools/mutation.py, which is
+# the one place that knows what a tier or a stage runs.
 set -euo pipefail
 MUTMUT_VERSION=3.9.0
 TAG=latest
-if [ "${1:-}" = "--tag" ]; then TAG="$2"; shift 2; fi
-[ $# -gt 0 ] || { echo "usage: tools/mutate.sh [--tag TAG] <file>..." >&2; exit 2; }
+TIER=""
+acceptance=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --tag) TAG="$2"; shift 2;;
+        --tier) TIER="$2"; shift 2;;
+        --acceptance) acceptance+=(--acceptance "$2"); shift 2;;
+        *) break;;
+    esac
+done
+[ $# -gt 0 ] || { echo "usage: tools/mutate.sh [--tag TAG] [--tier NAME] [--acceptance ID]... <file>..." >&2; exit 2; }
 cd "$(dirname "$0")/.."
+# One call, so the image and the tests of a tier or a stage are read from tools/tiers.py and the
+# repository's own spec folders: the image on the first line, the plan as JSON on the second.
+plan_out=$(python3 tools/mutation.py plan --tag "$TAG" ${TIER:+--tier "$TIER"} "${acceptance[@]+"${acceptance[@]}"}")
+IMAGE=$(printf '%s\n' "$plan_out" | sed -n 1p)
+PLAN=$(printf '%s\n' "$plan_out" | sed -n 2p)
 # The copy has no .git, so the playbook's spec gate cannot see which stages have started and would
 # run every stage's spec tests. Leave out the spec folders of stages without a stage-<id>-start
 # tag, as the host tier skips them (acceptance is ignored in pyproject.toml).
@@ -33,8 +52,8 @@ tar -C /src --exclude=./.git --exclude=./mutants --exclude=./orchestrator_output
     --exclude=./demo_output --exclude=./.env --exclude=./ui_settings \
     --exclude='*/__pycache__'${unstarted} -cf - . | tar -C /work -xf -
 cd /work
-# The paths arrive as this script's arguments, never as shell text, and are written as a TOML list.
-python -c 'import json, pathlib, re, sys; p = pathlib.Path("pyproject.toml"); p.write_text(re.sub(r"(?m)^paths_to_mutate = .*\$", lambda m: "paths_to_mutate = " + json.dumps(sys.argv[1:]), p.read_text()))' "\$@"
+# The paths and the plan arrive as this script's arguments, never as shell text.
+python tools/mutation.py apply "\$PLAN" "\$@"
 pip install -q --root-user-action=ignore --require-hashes -r requirements/dev.txt
 pip install -q --root-user-action=ignore mutmut==${MUTMUT_VERSION}
 export DOCKING_REPO_WRITE_GUARD=off
@@ -46,4 +65,4 @@ awk -F': ' '{print \$2}' /tmp/results.txt | sort | uniq -c | sed 's/^ */  /'
 grep ': survived' /tmp/results.txt || true
 for m in \$(mutmut results | awk -F: '/survived/ {print \$1}'); do mutmut show "\$m"; done
 SCRIPT
-MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/src:ro" "mcp-docking-base-test:${TAG}" bash -c "$script" mutate "$@"
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/src:ro" -e "PLAN=${PLAN}" "${IMAGE}" bash -c "$script" mutate "$@"

@@ -63,8 +63,8 @@ def count_import_ignores(text: str | None) -> int:
 # Suppressions, read as sets
 # ---------------------------------------------------------------------------
 # A count cannot tell a swap from no change at all, and it sees only the two files it counts.
-# Each kind below is a set of the suppressions themselves, so `check` can say which one appeared
-# (R1-19, R12-19). A suppression's key leaves the line number out: moving a `# noqa` down its file
+# Each kind below is a set of the suppressions themselves, so `check` can say which one
+# appeared. A suppression's key leaves the line number out: moving a `# noqa` down its file
 # is the same suppression, while a new code on it is another.
 
 #: Kinds a *new* member of which is a growth.

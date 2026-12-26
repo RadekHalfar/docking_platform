@@ -341,7 +341,7 @@ class _Guards:
 # ---------------------------------------------------------------------------
 # The audit hook: the routes no patch of ours sits on
 # ---------------------------------------------------------------------------
-# A patched `socket.socket.connect` is the guard a test can see (Stage 22 reads its module), but
+# A patched `socket.socket.connect` is the guard a test can see (a check reads its module), but
 # it is only one door: a UDP `sendto` never connects, `os.system` starts a shell without
 # `subprocess`, and a C extension may call the socket methods directly. The interpreter raises an
 # audit event for each of those, so one hook catches what the patches cannot. An audit hook cannot

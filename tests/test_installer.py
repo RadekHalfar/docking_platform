@@ -11,7 +11,7 @@ import stat
 import subprocess
 import urllib.error
 from pathlib import Path
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 
 import pytest
 
@@ -268,9 +268,9 @@ class TestMainBuildAndStartFailures:
         rc = install.main(["--compose-file", str(compose_file)])
 
         assert rc == 0
-        mock_build.assert_called_once_with(str(compose_file))
-        mock_start.assert_called_once_with(str(compose_file))
-        mock_open_browser.assert_called_once_with("http://localhost:3000")
+        mock_build.assert_called_once_with(str(compose_file), host=ANY)
+        mock_start.assert_called_once_with(str(compose_file), host=ANY)
+        mock_open_browser.assert_called_once_with("http://localhost:3000", host=ANY)
         mock_write_launcher.assert_called_once_with(
             install.detect_os(), target_dir=str(tmp_path), compose_name="docker-compose.yml")
 
@@ -301,9 +301,9 @@ class TestDryRun:
         out = capsys.readouterr().out
 
         assert rc == 0
-        assert "[DRY RUN] Would check for Docker...\n" in out
-        assert "[DRY RUN] Would build platform images from docker-compose.yml...\n" in out
-        assert "[DRY RUN] Would start services...\n" in out
+        assert "[DRY RUN] [1/5] Would: Checking Docker...\n" in out
+        assert "[DRY RUN] [3/5] Would: Building platform images (first run ~5 min)...\n" in out
+        assert "[DRY RUN] [4/5] Would: Starting services...\n" in out
         assert "[DRY RUN] Would open http://localhost:3000\n" in out
 
     @patch("installer.install.subprocess.run")
@@ -458,7 +458,7 @@ class TestInstallSteps:
         folder.mkdir()
         monkeypatch.setattr(install.tempfile, "mkdtemp", lambda prefix: str(folder))
         monkeypatch.setattr(install, "_fetch", lambda url, dest, **checks: dest.write_bytes(b"#!/bin/sh\n"))
-        monkeypatch.setattr(install, "_run_step", lambda step, argv: None)
+        monkeypatch.setattr(install, "_run_step", lambda step, argv, **_: None)
         monkeypatch.setattr(install.Path, "unlink", _raise_locked)
 
         assert install.install_docker("linux") is None
@@ -471,13 +471,13 @@ class TestInstallSteps:
         monkeypatch.setattr(install, "_fetch", lambda url, dest, **checks: dest.write_bytes(b"x"))
         calls = []
 
-        def run_step(step, argv):
+        def run_step(step, argv, **_):
             calls.append(step)
             if step == "copy Docker.app to /Applications":
                 raise install.InstallStepError(step, "cp exited with status 1")
         monkeypatch.setattr(install, "_run_step", run_step)
 
-        def no_hdiutil(argv, check):
+        def no_hdiutil(argv, check=False, **_):
             raise FileNotFoundError(2, "No such file or directory")
         monkeypatch.setattr(install.subprocess, "run", no_hdiutil)
 
@@ -489,7 +489,7 @@ class TestInstallSteps:
 
 
 def _raise_step(step, reason):
-    def run_step(step_name, argv):
+    def run_step(step_name, argv, **_):
         raise install.InstallStepError(step, reason)
     return run_step
 
@@ -554,7 +554,7 @@ class TestSharedEnvFileWarning:
         compose = tmp_path / "docker-compose.yml"
         compose.write_text("services: {}\n", encoding="utf-8")
         monkeypatch.setattr(install, "env_file_readable_by_others", lambda install_dir: True)
-        monkeypatch.setattr(install, "docker_problem", lambda os_name: "stop here")
+        monkeypatch.setattr(install, "docker_problem", lambda os_name, **_: "stop here")
         assert install.main(["--compose-file", str(compose)]) == 1
         out = capsys.readouterr().out
         assert f"  Warning: {install.ENV_SHARED_MESSAGE}\n" in out
@@ -564,7 +564,7 @@ class TestSharedEnvFileWarning:
         compose = tmp_path / "docker-compose.yml"
         compose.write_text("services: {}\n", encoding="utf-8")
         monkeypatch.setattr(install, "env_file_readable_by_others", lambda install_dir: False)
-        monkeypatch.setattr(install, "docker_problem", lambda os_name: "stop here")
+        monkeypatch.setattr(install, "docker_problem", lambda os_name, **_: "stop here")
         install.main(["--compose-file", str(compose)])
         assert "Warning:" not in capsys.readouterr().out
 
@@ -688,7 +688,7 @@ class TestWeakEnvSecretWarning:
         compose = tmp_path / "docker-compose.yml"
         compose.write_text("services: {}\n", encoding="utf-8")
         (tmp_path / ".env").write_text('MCP_SHARED_SECRET=""\n', encoding="utf-8")
-        monkeypatch.setattr(install, "docker_problem", lambda os_name: "stop here")
+        monkeypatch.setattr(install, "docker_problem", lambda os_name, **_: "stop here")
 
         assert install.main(["--compose-file", str(compose)]) == 1
 

@@ -7,7 +7,7 @@
 | Producer (owner) | `services/moldina_runner` |
 | Consumers | `services/llm_orchestrator`, the GUI's progress view and Stop button (`ui/core/results_view`, `ui/orchestrator_bridge`), `benchmark_docking.py`, the pose converter in `ligand-preparer`, the redocking validation tier (`tools/redocking_run.py`) |
 | Format | JSON Schema 2020-12 (the Tool's arguments and result); files in the job's docking folder |
-| Machine-readable definition | `contracts/moldina-runner/moldina-runner.v1.schema.json`: `$defs.run_docking` is the result, `$defs.run_docking_request` the arguments |
+| Machine-readable definition | `contracts/moldina-runner/moldina-runner.v1.schema.json`, the v1 schema set of Stage 14: `$defs.run_docking` is the result, `$defs.run_docking_request` the arguments |
 | Examples | `contracts/moldina-runner/examples/` (`<definition>.<case>.json`) |
 
 ## Purpose

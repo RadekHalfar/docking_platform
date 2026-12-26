@@ -325,7 +325,7 @@ class TestDockerRoutesBeyondTheFirstWord:
         # its -m expression, and the suite would have failed on its own test command.
         ('python -m pytest -m "integration or docker or image" tests', False),
         ("python -c import docker", False),
-        ("docker-compose up", False),
+        ("dockerize up", False),
         ("echo dockerized docker-compose.yml", False),
         ("grep -rn docker tools", False),
     ])

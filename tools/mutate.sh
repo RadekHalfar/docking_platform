@@ -32,6 +32,16 @@ cd "$(dirname "$0")/.."
 plan_out=$(python3 tools/mutation.py plan --tag "$TAG" ${TIER:+--tier "$TIER"} "${acceptance[@]+"${acceptance[@]}"}")
 IMAGE=$(printf '%s\n' "$plan_out" | sed -n 1p)
 PLAN=$(printf '%s\n' "$plan_out" | sed -n 2p)
+# A service test image runs as its own unprivileged user and already holds the libraries its tier
+# needs, so mutmut goes into that user's own site-packages and the host tier's dev tools are left
+# out; the base test image runs as root and runs the host tier, which needs them.
+if [ -n "$TIER" ]; then
+    installs="pip install -q --user --root-user-action=ignore mutmut==${MUTMUT_VERSION}
+export PATH=\"\$HOME/.local/bin:\$PATH\""
+else
+    installs="pip install -q --root-user-action=ignore --require-hashes -r requirements/dev.txt
+pip install -q --root-user-action=ignore mutmut==${MUTMUT_VERSION}"
+fi
 # The copy has no .git, so the playbook's spec gate cannot see which stages have started and would
 # run every stage's spec tests. Leave out the spec folders of stages without a stage-<id>-start
 # tag, as the host tier skips them (acceptance is ignored in pyproject.toml).
@@ -45,17 +55,18 @@ done
 
 read -r -d '' script <<SCRIPT || true
 set -e
-mkdir /work
+# A service image runs as its own unprivileged user, which may not write at the root; mutmut
+# needs a writable copy, because it rewrites the files it mutates.
+work=\$(mktemp -d)
 # Copy without the large ignored folders (reading them over a Docker Desktop bind mount takes hours)
 # and without the files holding the shared secret and LLM keys: this container has a network.
 tar -C /src --exclude=./.git --exclude=./mutants --exclude=./orchestrator_output --exclude=./cache \
     --exclude=./demo_output --exclude=./.env --exclude=./ui_settings \
-    --exclude='*/__pycache__'${unstarted} -cf - . | tar -C /work -xf -
-cd /work
+    --exclude='*/__pycache__'${unstarted} -cf - . | tar -C "\$work" -xf -
+cd "\$work"
 # The paths and the plan arrive as this script's arguments, never as shell text.
 python tools/mutation.py apply "\$PLAN" "\$@"
-pip install -q --root-user-action=ignore --require-hashes -r requirements/dev.txt
-pip install -q --root-user-action=ignore mutmut==${MUTMUT_VERSION}
+${installs}
 export DOCKING_REPO_WRITE_GUARD=off
 mutmut run --max-children 4 > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
 # Plain ASCII output (mutmut's progress line is emoji, which a Windows console cannot decode).

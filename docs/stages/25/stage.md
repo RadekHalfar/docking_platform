@@ -484,6 +484,29 @@ guards next (they decide whether any later run is trustworthy), and the docs las
     file, pinned the old probe keywords and the old dry-run wording; its two failure-path tests
     patched `install.subprocess.run`, which the host seam no longer routes through, so they now
     refuse the command through the world's own `run`.
+- 2026-12-26, slices 8, 9 and 10 built (`7d2372b`, `f2e5ab8`, `e6c4831`, `e47b97c`): EC7, EC9 and
+  EC10 green. All 112 host checks of the stage pass (84 were red at its start); the 5 left are its
+  `-m docker` rows.
+  - Slice 8 took a second module, `tools/mutation.py`: the plan of one run (image, `tests_dir`,
+    `pytest_add_cli_args`) is read on the host, where `tools/tiers.py` and the repository's spec
+    folders can be seen, and applied to `pyproject.toml` inside the container, where mutmut reads
+    its settings. `--acceptance` keeps the other stages out with one `--ignore` each instead of the
+    blanket `--ignore=tests/acceptance`, which would have hidden the folders just asked for.
+  - Two things the design did not foresee. A service test image runs as its own unprivileged user:
+    `mkdir /work` and a plain `pip install` both fail there, so the copy goes into `mktemp -d` and
+    a tier run installs mutmut for that user, without the host tier's dev tools. And the harness
+    ran `mutate.sh` with a PATH holding the docker stub and the shell's own tools only, where
+    `python3` was missing; `tests/docker_stub.py` now adds the running interpreter's folder.
+    Verified for real in `mcp-protein-preparer-test:s24`: the receptor tier's 108 tests run there.
+  - Slice 9: the tools lock was bootstrapped by compiling `tools.in` once with uv pinned by
+    version; from then on `lock_requirements.sh` installs uv from the lock it compiles.
+    `pip install --require-hashes -r requirements/tools.txt` was verified in the pinned
+    `python:3.12-slim` image: `lint-imports`, `import mutmut` and `uv --version` all work (A38's
+    lock half). The base test image must be rebuilt for the other half: `jsonschema` is new in
+    `requirements/test.txt`.
+  - Slice 10 needed no `tests/test_docs_anchors.py`: the stage's own frozen A42 resolves every
+    `#anchor` link between the tracked pages, so a second checker would only repeat it. The sweep
+    also reached `GLOSSARY.md`, whose **Step** entry called a Step "one stage of the Workflow".
 - 2026-12-26, slice 7 built (`0d22b39`): EC6 green (12 checks). `tools/tiers.py` carries the
   four image tiers; CI and CLAUDE.md already agreed, `docs/DOCKER_DEPLOYMENT.md` did not (its
   GUI command had been missing `tests/acceptance/23/test_stage23_gui.py` since Stage 23).

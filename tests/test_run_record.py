@@ -353,3 +353,30 @@ def test_an_unreadable_record_counts_as_damaged_and_a_corrupt_one_is_replaced(sm
         assert sm.run_record_damaged()
     sm.run_record_file.write_text("{", encoding="utf-8")
     assert sm.begin_run(["dock"]) == 1
+
+
+def test_a_revision_saved_during_a_run_is_recorded_when_the_next_step_reads_it(sm):
+    sm.save_execution_state_checkpoint(
+        {"prepared_protein": "/app/x/receptor.pdbqt", "prepared_ligands": ["/app/x/A.pdbqt"]}, step="prepare_protein")
+    saved = []
+
+    def call(_url, tool, _arguments, timeout=300):
+        if not saved:
+            sm.save_parameters_checkpoint({**PARAMS, "exhaustiveness": 16}, source="followup")
+            saved.append(sm.get_parameters_revision())
+        return {"status": "ok", "results": [], "successful": 1}
+
+    WorkflowOrchestrator(
+        output_base=str(sm.job_dir.parent), tools=mock_tools(side_effect=call), verbosity=VERBOSITY_LOW,
+        on_message=lambda _m: None,
+    ).execute_workflow({"services": ["dock", "visualize"], "parameters": PARAMS},
+                       job_id=sm.job_dir.name, state_manager=sm)
+
+    assert sm.list_runs()[0]["parameters_revisions"] == [1, *saved]
+
+
+def test_a_record_whose_runs_are_no_objects_is_damaged(sm):
+    sm.run_record_file.write_text(json.dumps({"version": 1, "job_id": "job_x", "runs": ["dock"]}), encoding="utf-8")
+
+    assert sm.run_record_damaged()
+    assert sm.steps_to_redo() == list(WORKFLOW_STEPS)

@@ -1,16 +1,25 @@
 """What a Session plans and refuses from a Job's own files, with no result of its own to go by."""
 from __future__ import annotations
 
+import dataclasses
 import json
 from pathlib import Path
 
 import pytest
 
-from services.llm_orchestrator import WorkflowStateManager
+from services.llm_orchestrator import WorkflowStateManager, workflow_llm_parser
 from services.llm_orchestrator.interactive_session import InteractiveSession, refused_parameters
 from services.llm_orchestrator.llm_fake import FakeLLMClient
 from services.llm_orchestrator.workflow_definition import WORKFLOW_STEPS
-from services.llm_orchestrator.workflow_llm_parser import generate_llm_follow_up_question, read_change
+from services.llm_orchestrator.workflow_llm_parser import (
+    classify_intent_with_llm,
+    extract_updates_from_command_with_llm,
+    extract_updates_with_llm,
+    generate_llm_follow_up_question,
+    parse_followup_with_llm,
+    parse_workflow_with_llm,
+    read_change,
+)
 from services.llm_orchestrator.workflow_parser import WorkflowParser
 
 PARAMS = {"protein_id": "6lu7", "ligand_ids": ["ATP"], "center": [1.0, 2.0, 3.0],
@@ -130,3 +139,60 @@ def test_the_missing_prompt_says_what_is_wrong_with_the_one_value(broken, expect
 
     assert len(lines) == 1, lines
     assert expected in lines[0] and unexpected not in lines[0]
+
+
+def _missing(**changes):
+    return WorkflowParser().validate_workflow(
+        {"services": list(WORKFLOW_STEPS), "parameters": {**PARAMS, **changes}})["missing_required"]
+
+
+def test_a_search_number_outside_its_bounds_is_asked_for_again():
+    assert _missing(exhaustiveness=5000) == ["exhaustiveness"]
+    assert _missing() == []
+
+
+@pytest.mark.parametrize("change, asked", [
+    ({"protein_id": 5}, ["protein_id"]),
+    ({"protein_id": "  "}, ["protein_id"]),
+    ({"ligand_ids": 5}, ["ligand_ids"]),
+    ({"ligand_ids": []}, ["ligand_ids"]),
+])
+def test_a_source_of_the_wrong_shape_is_asked_for_again(change, asked):
+    assert _missing(**change) == asked
+
+
+def _asking_parser() -> WorkflowParser:
+    parser = WorkflowParser()
+    parser.parsed_workflow = {"services": ["dock"], "parameters": {"exhaustiveness": 8}, "missing_required": ["center"]}
+    return parser
+
+
+@pytest.mark.parametrize("ask", [
+    lambda llm: parse_workflow_with_llm(llm, "dock ATP"),
+    lambda llm: parse_followup_with_llm(llm, "add HEM", {}, []),
+    lambda llm: generate_llm_follow_up_question(llm, _asking_parser(), "center"),
+    lambda llm: extract_updates_with_llm(llm, _asking_parser(), "10,20,30", "center"),
+    lambda llm: classify_intent_with_llm(llm, "stop"),
+    lambda llm: extract_updates_from_command_with_llm(llm, "use 16"),
+], ids=["workflow", "follow-up", "question", "answer", "intent", "command"])
+def test_every_llm_request_carries_the_policys_temperature_and_a_system_prompt(monkeypatch, ask):
+    configured = dataclasses.replace(workflow_llm_parser.policy(), temperature=0.7)
+    monkeypatch.setattr(workflow_llm_parser, "policy", lambda: configured)
+    llm = FakeLLMClient(replies=['{"services": ["dock"], "parameters": {}}'])
+
+    ask(llm)
+
+    ((_prompt, system, temperature),) = llm.calls
+    assert temperature == 0.7
+    assert system
+
+
+def test_reading_an_answer_shows_the_llm_the_workflow_so_far():
+    llm = FakeLLMClient(replies=['{"parameter_updates": {}}'])
+
+    extract_updates_with_llm(llm, _asking_parser(), "10,20,30", "center")
+
+    prompt = llm.calls[-1][0]
+    for line in ("Current services: ['dock']", "Current parameters: {'exhaustiveness': 8}",
+                 "Missing required: ['center']", "Target parameter: center", "User answer: 10,20,30"):
+        assert line in prompt

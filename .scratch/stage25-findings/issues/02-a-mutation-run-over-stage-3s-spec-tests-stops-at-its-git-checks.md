@@ -1,6 +1,6 @@
 # A mutation run over Stage 3's spec tests stops at its git checks
 
-Status: open (Stage 25's real-data command fails; G8 stop, 2026-12-26)
+Status: fixed (`e8248f8`, 2026-12-26: the owner chose the untried approach; `.git` is copied into `mutants/`)
 Severity: medium (EC7's `--acceptance` works for spec tests that do not ask git about the repository; the owner's real-data command does not run)
 Found in: Stage 25 close, 2026-12-26, running the real-data command from `docs/stages/25/acceptance.md`.
 
@@ -35,3 +35,6 @@ make their own repositories are untouched. Cost: about 42 MB more per copy. Alte
 `--acceptance` as is and document that a stage whose spec tests ask git about the repository
 (Stage 3, and any stage with the same checks) cannot be mutation-tested over them; the owner's
 real-data command then uses another stage.
+
+## Comments
+- 2026-12-26: owner: try copying `.git` into `mutants/`. Done in `e8248f8`: a run with `--acceptance` names every top-level entry of the copy in `also_copy`, `.git` included, and the copy's local config sets `core.autocrlf`. The regression test passed (7 min 51 s); the real-data command then gave 82 killed, 50 survived, 1 segfault of 133 (exit 0). The patch file of the failed attempts was removed.

@@ -1,6 +1,6 @@
 # Stage 25 - M4 hardening (the Q6 guards, the ratchet, the installer under WSL, mutation over the image tiers)
 
-Status: IN PROGRESS (2026-12-25)
+Status: CLOSED (2026-12-26)
 Batch: 23 24 25 → review R13
 Design approved 2026-12-24 (`/approve-stage 23 24 25 [stop-after=23]`; no owner notes beyond the stop: the forks as settled 2026-12-24 in Working notes)
 
@@ -412,6 +412,172 @@ guards next (they decide whether any later run is trustworthy), and the docs las
 - Port contract suite: none (no new port; the installer host is a seam, not a port to an external system).
 - Eval set: none (no LLM behaviour).
 
+## Close report (2026-12-26)
+
+**Delivered:** The default tier's guards now see every route R12 demonstrated (UDP, `os.system`,
+`docker` anywhere in a shell string, an asyncio connect on Windows through its own guard) and an
+in-place rewrite or truncation of a repo file, naming the test that wrote where they can tell; the
+plugin's docstring says child processes stay out of reach. The ratchet compares sets for every
+suppression kind instead of totals. The installer takes one host object (one injection style, one
+Docker probe, the Docker Desktop path built once, a `--dry-run` that prints `main`'s steps) and
+refuses to install a second engine inside WSL with advice to turn on Docker Desktop's WSL
+integration. `tools/` became a package, `tools/tiers.py` became the one home of the four image
+tier commands, and `tools/mutate.sh` gained `--tier` and `--acceptance`, so mutation reaches the
+chemistry modules and a stage's spec tests; the tool installs outside the images run from a
+hashed `requirements/tools.txt`, the lock script's image is pinned by digest and CI pins gitleaks.
+The pages R10 named lost their history tags, and `DOCKING_PARAMETERS.md`'s "Stage N" headings
+became GLOSSARY's Steps.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → @@RERUN@@ (first run: `1 failed, 8908 passed, 179 skipped, 263 deselected`, the failure a guard report of my own edit to a `.scratch` issue file during the run; that module re-run alone: `25 passed`) · spec tests: `python3 -m pytest tests/acceptance/25` → `112 passed, 5
+deselected`; `DOCKING_IMAGE_TAG=s25 python3 -m pytest tests/acceptance/25 -m docker` → the five
+Docker rows passed (A26, A30, A32, A38 ×2; re-run after `e8248f8`: `5 passed, 112 deselected`; A30 once `mutate.sh` reported an uncovered run as "no
+tests", `eb47d11`); no characterisation, contract or eval set · image tiers through the manifest
+at `s25`: GUI `296 passed` (the spec gate loaded), chemistry `250 passed`, receptor `108 passed` ·
+lint / types / architecture: `pre-commit run --all-files` all Passed (gitleaks, ruff,
+import-linter, mypy); `tools/ratchet.py check --base stage-25-start` all 11 kinds unchanged, exit 0;
+`tools/ci_guard.py` clean; `tools/check_contracts.py` all valid · spec files unchanged since
+approval: `git diff stage-25-start..HEAD -- tests/acceptance/25 docs/stages/25/acceptance.md` is
+empty.
+**Rewires:** none · **Harness:** `git diff --stat stage-25-start..HEAD -- tests/harness` →
+`tests/harness/__init__.py | 52 +++---` (`installer_world` builds a fake `Host` instead of patching
+the installer; its first parameter, which pytest's patcher fills, is `_patcher` and unused) ·
+`harness-ok` lines: 24 → 18, none added; the six removed were `installer_world`'s
+monkeypatch lines. The 18 that stay belong to the CLI and GUI turn harnesses (`cli_tools`
+`tests/harness/__init__.py:102`, `:109`, `:110`; the RDKit stand-in `:148`; `cli_turn` `:646`,
+`:653`, `:658`, `:659`, `:665`, `:666`; `gui_turn` `:714`, `:715`, `:718`-`:721`, `:726`), each
+with its reason on the line, all from earlier stages.
+**Build mode:** in this session (10 slices, no slice agents) · main-session compactions: not
+measured.
+**Mutation testing:** `tools/mutate.sh --tag s25 tools/ratchet.py tools/tiers.py tools/mutation.py
+installer/install.py` (base test image, host tier, run before `68ae922` and `e8248f8`, whose
+changes the unit tests cover; the files the stage changed that mutmut can
+mutate; `tests/suite_plugin.py` is a pytest plugin that the run itself loads, so its own mutants
+cannot be told apart, and `mutate.sh` is shell) → round 1: 1825 mutants, 1133 killed, 527 no
+tests, 164 survived, 1 timeout; after `579f329`'s tests, round 2: **1226 killed / 1825 (67.2 %;
+96.2 % of the 1298 mutants a test reaches)**, 527 no tests, 70 survived, 2 timeouts. The run does not list the 527 "no tests" by function, so where they sit is not measured here; a likely share (unverified) is the real `Host` methods that call the operating system and the CLI `main`s that the `-m docker` rows drive in a child process, which no host-tier test reaches; R13's mutation pass can list them · triage: 23 survivors in functions the stage changed, the tests of `579f329` took the survivors from 164 to 70 between the rounds, equivalent: 22, removed by a
+simplification: 1 (`main_79`, `68ae922` prints the one-line WSL advice directly) · elsewhere: 47
+(installer `_env_file_value` 6, `ensure_env_secret` 8, `write_launcher` 1; ratchet
+`count_import_ignores` 11, `count_ruff_pairs` 4, `render_table` 1, `replace_table` 16), counts
+only.
+
+Equivalent survivors (no behaviour can tell them apart):
+
+| Mutant(s) | Why equivalent |
+|---|---|
+| `ratchet.linter_suppressions` 2 | `is None` → falsy test: the only falsy text it can receive is `""`, which parses to the same empty set |
+| `ratchet.linter_suppressions` 18, 36 | upper-casing an option name: configparser's `optionxform` lower-cases every key before the lookup |
+| `ratchet.linter_suppressions` 19, 37 | a changed default for a missing option: the default is filtered out before the set is built |
+| `ratchet.linter_suppressions` 25, 26 | a changed comment prefix: configparser drops full-line `#`/`;` comments inside a multi-line value before the code sees it |
+| `mutation._settings` 2, 7 | `utf-8` → `UTF-8` / ASCII decode: the codec names are synonyms and `pyproject.toml` is ASCII |
+| `mutation._tier_args` 2, 4 | `None` ↔ `False` defaults: both read as "no tier" at the one branch that uses them |
+| `mutation._ignores_for` 12, 13 | an extra `--ignore` of a `__pycache__` folder: the container copy excludes those folders, so nothing is ignored either way |
+| `mutation.apply` 28, 30 | `count=1` dropped or changed: each key occurs once in `pyproject.toml` |
+| `install._desktop_docker_exe` 4 | the host argument passed as `None`: its one caller passes none, so both build the path from the current host |
+| `install.docker_problem` 33 | `stderr or ""` → `stderr or "XXXX"`: neither contains "permission denied" |
+| `install._download_and_verify` 1, 2 | changed keyword defaults: its one caller, `_fetch`, always passes both |
+| `install.install_docker` 125 | `min_size=1024` dropped: 1024 is the default |
+| `install.install_docker` 142, 143 | the clean-up loop's `missing_ok`/exception mutants: it unlinks only files that exist, and an `OSError` is swallowed either way |
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| Stage 4's frozen A35 requires "Stage 14" on two contract pages, against the rule that pages carry no history; `6924b7f` put the two words back to keep it green | `tests/acceptance/4/test_stage4_docs_and_contracts.py:57`, `:88`; `docs/contracts/moldina-runner.md`, `rcsb-downloader.md` | full host suite after slice 10: A35 failed twice | **Owner decision at R13**: `/amend-acceptance 4` to drop the clause, then the words come off the pages; a spec test cannot change here (G2) | `.scratch/stage25-findings/issues/01` |
+| mutmut 3.9.0 warns that `paths_to_mutate` and `tests_dir` are deprecated; `tools/mutation.py apply` rewrites them with a regex not scoped to `[tool.mutmut]` | `pyproject.toml` `[tool.mutmut]`; `tools/mutation.py::apply` | every `tools/mutate.sh` run prints the two `UserWarning`s | Defer: both work today and each key occurs once; move to `source_paths` with the next mutmut upgrade | plan Future Work |
+| pytest-asyncio warns that `asyncio_default_fixture_loop_scope` is unset in every image tier run | the image tiers' pytest config | the GUI, chemistry and receptor runs at `s25` | Already a Future Work row (R12-44) | plan Future Work (existing row) |
+| 50 mutants survive (and 1 segfaults) in `services/ligand_preparer/chemistry.py` once the chemistry tier and Stage 3's spec tests reach them | `services/ligand_preparer/chemistry.py` | the real-data run below | Leave for R13's mutation pass and the next stage that changes the module: code this stage did not change | counts only (elsewhere) |
+| The WSL row with Docker Desktop's integration **off** was not run | WSL Ubuntu on the owner's machine | integration is on there; turning it off is a Docker Desktop setting | The owner runs it (run sheet below); the refusal path is covered by A14 in the test world | run sheet |
+
+Fixed in this stage and removed from their homes: `.scratch/r12-findings/issues/05` (`0d22b39`),
+`.scratch/r9-findings/issues/01` (`e6c4831`), `.scratch/stage19b-findings/issues/02`
+(`d3b0d55`); Future Work rows R1-12, R1-19 (ruff half), R10-50, R11-25, R12-23/25, "mutation
+testing that attributes `tools/*.py`", "mutation testing of the chemistry modules"; R12-40's half of
+the R12-40/41 row (R12-41 stays); the Stage 4 survivors row now points at `--acceptance 4`.
+
+**3. Docs updated:** `CLAUDE.md` (the GUI tier's `--confcutdir`, the tier manifest bullet),
+`docs/DOCKER_DEPLOYMENT.md` (the same, and the missing Stage 23 GUI file), `docs/install.md` (the
+WSL line), `docs/DOCKING_PARAMETERS.md` (Steps, with every anchor into it in `docs/API.md`,
+`docs/MOLDINA_DOCKING.md`, `docs/PROTEIN_PREPARATION.md`), `docs/benchmarks/redocking.md`, the
+contract pages' changelogs, `docs/security.md`, `tests/suite_plugin.py`'s docstring ·
+pre-existing drift fixed: `docs/DOCKER_DEPLOYMENT.md`'s GUI command (missing a file since Stage
+23), the Step links · GLOSSARY: **Step** reworded ("one part of the Workflow", `_Avoid_: stage`).
+
+**4. Acceptance run sheet** (rows from acceptance.md, run by the agent first; the owner repeats them):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A22 | all pass; `git diff stage-25-start -- tests/acceptance/19` shows only `Rewire: 25` changes, if any | `56 passed, 3 deselected`; the diff is empty |
+| A30 | both runs exit 0; host `no tests` > 0 and chemistry `no tests` < host; chemistry `killed` > 0 | `no tests: host tier 133, chemistry tier 0` (the `-m docker` row); with `--acceptance 3` too, the real-data run below: 0 no tests, 82 killed |
+| A43 | exit 0, no "test-suite guards" section | @@RERUN@@ |
+| Real data: WSL, integration **on** | carries on as on Linux (`[1/5] Checking Docker...` and onwards) | WSL Ubuntu, kernel `6.18.58.1-microsoft-standard-WSL2`: `is_wsl()` True, `docker` at `/usr/bin/docker`, `is_docker_installed()` True, so `main` takes the Linux path; the installer itself was not run, because it would start a stack |
+| Real data: WSL, integration **off** | prints advice naming Docker Desktop's WSL integration, exits non-zero, asks for no sudo password and downloads nothing | not run (integration is on in the only distro); for the owner |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/25` → `112 passed, 5
+deselected`; `-m docker` → the five Docker rows passed · acceptance files unchanged since
+approval: yes. Stages 1, 5 and 21 were amended and re-frozen in this stage's work item (`52e1d19`,
+`0b75ded`, `a6168da`, `740c3f4`), construction only, so A31 could pass.
+
+**5. Real-data example:** after `./docker_build.sh --tag s25 --test` (12 images built):
+```
+$ tools/mutate.sh --tag s25 --tier chemistry --acceptance 3 services/ligand_preparer/chemistry.py
+mutants: 133
+  82 killed
+  1 segfault
+  50 survived
+(exit 0; then one diff per survivor)
+
+$ tools/mutate.sh --tag s25 services/ligand_preparer/chemistry.py
+no test of this selection covers these mutants
+mutants: 133
+  133 no tests
+(exit 0)
+```
+Both runs print mutmut's two `UserWarning`s about deprecated config names (the Future Work row).
+The first run failed at first (exit 1: Stage 3's spec tests ask git about the repository, and
+mutmut runs them in its `mutants/` copy); fixed in `e8248f8` after a G8 stop and the owner's
+choice of approach (`.scratch/stage25-findings/issues/02`), with a `-m docker` regression test
+in `tests/test_mutation_plan.py`.
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-25-start..HEAD"` → `30 commits scanned … no leaks found` · the
+keyword grep over `git diff stage-25-start..HEAD`: 73 hits, all benign (`tokenize` in the
+ratchet, `key` loop variables and `KeyError`, prose naming the shared secret); no value · `.env` and `ui_settings/` are ignored.
+
+**7. Commits in this stage:**
+```
+e8248f8 fix(25): a mutation run over spec tests gives them the repository and its history
+c560602 docs(25): close under way, stopped on the real-data mutation run
+68ae922 refactor(25): the WSL advice prints as the one line it is
+579f329 test(25): kill the mutants the stage's own code left alive
+eb47d11 fix(25): a run no test covers reports its mutants as no tests
+bdb2619 fix(25): the docker guard reads a program path on either platform
+6924b7f fix(25): the whole suite agrees with the stage's changes
+9a2588a docs(25): working notes for slices 8 to 10
+e47b97c docs(25): the pages describe what is, not when it was built
+e6c4831 feat(25): a hashed lock for the tools that run outside the images
+f2e5ab8 fix(25): a tier's mutation run fits an unprivileged image
+7d2372b feat(25): mutation over a test tier or a stage's spec tests
+19df408 docs(25): working notes for slice 7
+0d22b39 feat(25): one manifest of the image test tiers
+740c3f4 docs(1,5,21): re-freeze acceptance
+6336093 docs(25): slice 6 and the amendment of stages 1, 5 and 21
+a6168da test(acceptance): amend stage 21
+0b75ded test(acceptance): amend stage 5
+52e1d19 test(acceptance): amend stage 1
+2de4e79 feat(25): the installer takes its host, and refuses to install in WSL
+43e0adc docs(25): how slice 6 meets A17, A18 and the frozen installer calls
+56ac37b docs(25): working notes for slice 5
+f49df0c fix(m4): only a comment after code suppresses a rule
+d72c8b2 feat(m4): the ratchet compares suppressions, not totals
+ba3bf0d docs(25): working notes for slices 2 to 4
+5a5e0ea feat(m4): the write guard sees a rewrite and names the test that wrote
+294489c feat(m4): Windows' asyncio connections meet a guard of their own
+67d167c feat(m4): the guards see the routes that walk past a patched socket
+8f74c72 docs(25): slice 1, and the amendment the frozen helpers need
+d3b0d55 feat(m4): tools/ is a package, and the status page parses its arguments
+(and this close's own commit)
+```
+Status: CLOSED (a stage of a batch)
+
 ## Working notes
 - 2026-12-25, slice 1 built (`d3b0d55`): `tools/__init__.py`, the suite's five own loaders
   moved to `tools.<name>`, and an argparse front on `tools/build_status_page.py`. **Blocked part,
@@ -519,8 +685,9 @@ guards next (they decide whether any later run is trustworthy), and the docs las
   top-level entry; exclude `mutants/`; export `GIT_DIR`/`GIT_WORK_TREE`, which reaches tests
   that build their own repositories). The tree is back at `68ae922`; the attempt is
   `.scratch/stage25-findings/02-attempt.patch` and the evidence and the one untried approach
-  (copy `.git` into `mutants/`) are in `.scratch/stage25-findings/issues/02`. Next action: the
-  owner chooses the approach; then finish the close report, set CLOSED, and run R13.
+  (copy `.git` into `mutants/`) are in `.scratch/stage25-findings/issues/02`. The owner chose
+  that approach the same day; built in `e8248f8`, the real-data run then exited 0 (82 killed).
+  Stage 25 CLOSED; next: review R13.
 - 2026-12-26, slice 7 built (`0d22b39`): EC6 green (12 checks). `tools/tiers.py` carries the
   four image tiers; CI and CLAUDE.md already agreed, `docs/DOCKER_DEPLOYMENT.md` did not (its
   GUI command had been missing `tests/acceptance/23/test_stage23_gui.py` since Stage 23).

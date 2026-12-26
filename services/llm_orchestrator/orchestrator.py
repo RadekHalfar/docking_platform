@@ -259,6 +259,9 @@ class WorkflowOrchestrator:
         job_id = job_id or f"job_{int(time.time())}"
         services = list(workflow.get("services", []))
         job_dir = self.output_base / job_id
+        # Checked before the lock, so a refused list creates no Job folder. A run that ends in
+        # between can add an earlier result this check did not see: check again inside the lock
+        # if a Job is ever left with a stale later result.
         check_services_list(services, earlier_steps(job_dir), self.steps)
         with held_run(job_dir):
             return self._execute_held(workflow, job_id, services, state_manager, job_name, cancel_event)

@@ -70,6 +70,8 @@ def try_hold(path: "str | Path") -> Optional[RunLockHandle]:
     A file this call creates is made readable and writable by every uid, whatever the umask:
     the front ends may run as different users (a root CLI container, the GUI as uid 1000) and
     each must open it to lock it. Best effort, as for every shared Job file."""
+    # Follows a symlink planted at *path*: open with O_NOFOLLOW and chmod the descriptor if the
+    # platform ever runs where other local users can write the Job folder.
     created = not os.path.exists(path)
     fd = os.open(str(path), os.O_RDWR | os.O_CREAT, 0o666)
     if created:

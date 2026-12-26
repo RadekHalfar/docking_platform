@@ -470,7 +470,7 @@ Equivalent survivors (no behaviour can tell them apart):
 | `ratchet.linter_suppressions` 25, 26 | a changed comment prefix: configparser drops full-line `#`/`;` comments inside a multi-line value before the code sees it |
 | `mutation._settings` 2, 7 | `utf-8` → `UTF-8` / ASCII decode: the codec names are synonyms and `pyproject.toml` is ASCII |
 | `mutation._tier_args` 2, 4 | `None` ↔ `False` defaults: both read as "no tier" at the one branch that uses them |
-| `mutation._ignores_for` 12, 13 | an extra `--ignore` of a `__pycache__` folder: the container copy excludes those folders, so nothing is ignored either way |
+| `mutation._ignores_for` 12, 13 | an extra `--ignore` of a `__pycache__` folder: it holds no test file pytest would collect, so the same tests run either way |
 | `mutation.apply` 28, 30 | `count=1` dropped or changed: each key occurs once in `pyproject.toml` |
 | `install._desktop_docker_exe` 4 | the host argument passed as `None`: its one caller passes none, so both build the path from the current host |
 | `install.docker_problem` 33 | `stderr or ""` → `stderr or "XXXX"`: neither contains "permission denied" |

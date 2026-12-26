@@ -98,6 +98,8 @@ class MCPTool:
     def validate_arguments(self, arguments: Dict[str, Any]) -> tuple[bool, Optional[str]]:
         """Validate tool arguments against parameter definitions."""
         for param in self.parameters:
+            # A required argument sent as null counts as present, so the Tool answers it; refuse
+            # it here if a Tool ever fails on one instead of naming it.
             if param.required and param.name not in arguments:
                 return False, f"Missing required parameter: {param.name}"
         declared = {param.name for param in self.parameters}

@@ -36,3 +36,6 @@ Recommended with the other caps in R12, in one pass over every service.
   (`services/rcsb_downloader/__init__.py:412-475`). `prepare_proteins.protein_paths` has no count
   cap either (`services/protein_preparer/__init__.py:625`). The RCSB search also asks for every hit
   and caches it for the life of the process (`.scratch/r11-findings/issues/04`).
+- 2026-12-26, review R13: `ui_nice/setup_tab.py:477` reads every dropped file into memory before
+  `save_uploads` checks its size, so the server-side limit bounds what is written, not what is held.
+  Whether NiceGUI's own `max_file_size` stops a hand-made POST earlier is unverified.

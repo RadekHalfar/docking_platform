@@ -191,10 +191,21 @@ def content_changes(before: dict[str, tuple[int, int]],
                   if path in before and before[path] != stat)
 
 
-#: Where one command ends and the next program begins: a shell operator, or the `-c`/`/c` of a
-#: shell that takes its command as text (`sh -c "docker version"`, `cmd.exe /c ...`).
-_NEXT_PROGRAM = re.compile(r"&&|\|\||[;|&\n]|(?<=\s)[-/]c(?=\s)")
-_DOCKER_NAMES = ("docker", "docker.exe")
+#: Where one command ends and the next program begins: a shell operator, a subshell or command
+#: substitution (`(`, `$(`, a backtick), or the flag of a shell that takes its command as text
+#: (`sh -c "docker version"`, `bash -lc ...`, `cmd.exe /c ...`).
+_NEXT_PROGRAM = re.compile(r"&&|\|\||\$\(|[;|&\n()`]|(?<=\s)(?:-[A-Za-z]*c|/c)(?=\s)")
+#: The docker CLI, and the compose v1 binary, which talks to the same daemon.
+_DOCKER_NAMES = ("docker", "docker.exe", "docker-compose", "docker-compose.exe")
+#: Programs that run the program named after them (with their own options, `NAME=value`
+#: assignments or a duration in between).
+_WRAPPERS = ("env", "sudo", "doas", "time", "nohup", "exec", "command", "nice", "timeout", "stdbuf",
+             "xargs")
+#: One word of a command: a quoted string (a Windows path with spaces arrives quoted) or a run of
+#: non-blank characters.
+_WORD = re.compile(r'"([^"]*)"|\'([^\']*)\'|(\S+)')
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
+_DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?")
 
 
 def program_name(word: str) -> str:
@@ -218,15 +229,29 @@ def reaches_docker(command: str) -> bool:
     """Whether *command* runs the docker CLI, as its program or behind a shell.
 
     The first word of the whole command is not enough: `sh -c "docker version"` and
-    `echo hi && docker ps` both reach the CLI with another program in front (R12-18). Each
-    program position is read, rather than every word: `docker` inside a `-m` marker expression or
-    a file name is not a call, and `docker-compose` is another program.
+    `echo hi && docker ps` both reach the CLI with another program in front, and so do
+    wrappers (`env`, `sudo`, `timeout 5`) and subshells. Each program position is read, rather
+    than every word: `docker` inside a `-m` marker expression or a file name is not a call.
     """
-    for segment in _NEXT_PROGRAM.split(command):
-        words = segment.replace('"', " ").replace("'", " ").split()
-        if words and program_name(words[0]) in _DOCKER_NAMES:
-            return True
-    return False
+    # Each segment is read twice: with its quotes, where a quoted path with spaces is one word,
+    # and without, where a quoted command (`bash -lc "docker ps"`) starts with its own program.
+    return any(_program(reading) in _DOCKER_NAMES
+               for segment in _NEXT_PROGRAM.split(command)
+               for reading in (segment, segment.replace('"', " ").replace("'", " ")))
+
+
+def _program(segment: str) -> str:
+    """The program a command segment runs: its first word, past any wrapper and what the
+    wrapper takes before the program it runs; "" for an empty segment."""
+    wrapped = False
+    for match in _WORD.finditer(segment):
+        word = next(group for group in match.groups() if group is not None)
+        name = program_name(word)
+        if name in _WRAPPERS or _ASSIGNMENT.fullmatch(word):
+            wrapped = True
+        elif not (wrapped and (word.startswith("-") or _DURATION.fullmatch(word))):
+            return name
+    return ""
 
 
 def runs_docker(args, executable=None) -> bool:
@@ -364,14 +389,25 @@ def _audit(event: str, args: tuple) -> None:
     if event == "open":
         guards.note_write(args[0], args[1])
         return
-    if event == "socket.sendto":
+    if event in ("socket.sendto", "socket.sendmsg"):
         raise guards._record(f"socket send to {args[1]!r}")
     if event == "socket.connect":
         raise guards._record(f"socket connect to {args[1]!r}")
-    if event in ("os.system", "subprocess.Popen"):
-        launched, executable = (args[1], args[0]) if event == "subprocess.Popen" else (args[0], None)
+    launch = _LAUNCHES.get(event)
+    if launch is not None:
+        launched, executable = launch(args)
         if runs_docker(launched, executable):
             raise guards._record(f"docker process `{command_text(launched, executable).strip()}`")
+
+
+#: The audit events that start a program, each with how to read (arguments, executable) from it.
+_LAUNCHES = {
+    "os.system": lambda args: (args[0], None),
+    "subprocess.Popen": lambda args: (args[1], args[0]),
+    "os.exec": lambda args: (args[1], args[0]),
+    "os.spawn": lambda args: (args[2], args[1]),
+    "os.posix_spawn": lambda args: (args[1], args[0]),
+}
 
 
 def _install_audit_hook() -> None:

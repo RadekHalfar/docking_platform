@@ -283,6 +283,9 @@ class TestDockerRoutesBeyondTheFirstWord:
         ('os.system("docker version")', "docker version"),
         ('subprocess.run("echo hi && docker ps", shell=True, capture_output=True)', "docker ps"),
         ('subprocess.run(["sh", "-c", "docker version"], capture_output=True)', "docker version"),
+        # A path with spaces (Docker Desktop's own folder): Windows joins and quotes it.
+        ('subprocess.run([r"C:\\No Such Folder\\docker.exe", "ps"], capture_output=True)', "docker.exe*ps"),
+        ('os.spawnv(os.P_WAIT, "/no/such/docker", ["docker", "ps"])', "docker*ps"),
     ])
     def test_a_swallowed_docker_call_fails_the_session_and_names_the_command(self, inner, call, expected):
         inner.makepyfile(test_probe=f"""
@@ -321,6 +324,21 @@ class TestDockerRoutesBeyondTheFirstWord:
         ("sh -c docker version", True),
         ("cmd.exe /c docker version", True),
         ("echo hi | docker load", True),
+        # Windows hands the audit hook one joined string; a path with spaces arrives quoted.
+        (r'"C:\Program Files\Docker\Docker\resources\bin\docker.exe" ps', True),
+        # A wrapper runs the program after it, and a subshell starts one.
+        ("env docker ps", True),
+        ("env DOCKER_HOST=x docker ps", True),
+        ("sudo docker ps", True),
+        ("time docker ps", True),
+        ("nohup docker ps", True),
+        ("timeout 5 docker ps", True),
+        ('bash -lc "docker ps"', True),
+        ("(docker ps)", True),
+        ("echo $(docker ps)", True),
+        ("echo `docker ps`", True),
+        # The compose v1 binary reaches the daemon too.
+        ("docker-compose up", True),
         # A program position is not every word: an inner pytest session names the docker tier in
         # its -m expression, and the suite would have failed on its own test command.
         ('python -m pytest -m "integration or docker or image" tests', False),
@@ -328,6 +346,10 @@ class TestDockerRoutesBeyondTheFirstWord:
         ("dockerize up", False),
         ("echo dockerized docker-compose.yml", False),
         ("grep -rn docker tools", False),
+        (r'"C:\Program Files\Python\python.exe" -m pytest -m docker', False),
+        ("env PYTHONPATH=docker python -m pytest", False),
+        ("sudo apt-get install docker.io", False),
+        ("cat /etc/docker", False),
     ])
     def test_a_program_position_is_a_docker_call_and_a_mere_word_is_not(self, command, expected):
         from tests.suite_plugin import reaches_docker

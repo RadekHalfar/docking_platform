@@ -26,7 +26,8 @@ def test_a_name_outside_the_search_numbers_in_the_result_is_not_recorded(tmp_pat
 
 def test_a_search_number_that_is_not_a_finite_number_is_not_recorded(tmp_path):
     metadata = harness.saved_bundle_metadata(
-        tmp_path, parameters=ASKED, applied={"exhaustiveness": "lots", "population": True})
+        tmp_path, parameters=ASKED, applied={"exhaustiveness": "lots", "population": True, "num_modes": float("nan")})
 
     assert metadata["parameters"]["exhaustiveness"] == 8
     assert "population" not in metadata["applied"]
+    assert "num_modes" not in metadata["applied"]

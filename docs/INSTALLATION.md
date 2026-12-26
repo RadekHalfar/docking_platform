@@ -90,6 +90,10 @@ rather than doing anything unexpected.
 - *"Restart your shell so docker is on PATH"* at step [1/5] (Windows): Docker
   Desktop is installed, but the terminal you ran the installer from was opened
   before it was. Close it, open a new one, and re-run the installer.
+- *"This looks like a WSL distribution, and `docker` is not on its PATH"* at step [1/5]:
+  the installer will not put a second Docker engine inside WSL. Install Docker
+  Desktop on Windows, turn on its WSL integration for this distribution (Settings ->
+  Resources -> WSL integration), and re-run the installer.
 - *"Installing Docker failed: <step>: <reason>"*: the step names what failed
   (downloading Docker's installer, checking the download, or running it).
   Install Docker yourself from docs.docker.com and re-run the installer.

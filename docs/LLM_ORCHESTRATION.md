@@ -1184,7 +1184,8 @@ reply. Its subtypes, also exported by `services.llm_orchestrator`:
 
 1. **Use GPU:** the Ollama app on the host, or the container with its GPU block enabled
 2. **Choose smaller model:** `gemma3:4b` or `phi3` rather than a 7B model
-3. **Reduce temperature:** Lower temperature = faster but less creative
+3. **Reduce temperature:** Lower temperature = faster but less creative (`temperature` in
+   `services/llm_orchestrator/llm_policy.json`, 0.1 by default)
 4. **Keep model loaded:** Ollama keeps models in memory after first use
 
 ### For Better Quality

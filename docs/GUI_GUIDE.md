@@ -33,7 +33,8 @@ preparation) or whose sources no input mode can show shows its results
 a new one with the form as it is. Uploaded files are each
 saved in a folder of their own under `orchestrator_output/uploads/`, so uploading another file with the same
 name, from another browser tab, never changes the file an earlier session
-docked. Each drop of ligand files adds to the list ("N ligand file(s)
+docked. One drop takes at most 1000 files of at most 100 MiB each; a larger drop is
+refused whole, naming the limit (`ui/core/upload_limits.json`). Each drop of ligand files adds to the list ("N ligand file(s)
 ready"); **Clear** empties it. A multi-molecule `.sdf` counts as one file
 there and is split into one ligand per molecule when the run prepares the
 ligands. A `.pdbqt` is taken as already prepared and docked as-is (see

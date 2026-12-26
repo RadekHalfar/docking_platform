@@ -94,6 +94,11 @@ coordinating a metal).
 The rectangular search region on the **Receptor**, given by a centre and a size in ångström.
 _Avoid_: grid box, search space
 
+**Applied search numbers**:
+The four search settings a dock reports it used (`exhaustiveness`, `population`, `num_modes`,
+`energy_range`; `applied` in `run_docking`'s result, `common/docking_bounds.APPLIED_PARAMS`),
+which **Saved results** record.
+
 **Docking algorithm**:
 The search the **Docking engine** runs: *Moldina* (particle swarm optimisation) or *Vina*
 (Monte Carlo).
@@ -179,6 +184,11 @@ exhaustiveness and so on).
 One execution of the **Workflow** for one set of **Parameters**, with its own output folder
 and ID.
 _Avoid_: run (as a noun for the stored result), task
+
+**Job Log**:
+A **Job**'s `job.log`: a plain-text timeline of its Parameter changes, runs, Tool calls, saves
+and errors, shown in the GUI's **Job Log** panel.
+_Avoid_: Session Log
 
 **Job folder**:
 A **Job**'s own folder under the shared output volume (`job_<date>_<time>_<id>`), holding

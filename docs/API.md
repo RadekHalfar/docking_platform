@@ -184,6 +184,8 @@ downloaded doesn't: it is left out of `ligand_paths` and listed in
 `failed_ligands` with the reason, e.g.
 `{"ligand_id": "ATPP", "error": "Ligand ATPP not found on RCSB"}`.
 `failed_ligands` is always present (empty when every ligand was downloaded).
+A request with neither a `protein_id` nor a ligand is `failed` with one `tool: "request"`
+entry naming both inputs, and writes no metadata file.
 With name resolution off, a not-found ligand's error adds
 `; name resolution is off (enable_name_resolution or search_ligands)`.
 
@@ -624,6 +626,7 @@ is not `initial_atoms - atoms_removed`.
 **Notes:**
 - `status` is `"ok"` only when every receptor came through the Meeko `Polymer` path;
   `"partial"` when one failed or fell back; `"failed"` when none succeeded
+- An empty `protein_paths` is `failed` with one `tool: "request"` entry naming the missing input
 - `preparation_version` changes when the chemistry changes in a way that makes
   affinities from different versions incomparable; a result without it predates
   versioning. See [contracts/protein-preparer.md](contracts/protein-preparer.md)

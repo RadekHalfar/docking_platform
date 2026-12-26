@@ -1,4 +1,4 @@
-"""Append-only, human-readable session log for a job directory.
+"""Append-only, human-readable Job Log (`job.log`) for a job directory.
 
 Complements the existing "latest" + revisioned-checkpoint files
 (:mod:`services.llm_orchestrator.workflow_state_manager`) with a single

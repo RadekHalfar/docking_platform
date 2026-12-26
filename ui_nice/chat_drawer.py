@@ -25,7 +25,7 @@ from ui.job_history import plain_text
 from ui_nice.controller import PageController
 from ui_nice.widgets import markdown
 
-# The Run log keeps this many of the run's last lines, like the Session Log.
+# The Run log keeps this many of the run's last lines, like the Job Log.
 RUN_LOG_LINES = results_view.JOB_LOG_TAIL_LINES
 PARSING = "Parsing with LLM..."
 LLM_HINT = "Set up an LLM to chat"

@@ -458,7 +458,7 @@ directly and offers as PDBQT/PDB/SDF/MOL2 downloads (see
 |-----------|------|----------|---------|-------------|
 | `pose_results` | array | **Yes** | - | Per-ligand docking result dicts from `run_docking` (`ligand_id`, `output_path`, `modes`) |
 | `output_dir` | string | **Yes** | - | Directory for output files |
-| `formats` | array | No | `["sdf", "pdb", "mol2"]` | Which formats to write (PDBQT is never generated here — it's already the native `run_docking` output) |
+| `formats` | array | No | `["sdf", "pdb", "mol2"]` | Which formats to write (PDBQT is never generated here — it's already the native `run_docking` output). A format it cannot write is reported as an error entry, never swapped for another |
 
 ### How It Works
 

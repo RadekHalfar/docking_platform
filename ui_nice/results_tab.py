@@ -4,7 +4,7 @@ Sessions.
 The Session Viewer shows the viewed session (a Load), else the active one:
 running, failed, or its completed results
 -- the "Docked with" caption, the affinity chart, the 3Dmol viewer beside
-the ligand and pose grids, then Save results as…, the Session Log and the
+the ligand and pose grids, then Save results as…, the Job Log and the
 downloads, in that order.
 
 Like the box picker, :meth:`ResultsView.sync` touches no file. A result is
@@ -117,7 +117,7 @@ class ResultsView:
         # The load key drawn, and the one being read.
         self._loaded: Optional[tuple] = None
         self._loading: Optional[tuple] = None
-        # The Session Log as last read, and what the log panel shows.
+        # The Job Log as last read, and what the log panel shows.
         self._log_stat: Optional[tuple[int, int]] = None
         self._log_text: Optional[str] = None
         self._drawn_log: Optional[str] = None

@@ -60,7 +60,7 @@ __all__ = [
     "job_file_url",
 ]
 
-# The Session Log viewer shows the log's last lines; the download has all of it.
+# The Job Log viewer shows the log's last lines; the download has all of it.
 JOB_LOG_TAIL_LINES = 500
 
 POSE_DOWNLOAD_FORMATS = ["pdbqt", "pdb", "sdf", "mol2"]
@@ -310,7 +310,7 @@ def job_log_if_changed(
 
 
 def job_log_tail(text: str) -> str:
-    """The Session Log viewer's text: the log's last JOB_LOG_TAIL_LINES lines."""
+    """The Job Log viewer's text: the log's last JOB_LOG_TAIL_LINES lines."""
     return "\n".join(text.splitlines()[-JOB_LOG_TAIL_LINES:])
 
 

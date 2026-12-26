@@ -960,3 +960,53 @@ def test_convert_docked_poses_names_an_unusable_ligand_id_and_keeps_the_others(
     assert len(result["errors"]) == 1
     assert result["errors"][0]["ligand_id"] == bad_id
     assert "file name" in result["errors"][0]["error"]
+
+
+def _mol_file(path: Path, smiles: str = "CCO") -> str:
+    from rdkit.Chem import AllChem
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    AllChem.EmbedMolecule(mol, randomSeed=1)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Chem.MolToMolFile(mol, str(path))
+    return str(path)
+
+
+def test_a_mol_file_is_prepared_under_its_own_name(preparer, tmp_path):
+    result = preparer.prepare_ligands([_mol_file(tmp_path / "ethanol.mol")], output_dir=str(tmp_path / "out"))
+
+    assert result["errors"] == []
+    assert [lig["id"] for lig in result["prepared_ligands"]] == ["ethanol"]
+    assert (tmp_path / "out" / "ethanol.pdbqt").exists()
+
+
+def test_same_named_mol_files_do_not_overwrite_each_other(preparer, tmp_path):
+    first, second = (_mol_file(tmp_path / folder / "lig.mol", smiles) for folder, smiles in (("a", "CCO"), ("b", "CCN")))
+
+    result = preparer.prepare_ligands([first, second], output_dir=str(tmp_path / "out"))
+
+    assert [lig["input_path"] for lig in result["prepared_ligands"]] == [first]
+    assert "would overwrite the prepared ligand" in result["errors"][0]["error"]
+
+
+def test_a_record_of_a_many_molecule_sdf_does_not_overwrite_another_files_ligand(preparer, tmp_path, fixtures_dir):
+    """`multi_ligand.sdf`'s first record is prepared as `multi_ligand_1`, the other file's own name."""
+    other = _mol_file(tmp_path / "multi_ligand_1.mol")
+
+    result = preparer.prepare_ligands([other, str(fixtures_dir / "multi_ligand.sdf")], output_dir=str(tmp_path / "out"))
+
+    assert [lig["id"] for lig in result["prepared_ligands"]] == ["multi_ligand_1", "multi_ligand_2", "multi_ligand_3"]
+    assert result["prepared_ligands"][0]["input_path"] == other
+    assert len(result["errors"]) == 1 and "would overwrite" in result["errors"][0]["error"]
+
+
+def test_a_pose_file_neither_converter_reads_does_not_stop_the_poses_after_it(preparer, tmp_path):
+    bad, good = (_write(tmp_path / f"{name}_out.pdbqt", LIGAND_PDBQT) for name in ("BAD", "GOOD"))
+    pose_results = [{"ligand_id": "BAD", "output_path": bad, "modes": []},
+                    {"ligand_id": "GOOD", "output_path": good, "modes": []}]
+
+    with patch.object(preparer, "_write_poses_meeko", side_effect=[RuntimeError("no SMILES"), "meeko"]), \
+            patch.object(preparer, "_write_poses_obabel", side_effect=RuntimeError("cannot read")):
+        result = preparer.convert_docked_poses(pose_results, str(tmp_path / "viz"))
+
+    assert [entry["ligand_id"] for entry in result["converted"]] == ["GOOD"]
+    assert [error["ligand_id"] for error in result["errors"]] == ["BAD"]

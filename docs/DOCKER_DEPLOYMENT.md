@@ -434,12 +434,14 @@ package fail the run instead of skipping it:
 
 ```bash
 MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
-  mcp-docking-ui-test:latest python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider --fail-on-skip \
+  mcp-docking-ui-test:latest python -m pytest -c ui_nice/pytest.ini --confcutdir /workspace \
+  -p no:cacheprovider --fail-on-skip \
   tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py \
   tests/acceptance/2/test_stage2_comparison_warning.py tests/acceptance/3/test_stage3_comparison_warning.py \
   tests/acceptance/6/test_stage6_gui_load.py tests/acceptance/6b/test_stage6b_gui.py \
   tests/acceptance/7/test_stage7_gui.py tests/acceptance/12b/test_stage12b_gui.py \
-  tests/acceptance/16/test_stage16_gui.py tests/acceptance/17/test_stage17_gui.py
+  tests/acceptance/16/test_stage16_gui.py tests/acceptance/17/test_stage17_gui.py \
+  tests/acceptance/23/test_stage23_gui.py
 ```
 
 (`MSYS_NO_PATHCONV=1` is for Git Bash on Windows; leave it out elsewhere.)

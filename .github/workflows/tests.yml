@@ -54,7 +54,8 @@ jobs:
         run: >
           docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace
           mcp-docking-ui-test:latest
-          python -m pytest -c ui_nice/pytest.ini -p no:cacheprovider --fail-on-skip
+          python -m pytest -c ui_nice/pytest.ini --confcutdir /workspace
+          -p no:cacheprovider --fail-on-skip
           tests/test_nicegui_*.py tests/test_ui_comparison.py tests/test_ui_results_rendering.py
           tests/acceptance/2/test_stage2_comparison_warning.py
           tests/acceptance/3/test_stage3_comparison_warning.py

@@ -465,7 +465,7 @@ class TestRepoContentWatch:
         assert suite_plugin.content_changes(before, suite_plugin.repo_stats(tmp_path)) == ["ruff.toml"]
 
     def test_a_file_that_appears_or_goes_is_not_a_content_change(self, tmp_path):
-        """A new file is the name diff's business, and a removed one is nobody's."""
+        """A new file is the name diff's business, and a removed one is `removed_files`' business."""
         from tests import suite_plugin
 
         (tmp_path / "gone.txt").write_text("x", encoding="utf-8")
@@ -474,6 +474,18 @@ class TestRepoContentWatch:
         (tmp_path / "new.txt").write_text("x", encoding="utf-8")
 
         assert suite_plugin.content_changes(before, suite_plugin.repo_stats(tmp_path)) == []
+
+
+    def test_a_file_removed_during_the_session_is_reported(self, tmp_path):
+        from tests import suite_plugin
+
+        for name in ("ruff.toml", "kept.txt"):
+            (tmp_path / name).write_text("x", encoding="utf-8")
+        before = suite_plugin.repo_stats(tmp_path)
+        (tmp_path / "ruff.toml").unlink()
+        (tmp_path / "new.txt").write_text("x", encoding="utf-8")
+
+        assert suite_plugin.removed_files(before, suite_plugin.repo_stats(tmp_path)) == ["ruff.toml"]
 
 
 class TestFailOnSkip:

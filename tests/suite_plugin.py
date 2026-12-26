@@ -191,6 +191,12 @@ def content_changes(before: dict[str, tuple[int, int]],
                   if path in before and before[path] != stat)
 
 
+def removed_files(before: dict[str, tuple[int, int]],
+                  after: dict[str, tuple[int, int]]) -> list[str]:
+    """Files the first snapshot holds and the second does not: a repo file a test deleted."""
+    return sorted(set(before) - set(after))
+
+
 #: Where one command ends and the next program begins: a shell operator, a subshell or command
 #: substitution (`(`, `$(`, a backtick), or the flag of a shell that takes its command as text
 #: (`sh -c "docker version"`, `bash -lc ...`, `cmd.exe /c ...`).
@@ -363,10 +369,13 @@ class _Guards:
         if not self.watch_repo:
             return list(self.violations)
         new = sorted(repo_entries() - self.repo_before)
-        changed = content_changes(self.stats_before, repo_stats())
+        stats_after = repo_stats()
+        changed = content_changes(self.stats_before, stats_after)
+        removed = removed_files(self.stats_before, stats_after)
         return (self.violations
                 + [f"new file left in the repo: {path}{self._by(path)}" for path in new]
-                + [f"repo file rewritten: {path}{self._by(path)}" for path in changed])
+                + [f"repo file rewritten: {path}{self._by(path)}" for path in changed]
+                + [f"repo file removed: {path}" for path in removed])
 
 
 # ---------------------------------------------------------------------------

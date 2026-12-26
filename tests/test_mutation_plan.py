@@ -75,8 +75,19 @@ def test_a_tier_drops_the_arguments_that_belong_to_a_run_of_the_working_tree():
     assert "-p" in args and "no:cacheprovider" in args
 
 
-def test_acceptance_ids_add_their_spec_folders_and_leave_the_other_stages_out():
-    plan = mutation.plan(tag="probe", acceptance=["3", "14"])
+@pytest.fixture
+def repo(tmp_path):
+    """A repository of its own: the plan reads `pyproject.toml` and the spec folders, and the
+    real ones change under a mutation run, which rewrites its copy's `pyproject.toml`."""
+    (tmp_path / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")
+    for folder in ("tests/acceptance/1", "tests/acceptance/3", "tests/acceptance/14",
+                   "tests/characterization/3", "tests/contract/14"):
+        (tmp_path / folder).mkdir(parents=True)
+    return tmp_path
+
+
+def test_acceptance_ids_add_their_spec_folders_and_leave_the_other_stages_out(repo):
+    plan = mutation.plan(tag="probe", acceptance=["3", "14"], repo=repo)
 
     assert plan["image"] == "mcp-docking-base-test:probe"
     assert "tests/acceptance/3" in plan["tests_dir"] and "tests/characterization/3" in plan["tests_dir"]
@@ -87,32 +98,32 @@ def test_acceptance_ids_add_their_spec_folders_and_leave_the_other_stages_out():
     assert "tests/acceptance/1" in ignored and "tests/acceptance/3" not in ignored
 
 
-def test_a_stage_without_that_spec_folder_contributes_only_the_folders_it_has():
-    plan = mutation.plan(tag="probe", acceptance=["3"])
+def test_a_stage_without_that_spec_folder_contributes_only_the_folders_it_has(repo):
+    plan = mutation.plan(tag="probe", acceptance=["3"], repo=repo)
 
     assert "tests/contract/3" not in plan["tests_dir"]
 
 
-def test_an_unknown_stage_id_is_refused_by_name():
+def test_an_unknown_stage_id_is_refused_by_name(repo):
     with pytest.raises(KeyError, match="nope"):
-        mutation.plan(tag="probe", acceptance=["nope"])
+        mutation.plan(tag="probe", acceptance=["nope"], repo=repo)
 
 
-def test_a_tier_and_an_acceptance_id_run_both_sets_in_the_tiers_image():
-    plan = mutation.plan(tag="probe", tier="chemistry", acceptance=["3"])
+def test_a_tier_and_an_acceptance_id_run_both_sets_in_the_tiers_image(repo):
+    plan = mutation.plan(tag="probe", tier="chemistry", acceptance=["3"], repo=repo)
 
     assert plan["image"] == f"{tiers.TIERS['chemistry'].image}:probe"
     assert "tests/acceptance/3" in plan["tests_dir"]
     assert tiers.TIERS["chemistry"].files[0] in plan["tests_dir"]
 
 
-def test_a_run_over_spec_tests_copies_the_whole_repository_and_a_plain_run_does_not():
+def test_a_run_over_spec_tests_copies_the_whole_repository_and_a_plain_run_does_not(repo):
     """Spec tests read the docs, GLOSSARY and the playbook's files, which mutmut copies only
     when `also_copy` names them."""
-    assert mutation.plan(tag="probe", acceptance=["3"])["also_copy_all"] is True
-    assert mutation.plan(tag="probe", tier="chemistry", acceptance=["3"])["also_copy_all"] is True
-    assert mutation.plan(tag="probe")["also_copy_all"] is False
-    assert mutation.plan(tag="probe", tier="chemistry")["also_copy_all"] is False
+    assert mutation.plan(tag="probe", acceptance=["3"], repo=repo)["also_copy_all"] is True
+    assert mutation.plan(tag="probe", tier="chemistry", acceptance=["3"], repo=repo)["also_copy_all"] is True
+    assert mutation.plan(tag="probe", repo=repo)["also_copy_all"] is False
+    assert mutation.plan(tag="probe", tier="chemistry", repo=repo)["also_copy_all"] is False
 
 
 # --- applying it -------------------------------------------------------------

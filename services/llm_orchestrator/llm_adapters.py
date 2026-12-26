@@ -130,7 +130,10 @@ class _HTTPLLMClient(BaseLLMClient):
     supplies its URLs, headers, payload and where the text is."""
 
     provider_name: str
-    health_timeout: float = 10
+
+    @property
+    def health_timeout(self) -> float:
+        return policy().health_check_timeout_seconds
 
     def __init__(
         self,
@@ -229,7 +232,10 @@ class OllamaAdapter(_HTTPLLMClient):
     """LLM adapter for Ollama API."""
 
     provider_name = "Ollama"
-    health_timeout = 5
+
+    @property
+    def health_timeout(self) -> float:
+        return policy().local_health_check_timeout_seconds
 
     def __init__(
         self,
@@ -312,7 +318,7 @@ class OllamaModelServer(ModelServer):
 
 
 def list_ollama_models(
-    endpoint: str, *, timeout: float = 3.0, session: Optional[requests.Session] = None,
+    endpoint: str, *, timeout: Optional[float] = None, session: Optional[requests.Session] = None,
 ) -> Optional[list[str]]:
     """Sorted model names at an Ollama's ``/api/tags``.
 
@@ -322,7 +328,8 @@ def list_ollama_models(
     """
     get = (session or requests).get
     try:
-        response = get(f"{endpoint.rstrip('/')}/api/tags", timeout=timeout)
+        response = get(f"{endpoint.rstrip('/')}/api/tags",
+                       timeout=policy().model_list_timeout_seconds if timeout is None else timeout)
         response.raise_for_status()
         data = _json(response)
     except _SEND_ERRORS as e:
@@ -342,7 +349,7 @@ def pull_ollama_model(
     on_progress: Optional[ProgressCallback] = None,
     should_cancel: Optional[Callable[[], bool]] = None,
     session: Optional[requests.Session] = None,
-    timeout: float = 600,
+    timeout: Optional[float] = None,
 ) -> bool:
     """Download model *name* into the Ollama at *endpoint* (``/api/pull``).
 
@@ -363,7 +370,8 @@ def pull_ollama_model(
     post = (session or requests).post
     try:
         response = post(
-            f"{endpoint.rstrip('/')}/api/pull", json={"name": name, "stream": True}, stream=True, timeout=timeout,
+            f"{endpoint.rstrip('/')}/api/pull", json={"name": name, "stream": True}, stream=True,
+            timeout=policy().model_pull_timeout_seconds if timeout is None else timeout,
         )
     except _SEND_ERRORS as e:
         text = f"{failed}{_one_line(str(e), None)}"

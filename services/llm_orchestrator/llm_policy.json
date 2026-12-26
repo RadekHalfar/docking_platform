@@ -1,6 +1,10 @@
 {
   "temperature": 0.1,
   "provider_http_timeout_seconds": 10,
+  "health_check_timeout_seconds": 10,
+  "local_health_check_timeout_seconds": 5,
+  "model_list_timeout_seconds": 3,
+  "model_pull_timeout_seconds": 600,
   "pose_conversion_timeout": {
     "floor_seconds": 300,
     "seconds_per_pose": 5

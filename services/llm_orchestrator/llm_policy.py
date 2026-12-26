@@ -25,6 +25,12 @@ class Policy:
     provider_http_timeout_seconds: float
     pose_conversion_floor_seconds: float
     pose_conversion_seconds_per_pose: float
+    #: A hosted provider's health check, and a local Ollama's (which answers at once or not at all).
+    health_check_timeout_seconds: float
+    local_health_check_timeout_seconds: float
+    #: Listing a local Ollama's models, and pulling one (a download of gigabytes).
+    model_list_timeout_seconds: float
+    model_pull_timeout_seconds: float
 
     def pose_conversion_timeout(self, poses: int) -> float:
         """The pose conversion's timeout for *poses* Poses: a per-Pose budget, never below the
@@ -56,6 +62,10 @@ def load(path: Path = POLICY_FILE) -> Policy:
         provider_http_timeout_seconds=_number(data, "provider_http_timeout_seconds", path),
         pose_conversion_floor_seconds=_number(conversion, "floor_seconds", path),
         pose_conversion_seconds_per_pose=_number(conversion, "seconds_per_pose", path),
+        health_check_timeout_seconds=_number(data, "health_check_timeout_seconds", path),
+        local_health_check_timeout_seconds=_number(data, "local_health_check_timeout_seconds", path),
+        model_list_timeout_seconds=_number(data, "model_list_timeout_seconds", path),
+        model_pull_timeout_seconds=_number(data, "model_pull_timeout_seconds", path),
     )
 
 

@@ -16,6 +16,38 @@ def test_the_policy_is_read_from_the_checked_in_file():
 
     assert policy.temperature == on_disk["temperature"]
     assert policy.provider_http_timeout_seconds == on_disk["provider_http_timeout_seconds"]
+    assert policy.health_check_timeout_seconds == on_disk["health_check_timeout_seconds"]
+    assert policy.local_health_check_timeout_seconds == on_disk["local_health_check_timeout_seconds"]
+    assert policy.model_list_timeout_seconds == on_disk["model_list_timeout_seconds"]
+    assert policy.model_pull_timeout_seconds == on_disk["model_pull_timeout_seconds"]
+
+
+def test_the_adapters_take_their_inline_timeouts_from_the_policy(monkeypatch):
+    from unittest import mock
+
+    from services.llm_orchestrator import llm_adapters
+
+    chosen = llm_policy.Policy(temperature=0, provider_http_timeout_seconds=1,
+                               pose_conversion_floor_seconds=0, pose_conversion_seconds_per_pose=0,
+                               health_check_timeout_seconds=11, local_health_check_timeout_seconds=12,
+                               model_list_timeout_seconds=13, model_pull_timeout_seconds=14)
+    monkeypatch.setattr(llm_adapters, "policy", lambda: chosen)
+    with mock.patch("services.llm_orchestrator.llm_adapters.requests.Session.get") as get:
+        get.side_effect = llm_adapters.requests.ConnectionError("down")
+        llm_adapters.OpenAIAdapter(api_key="k").check_health()
+        llm_adapters.OllamaAdapter().check_health()
+        timeouts = [call.kwargs["timeout"] for call in get.call_args_list]
+    with mock.patch("services.llm_orchestrator.llm_adapters.requests.get") as get:
+        get.side_effect = llm_adapters.requests.ConnectionError("down")
+        llm_adapters.list_ollama_models("http://ollama.invalid")
+        timeouts.append(get.call_args.kwargs["timeout"])
+    with mock.patch("services.llm_orchestrator.llm_adapters.requests.post") as post:
+        post.side_effect = llm_adapters.requests.ConnectionError("down")
+        with pytest.raises(llm_adapters.LLMTransportError):
+            llm_adapters.pull_ollama_model("http://ollama.invalid", "m")
+        timeouts.append(post.call_args.kwargs["timeout"])
+
+    assert timeouts == [11, 12, 13, 14]
 
 
 def test_the_pose_conversion_timeout_grows_with_the_poses_above_its_floor():
@@ -41,7 +73,9 @@ def _write(tmp_path, data):
     return path
 
 
-GOOD = {"temperature": 0, "provider_http_timeout_seconds": 0,
+GOOD = {"temperature": 0, "provider_http_timeout_seconds": 0, "health_check_timeout_seconds": 0,
+        "local_health_check_timeout_seconds": 0, "model_list_timeout_seconds": 0,
+        "model_pull_timeout_seconds": 0,
         "pose_conversion_timeout": {"floor_seconds": 0, "seconds_per_pose": 0}}
 
 

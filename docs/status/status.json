@@ -606,8 +606,8 @@
       "title": "Acceptance review: the three hardening stages",
       "status": "progress",
       "date": "2026-12-26",
-      "plain": "The independent check of stages 23, 24 and 25 before they count as finished. It found 31 things, two of them serious, and both are fixed: a test-suite guard on Windows could not see Docker called by its full path, and one service reported an error in a shape that did not match what it promises callers.",
-      "testSummary": "The report is docs/reviews/R13-2026-12-26.md. The full test suite passed (8,942 checks), the web-page, chemistry and protein test images passed (297, 250 and 108), and the three complexes were re-docked inside the target.",
+      "plain": "The independent check of stages 23, 24 and 25 before they count as finished. It found 32 things, two of them serious, and both are fixed: a test-suite guard on Windows could not see Docker called by its full path, and one service reported an error in a shape that did not match what it promises callers.",
+      "testSummary": "The report is docs/reviews/R13-2026-12-26.md. The full test suite passed (8,977 checks), the web-page, chemistry and protein test images passed (297, 254 and 108), and the three complexes were re-docked inside the target.",
       "steps": [
         "Read the report in `docs/reviews/R13-2026-12-26.md`, its summary first.",
         "Four findings need your decision; they are listed there under Owner decisions.",

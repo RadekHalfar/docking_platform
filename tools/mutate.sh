@@ -68,11 +68,21 @@ cd "\$work"
 python tools/mutation.py apply "\$PLAN" "\$@"
 ${installs}
 export DOCKING_REPO_WRITE_GUARD=off
-mutmut run --max-children 4 > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
+# mutmut stops early, non-zero, when no selected test covers any mutant. That is a result, not
+# a failure: it leaves every mutant "not checked" for exactly the reason a checked one would be
+# reported as "no tests", so the summary below says so, and a tier run can be compared with it.
+uncovered=""
+if ! mutmut run --max-children 4 > /tmp/run.log 2>&1; then
+    grep -q "could not find any test case for any mutant" /tmp/run.log || { tail -40 /tmp/run.log; exit 1; }
+    uncovered=1
+    echo "no test of this selection covers these mutants"
+fi
 # Plain ASCII output (mutmut's progress line is emoji, which a Windows console cannot decode).
 mutmut results --all true 2>/dev/null > /tmp/results.txt
 echo "mutants: \$(wc -l < /tmp/results.txt)"
-awk -F': ' '{print \$2}' /tmp/results.txt | sort | uniq -c | sed 's/^ */  /'
+awk -F': ' '{print \$2}' /tmp/results.txt | sort | uniq -c | sed 's/^ */  /' > /tmp/summary.txt
+[ -z "\$uncovered" ] || sed -i 's/not checked/no tests/' /tmp/summary.txt
+cat /tmp/summary.txt
 grep ': survived' /tmp/results.txt || true
 for m in \$(mutmut results | awk -F: '/survived/ {print \$1}'); do mutmut show "\$m"; done
 SCRIPT

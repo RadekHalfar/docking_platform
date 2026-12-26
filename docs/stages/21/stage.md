@@ -7,6 +7,7 @@ Design approved 2026-12-18 (`/approve-stage 20 21 22`; no owner notes: each fork
 Acceptance amended 2026-12-18: `tests/characterization/21/char21_support.py::parse` calls `parse_mode_table(text).as_result()` instead of the deleted `MoldinaRunner._parse_moldina_stdout`; docstrings, the fixtures README and acceptance.md's "Conflicts" note follow; no assertion, fixture or expected result changed (owner, /amend-acceptance 4 21).
 Acceptance re-frozen 2026-12-18 (owner, /approve-stage 4 21).
 Acceptance amended 2026-12-26: `stage21_support.load_redocking()` imports the tool as `tools.redocking` (`importlib.import_module`) instead of building a module spec from its file path, now that Stage 25 makes `tools/` a regular package so mutation testing reaches the tools; construction only, no assertion, case or expected result changed (owner, `/amend-acceptance 1 5 21`). Status stays DONE.
+Acceptance re-frozen 2026-12-26 (`/approve-stage 1 5 21`); the frozen set is the amended one.
 
 Kind: **structural** · Module: M1 · Covers the pose-table parsing in
 `services/moldina_runner/__init__.py:816-924` (the R0 report's refactoring-candidate table, row 10:

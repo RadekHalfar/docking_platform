@@ -42,6 +42,26 @@ def test_the_lock_file_another_uid_runs_the_job_as_can_open(tmp_path, umask_022)
     assert lock.stat().st_mode & 0o777 == 0o666
 
 
+def test_a_lock_call_that_raises_closes_the_file_and_passes_its_error_on(tmp_path, monkeypatch):
+    import os
+
+    from common import run_lock
+
+    opened = []
+
+    def refusing(fd):
+        opened.append(fd)
+        raise OSError("the lock call failed")
+
+    monkeypatch.setattr(run_lock, "_lock", refusing)
+    with pytest.raises(OSError, match="the lock call failed"):
+        try_hold(tmp_path / "x.lock")
+
+    [fd] = opened
+    with pytest.raises(OSError):
+        os.fstat(fd)  # closed
+
+
 def test_a_released_lock_can_be_held_again(tmp_path):
     lock = tmp_path / "x.lock"
     try_hold(lock).release()

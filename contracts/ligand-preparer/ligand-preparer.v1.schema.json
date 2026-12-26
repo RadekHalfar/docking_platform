@@ -364,8 +364,8 @@
     },
     "poseError": {
       "type": "object",
+      "description": "A pose file that could not be read carries its ligand_id; a format the service cannot write carries tool and format; an empty request carries tool: request.",
       "required": [
-        "ligand_id",
         "error"
       ],
       "properties": {
@@ -375,6 +375,10 @@
             "null"
           ]
         },
+        "tool": {
+          "type": "string"
+        },
+        "format": {},
         "error": {
           "type": "string"
         }

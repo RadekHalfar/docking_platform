@@ -1,0 +1,11 @@
+{
+  "converted": [],
+  "errors": [
+    {
+      "tool": "convert_docked_poses",
+      "format": "pdbqt",
+      "error": "pose format 'pdbqt' is not written (written: sdf, pdb, mol2)"
+    }
+  ],
+  "status": "failed"
+}

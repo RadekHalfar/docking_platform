@@ -26,7 +26,7 @@ and their results. The JSON-RPC envelope around them, with the error codes, is
 | Name | Direction | Request / payload | Response | Errors |
 |---|---|---|---|---|
 | `prepare_ligands` | orchestrator → ligand-preparer | `ligand_paths` (array, required), `output_dir` (string, required), `ph` (number, 7.4), `add_hydrogens` (bool, true), `generate_3d` (bool, true), `optimize` (bool, true) | the batch object below | per-ligand failures are listed in `errors`; transport errors follow the envelope's JSON-RPC codes |
-| `convert_docked_poses` | orchestrator → ligand-preparer | `pose_results` (array, required), `output_dir` (string, required), `formats` (array of `sdf`/`pdb`/`mol2`) | `{status, converted, errors}`; each `converted` entry is `{ligand_id, num_poses, conversion_method, <format>_path...}`, one `<format>_path` per requested format that was written | a pose file that could not be read is listed in `errors` with its `ligand_id`; `status` is `ok`, `partial` (some poses lost) or `failed` (none converted) |
+| `convert_docked_poses` | orchestrator → ligand-preparer | `pose_results` (array, required), `output_dir` (string, required), `formats` (array of `sdf`/`pdb`/`mol2`) | `{status, converted, errors}`; each `converted` entry is `{ligand_id, num_poses, conversion_method, <format>_path...}`, one `<format>_path` per requested format that was written | a pose file that could not be read is listed in `errors` with its `ligand_id`, a format it cannot write with `tool` and `format`, an empty request with `tool: "request"` (every entry has `error`); `status` is `ok`, `partial` (some poses lost) or `failed` (none converted) |
 
 ### Batch result
 | Field | Type | Meaning |

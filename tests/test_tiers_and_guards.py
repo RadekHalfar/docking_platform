@@ -342,7 +342,8 @@ class TestDockerRoutesBeyondTheFirstWord:
         ("echo $(docker ps)", True),
         ("echo `docker ps`", True),
         # The compose v1 binary reaches the daemon too.
-        ("docker-compose up", True),
+        ("docker-compose", True),
+        ("docker-compose.exe ps", True),
         # A program position is not every word: an inner pytest session names the docker tier in
         # its -m expression, and the suite would have failed on its own test command.
         ('python -m pytest -m "integration or docker or image" tests', False),

@@ -1,6 +1,6 @@
 # build_status_page.py ignores its arguments, so `--help` rebuilds the page
 
-Status: open (low; the page it writes is git-ignored)
+Status: fixed (`d3b0d55`, Stage 25: the script parses its arguments; `--help` prints usage and writes nothing)
 Found in: Stage 19b, 2026-12-17, during the docs audit.
 
 `tools/build_status_page.py` reads no arguments. Running it with `--help` (or any typo) does not

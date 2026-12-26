@@ -1,6 +1,6 @@
 # The GUI tier never loads the spec gate
 
-Status: open (needs triage)
+Status: fixed (`0d22b39`, Stage 25: the tier manifest's GUI command passes `--confcutdir /workspace`, so the root `conftest.py` and the spec gate load)
 Severity: low
 Found in: review R12 (R12-34), 2026-12-24, by `--trace-config` in `mcp-docking-ui-test:r11` (main reviewer).
 

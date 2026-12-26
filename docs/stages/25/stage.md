@@ -507,6 +507,20 @@ guards next (they decide whether any later run is trustworthy), and the docs las
   - Slice 10 needed no `tests/test_docs_anchors.py`: the stage's own frozen A42 resolves every
     `#anchor` link between the tracked pages, so a second checker would only repeat it. The sweep
     also reached `GLOSSARY.md`, whose **Step** entry called a Step "one stage of the Workflow".
+- 2026-12-26, close (`/close-stage 25`), **G8 stop**. Done so far: the whole suite agreed with
+  the stage (`6924b7f`, `bdb2619`, `eb47d11`), mutation round 2 over the stage's four Python
+  files (1226 killed of 1825, 70 survived: 47 in unchanged functions, 22 equivalent, one removed
+  by `68ae922`), the tests of `579f329`, the unfixed issues recorded (`.scratch/stage25-findings/`,
+  plan Future Work) and the resolved rows and issues closed. The close report draft is ready
+  (not yet in this file). Then the owner's real-data command failed:
+  `tools/mutate.sh --tag s25 --tier chemistry --acceptance 3 services/ligand_preparer/chemistry.py`
+  exits 1 at Stage 3's spec tests that ask git about the repository, because mutmut runs every
+  test in its `mutants/` copy. Three attempts each moved the failure on (copy `.git` and every
+  top-level entry; exclude `mutants/`; export `GIT_DIR`/`GIT_WORK_TREE`, which reaches tests
+  that build their own repositories). The tree is back at `68ae922`; the attempt is
+  `.scratch/stage25-findings/02-attempt.patch` and the evidence and the one untried approach
+  (copy `.git` into `mutants/`) are in `.scratch/stage25-findings/issues/02`. Next action: the
+  owner chooses the approach; then finish the close report, set CLOSED, and run R13.
 - 2026-12-26, slice 7 built (`0d22b39`): EC6 green (12 checks). `tools/tiers.py` carries the
   four image tiers; CI and CLAUDE.md already agreed, `docs/DOCKER_DEPLOYMENT.md` did not (its
   GUI command had been missing `tests/acceptance/23/test_stage23_gui.py` since Stage 23).

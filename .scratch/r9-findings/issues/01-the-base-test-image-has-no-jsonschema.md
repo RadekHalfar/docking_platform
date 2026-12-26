@@ -1,6 +1,6 @@
 # The base test image has no jsonschema
 
-Status: open (low; R12's area)
+Status: fixed (`e6c4831`, Stage 25: `jsonschema==4.26.0` in `requirements/test.in` and the hashed `test.txt`)
 
 ## Evidence
 R9's reviewers ran the spec folders in `mcp-docking-base-test:r7` (read-only mount, no network):

@@ -130,6 +130,40 @@ class TestBaseline:
         assert out.startswith("# the baseline is [lint.per-file-ignores] below\n[lint]")
         assert ratchet.count_ruff_pairs(out) == 1
 class TestSuppressionSets:
+    def test_a_missing_file_reads_as_no_suppressions(self):
+        for reader in (ratchet.ruff_suppressions, ratchet.linter_suppressions):
+            assert {kind: found for kind, found in reader(None).items() if found} == {}
+
+    def test_a_ruff_toml_without_a_lint_table_still_reads(self):
+        found = ratchet.ruff_suppressions('exclude = ["vendor"]\n')
+
+        assert found["exclude"] == {"vendor"}
+        assert found["select"] == set() and found["ruff_baseline"] == set()
+
+    def test_a_contract_without_exceptions_holds_none_and_still_counts(self):
+        found = ratchet.linter_suppressions("[importlinter:contract:layers]\nname = Layers\n")
+
+        assert found["importlinter_ignores"] == set()
+        assert found["contracts"] == {"importlinter:contract:layers"}
+
+    def test_an_ignore_line_without_an_arrow_is_not_an_exception(self):
+        found = ratchet.linter_suppressions(
+            "[importlinter:contract:c]\nignore_imports =\n    a.b -> c.d\n    stray words\n")
+
+        assert found["importlinter_ignores"] == {"importlinter:contract:c: a.b -> c.d"}
+
+    def test_a_repeated_option_is_read_rather_than_refused(self):
+        found = ratchet.linter_suppressions(
+            "[importlinter:contract:c]\nname = One\nname = Two\nignore_imports = a -> b\n")
+
+        assert found["importlinter_ignores"] == {"importlinter:contract:c: a -> b"}
+
+    @pytest.mark.parametrize("flag", ["true", "True", "yes", "YES", "1"])
+    def test_every_spelling_of_true_allows_indirect_imports(self, flag):
+        found = ratchet.linter_suppressions(f"[importlinter:contract:c]\nallow_indirect_imports = {flag}\n")
+
+        assert found["allow_indirect_imports"] == {"importlinter:contract:c"}
+
     """Every kind of suppression, read as a set: a swap keeps the totals and still grew."""
 
     def test_the_ruff_file_yields_each_kind_it_holds(self):

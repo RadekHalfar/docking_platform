@@ -52,6 +52,8 @@ class World:
         self.waited = 0.0
         self.now = 1_000_000.0
         self.fetched: List[str] = []
+        #: The `timeout` each fetch was given (None when it gave none).
+        self.timeouts: List[Any] = []
         self.opened: List[str] = []
         self.temp_dir = Path(root) / "tmp"
         self.program_files = Path(root) / "ProgramFiles"
@@ -77,6 +79,7 @@ class World:
     def urlopen(self, url: Any, *args: Any, **kwargs: Any) -> _Response:
         address = url if isinstance(url, str) else url.full_url
         self.fetched.append(address)
+        self.timeouts.append(kwargs.get("timeout"))
         key = self._key(address)
         if key not in self.downloads:
             raise urllib.error.URLError(f"no route to {address} in this test")

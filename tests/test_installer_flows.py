@@ -81,9 +81,10 @@ def _refusing(host, word, *, reported=None):
 
 @pytest.fixture
 def world(monkeypatch, tmp_path):
-    def make(os_name, host, *, machine="x86_64", downloads=None):
+    def make(os_name, host, *, machine="x86_64", downloads=None, wsl=False):
         return harness.installer_world(monkeypatch, tmp_path, os_name=os_name, machine=machine,
-                                       run=host.run, which=host.which, downloads=downloads or {})
+                                       run=host.run, which=host.which, downloads=downloads or {},
+                                       wsl=wsl)
     return make
 
 
@@ -565,3 +566,128 @@ def test_a_truncated_download_is_a_download_failure(tmp_path):
 
     assert (caught.value.step, caught.value.reason) == (
         "download the Docker installer", f"could not download {LINUX_URL}: {failure}")
+
+
+# --- the host a caller passes is the host that is used ------------------------------------------
+
+class _Elsewhere:
+    """The current host while a test passes its own: any use of it is the bug."""
+
+    def __getattr__(self, name):
+        raise AssertionError(f"the installer used the current host ({name}) instead of the one it was given")
+
+
+def _main_on(given, tmp_path, capsys, *argv):
+    (tmp_path / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    install.use_host(_Elsewhere())
+    code = install.main(["--compose-file", str(tmp_path / "docker-compose.yml"), *argv], host=given)
+    return code, capsys.readouterr().out
+
+
+def test_a_full_run_on_a_given_host_touches_nothing_else(world, tmp_path, capsys):
+    given = world("linux", Host(docker=False), downloads={LINUX_URL: SCRIPT, **HEALTHY})
+
+    code, out = _main_on(given, tmp_path, capsys)
+
+    assert code == 0, out
+    assert given.opened == ["http://localhost:3000"]
+
+
+def test_a_daemon_started_on_a_given_host_is_started_and_awaited_there(world, tmp_path, capsys):
+    host = Host(info=[(1, "down"), (1, "down"), (1, "down"), (0, "")])
+    given = world("windows", host, machine="AMD64", downloads=HEALTHY)
+    (given.program_files / "Docker" / "Docker").mkdir(parents=True)
+
+    code, out = _main_on(given, tmp_path, capsys)
+
+    assert code == 0, out
+    assert "  Starting Docker...\n[3/5]" in out
+
+
+@pytest.mark.parametrize("os_name, machine, url, payload", [
+    ("windows", "AMD64", WINDOWS_URL, DESKTOP),
+    ("mac", "arm64", MAC_ARM_URL, DESKTOP),
+    ("linux", "x86_64", LINUX_URL, SCRIPT),
+], ids=["windows", "mac", "linux"])
+def test_install_docker_on_a_given_host_downloads_and_runs_there(world, os_name, machine, url, payload):
+    host = Host(docker=False)
+    given = world(os_name, host, machine=machine, downloads={url: payload})
+    install.use_host(_Elsewhere())
+
+    install.install_docker(os_name, host=given)
+
+    assert given.fetched == [url]
+    assert host.calls, "nothing was run on the given host"
+
+
+def test_wsl_without_docker_is_refused_with_the_integration_advice(world, tmp_path, capsys):
+    host = Host(docker=False)
+    given = world("linux", host, wsl=True, downloads={LINUX_URL: SCRIPT})
+
+    code, out = _main_on(given, tmp_path, capsys)
+
+    assert code == 1
+    assert out.endswith(f"[1/5] Checking Docker...\n  {install.WSL_MESSAGE}\n")
+    assert given.fetched == [] and ["sh"] not in [argv[:1] for argv in host.argvs()]
+
+
+def test_a_wsl1_kernel_release_names_microsoft_capitalised():
+    class Wsl1:
+        def release(self):
+            return "4.4.0-19041-Microsoft"
+
+    assert install.is_wsl(Wsl1()) is True
+
+
+def test_a_ui_that_never_answers_is_polled_every_2_seconds_for_120_each_fetch_waiting_5(world):
+    given = world("linux", Host())
+
+    assert install.wait_for_health(install.HEALTH_URL, host=given) is False
+
+    assert given.waited == 120
+    assert len(given.fetched) == 60
+    assert set(given.timeouts) == {5}
+
+
+@pytest.mark.parametrize("size, accepted", [(1024, True), (1023, False)])
+def test_a_download_is_at_least_1024_bytes_unless_told_otherwise(world, tmp_path, size, accepted):
+    given = world("linux", Host(), downloads={LINUX_URL: b"x" * size})
+    dest = tmp_path / "download"
+
+    if accepted:
+        install._fetch(LINUX_URL, dest, host=given)
+        assert dest.stat().st_size == size
+    else:
+        with pytest.raises(install.InstallStepError) as caught:
+            install._fetch(LINUX_URL, dest, host=given)
+        assert caught.value.reason.endswith("Refusing to run it."), caught.value.reason
+
+
+# --- the real host hands each call to the standard library --------------------------------------
+
+def test_the_real_host_passes_every_argument_through(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(install.subprocess, "Popen", lambda args, **kw: seen.setdefault("popen", (args, kw)))
+    monkeypatch.setattr(install.urllib.request, "urlopen", lambda url, **kw: seen.setdefault("urlopen", (url, kw)))
+    monkeypatch.setattr(install.urllib.request, "urlretrieve",
+                        lambda url, filename: seen.setdefault("urlretrieve", (url, filename)))
+    real = install.Host()
+
+    real.popen(["program", "arg"], cwd="here")
+    real.urlopen("http://localhost:3000", timeout=5)
+    real.urlretrieve("https://get.docker.com", "dest")
+
+    assert seen == {"popen": (["program", "arg"], {"cwd": "here"}),
+                    "urlopen": ("http://localhost:3000", {"timeout": 5}),
+                    "urlretrieve": ("https://get.docker.com", "dest")}
+
+
+def test_the_real_host_sleeps_and_makes_its_folder_with_the_prefix_asked_for():
+    real = install.Host()
+
+    real.sleep(0)
+    folder = real.make_temp_dir("docking-probe-")
+    try:
+        assert folder.is_dir() and folder.name.startswith("docking-probe-")
+    finally:
+        folder.rmdir()

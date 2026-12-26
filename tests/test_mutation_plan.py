@@ -161,3 +161,40 @@ def test_an_unknown_tier_is_refused_by_the_cli():
 
     assert done.returncode == 2, done.stdout + done.stderr
     assert "nope" in done.stderr and "chemistry" in done.stderr
+
+
+# --- defaults, refusals and the arguments a tier keeps -------------------------------------------
+
+def test_the_tag_defaults_to_latest():
+    assert mutation.plan()["image"] == "mcp-docking-base-test:latest"
+
+
+def test_an_unknown_tier_is_refused_with_the_tiers_there_are():
+    with pytest.raises(KeyError, match="unknown tier 'nope'; the tiers are: gui, chemistry"):
+        mutation.plan(tier="nope")
+
+
+def test_an_unknown_stage_names_where_it_was_looked_for():
+    with pytest.raises(KeyError, match="looked in tests/acceptance, tests/characterization, tests/contract"):
+        mutation.plan(acceptance=["nope"])
+
+
+def test_a_pyproject_without_the_list_is_refused_by_its_name():
+    with pytest.raises(KeyError, match="no \\[tool.mutmut\\] tests_dir list"):
+        mutation.apply({"tests_dir": ["tests/"]}, ["a.py"], "[tool.mutmut]\npaths_to_mutate = []\n")
+
+
+def test_a_setting_left_out_does_not_stop_the_ones_after_it():
+    mutmut = _applied({"tests_dir": None, "pytest_add_cli_args": ["-x"]}, "a.py")
+
+    assert mutmut["pytest_add_cli_args"] == ["-x"]
+    assert mutmut["tests_dir"] == ["tests/"]
+
+
+@pytest.mark.parametrize("given, kept", [
+    (("--confcutdir", "/workspace", "-x", "--fail-on-skip"), ["-x", "-p", "no:cacheprovider"]),
+    (("-m", "image"), ["-m", "image", "-p", "no:cacheprovider"]),
+    (("-p", "no:cacheprovider", "-c", "a.ini"), ["-p", "no:cacheprovider", "-c", "a.ini"]),
+])
+def test_a_tier_keeps_its_own_arguments_and_always_skips_the_cache(given, kept):
+    assert mutation._tier_args(given) == kept

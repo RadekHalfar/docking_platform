@@ -82,3 +82,15 @@ def test_the_command_ends_with_the_tiers_files(tier):
     argv = tiers.command(tier, "probe")
 
     assert argv[-len(tiers.TIERS[tier].files):] == list(tiers.TIERS[tier].files)
+
+
+def test_the_image_is_named_with_its_tag_only_when_one_is_given():
+    assert tiers.image("gui") == "mcp-docking-ui-test"
+    assert tiers.image("gui", "probe") == "mcp-docking-ui-test:probe"
+
+
+def test_each_environment_variable_is_passed_with_its_own_flag():
+    argv = tiers.command("real-dock", "probe")
+
+    assert argv[:2] == ["docker", "run"]
+    assert argv[argv.index("MOLDINA_PATH=/workspace/Moldina/moldina") - 1] == "-e"

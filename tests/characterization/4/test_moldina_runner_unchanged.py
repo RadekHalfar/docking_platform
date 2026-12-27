@@ -21,6 +21,7 @@ from char4_support import (
     FakeMoldina,
     dock,
     fake_moldina,
+    flag_values,
     make_ligands,
     make_runner,
     mode_table,
@@ -28,10 +29,30 @@ from char4_support import (
 
 # ---------------------------------------------------------------------------
 # The command line
+#
+# Both checks read the invocation as flags and their values (`flag_values`), not as one argv
+# list: the promise is that PSO mode carries `--population N` and the switch `--search_alg_PSO`
+# while Vina mode carries neither, and that each shared flag carries the value the caller asked
+# for. Where in the line a flag sits, and whether some later stage adds another flag beside
+# these, is structure, not the behaviour these names pin.
 # ---------------------------------------------------------------------------
 
+#: The shared flags both modes carry, with the values of the calls below. `--cpu` differs
+#: between the two, so each check names its own.
+SHARED_FLAGS = [
+    ("--receptor", "/r.pdbqt"),
+    ("--ligand", "/l.pdbqt"),
+    ("--config", "/c.txt"),
+    ("--out", "/o.pdbqt"),
+    ("--exhaustiveness", "8"),
+    ("--num_modes", "15"),
+    ("--energy_range", "100.0"),
+]
+
+
 def test_the_pso_command_carries_population_and_the_search_flag():
-    """PSO mode ("moldina") adds `--population N --search_alg_PSO` after the shared flags."""
+    """PSO mode ("moldina") passes `--population N` and the valueless `--search_alg_PSO`,
+    beside the shared flags, each carrying the value the caller asked for."""
     from services.moldina_runner import _build_docking_command
 
     cmd = _build_docking_command(
@@ -40,16 +61,17 @@ def test_the_pso_command_carries_population_and_the_search_flag():
         energy_range=100.0,
     )
 
-    assert cmd == [
-        "/usr/local/bin/moldina",
-        "--receptor", "/r.pdbqt", "--ligand", "/l.pdbqt", "--config", "/c.txt",
-        "--out", "/o.pdbqt", "--cpu", "2", "--exhaustiveness", "8", "--num_modes", "15",
-        "--energy_range", "100.0", "--population", "500", "--search_alg_PSO",
-    ]
+    assert cmd[0] == "/usr/local/bin/moldina", cmd
+    flags = flag_values(cmd)
+    assert flags.get("--population") == ["500"], cmd
+    assert flags.get("--search_alg_PSO") == [], cmd
+    for flag, value in SHARED_FLAGS + [("--cpu", "2")]:
+        assert flags.get(flag) == [value], (flag, cmd)
 
 
 def test_the_vina_command_omits_the_pso_flags():
-    """Vina mode is the same command line without `--population` and `--search_alg_PSO`."""
+    """Vina mode carries the same shared flags with the same values, and neither
+    `--population` nor `--search_alg_PSO`."""
     from services.moldina_runner import _build_docking_command
 
     cmd = _build_docking_command(
@@ -58,8 +80,11 @@ def test_the_vina_command_omits_the_pso_flags():
         energy_range=100.0,
     )
 
-    assert "--population" not in cmd and "--search_alg_PSO" not in cmd
-    assert cmd[-2:] == ["--energy_range", "100.0"]
+    assert "--population" not in cmd and "--search_alg_PSO" not in cmd, cmd
+    assert cmd[0] == "/usr/local/bin/moldina", cmd
+    flags = flag_values(cmd)
+    for flag, value in SHARED_FLAGS + [("--cpu", "1")]:
+        assert flags.get(flag) == [value], (flag, cmd)
 
 
 @pytest.mark.parametrize(

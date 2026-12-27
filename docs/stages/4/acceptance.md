@@ -72,6 +72,54 @@ names the contract's v1 schema file, that the file exists, and that it defines t
 Docstrings, comments and one assertion message that told history were reworded in
 `tests/acceptance/4/` and `tests/characterization/4/`; no other check changed.
 
+Amended 2026-12-28 (`/amend-acceptance 4`, for Stage 27's "Conflicts with frozen checks" item 1:
+every dock gains a `--seed <n>` flag). The two command-line checks of
+`tests/characterization/4/test_moldina_runner_unchanged.py` now state their promise as flags and
+their values instead of as one argument sequence:
+
+- `::test_the_pso_command_carries_population_and_the_search_flag` asserted the **whole argv list**
+  by equality. It now asserts that `cmd[0]` is the engine's path, that `--population` carries
+  `500`, that `--search_alg_PSO` is present as a switch with no value, and that each shared flag
+  (`--receptor`, `--ligand`, `--config`, `--out`, `--cpu`, `--exhaustiveness`, `--num_modes`,
+  `--energy_range`) carries the value the caller asked for — read through the new
+  `char4_support.flag_values(cmd)`, which maps each `--flag` to the values that follow it.
+- `::test_the_vina_command_omits_the_pso_flags` kept its `--population`/`--search_alg_PSO`
+  absence assertions and replaced the tail assertion `cmd[-2:] == ["--energy_range", "100.0"]`
+  with the same flag-and-value reading, `--energy_range: 100.0` among them.
+
+**Dropped, and it is the only thing dropped:** the order the flags are emitted in, and that the
+line holds no flag beyond those named. Both are structure, not a promise of this stage (the same
+class of finding as R6-9 and R11-23), and the PSO row's equality was the one assertion Stage 27
+could not satisfy. Every promise the two names state is still asserted, and each is still red when
+broken: checked on 2026-12-28 against synthetic command lines with `--search_alg_PSO` removed,
+`--population` removed or revalued, `--num_modes` or `--energy_range` changed or dropped, the PSO
+flags added in Vina mode, `--out` dropped, receptor and ligand swapped, and the engine path no
+longer first — all nine fail. Nothing was widened, retargeted or given a longer timeout, and no
+check was removed; `tests/characterization/4` is 42 checks before and after (A34's expected result
+is unchanged).
+
+Both amended checks are **green on today's unseeded code and on a seeded command line**: verified
+green against today's `_build_docking_command` (42 passed) and against synthetic argv with
+`--seed 4242` inserted before `--energy_range`, as Stage 27's public interface describes, and also
+with the flag elsewhere in the line. So this amendment needs no open work item and goes red at no
+point between now and Stage 27. (Stage 27's design asks for the flag to be inserted *before*
+`--energy_range` to keep positional assertions green. After this amendment no check in
+`tests/characterization/4` depends on that position; `tests/test_moldina_runner.py`'s
+`test_pso_command_has_population_and_pso_flag` (`cmd[-3:]`) and
+`test_shared_flags_identical_in_both_modes` (`pso[:len(vina)] == vina`) still do, and those are
+the builder's own tests, outside this folder.)
+
+No other check in `tests/acceptance/4/` or `tests/characterization/4/` needs anything for the
+seed, because each reads additively: the batch result's and each ligand entry's key sets are
+asserted as subsets (`RESULT_KEYS <= set(result)`), so a top-level `seed` is invisible to them;
+`test_the_box_file_and_the_parameter_summary_keep_their_contents` compares `center_<run_id>.txt`
+byte-exactly, and Stage 27 leaves that file untouched, while its assertions on
+`parameters_<run_id>.txt` are substring checks that a `seed = <n>` line does not disturb (and
+`"seed"` contains neither `population` nor `search_alg_PSO`, so
+`::test_vina_mode_leaves_the_pso_lines_out_of_the_parameter_summary` stays true);
+A24 asserts the progress snapshot's fields with `set(progress) >= {...}`; and no check here pins a
+contract version (the `moldina-runner` 1.4.0 → 1.5.0 bump belongs to `/amend-acceptance 24`).
+
 | # | Exit criterion / quality attribute | Check | Expected result |
 |---|---|---|---|
 | A1 | EC1 "A missing Moldina binary fails every ligand with a named per-ligand error, the call fails listing them all, and the run's progress file ends `failed`" (sequential and parallel) | `tests/acceptance/4/test_stage4_terminal_states.py::test_a_missing_binary_fails_every_ligand_by_name_and_ends_the_progress_file_failed` (2 cases) | `RuntimeError("Moldina execution failed for all ligands: ...")` naming `lig_a` and `lig_b`; `docking_progress_<run_id>.json` ends `status: "failed"`, `in_progress: []` |

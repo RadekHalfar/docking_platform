@@ -34,6 +34,28 @@ BOX_SIZE = (20.0, 20.0, 20.0)
 DEFAULT_AFFINITY = -6.1
 
 
+def flag_values(cmd: List[str]) -> Dict[str, List[str]]:
+    """Map every ``--flag`` of a built command line to the values that follow it.
+
+    A switch that takes no value maps to ``[]``; a flag that takes several values (``--ligand``
+    on a co-dock call) maps to all of them. ``cmd[0]``, the engine's own path, is not a flag and
+    is left out, so a caller that cares about it reads ``cmd[0]``.
+
+    Reading an invocation this way pins *which flags carry which values* without pinning the
+    order they are emitted in or the exact length of the line, which is how the command-line
+    tests below state their promise.
+    """
+    values: Dict[str, List[str]] = {}
+    current: Optional[str] = None
+    for word in cmd[1:]:
+        if word.startswith("--"):
+            current = word
+            values.setdefault(word, [])
+        elif current is not None:
+            values[current].append(word)
+    return values
+
+
 def mode_table(best: float) -> str:
     """Moldina's stdout in the shape the real binary prints it (two modes)."""
     return (

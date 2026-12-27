@@ -13,10 +13,10 @@ import sys
 import time
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(REPO), str(REPO / "tests" / "characterization" / "9")]
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "characterization" / "9"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from session_driver import CliDriver, FakeTools  # noqa: E402
+from session_driver import CliDriver, FakeTools
 
 
 def main(output_base: str, started: str) -> None:

@@ -243,8 +243,8 @@ def test_a_save_reports_and_records_the_steps_it_saved(front):
 
 
 def test_a_save_of_a_job_that_never_visualized_does_not_claim_it(tmp_path, monkeypatch):
-    """EC1 with R10-16: a Job whose run had no visualization Step (one the CLI made before this
-    stage) saved with scope `all` records the dock and not the visualization, in both."""
+    """EC1 with R10-16: a Job whose run had no visualization Step, saved with scope `all`,
+    records the dock and not the visualization, in both."""
     job = job_ran(tmp_path / "job", ALL_STEPS[:4])
     for kind in DRIVERS:
         front = opened(kind, copy_job(job, tmp_path / kind), monkeypatch)

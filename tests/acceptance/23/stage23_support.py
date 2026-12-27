@@ -21,22 +21,19 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
-REPO = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO / "tests" / "characterization" / "9"))
-sys.path.insert(0, str(REPO / "tests" / "acceptance" / "12"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "characterization" / "9"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "12"))
 
-from session_driver import (  # noqa: E402,F401
+from session_driver import (
     ALL_STEPS,
     DRIVERS,
     JOB_ID,
     PARAMS,
-    CliDriver,
     FakeTools,
-    GuiDriver,
     ending,
     make_orchestrator,
 )
-from stage12_support import (  # noqa: E402,F401
+from stage12_support import (
     STEPS,
     chat,
     cli,
@@ -46,9 +43,46 @@ from stage12_support import (  # noqa: E402,F401
     workflow_reply,
 )
 
-from services.llm_orchestrator import WorkflowParser, WorkflowStateManager  # noqa: E402
-from tests import harness  # noqa: E402
+from services.llm_orchestrator import WorkflowParser, WorkflowStateManager
+from tests import harness
 
+#: What the checks import from here: this module's own names, and those it passes on from Stage 9's
+#: and Stage 12's helpers and the Session module.
+__all__ = [
+    "ALL_STEPS",
+    "ALREADY_RUNNING",
+    "DOCK",
+    "DRIVERS",
+    "JOB_ID",
+    "NEW_CENTER",
+    "PARAMS",
+    "REPO",
+    "STEPS",
+    "FakeTools",
+    "WorkflowStateManager",
+    "attempt_run",
+    "chat",
+    "cli",
+    "copy_job",
+    "docstring_nodes",
+    "in_another_thread",
+    "job_folders",
+    "job_ran",
+    "make_orchestrator",
+    "opened",
+    "product_files",
+    "rel",
+    "runs",
+    "saved_parameters",
+    "say",
+    "string_constants",
+    "tree",
+    "updates_reply",
+    "wait_for",
+    "workflow_reply",
+]
+
+REPO = Path(__file__).resolve().parents[3]
 NEW_CENTER = [4.0, 5.0, 6.0]
 DOCK = ["dock", "visualize"]
 #: The key words of the refusal of a second run (the design's "Public interface").

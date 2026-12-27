@@ -7,8 +7,7 @@ GUI tier only (NiceGUI lives in the UI image); skipped on the host:
       -e PYTHONPATH=/workspace mcp-docking-ui-test:<tag> python -m pytest -c ui_nice/pytest.ini \
       tests/acceptance/23/test_stage23_gui.py -p no:cacheprovider --fail-on-skip
 
-This file belongs in the CI `gui-tier` job's file list and in CLAUDE.md's GUI-tier command (the
-stage adds it there).
+This file is in the CI `gui-tier` job's file list and in CLAUDE.md's GUI-tier command.
 
 What the page shows is read off the server's elements (NiceGUI 3.17.1): each element's text, its
 `label`, `placeholder` and `innerHTML` props, and its tooltips (tooltip elements of their own). The
@@ -20,21 +19,14 @@ from __future__ import annotations
 
 import json
 import re
+from typing import TYPE_CHECKING
 
 import pytest
 
+if TYPE_CHECKING:
+    from nicegui.testing import User
+
 pytest.importorskip("nicegui")
-
-from nicegui import ElementFilter, ui  # noqa: E402
-from nicegui.testing import User  # noqa: E402
-
-from tests.nicegui_harness import (  # noqa: E402
-    completed_job_on_disk,
-    open_results,
-    open_sessions,
-    results_loaded,
-    sessions_listed,
-)
 
 pytestmark = pytest.mark.acceptance
 
@@ -48,6 +40,8 @@ FAILED_JOB_ID = "job_20261224_000002_words23"
 
 def _shown(user) -> list:
     """Every text the page's elements carry, hidden ones included (a closed expansion's)."""
+    from nicegui import ElementFilter
+
     texts = []
     with user.client:
         for element in ElementFilter(local_scope=False):
@@ -73,6 +67,14 @@ async def test_the_page_calls_a_stored_job_a_job(user: User, page, output_base, 
     """EC7: "No user-visible string in `ui/`, `ui/core/` or `ui_nice/` calls a Job a "session"": the
     Setup tab, the tab listing stored Jobs (one completed, one failed), and the Results tab viewing
     either."""
+    from tests.nicegui_harness import (
+        completed_job_on_disk,
+        open_results,
+        open_sessions,
+        results_loaded,
+        sessions_listed,
+    )
+
     completed_job_on_disk(output_base, JOB_ID)
     _failed_job(output_base, FAILED_JOB_ID)
     page.seed(lambda state: setattr(state, "viewed_job_id", {"completed": JOB_ID, "failed": FAILED_JOB_ID}[viewed]))
@@ -94,6 +96,8 @@ async def test_the_upload_widgets_set_the_configured_limits(user: User, page):
     """EC8: "The widget sets the same limits": every upload widget's `max-file-size` is the
     configured size, and every one that takes several files has the configured count as
     `max-files` (NiceGUI's `ui.upload(max_file_size=..., max_files=...)`)."""
+    from nicegui import ElementFilter, ui
+
     from ui.core.uploads import upload_limits
 
     limits = upload_limits()

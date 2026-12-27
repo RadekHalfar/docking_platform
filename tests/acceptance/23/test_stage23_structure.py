@@ -90,7 +90,7 @@ def _cli_component_id_rule(module: ast.Module) -> list:
     return found
 
 
-#: Each Session rule R10-21 found in the CLI, and what the CLI's source would show of it.
+#: Each Session rule kept out of the CLI (R10-21), and what the CLI's source would show of it.
 CLI_RULES = {
     "the rerun fallback (CORE_PARAMS)": lambda m: sorted({"CORE_PARAMS"} & _names(m)),
     "services_planned assembled by hand": lambda m: sorted({"services_planned"} & _names(m)),
@@ -150,8 +150,8 @@ def _three_floats(value) -> bool:
 def test_the_same_box_saved_from_both_front_ends_gives_the_same_files(monkeypatch, tmp_path):
     """EC6: "The same Parameters saved from the GUI and from the CLI give byte-identical
     `docking_box.json` and equal `box_size`/`center` in every checkpoint and in `metadata.json`"
-    (R10-15: the CLI wrote the LLM's ints). `docking_box.json` names its Job, so the CLI's Job id is
-    read as the GUI's before the bytes are compared."""
+    (R10-15). `docking_box.json` names its Job, so the CLI's Job id is read as the GUI's before the
+    bytes are compared."""
     request = "Dock 6lu7 with ATP, center 1 2 3, box 20 20 20"
     code, _client, _tools = cli(
         monkeypatch, tmp_path / "cli", "--interactive",
@@ -180,7 +180,7 @@ def test_the_same_box_saved_from_both_front_ends_gives_the_same_files(monkeypatc
 def test_a_five_character_component_id_is_taken_at_the_ligand_question(tmp_path, monkeypatch):
     """EC6: "A five-character component id typed at the CLI's ligand question is taken as an id"
     (R10-17, `.scratch/stage17-findings/issues/01`). The "n" declines the rerun offered after the
-    choice (today "A1I98" is refused, so the "n" is read as the id `N` and the offer finds no answer)."""
+    choice."""
     front = DRIVERS["cli"](tmp_path / "out", monkeypatch)
     front.start()
 
@@ -457,7 +457,7 @@ def _section(text: str, heading: str) -> str:
 
 def test_the_r10_gate_states_the_relaxed_criterion():
     """EC10: "R10's stage file and the M3 gate text state the relaxed criterion" ("identical inputs
-    and identical derived files"); the gate's real-data criterion no longer asks for identical
+    and identical derived files"); the gate's real-data criterion does not ask for identical
     bundle contents."""
     text = (REPO / "docs" / "stages" / "R10" / "stage.md").read_text(encoding="utf-8")
 

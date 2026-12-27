@@ -224,7 +224,7 @@ def test_both_front_ends_read_a_change_through_the_one_reader():
 
 def test_a_cli_change_the_llm_cannot_read_tells_the_user_why(monkeypatch, tmp_path, capsys):
     """EC4: "An `LLMError` there reaches the user as a typed failure, not `{}`": the CLI's Session
-    command names the failure and changes nothing (today it says nothing changed)."""
+    command names the failure and changes nothing."""
     box = {"center": [1, 2, 3], "box_size": [20, 20, 20]}
     request = "Dock 6lu7 with ATP, center 1 2 3, box 20 20 20"
     code, _client, _tools = cli(
@@ -262,8 +262,8 @@ def _literal_policy(path) -> list:
 
 
 def test_temperature_and_the_timeouts_come_from_config():
-    """EC4: "`temperature` and the inline timeouts come from checked-in config" (R9-27: seven
-    `temperature=0.1`, the conversion timeout `max(300, 5·n)`, the health `timeout=10`)."""
+    """EC4: "`temperature` and the inline timeouts come from checked-in config" (R9-27),
+    the conversion and health timeouts included."""
     offenders = [f for path in [*sorted(PACKAGE.rglob("*.py")), CLI] for f in _literal_policy(path)]
     assert offenders == [], "\n".join(offenders)
 
@@ -305,8 +305,8 @@ def test_a_box_number_the_user_did_not_type_drops_that_box(reader, case):
 
 @pytest.mark.parametrize("target, box", [("center", [10, 20, 30]), ("box_size", [25, 30, 35])])
 def test_a_clarification_answer_of_y_gives_no_box(target, box):
-    """EC5: "The "y" clarification answer ... [is a row]" (`.scratch/stage13-findings/issues/04`: the
-    prompt's example box became the answer)."""
+    """EC5: "The "y" clarification answer ... [is a row]" (`.scratch/stage13-findings/issues/04`):
+    the prompt's example box is not taken as the answer."""
     client = FakeLLMClient([updates_reply(**{target: box})])
 
     assert extract_updates_with_llm(client, _parser(), "y", target) == {}

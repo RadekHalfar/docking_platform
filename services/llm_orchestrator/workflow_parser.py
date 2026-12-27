@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Dict, Any, List, Optional
 
 from common.docking_algorithm import normalize_docking_algorithm
-from common.docking_bounds import load_bounds
+from common.docking_bounds import load_bounds, read_text_numbers
 from common.docking_box import box_size_issue, center_issue
 from common.file_utils import LIGAND_EXTENSIONS
 from common.utils import validate_pdb_id, whole_number
@@ -162,6 +162,7 @@ class WorkflowParser:
         resolve_sources(parameters)
         
         _normalize_cpu_in_place(parameters)
+        read_text_numbers(parameters)
         # Apply defaults
         defaults = get_default_parameters()
         for key, default_value in defaults.items():

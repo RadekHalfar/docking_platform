@@ -1,6 +1,6 @@
 # A number the LLM gives as text is refused as "must be a number"
 
-Status: resolved (`fix-llm-number-as-text`, 2026-12-27: a bounded number written as text is read as that number; `cpu` keeps its own reader)
+Status: resolved (`fix-llm-number-as-text`, 2026-12-27: `WorkflowParser` and `read_change` read a bounded number written as text as that number; the four readers still return the text, as Stage 12 checks)
 Severity: low (the front end asks again; nothing wrong is saved)
 Found in: review R13, 2026-12-26 (R13-l), reproduced.
 

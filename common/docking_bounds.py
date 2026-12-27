@@ -79,3 +79,28 @@ def load_bounds(path: Path = CONFIG_PATH) -> DockingBounds:
         name: Bound(low=entry["low"], high=entry["high"], whole=bool(entry["whole"]))
         for name, entry in document["bounds"].items()
     })
+
+
+def _number_from_text(text: str) -> Union[Number, str]:
+    """The number *text* writes out, whole when it is written whole, else *text* itself. Text
+    with no finite value ("nan") is no number here: JSON has none."""
+    try:
+        number = float(text)
+    except ValueError:
+        return text
+    if not math.isfinite(number):
+        return text
+    try:
+        return int(text)
+    except ValueError:
+        return number
+
+
+def read_text_numbers(parameters: Dict[str, Any]) -> None:
+    """Replace each bounded parameter in *parameters* that is written as text, as an LLM may
+    write it ("16"), with its number: ``DockingBounds.issue`` takes numbers only. Text that is
+    no finite number stays, for ``issue`` to report."""
+    for name in load_bounds().names():
+        value = parameters.get(name)
+        if isinstance(value, str):
+            parameters[name] = _number_from_text(value)

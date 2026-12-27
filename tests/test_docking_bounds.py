@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from common.docking_bounds import load_bounds
+from common.docking_bounds import load_bounds, read_text_numbers
 
 BOUNDED = ("ph", "exhaustiveness", "population", "num_modes", "energy_range")
 
@@ -53,3 +53,21 @@ def test_clamping_brings_a_value_into_range_and_keeps_whole_numbers_whole(name, 
 
     assert clamped == applied
     assert isinstance(clamped, int) is load_bounds().is_whole(name)
+
+
+def test_a_bounded_number_written_as_text_is_read_as_that_number():
+    parameters = {"ph": "6.5", "exhaustiveness": "16", "cpu": "4", "protein_id": "1234", "num_modes": 9}
+
+    read_text_numbers(parameters)
+
+    assert parameters == {"ph": 6.5, "exhaustiveness": 16, "cpu": "4", "protein_id": "1234", "num_modes": 9}
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-Infinity", "1e999", "9" * 400, "9" * 5000, "all", "", None, True, [7]])
+def test_a_value_with_no_finite_number_in_text_stays_as_it_is(value):
+    """JSON has no such number, so none may reach a saved Revision."""
+    parameters = {"ph": value}
+
+    read_text_numbers(parameters)
+
+    assert parameters == {"ph": value}

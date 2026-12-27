@@ -10,6 +10,7 @@ Re-approved 2026-12-05 (by /approve-stage; no owner notes). No Stage 6 code chan
 Acceptance amended 2026-12-06: the CLI box-size prompt check (A30) types a centre (`1,2,3`) instead of accepting the `[10, 20, 30]` default centre, which Stage 8 removes (R0-48, owner decision 2026-12-05); what it checks (a non-positive box size is refused and asked again) is unchanged.
 Acceptance amended 2026-12-11: the docking-box server check (A29) and the results-merge check build the `moldina-runner` server, the orchestrator and its Tool fake through `tests/harness/` ("Harness needed" in acceptance.md), so Stage 13's constructor changes touch only the harness; no check changed meaning (owner, /amend-acceptance 6).
 Acceptance re-frozen 2026-12-14 (owner, /approve-stage 6).
+Acceptance amended 2026-12-27: the temp-file check (A18) compares the `os.replace` sources per write instead of counting three calls, because Windows may refuse a replace and the write retries it; one replace is refused on purpose, so the retry with the same temp file is now required (owner, `/amend-acceptance 6`; `.scratch/r11-findings/issues/09`)
 Re-approved 2026-12-06 (by /approve-stage; no owner notes). No Stage 6 code changes: the amended check passes on the code Stage 8 delivers, so the stage stays DONE.
 
 Kind: **defect** · Module: M2 (plus the `moldina-runner` input check, M1) · Closes: R0-4, R0-11,

@@ -30,29 +30,38 @@ def _target(tmp_path: Path) -> Path:
 
 def test_the_temp_file_is_unique_per_call_and_beside_the_target(tmp_path, monkeypatch):
     """EC "atomic_write_json": "Its temp file is unique per call and in the target's folder"
-    (observed at the `os.replace` that publishes it)."""
+    (observed at the `os.replace` calls that publish it, recorded per write).
+
+    Windows may refuse any replace for a moment and the write then retries it, so a write may
+    call `os.replace` more than once, always with its one temp file. The first replace of the
+    second write is refused here, so every run covers that case on every platform."""
     from common.file_io import atomic_write_json
 
     target = _target(tmp_path)
-    sources = []
+    replaces: list[list[tuple[Path, Path]]] = []  # one list of (source, target) per write
     real_replace = os.replace
 
     def recording_replace(src, dst, *args, **kwargs):
-        sources.append((Path(os.fspath(src)), Path(os.fspath(dst))))
+        replaces[-1].append((Path(os.fspath(src)), Path(os.fspath(dst))))
+        if len(replaces) == 2 and len(replaces[-1]) == 1:
+            raise PermissionError(13, "Permission denied (injected by the Stage 6 check)", os.fspath(dst))
         return real_replace(src, dst, *args, **kwargs)
 
     monkeypatch.setattr(os, "replace", recording_replace)
-    atomic_write_json(target, {"n": 1})
-    atomic_write_json(target, {"n": 2})
-    atomic_write_json(str(target), {"n": 3})
+    for n, path in enumerate((target, target, str(target)), start=1):
+        replaces.append([])
+        atomic_write_json(path, {"n": n})
+        assert json.loads(target.read_text(encoding="utf-8")) == {"n": n}
 
-    assert len(sources) == 3, sources
-    temps = [src for src, _dst in sources]
-    assert all(dst == target for _src, dst in sources), sources
-    assert len(set(temps)) == 3, f"temp names repeat: {temps}"
+    assert all(replaces), f"a write published without a temp file: {replaces}"
+    assert len(replaces[1]) >= 2, f"the refused replace was not retried: {replaces}"
+    assert all(dst == target for calls in replaces for _src, dst in calls), replaces
+    temps_per_write = [{src for src, _dst in calls} for calls in replaces]
+    assert all(len(temps) == 1 for temps in temps_per_write), f"a write used several temp files: {replaces}"
+    temps = set().union(*temps_per_write)
+    assert len(temps) == 3, f"writes share a temp name: {replaces}"
     assert all(src.parent == target.parent for src in temps), temps
     assert all(src.name.endswith(".tmp") for src in temps), temps
-    assert json.loads(target.read_text(encoding="utf-8")) == {"n": 3}
     assert tmp_files(target.parent) == []
 
 

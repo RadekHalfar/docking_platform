@@ -1,10 +1,9 @@
 """Stage 10, what the front ends may name and import: EC2, EC8, EC9's private imports, EC10.
 Comments and docstrings do not count.
 
-EC9's other two checks -- the allow-list of what `nlp_orchestrator.py` may define and its line cap --
-are gone (`/amend-acceptance 10`): they were a proxy for "the CLI holds no Session rule", and Stage 23
-replaces them with a check that names those rules
-(`tests/acceptance/23/test_stage23_structure.py::test_the_cli_holds_no_session_rule`, R10-34).
+Of EC9 only the private imports are checked here. That the CLI holds no Session rule is checked by
+`tests/acceptance/23/test_stage23_structure.py::test_the_cli_holds_no_session_rule`, which names
+those rules.
 
     python3 -m pytest tests/acceptance/10/test_stage10_source.py -p no:cacheprovider
 """

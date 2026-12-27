@@ -12,10 +12,10 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Sequence
 
-REPO = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO / "tests" / "characterization" / "9"))
+# No assignment above the imports below: ruff allows only a `sys.path` change before an import (E402).
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "9"))
 
-from session_driver import (  # noqa: E402,F401
+from session_driver import (
     ALL_STEPS,
     DRIVERS,
     JOB_ID,
@@ -26,8 +26,32 @@ from session_driver import (  # noqa: E402,F401
     ending,
 )
 
-import nlp_orchestrator as cli  # noqa: E402
-from services.llm_orchestrator import WorkflowStateManager  # noqa: E402
+import nlp_orchestrator as cli
+from services.llm_orchestrator import WorkflowStateManager
+
+__all__ = [
+    "ALL_STEPS",
+    "DOCK",
+    "DRIVERS",
+    "JOB_ID",
+    "NEW_CENTER",
+    "PARAMS",
+    "PROTEIN_STEPS",
+    "CliDriver",
+    "FakeTools",
+    "GuiDriver",
+    "bundle",
+    "cli_new",
+    "dock_reports",
+    "ending",
+    "events",
+    "files",
+    "job_ran",
+    "parse_as",
+    "read",
+    "read_change_as",
+    "start",
+]
 
 NEW_CENTER = [4.0, 5.0, 6.0]
 DOCK = ["dock", "visualize"]
@@ -51,8 +75,7 @@ def job_ran(root: Path, steps: Sequence[str], status: str = "completed", **param
     """A Job folder under *root* whose only run was asked for *steps* and ended *status*, written as
     the state manager writes it; its path, for a front end to `open`.
 
-    Added by `/amend-acceptance 10`: since Stage 23 the CLI's `new` plans every Step, so a Job of
-    fewer Steps is no longer one its own command can start."""
+    The CLI's `new` plans every Step, so a Job of fewer Steps is one its own command cannot start."""
     sm = WorkflowStateManager(Path(root) / JOB_ID)
     sm.save_parameters_checkpoint({**PARAMS, **params}, source="initial_parse")
     number = sm.begin_run(list(steps))
@@ -67,15 +90,15 @@ def job_ran(root: Path, steps: Sequence[str], status: str = "completed", **param
 def read_change_as(front: CliDriver, user_input: str, **updates: Any) -> None:
     """Make the CLI read *updates* as the parameter change of its next command.
 
-    Retargeted by `/amend-acceptance 10` from `extract_updates_from_command_with_llm` to Stage 23's
-    `read_change(user_input, *, llm, current) -> ParameterChange`. `ParameterChange`'s fields are
-    not designed (Stage 23, gap 5), so the change handed to the CLI is the real reader's own, built
-    from a fake LLM reply; *user_input* must hold any box number in *updates* (R9-14)."""
+    The CLI reads a change with `read_change(user_input, *, llm, current) -> ParameterChange`. The
+    change handed to it is the real reader's own, built from a fake LLM reply, so no field of
+    `ParameterChange` is pinned here; *user_input* must hold any box number in *updates*, because
+    the reader drops a box number the user's text does not hold."""
     from services.llm_orchestrator.llm_fake import FakeLLMClient
 
     try:
         from services.llm_orchestrator.workflow_llm_parser import read_change
-    except ImportError as exc:  # Stage 23 adds the one change reader
+    except ImportError as exc:  # fail with what is missing, not with an import error
         raise AssertionError(f"the one reader of a parameter change is not there yet: {exc}") from exc
 
     change = read_change(user_input, llm=FakeLLMClient([json.dumps({"parameter_updates": updates})]),

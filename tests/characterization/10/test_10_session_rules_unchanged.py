@@ -1,4 +1,4 @@
-"""What the two front ends do today around a Session, pinned for Stage 10, beyond Stage 9's table:
+"""What the two front ends do around a Session, pinned for Stage 10, beyond Stage 9's table:
 starting a Job, changing Parameters, undo's files, a bundle's contents, and what is said after each
 way a run ends.
 
@@ -7,10 +7,8 @@ Comparison's strictness (and the bundle's `preparation.ligand`), `docking_box.js
 folder, a GUI draft after a CLI change, and a CLI Rerun that ended without `completed` and without
 errors (with the `services_executed` of one that did not complete).
 
-Amended by `/amend-acceptance 10` for Stage 23, where four rows pinned behaviour the owner decided
-to change: the CLI's reader of a parameter change (`read_change`), a Job of fewer than five Steps
-(the CLI's `new` now plans all five), the GUI's word for a stopped run (R10-18) and a bundle's
-`metadata.json` keys (`steps_saved` is additive).
+Not pinned here: the GUI's exact words for a stopped run, the words for a Rerun plan with no Step, and
+the keys a bundle's `metadata.json` holds beyond the listed ones.
 
     python3 -m pytest tests/characterization/10 -p no:cacheprovider
 """
@@ -210,9 +208,8 @@ def test_a_ligand_search_is_one_search_ligand_revision(cli_front):
 
 
 def test_what_the_cli_prints_for_a_change_and_for_no_change(cli_front):
-    """The change comes from Stage 23's one reader (`/amend-acceptance 10`: `read_change` replaced
-    `extract_updates_from_command_with_llm`, a different signature and return type), so the typed
-    command holds the centre's numbers (R9-14)."""
+    """The change comes from the real reader (`read_change`), which drops a box number the user's
+    text does not hold, so the typed command holds the centre's numbers."""
     cli_front.start()
     read_change_as(cli_front, "set center to 4 5 6", center=NEW_CENTER)
     intent = {"intent": "update_parameters", "name": None}
@@ -247,9 +244,9 @@ def test_a_cli_rerun_with_a_missing_parameter_is_refused(cli_front):
 
 
 def test_a_cli_job_of_two_steps_never_runs_a_step_it_was_not_asked_for(cli_front):
-    """Amended (`/amend-acceptance 10`): the Job is opened from disk, because since Stage 23 the
-    CLI's `new` plans every Step (EC1, R10-16), so it cannot start a Job of two. What a change
-    plans is unchanged; the words for a plan with no Step are Stage 23's `reason`, pinned there."""
+    """The Job is opened from disk, because the CLI's `new` plans every Step and so cannot start a
+    Job of two. The words for a plan with no Step are the plan's `reason`, which
+    `tests/acceptance/23` pins."""
     two = ["get_input_files", "prepare_protein"]
     cli_front.open(job_ran(cli_front.output_base, two))
     cli_front.change(center=NEW_CENTER)
@@ -313,8 +310,7 @@ def test_a_bundle_holds_the_parameters_revision_and_box_of_the_run(front):
     assert front.save()[0] is True
 
     metadata = read(bundle(front) / "metadata.json")
-    # A superset since `/amend-acceptance 10`: Stage 23 adds `steps_saved`, an additive key of the
-    # saved-bundle contract (its own checks pin it).
+    # A superset: the saved-bundle contract may add keys. `tests/acceptance/23` pins `steps_saved`.
     assert set(metadata) >= {"name", "job_id", "source_revision", "timestamp", "scope", "artifacts", "parameters",
                              "preparation_version", "preparation"}
     assert (metadata["name"], metadata["job_id"], metadata["scope"]) == ("trial", front.session.job_id, "all")
@@ -403,9 +399,8 @@ def test_what_is_said_after_a_rerun(front, how, cli_text, gui_text):
 
 
 def test_what_is_said_after_a_rerun_that_was_stopped(front):
-    """The CLI's wording word for word. The GUI's says the run did not finish and, since
-    `/amend-acceptance 10` (R10-18, Stage 23 EC7), no longer calls the stored Job a "session"
-    (it said "Session stopped."); the new wording is the builder's, so it is not pinned here."""
+    """The CLI's wording word for word. The GUI's names the stop or the cancellation and does not
+    call the stored Job a "session"; its exact words are not pinned here."""
     start(front)
 
     said = _rerun_text(front, "cancelled")

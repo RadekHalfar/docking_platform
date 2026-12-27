@@ -9,6 +9,7 @@ Acceptance re-frozen 2026-12-24 (`/approve-stage 6b 7 8 9 10 11 12 12b 17 22`)
 Design re-approved 2026-12-07 (owner: /approve-stage 10 after the amendment; nothing to build, the amended check passes, so the stage returns to DONE).
 
 Design approved 2026-12-07 (owner, no changes requested).
+Acceptance amended 2026-12-27: `char10_support.py` needs no `# noqa` any more (path set-up before the imports, `__all__` for the names it passes on; R13-5), and docstrings and comments that told history are reworded (R13-7); no check changed (owner, `/amend-acceptance 4 8 9 10 12 23 24`)
 
 Kind: **structural** · Module: M3 · Closes: R0-47
 (`.scratch/r0-baseline/issues/04-stage-e-one-session-module.md`), the root of R0-8, and 2 of

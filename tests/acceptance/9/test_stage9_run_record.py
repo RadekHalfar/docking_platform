@@ -231,7 +231,7 @@ def test_begin_note_and_end_a_run(tmp_path):
 
 def test_only_the_latest_run_can_be_unended(tmp_path):
     """Public interface: `unended_run` is "the latest run while its status is `running`, else
-    None": an interrupted run a later one followed no longer counts."""
+    None": an interrupted run that a later one followed does not count."""
     sm = new_job(tmp_path)
     run(sm, status=None)
     run(sm)
@@ -343,7 +343,7 @@ def test_runs_before_the_last_completed_one_do_not_count(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# EC8: the record cannot say -> today's rule
+# EC8: the record cannot say -> the rule for a Job without a record
 # ---------------------------------------------------------------------------
 
 def _assert_todays_rule(sm):

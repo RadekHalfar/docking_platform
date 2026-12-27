@@ -8,13 +8,12 @@ drives `ui/core` with a plain `GuiSession`. Both offer the same commands (`chang
 *, timeout=300)` and `healthy()`), so nothing here constructs or patches the orchestrator's Tool
 calls itself.
 
-`keep_record=False` removes `run_record.json` after each run, which makes the Job one written
-before the run record existed.
+`keep_record=False` removes `run_record.json` after each run, which makes the Job one that has
+Steps and Revisions but no run record.
 
-`CliDriver.change` scripts the LLM's reply (`FakeLLMClient`) instead of patching the reader the
-CLI calls, so the driver does not name that reader (`/amend-acceptance 9`, 2026-12-24: Stage 23
-retargets `extract_updates_from_command_with_llm` to `read_change`, whose signature and result
-differ). Its command text names every value it asks for.
+`CliDriver.change` scripts the LLM's reply (`FakeLLMClient`) and patches no reader, so the driver
+does not depend on which function the CLI reads a change with, nor on its signature or result. Its
+command text names every value it asks for.
 """
 
 from __future__ import annotations
@@ -67,9 +66,8 @@ class FakeTools:
         return {name: True for name in harness.SERVICE_NAMES}
 
     def __call__(self, _url, tool, arguments, **_kwargs):
-        # The old `call_mcp_tool(service_url, tool_name, arguments, ...)` signature, kept only for
-        # Stage 11 (`test_stage11_swap_and_source`) and Stage 12 (`stage12_support`), which patch
-        # `WorkflowOrchestrator.call_mcp_tool` to call it, until their own amendments; same play.
+        # The same play as `call`, for a caller that passes a service URL, the Tool's name and its
+        # arguments (the shape of `common.mcp_client.call_mcp_tool`).
         return self._play(tool, arguments)
 
     def _play(self, tool: str, arguments: Dict[str, Any]) -> Dict[str, Any]:

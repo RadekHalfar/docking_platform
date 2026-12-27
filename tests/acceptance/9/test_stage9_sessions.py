@@ -3,10 +3,9 @@
 Real runs on an orchestrator built by `harness.orchestrator` on the Tool fake `FakeTools`; the
 CLI's dispatch with scripted `input()`, and `ui/core` with a plain `GuiSession`.
 
-Amended 2026-12-24 (`/amend-acceptance 9`) for the one rerun rule and the GUI's words (Stage 23
-EC1 and EC7): the interrupted run of EC6/EC7 is now the one a changed `protein_id` plans, because
-a bare `rerun` with nothing changed plans nothing, and the GUI's refusal calls the stored Job a
-Job. See `docs/stages/9/acceptance.md`.
+The interrupted run of EC6/EC7 is the one a changed `protein_id` plans, because a bare `rerun` with
+nothing changed plans nothing (the one rerun rule, Stage 23 EC1); the GUI's refusal calls the stored
+Job a "Job" (Stage 23 EC7). See `docs/stages/9/acceptance.md`.
 
     python3 -m pytest tests/acceptance/9/test_stage9_sessions.py -p no:cacheprovider
 """
@@ -157,7 +156,7 @@ def test_undo_of_a_change_that_ran_leaves_exactly_that_change_pending(front):
 
 def test_undo_of_a_change_that_never_ran_leaves_nothing_pending_and_can_be_saved(front):
     """EC4: "After a change of `center` that never ran, `undo A` leaves nothing pending and a save
-    is allowed", with the design's new texts."""
+    is allowed", with the design's texts."""
     front.start()
     first = front.sm.get_parameters_revision()
     front.change(center=NEW_CENTER)
@@ -223,7 +222,7 @@ def interrupted_job(request, cli, tmp_path):
     """A completed Job whose Rerun ended without an end, at the protein's preparation: by Ctrl+C
     there, or killed there (the folder as it is at that moment).
 
-    The Rerun is the one a changed `protein_id` plans (Steps `PROTEIN_STEPS`), because with the one
+    The Rerun is the one a changed `protein_id` plans (Steps `PROTEIN_STEPS`), because under the one
     rerun rule a bare `rerun` with nothing changed plans nothing (Stage 23 EC1). Starting that Rerun
     consumes the pending change and interrupting it does not put it back, so the Job has nothing
     pending — EC7's "with no Parameters change" — and the Step that did not complete is the
@@ -266,7 +265,7 @@ def test_the_steps_of_an_interrupted_run_are_planned_again_and_then_it_can_be_sa
     """EC7: "with no Parameters change, both front ends plan the interrupted run's Steps again (the
     GUI does not answer "nothing to redock"), and once that Rerun completes a save is allowed". The
     plan is the interrupted run's own Steps, from the protein's preparation on, and no Step that run
-    was not asked for (today the CLI plans every Step instead, through its `CORE_PARAMS` fallback)."""
+    was not asked for."""
     planned = opened.rerun()
     assert _plans_the_rest_of(planned, PROTEIN_STEPS, "prepare_protein"), planned
 
@@ -275,7 +274,7 @@ def test_the_steps_of_an_interrupted_run_are_planned_again_and_then_it_can_be_sa
 
 
 def test_a_smaller_rerun_after_an_interrupted_run_still_plans_its_steps(opened):
-    """Design: "Rerun planning adds an un-ended run's Steps to the unfinished Steps", kept by
+    """Design: "Rerun planning adds an un-ended run's Steps to the unfinished Steps", and
     Stage 23 EC1 ("a smaller rerun still plans its Steps"): a dock-only change after a Rerun
     interrupted at the protein's preparation still plans that preparation, in both front ends.
     Nothing else is pending, so only the un-ended run can put it in the plan."""

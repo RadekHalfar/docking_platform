@@ -1,6 +1,7 @@
 # Stage R13 - Review: Stages 23-25 (Tier 2), with the compatibility checks of Stage 24's contract changes
 
-Status: AWAITING ACCEPTANCE (2026-12-26)
+Status: DONE (2026-12-27)
+Accepted 2026-12-27 (report `docs/reviews/R13-2026-12-26.md`)
 
 Tier: 2 - Covers: Stages 23, 24, 25 - Target range: R12's end commit to this review's end commit; the next
 review starts at that end commit, so nothing falls between two reviews.

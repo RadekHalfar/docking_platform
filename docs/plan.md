@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: read the review report `docs/reviews/R13-2026-12-26.md` (a review stage has no acceptance checks of its own), then `/accept-stage R13 accepted` — which accepts the batch 23 24 25 — or `/accept-stage R13 findings: …`. One owner decision waits there: **R13-8** a number the LLM gives as text is refused as “must be a number” (recommended: `/approve-fix llm-number-as-text` after the acceptance). R13-5, R13-6 and R13-7 were settled by the amendment of 2026-12-27. Whether M1–M4 are declared done is yours to say.
+**Next step:** owner: every stage and review in the plan is DONE (batch 23 24 25 accepted with R13, 2026-12-27). Two things are yours: **R13-8**, a number the LLM gives as text is refused as “must be a number” (recommended: `/approve-fix llm-number-as-text`; `.scratch/r13-findings/issues/03`), and whether modules M1–M4 are declared done (`docs/reviews/R13-2026-12-26.md`, “Module gates”). New work after that comes from Future Work or the open issues and is planned first (`/plan-stage`).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -325,10 +325,10 @@ adds mutation testing on each stage's changed files.
 | R10 | Review: M3 front ends — Tier 3, the module's acceptance gate | DONE (2026-12-23) (M3 not declared done; gaps → Stage 23) | [stage](stages/R10/stage.md) |
 | R11 | Review: M1 tool services — Tier 3, the module's acceptance gate | DONE (2026-12-23) (M1 not declared done; gaps → Stage 24) | [stage](stages/R11/stage.md) |
 | R12 | Review: M4 entry points and tooling — Tier 3, the module's acceptance gate | DONE (2026-12-24) (M4 not declared done; gaps → Stage 25) | [stage](stages/R12/stage.md) |
-| 23 | M2 hardening: R9's remaining gaps (structural, defect) | CLOSED (2026-12-24; batch 23 24 25 → R13, stop after close; R9's decisions taken 2026-12-23, R10's 2026-12-24) | [stage](stages/23/stage.md) |
-| 24 | M1 hardening: R11's Q1 gaps (box vs receptor, an empty dock, dropped SDF records) and the envelope type check | CLOSED (2026-12-25; batch 23 24 25 → R13, approved 2026-12-24; R11's decisions taken 2026-12-24; forced `/amend-acceptance 3` and 24, 16, all re-frozen) | [stage](stages/24/stage.md) |
-| 25 | M4 hardening: the Q6 guards, the ratchet, the installer under WSL, mutation over the image tiers | CLOSED (2026-12-26; batch 23 24 25 → R13, approved 2026-12-24; R12's decisions taken 2026-12-24) | [stage](stages/25/stage.md) |
-| R13 | Review: Stages 23–25 (Tier 2), with the compatibility checks of Stage 24's envelope change | AWAITING ACCEPTANCE (2026-12-26) | [stage](stages/R13/stage.md) |
+| 23 | M2 hardening: R9's remaining gaps (structural, defect) | DONE (2026-12-27, with review R13; closed 2026-12-24; batch 23 24 25 → R13, stop after close; R9's decisions taken 2026-12-23, R10's 2026-12-24) | [stage](stages/23/stage.md) |
+| 24 | M1 hardening: R11's Q1 gaps (box vs receptor, an empty dock, dropped SDF records) and the envelope type check | DONE (2026-12-27, with review R13; closed 2026-12-25; batch 23 24 25 → R13, approved 2026-12-24; R11's decisions taken 2026-12-24; forced `/amend-acceptance 3` and 24, 16, all re-frozen) | [stage](stages/24/stage.md) |
+| 25 | M4 hardening: the Q6 guards, the ratchet, the installer under WSL, mutation over the image tiers | DONE (2026-12-27, with review R13; closed 2026-12-26; batch 23 24 25 → R13, approved 2026-12-24; R12's decisions taken 2026-12-24) | [stage](stages/25/stage.md) |
+| R13 | Review: Stages 23–25 (Tier 2), with the compatibility checks of Stage 24's envelope change | DONE (2026-12-27) | [stage](stages/R13/stage.md) |
 
 Fixes between stages: [devlog](devlog.md). Ids are unique in the repo.
 

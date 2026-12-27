@@ -1,6 +1,7 @@
 # Stage 23 - M2 hardening (structural and defect)
 
-Status: CLOSED
+Status: DONE (2026-12-27)
+Accepted 2026-12-27 (with review R13)
 Batch: 23 24 25 → review R13
 Stop after close: yes (approved 2026-12-24)
 Design approved 2026-12-24 (`/approve-stage 23 24 25 [stop-after=23]`; no owner notes beyond the stop: the forks as settled 2026-12-24 in Working notes)

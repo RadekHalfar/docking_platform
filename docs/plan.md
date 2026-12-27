@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: every stage and review in the plan is DONE (batch 23 24 25 accepted with R13, 2026-12-27). Two things are yours: **R13-8**, a number the LLM gives as text is refused as “must be a number” (recommended: `/approve-fix llm-number-as-text`; `.scratch/r13-findings/issues/03`), and whether modules M1–M4 are declared done (`docs/reviews/R13-2026-12-26.md`, “Module gates”). New work after that comes from Future Work or the open issues and is planned first (`/plan-stage`).
+**Next step:** owner: `/approve-fix ci-after-r13`. Acceptance finding: the push of 2026-12-27 left CI's `Tests` workflow red on Linux (jobs `test (ubuntu-latest)` and `real-docking`); the causes are in the tests' support code and one test's box, not the product (issue 09 of `.scratch/r13-findings/`, committed with the fix). Every stage and review in the plan is DONE (batch 23 24 25 accepted with R13, 2026-12-27). Two more things are yours: **R13-8**, a number the LLM gives as text is refused as “must be a number” (recommended: `/approve-fix llm-number-as-text`; `.scratch/r13-findings/issues/03`), and whether modules M1–M4 are declared done (`docs/reviews/R13-2026-12-26.md`, “Module gates”). New work after that comes from Future Work or the open issues and is planned first (`/plan-stage`).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

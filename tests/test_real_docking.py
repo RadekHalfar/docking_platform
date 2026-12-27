@@ -55,7 +55,7 @@ def test_real_dock_through_to_converted_poses(prepared, tmp_path, algorithm):
         ligand_paths=[ligand],
         output_dir=str(tmp_path / "docking"),
         center=tuple(center),
-        box_size=(20.0, 20.0, 20.0),
+        box_size=(40.0, 40.0, 40.0),  # the four atoms lie 15 A from the centre along z
         cpu=2,
         population=20,
         exhaustiveness=1,

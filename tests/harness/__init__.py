@@ -88,10 +88,14 @@ def http_tools(urls: Optional[Mapping[str, str]] = None) -> Any:
 
 def orchestrator(root: Path, tools: Any, **kwargs: Any) -> Any:
     """The real `WorkflowOrchestrator` on *root* (its `output_base`), its Tool calls going to
-    *tools*; *kwargs* (`verbosity`, `on_message`) pass through."""
+    *tools*; *kwargs* (`verbosity`, `on_message`) pass through. Its workspace is the repository
+    whatever folder the process started in, so *root*'s paths reach the Tools as they are instead
+    of mapped to the containers' `/app`."""
     from services.llm_orchestrator.orchestrator import WorkflowOrchestrator
 
-    return WorkflowOrchestrator(output_base=str(root), tools=tools, **kwargs)
+    built = WorkflowOrchestrator(output_base=str(root), tools=tools, **kwargs)
+    built.workspace_root = Path(__file__).resolve().parents[2]
+    return built
 
 
 def call_tool(built: Any, service: str, tool: str, arguments: Dict[str, Any]) -> Dict[str, Any]:

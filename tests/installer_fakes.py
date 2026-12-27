@@ -119,7 +119,7 @@ class World:
     def make_temp_dir(self, prefix: str) -> Path:
         folder = self.temp_dir / f"{prefix}{self._made}"
         self._made += 1
-        folder.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)  # as the real host's `mkdtemp`
         return folder
 
     # -- the desktop -------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 """tests/installer_fakes.py: the installer world as a host -- its fake clock, URL table,
 processes and the machine it says it runs on."""
 
+import os
 import subprocess
 import urllib.error
 import urllib.request
@@ -117,3 +118,13 @@ def test_the_browser_is_recorded_rather_than_opened(tmp_path):
     world.open_browser("http://localhost:3000")
 
     assert world.opened == ["http://localhost:3000"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="folder modes are POSIX's")
+def test_a_temp_folder_is_fresh_and_private_like_the_real_hosts(tmp_path, umask_022):
+    world, _ = _world(tmp_path)
+
+    first, second = world.make_temp_dir("x-"), world.make_temp_dir("x-")
+
+    assert first != second
+    assert [folder.stat().st_mode & 0o777 for folder in (first, second)] == [0o700, 0o700]

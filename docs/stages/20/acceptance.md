@@ -4,6 +4,21 @@ Written by the acceptance-author subagent before implementation; frozen when the
 approves the stage. Changes only through `/amend-acceptance 20`, or as a rewire by the
 builder (playbook rule P-1.10, commit footer `Rewire: 20`).
 
+Amended 2026-12-28 (`/amend-acceptance 4 10 20 24`, owner), for the approved-pending design of
+Stage 26 (`docs/stages/26/stage.md`, "Conflicts with frozen checks"; owner's decision of 2026-12-27
+in `docs/plan.md`): with no Job active, a `rerun_steps` Intent whose text is not a bare run command
+is handed to the Workflow parser instead of being refused, as the GUI already does. The recorded
+Intent of every row is unchanged, so `tests/acceptance/20` needed no change (confirmed: its only
+reply-kind assertions are the `new_to_gui` rows, which are `undo_revision` and `save_results`, and
+the job-active chain row). In `tests/characterization/20/intent_table.json` the two rows
+`dock HEM into 6LU7|no job` and `run 6lu7|no job` now record both kinds — `reply_kind: "workflow"`
+(from Stage 26) and `reply_kind_before_stage_26: "needs_job"` (until then) — and A3 expects the one
+the CLI gives at the time it runs, keyed on the `stage-26-start` tag, the spec gate's own definition
+of "the stage has started". So the two rows stay checked, with one exact expected value at every
+moment: green today, green while Stage 26 has not started, and red from the moment it is tagged
+until its dispatch branch is built (which is what a frozen check should do). `run|no job`, the bare
+run command, records `needs_job` alone, and a new check pins that only those two rows change.
+
 Spec tests: `tests/acceptance/20/` (`test_stage20_intent.py`, `test_stage20_source.py`) and
 `tests/characterization/20/` (`intent_table.json`, the message → (Intent, reply kind) table
 recorded against `0be30e4`'s code before the stage, and `test_20_intent_table_unchanged.py`).
@@ -40,7 +55,8 @@ What `harness.cli_turn` / `harness.gui_turn` report as `reply_kind` (`+` joins t
 |---|---|---|---|
 | A1 | EC1: "A message → (Intent, reply kind) table, recorded per front end before the stage (`tests/characterization/20/`), covers at least the real-data example's ten messages and one message per deterministic rule, each with no job active and with one active" | `tests/characterization/20/test_20_intent_table_unchanged.py::test_the_table_covers_the_real_data_example_and_one_message_per_rule_in_both_states` | 24 messages × 2 Job states; every rule (state, history, end, help, undo, save, new, search, algorithm, rerun prefix, geometry, update prefix) and the ten real-data messages, each in both states |
 | A2 | EC1: "both front ends give the CLI's pre-stage Intent for every row (Q3)" | `tests/acceptance/20/test_stage20_intent.py::test_both_front_ends_give_the_clis_pre_stage_intent` (all rows but the chain row); `::test_recognize_intent_gives_the_clis_pre_stage_intent_with_the_clis_llm_calls` | `cli_turn(...).intent` and `gui_turn(...).intent` equal the recorded CLI Intent; `recognize_intent` gives it with exactly the CLI's LLM calls (0 when the deterministic tier answers or no Job is active, 1 otherwise) |
-| A3 | EC1: "The CLI's reply kinds are unchanged"; "the chain row checks the CLI still runs it as a chain, and the GUI's reply stays as recorded" | `tests/characterization/20/...::test_the_cli_gives_the_recorded_intent_and_reply_kind` (`rows` and `new_to_gui`); `tests/acceptance/20/test_stage20_intent.py::test_a_chain_still_runs_as_a_chain_in_the_cli` | Every row's CLI (Intent, reply kind) as recorded; `state and help` with a Job is still a `chain` |
+| A3 | EC1: "The CLI's reply kinds are unchanged"; "the chain row checks the CLI still runs it as a chain, and the GUI's reply stays as recorded" | `tests/characterization/20/...::test_the_cli_gives_the_recorded_intent_and_reply_kind` (`rows` and `new_to_gui`); `tests/acceptance/20/test_stage20_intent.py::test_a_chain_still_runs_as_a_chain_in_the_cli` | Every row's CLI (Intent, reply kind) as recorded; `state and help` with a Job is still a `chain`. Amended 2026-12-28: the two rows that record a kind for before Stage 26 (`dock HEM into 6LU7\|no job`, `run 6lu7\|no job`) expect `needs_job` while Stage 26 has not started and `workflow` from then on; every other row has one recorded kind as before |
+| A3b | How narrow Stage 26's change to this table is (amended 2026-12-28) | `tests/characterization/20/...::test_only_the_two_rerun_rows_with_no_job_record_a_reply_kind_stage_26_changes` | Exactly two rows record a second kind, both `needs_job` → `workflow`; `run` with no Job (a bare run command, `detect_run_command` true) records `needs_job` alone |
 | A4 | EC1: "The GUI's reply kind is unchanged for every row whose Intent it already recognised and acts on. For an Intent it has no handler for, the reply stays `parse_message`'s (fork 1)" | `tests/characterization/20/...::test_the_gui_gives_the_recorded_reply_kind`, `::test_the_gui_without_an_llm_gives_the_recorded_reply_kind` | Every `rows` row's GUI reply kind as recorded (`parse` where the GUI has no handler, the chain row included); with no LLM set up, `no_llm` for free text, the commands as before |
 | A5 | EC1: "A row whose Intent the GUI now gets for the first time (one only the classifier recognises, or one the CLI's rule order decides) takes the GUI's handler for that Intent, and the table records that expected reply" | `tests/acceptance/20/test_stage20_intent.py::test_the_gui_takes_its_handler_for_an_intent_it_gets_for_the_first_time` (`new_to_gui` in the table: `reply_kind_before` → `reply_kind_after`) | Job active, classifier: "go back to the previous revision" → `undo_revision` / `undo`, "keep these results as trial_b" → `save_results` `trial_b` / `save`. Rule order, with and without a Job: "undo protein center" → `undo_revision`, GUI `undo` (was `geometry`); "save as protein center" → `save_results` `protein`, GUI `save` (was `geometry`). Same Intent in both front ends; the CLI's reply as recorded |
 | A6 | Real-data example: "for the Intents the GUI acts on, both show the same reply kind" | `tests/acceptance/20/test_stage20_intent.py::test_for_the_intents_the_gui_acts_on_both_front_ends_give_the_same_reply_kind` | With a Job active, `undo`, `save as x` and `history` give the same reply kind in both |
@@ -74,7 +90,9 @@ Intent itself is checked by the table tests (A2, A5).
 ## Negative and edge cases
 - No Job active: the CLI answers `needs_job` to every command that needs one (`undo`, `save as
   x`, `run`, `use vina`, …), while the GUI acts on undo / save / run / algorithm / geometry
-  itself: recorded, unchanged (A3, A4).
+  itself: recorded, unchanged (A3, A4). From Stage 26, a `rerun_steps` whose text names what to
+  dock (`dock HEM into 6LU7`, `run 6lu7`) takes the Workflow path instead of the refusal; the bare
+  run command `run` still refuses (A3, A3b).
 - A classifier reply that is not JSON (`what now`) or says `unknown` (`frobnicate the widget`):
   Intent `unknown`; the CLI says it did not understand, the GUI parses (A2–A4).
 - No LLM set up in the GUI, Job active: free text (`review`, `state`) gets the no-LLM reply, no
@@ -122,7 +140,21 @@ Imports and renames only, for `_llm_split_command_sequence` → `llm_split_comma
   needs none: its subset check passes with no private import.
 
 ## Conflicts with frozen checks
-- none. Constraints the builder works within (not contradictions):
+- Resolved by the 2026-12-28 amendment: Stage 26 turns the recorded CLI reply kind of
+  `dock HEM into 6LU7|no job` and `run 6lu7|no job` from `needs_job` into `workflow`. Both rows now
+  record both kinds and A3 expects the one that holds while the `stage-26-start` tag is absent or
+  present, so no check has to be deleted and no row stops being checked. Stage 26's own frozen
+  checks read this table and agree with the amended values: `tests/acceptance/26/…
+  ::test_with_no_job_only_a_rerun_that_names_something_changes` already expects `workflow` for
+  exactly the rows whose text is not a bare run command, and
+  `::test_an_intent_with_a_job_active_answers_exactly_as_recorded` reads the job-active rows, which
+  did not change. Neither reads `reply_kind_before_stage_26`, and `cli.reply_kind` keeps its name
+  and type, so the new key breaks nothing.
+- Checked, no conflict: `tests/characterization/8/test_8_cli_dispatch_rerun_save_unchanged.py
+  ::test_job_commands_without_a_job_ask_for_a_workflow_first` dispatches its `rerun_steps` row with
+  the text `rerun`, and `detect_run_command("rerun")` is true (verified by running it), so Stage 26
+  leaves that row refusing. No amendment of Stage 8 is needed.
+- Constraints the builder works within (not contradictions):
   - Stage 10 `test_the_cli_defines_only_what_the_design_lists` (`CLI_MAY_DEFINE`): the CLI adapter
     can define no new function; and `test_the_cli_has_at_most_1760_lines` (the CLI has 1755).
   - Stage 10 `test_the_ratchet_holds_no_exception_but_the_four`, Stage 11
@@ -166,3 +198,8 @@ Raised while writing these checks; all resolved in the stage file's Design befor
   only check with Ollama.
 - `lint-imports` on the host (not installed): A9's docker-tier test and the CI `architecture` job.
 - Mutation testing of the moved intent functions (at close, per the stage file).
+- A copy of the repository that git cannot read (no git binary, or no work tree): A3 cannot tell
+  whether Stage 26 has started there and expects the table's `reply_kind` (`workflow`) for the two
+  rows, so those two cases are red in such a copy until Stage 26 is built. Every documented host-tier
+  run has git and the tags (the Windows work tree, the Linux `git clone` in `docs/DOCKER_DEPLOYMENT.md`,
+  CI's `fetch-depth: 0`), and only the host tier runs `tests/characterization/20`.

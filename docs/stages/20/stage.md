@@ -5,6 +5,8 @@ Accepted 2026-12-22 (with review R8)
 Batch: 20 21 22 → review R8
 Design approved 2026-12-18 (`/approve-stage 20 21 22`; no owner notes: each fork in "Forks (owner, at approval)" as recommended: 1(a) the GUI keeps `parse_message` for Intents it has no handler for; 2 the GUI makes the classifier call)
 
+Acceptance amended 2026-12-28: the recorded Intent table's two `rerun_steps` rows with no Job active (`dock HEM into 6LU7`, `run 6lu7`) carry both CLI reply kinds — `needs_job` until Stage 26 starts and `workflow` from then on — because Stage 26 hands such a request to the Workflow parser instead of refusing it. Nothing removed or loosened: every row still asserts one exact (Intent, reply kind) pair, and a new check pins that exactly those two rows change. The bare run command `run` with no Job keeps refusing (owner, `/amend-acceptance 4 10 20 24`). Status stays DONE.
+
 Kind: **structural** · Module: M3 · Closes: R0-86
 (`.scratch/r0-baseline/issues/05-stage-c-ports-and-contracts.md`) and R0-A1's remaining 3 ratchet
 lines

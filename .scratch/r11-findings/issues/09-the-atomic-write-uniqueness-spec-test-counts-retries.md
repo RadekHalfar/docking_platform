@@ -1,6 +1,6 @@
 # The atomic-write uniqueness spec test counts retries, so a busy replace reddens it
 
-Status: open
+Status: resolved (`/amend-acceptance 6` 2026-12-27, `5d63e80`; re-frozen the same day)
 
 ## What
 `tests/acceptance/6/test_stage6_atomic_write.py::test_the_temp_file_is_unique_per_call_and_beside_the_target`

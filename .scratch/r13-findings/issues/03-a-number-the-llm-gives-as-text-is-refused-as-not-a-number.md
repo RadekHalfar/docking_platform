@@ -1,6 +1,6 @@
 # A number the LLM gives as text is refused as "must be a number"
 
-Status: open
+Status: resolved (`fix-llm-number-as-text`, 2026-12-27: a bounded number written as text is read as that number; `cpu` keeps its own reader)
 Severity: low (the front end asks again; nothing wrong is saved)
 Found in: review R13, 2026-12-26 (R13-l), reproduced.
 

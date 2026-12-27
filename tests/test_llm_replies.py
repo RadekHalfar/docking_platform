@@ -6,8 +6,10 @@ import pytest
 
 from services.llm_orchestrator import (
     LLMReplyError,
+    WorkflowParser,
     classify_session_intent,
     extract_updates_from_command_with_llm,
+    extract_updates_with_llm,
     llm_split_command_sequence,
     parse_followup_with_llm,
     parse_workflow_with_llm,
@@ -82,7 +84,7 @@ def test_a_request_keeps_its_known_steps_and_well_shaped_parameters():
         "parameters": {"protein_id": 5, "ligand_ids": "ATP", "center": "1 2 3", "cpu": True, "ph": "7", "extra": None},
     })
     assert parsed["services"] == ["dock"]
-    assert parsed["parameters"] == {"ph": "7"}
+    assert parsed["parameters"] == {"ph": 7}
 
 
 def test_a_follow_up_keeps_only_steps_it_knows():
@@ -166,11 +168,46 @@ def test_a_value_of_the_wrong_kind_is_dropped_as_if_not_given(key, value):
     assert extract_updates_from_command_with_llm(_client(reply), "set it") == {"num_modes": 9}
 
 
-def test_a_number_written_as_text_is_still_kept():
-    reply = {"parameter_updates": {"exhaustiveness": "16", "ph": "6.5", "max_workers": 4, "parallel": True}}
+TEXT_NUMBERS = {"exhaustiveness": "16", "ph": " 6.5 ", "population": "100", "num_modes": "9", "energy_range": "3.0",
+                "max_workers": 4, "parallel": True}
+READ_NUMBERS = {"exhaustiveness": 16, "ph": 6.5, "population": 100, "num_modes": 9, "energy_range": 3.0,
+                "max_workers": 4, "parallel": True}
 
-    assert extract_updates_from_command_with_llm(_client(reply), "set it") == {
-        "exhaustiveness": "16", "ph": "6.5", "max_workers": 4, "parallel": True}
+
+def test_every_reader_reads_a_bounded_number_written_as_text_as_that_number():
+    updates = _client({"parameter_updates": TEXT_NUMBERS})
+    loaded = WorkflowParser()
+    loaded.validate_workflow({"services": ["dock"], "parameters": {}})
+    read = [
+        _parse({"services": ["dock"], "parameters": TEXT_NUMBERS})["parameters"],
+        parse_followup_with_llm(_client({"parameters": TEXT_NUMBERS}), "that", {}, [])["parameters"],
+        extract_updates_with_llm(_client({"parameter_updates": TEXT_NUMBERS}), loaded, "that", "ph"),
+        extract_updates_from_command_with_llm(updates, "set it"),
+    ]
+
+    assert read == [READ_NUMBERS] * 4
+    # 16 == 16.0, so the kind is compared too: a count stays whole.
+    assert [type(value) for value in read[0].values()] == [type(value) for value in READ_NUMBERS.values()]
+
+
+@pytest.mark.parametrize("name, text, issue", [
+    ("exhaustiveness", "16", None), ("ph", "6.5", None),
+    ("exhaustiveness", "65", "out_of_range"), ("ph", "nan", "out_of_range"), ("ph", "1e999", "out_of_range"),
+])
+def test_a_number_written_as_text_is_judged_by_its_value(name, text, issue):
+    """A valid one is not asked for again; one the dock would not use still is."""
+    parser = WorkflowParser()
+    parser.validate_workflow(_parse({"services": ["dock"], "parameters": {name: text}}))
+
+    assert parser.get_parameter_issue(name) == issue
+
+
+@pytest.mark.parametrize("text", ["nan", "inf", "-Infinity", "1e999", "9" * 400, "9" * 5000])
+def test_text_with_no_finite_value_stays_text(text):
+    """JSON has no such number, so none may reach a saved Revision."""
+    reply = {"parameter_updates": {"ph": text}}
+
+    assert extract_updates_from_command_with_llm(_client(reply), "set it") == {"ph": text}
 
 
 def test_a_reply_without_json_is_logged_by_its_length_not_its_text(caplog):

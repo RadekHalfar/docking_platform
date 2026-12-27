@@ -3,11 +3,13 @@ Provider-neutral workflow parsing using an LLM client interface.
 """
 import json
 import logging
+import math
 import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from common.docking_algorithm import normalize_docking_algorithm
+from common.docking_bounds import load_bounds
 
 from .box_numbers import keep_typed_boxes
 from .intent_names import IntentName, SaveScope
@@ -220,10 +222,33 @@ _PARAMETER_SHAPES: Dict[str, Callable[[Any], bool]] = {
     name: _SHAPE_CHECKS[spec.shape] for name, spec in PARAMETERS.items()
 }
 
+#: The Parameters whose range is checked (``common/docking_bounds.json``). That check takes numbers
+#: only; ``WorkflowParser`` reads ``cpu`` itself, text included.
+_BOUNDED_PARAMETERS = frozenset(load_bounds().names())
+
+
+def _number_from_text(value: Any) -> Any:
+    """The number *value* writes out as text ("16" is 16, "6.5" is 6.5), whole when it is written
+    whole. Anything else is returned as it is, text with no finite value ("nan") included: JSON
+    has no such number."""
+    if not isinstance(value, str):
+        return value
+    try:
+        number = float(value)
+    except ValueError:
+        return value
+    if not math.isfinite(number):
+        return value
+    try:
+        return int(value)
+    except ValueError:
+        return number
+
 
 def _well_shaped_parameters(parameters: Any) -> Dict[str, Any]:
     """*parameters* without the keys the parameter table does not hold and
-    the values whose shape is wrong, as if the LLM had not given them;
+    the values whose shape is wrong, as if the LLM had not given them, and
+    with a bounded number the LLM wrote as text read as that number;
     whether a value is valid is WorkflowParser's concern. An invented key
     would otherwise be saved as a Revision and reach the Tool calls."""
     if not isinstance(parameters, dict):
@@ -234,7 +259,7 @@ def _well_shaped_parameters(parameters: Any) -> Dict[str, Any]:
         if shape is None:
             logger.info("Ignoring the LLM's %s: not a parameter", key)
         elif value is not None and shape(value):
-            kept[key] = value
+            kept[key] = _number_from_text(value) if key in _BOUNDED_PARAMETERS else value
         else:
             logger.info("Ignoring the LLM's %s=%r: wrong shape", key, value)
     return kept

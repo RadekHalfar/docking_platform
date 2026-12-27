@@ -15,7 +15,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 -->
 
 ### 2026-12-27 — fix-huge-number-bounds-check: a whole number with hundreds of digits is refused, not a crash
-- Status: AWAITING ACCEPTANCE
+- Status: Accepted 2026-12-27
 - Trigger: found in `fix-llm-number-as-text`: `load_bounds().issue("exhaustiveness", 10**400)` raises `OverflowError: int too large to convert to float`, and so does `WorkflowParser.validate_workflow` for an LLM reply that holds such a number.
 - Root cause and fix: Python's `math.isfinite` and `float` raise for a whole number beyond a float's range (309 digits or more) instead of answering. The same check stood in four places: `DockingBounds.issue` (LLM replies, the CLI, the GUI form's Exhaustiveness field), `DockingBounds.clamp` (`ph`, `energy_range`; the docking runner), the Docking box rule (`center`, `box_size`) and the `applied` numbers a saved bundle records. All ask one `is_finite_number` (`common/utils.py`) now, and `clamp` compares before it converts. The messages name the bounds or say "a number is too large" without repeating the digits.
 - Files: `common/utils.py`, `common/docking_bounds.py`, `common/docking_box.py`, `services/llm_orchestrator/interactive_session.py`; tests in `tests/test_docking_bounds.py`, `tests/test_docking_box.py`, `tests/test_llm_replies.py`, `tests/test_saved_bundle_applied.py`, `tests/test_ui_core_form.py`

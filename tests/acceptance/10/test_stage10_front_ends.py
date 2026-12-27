@@ -55,6 +55,20 @@ def _seen(front):
             "revision": front.sm.get_current_revision(), "box file": (front.job_dir / BOX_FILE).exists()}
 
 
+def _seed(metadata):
+    """Pop the docking seed and answer what the bundle recorded about it.
+
+    A seed is minted per run, like `job_id` and `timestamp`, so two runs that agree in every other
+    way still differ in it: the parity comparison cannot hold its value. It holds this answer
+    instead, so one front end cannot stop recording a seed the other records. A bundle whose
+    `metadata.json` names no seed answers "none" — which is what every bundle says until a seed is
+    recorded there, so the comparison reads the same before and after that change."""
+    if "seed" not in metadata:
+        return "none"
+    seed = metadata.pop("seed")
+    return "a whole number" if isinstance(seed, int) and not isinstance(seed, bool) else repr(seed)
+
+
 def _sequence(front):
     """Start, change the box, Rerun (stopped, then completed), undo, Rerun, save: what each left."""
     seen = []
@@ -77,22 +91,30 @@ def _sequence(front):
     for name in ("moved", "back"):
         metadata = read(bundle(front, name) / "metadata.json")
         assert metadata.pop("job_id") == front.session.job_id and metadata.pop("timestamp")
+        seed = _seed(metadata)
         metadata["parameters"] = _parameters(metadata["parameters"])
         box = read(bundle(front, name) / BOX_FILE)
         assert box.pop("job_id") == front.session.job_id
-        seen.append((name, {"metadata": metadata, "box": box, "files": sorted(files(bundle(front, name)))}))
+        seen.append((name, {"metadata": metadata, "seed": seed, "box": box,
+                            "files": sorted(files(bundle(front, name)))}))
     seen.append(("job folder", sorted(p.name for p in front.job_dir.iterdir() if not p.name.endswith(".lock"))))
     return seen
 
 
 def test_the_same_commands_leave_the_same_files_in_both_front_ends(cli, gui):
     """EC3: "leave the same Parameters, the same pending keys, and a bundle whose `docking_box.json`,
-    `metadata.json` Parameters, `source_revision`, scope and artifacts agree"."""
+    `metadata.json` Parameters, `source_revision`, scope and artifacts agree".
+
+    Every `metadata.json` key but the three a run mints for itself — `job_id`, `timestamp` and the
+    docking seed — is compared by value; of the seed, both ends must agree on whether one was
+    recorded and that it is a whole number (`_seed`)."""
     in_cli, in_gui = _sequence(cli), _sequence(gui)
 
     for (what, left), (_what, right) in zip(in_cli, in_gui, strict=True):
         assert left == right, what
     by_name = dict(in_cli)
+    for name in ("moved", "back"):
+        assert by_name[name]["seed"] in ("none", "a whole number"), (name, by_name[name]["seed"])
     assert by_name["change"]["pending"] == {"center", "box_size"} and by_name["refused"] is False
     assert by_name["end"]["pending"] == set()
     assert (by_name["moved"]["box"]["center"], by_name["moved"]["box"]["box_size"]) == (NEW_CENTER, OTHER_BOX)

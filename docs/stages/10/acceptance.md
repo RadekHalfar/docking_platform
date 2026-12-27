@@ -3,6 +3,14 @@
 Written by the acceptance-author subagent before implementation; frozen when the owner
 approves the stage. Changes only through `/amend-acceptance 10`.
 
+Amended 2026-12-28 (`/amend-acceptance 4 10 20 24`, owner), for the approved-pending design of Stage 27
+(`docs/stages/27/stage.md`, "Conflicts with frozen checks" item 3; owner's decision of 2026-12-27 in
+`docs/plan.md`): a dock's seed is minted per run and recorded in the saved bundle's `metadata.json`,
+so two runs that agree in every other way still differ in it. The EC3 parity check now treats the
+seed as a per-run value, like `job_id` and `timestamp`, and holds both front ends to recording it
+alike (see "Conflicts with frozen checks"). One test file changed; the checks of A5 are the only ones
+touched, and they are green both before and after Stage 27 is built.
+
 Amended 2026-12-24 (`/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`, owner), for the approved-pending
 design of Stage 23 (`docs/stages/23/stage.md`, "Conflicts with frozen checks"): the one rerun rule
 (EC1 of Stage 23, R10-12/R10-16), `RerunPlan`'s new `reason`, the CLI losing its
@@ -34,7 +42,7 @@ File names below are in `tests/acceptance/10/` unless they say otherwise.
 | A2 | Behaviour unchanged (Scope: no new behaviour) | `python3 -m pytest tests/characterization/10 -p no:cacheprovider` | Green: starting a Job and failing to, changes, undo's files, a bundle's contents, what is said after each ending. Two rows hold only once Stage 23 is built — the one change reader and the GUI's reply to a stopped run (see "Conflicts with frozen checks") |
 | A3 | EC2 Each rule exists once: names | `test_stage10_source.py`: `..._names_a_rule_...`, `..._assigns_the_sessions_state` | No listed name is used or imported in code in `nlp_orchestrator.py`, `ui/`, `ui_nice/` (`generate_job_id` in `box_picker.py` aside); neither field is assigned |
 | A4 | EC2 The Session module decides | `test_stage10_session_module.py` | `changed_by`, `change_parameters`, `plan_rerun`, `record_run`, `undo`, `start_job` and `save_session_results` do what "Public interface" says; none prints or asks. A plan is checked by its `steps` and `missing` (an empty plan also carries Stage 23's `reason`); with nothing changed since the Job's completed run the plan is empty, whether or not the Session holds that run's result |
-| A5 | EC3 Same files | `test_stage10_front_ends.py`, "EC3" | One sequence (start, change the box, stopped Rerun, refused save, Rerun, save, undo, Rerun, save) leaves equal Parameters, pending keys, Revisions, bundles and Job folder entries; no `docking_box.json` in either Job folder; an older Job's file is untouched and its bundle keeps the source tag |
+| A5 | EC3 Same files | `test_stage10_front_ends.py`, "EC3" | One sequence (start, change the box, stopped Rerun, refused save, Rerun, save, undo, Rerun, save) leaves equal Parameters, pending keys, Revisions, bundles and Job folder entries; no `docking_box.json` in either Job folder; an older Job's file is untouched and its bundle keeps the source tag. Of `metadata.json`, every key but the three a run mints for itself (`job_id`, `timestamp`, `seed`) is compared by value; of the seed, both ends agree on whether one is recorded, and a recorded seed is a whole number in each (`_seed`) |
 | A6 | EC4 Draft | `test_stage10_front_ends.py`, "EC4" | `set`, `use vina`, ligand search: the draft is gone and a GUI Load shows the CLI's value. No change: no file changes, the draft stays |
 | A7 | EC5 Run verdict | `test_stage10_outcome_comparison_geometry.py`, "EC5"; `test_stage10_front_ends.py`, "EC5" | Every row of the table, with the run's `outcome_notes` however it ended; a CLI Rerun ending `cancelled`, `failed`, unknown or without a status, with no errors, prints neither "successfully" nor ✅ and keeps its change pending |
 | A7b | Goal check 5: both CLI summaries | `test_stage10_front_ends.py`: `test_both_cli_summaries_word_an_ending_...` | After a first run and a Rerun ending those four ways without errors: `run_outcome`'s wording and the run's notes are printed; neither "successfully" nor "completed with warnings" |
@@ -49,6 +57,33 @@ File names below are in `tests/acceptance/10/` unless they say otherwise.
 | A16 | Q2 State integrity: no Pose labelled with Parameters that did not produce it | A5's refused save; `test_only_a_completed_run_clears_pending_...` | Only a completed run clears pending; a stopped Rerun cannot be saved |
 
 ## Conflicts with frozen checks
+
+### Stage 27's minted seed (`/amend-acceptance 4 10 20 24`, 2026-12-28)
+
+Nothing removed and nothing retargeted. One check **loosened in one key and tightened in another**:
+
+- `test_stage10_front_ends.py::test_the_same_commands_leave_the_same_files_in_both_front_ends`
+  compared a CLI bundle's whole `metadata.json` with the GUI's after popping `job_id` and
+  `timestamp`. Stage 27 records a seed minted per run there (public interface 3, owner 2026-12-27),
+  so two bundles that prove the front ends agree would differ in it. **Loosened:** the seed's
+  *value* is no longer compared between the front ends, nor between two runs of one Job.
+  **Tightened in its place:** the comparison carries, per bundle, whether `metadata.json` named a
+  seed and whether it is a whole number (`_seed`), so a front end that stopped recording a seed the
+  other records, or recorded one in another shape (a string, a float, `null`, a bool), reddens the
+  check. Nothing else about parity changed: Parameters, `applied`, `source_revision`, scope,
+  artifacts, `steps_saved`, `preparation`, the box file and both file listings are still compared by
+  value.
+- Green before and after Stage 27: a bundle with no `seed` key answers `"none"`, which both ends give
+  today. Checked by running the suite with a stand-in that injects a fresh random seed into every
+  bundle's `metadata.json` (190 passed), a seed into the GUI's bundles only (red on the parity
+  comparison) and a string seed (red on the shape assert).
+- `tests/characterization/10/…::test_a_bundle_holds_the_parameters_revision_and_box_of_the_run`
+  needed **no change**: it reads the keys as a superset (`set(metadata) >= {...}`) and indexes the
+  keys it checks, so an additive `seed` leaves it green (confirmed under the same stand-in). Nor did
+  `test_stage10_session_module.py` or `test_stage10_outcome_comparison_geometry.py`, which index
+  `metadata.json` keys rather than compare the whole file.
+
+### Stage 23's rule check (`/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`, 2026-12-24)
 
 Each row below followed from an owner decision in Stage 23 and was changed by
 `/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22` (2026-12-24). Stage 23's expected strings and shapes
@@ -180,6 +215,15 @@ Expected:
 - Malformed ligand or receptor preparation entries → the Comparison still works.
 
 ## Not covered
+- A docking seed's value, and that two runs of one Job get different seeds: Stage 27's EC3 and EC5
+  own both. Stage 10 checks only that the two front ends record a seed alike (A5) — comparing two
+  minted numbers for inequality here would pin Stage 27's minting rule in the wrong stage, and risk
+  a flake when two draws collide.
+- Whether these runs record a seed at all. Both drivers run the real orchestrator over the Tool fake
+  `FakeTools` (`tests/characterization/9/session_driver.py`), whose dock result names no seed, so
+  after Stage 27 their bundles may still answer `"none"`; A5's rule holds either way. Assumed with
+  it: the seed is a top-level `metadata.json` key, not a member of `applied` (Stage 27's public
+  interface 3) — a per-run value inside `applied` would redden A5, which is the right answer.
 - A rule re-implemented in a front end under another name: names are a proxy (R10's judgement pass).
 - What `nlp_orchestrator.py` may define, and how long it is: removed with Stage 10's proxy
   (see "Conflicts with frozen checks"); Stage 23's rule check stands in its place.

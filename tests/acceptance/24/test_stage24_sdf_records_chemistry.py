@@ -9,19 +9,18 @@ test image with `--fail-on-skip`, as CLAUDE.md's chemistry command does:
       -e PYTHONPATH=/workspace mcp-ligand-preparer-test:<tag> python -m pytest \
       tests/acceptance/24/test_stage24_sdf_records_chemistry.py -p no:cacheprovider --fail-on-skip
 
-This file joins the CI `chemistry` job and CLAUDE.md's chemistry command in the build.
+The CI `chemistry` job and CLAUDE.md's chemistry command run this file.
 """
 
 from __future__ import annotations
 
 import pytest
+from stage24_support import check_one_unreadable_record
+
+from tests import harness
 
 pytest.importorskip("rdkit")
 pytest.importorskip("meeko")
-
-from stage24_support import check_one_unreadable_record  # noqa: E402
-
-from tests import harness  # noqa: E402
 
 pytestmark = pytest.mark.acceptance
 

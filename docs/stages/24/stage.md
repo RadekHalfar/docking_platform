@@ -1,10 +1,11 @@
 # Stage 24 - M1 hardening (scientific integrity and the envelope type check)
 
-Status: CLOSED (2026-12-25)
+Status: AWAITING APPROVAL (acceptance amended 2026-12-27; the work itself is CLOSED)
 Batch: 23 24 25 → review R13
 Design approved 2026-12-24 (`/approve-stage 23 24 25 [stop-after=23]`; no owner notes beyond the stop: the forks as settled 2026-12-24 in Working notes)
 Acceptance amended 2026-12-25: A2's and A9's per-Tool rows asserted that every Tool declares an `array` or `object` parameter, which `search_ligands` (only `name: string`, `max_results: number`) does not; EC1 holds for such a Tool with nothing to check. The assertion is gone, every per-argument refusal check is kept, and two new rows require the six Tools together to declare at least one of each shape, so the pair cannot pass with the type check never reached (owner, `/amend-acceptance 24 16`).
 Acceptance re-frozen 2026-12-25 (`/approve-stage 24 16`)
+Acceptance amended 2026-12-27: construction only: the chemistry file's two imports move above its skip lines, so they need no `# noqa` (R13-5); "today" remarks in docstrings reworded; no check changed (owner, `/amend-acceptance 4 8 9 10 12 23 24`)
 
 Kind: **defect** · Module: M1 (and the M3 form, for R10-13's bounds) · Closes: R11-1, R11-2,
 R11-3, R11-4, R11-5, R10-13; issues `.scratch/r11-findings/issues/01`, `03`, `06`, `08`,

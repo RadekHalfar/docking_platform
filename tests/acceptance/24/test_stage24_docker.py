@@ -110,7 +110,7 @@ def test_live_the_six_tools_together_declare_an_array_and_an_object_parameter(th
 
 def test_live_a_bare_ligand_id_string_is_refused_instead_of_fetched(throwaway_stack, folder):
     """The stage's real-data example: "A `download_structures` call with `ligand_ids: "MK1"` is
-    answered `-32602`, where today it fetches M, K and 1.\""""
+    answered `-32602`"."""
     reply = harness.stack_call(throwaway_stack, "rcsb_downloader", "download_structures",
                                {"ligand_ids": "MK1", "save_dir": f"{folder}/downloads"})
 

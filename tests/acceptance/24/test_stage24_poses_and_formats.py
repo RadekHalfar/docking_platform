@@ -125,8 +125,7 @@ def _convert(preparer, tmp_path, formats):
 
 def test_a_request_for_pdbqt_only_is_reported_and_writes_nothing(preparer, tmp_path):
     """EC7: "`convert_docked_poses` with `formats: ["pdbqt"]` reports in its reply that the
-    format was not written. It does not silently write the other three." (Today it writes sdf,
-    pdb and mol2 and says nothing.)"""
+    format was not written. It does not silently write the other three." """
     reply, out = _convert(preparer, tmp_path, ["pdbqt"])
 
     assert [name for name in files_under(out) if "_poses." in name] == [], files_under(out)
@@ -155,8 +154,7 @@ def test_a_mixed_request_writes_what_it_can_and_names_what_it_cannot(preparer, t
 
 def test_an_unknown_format_is_named_too(preparer, tmp_path):
     """The stage's scope: "a pose format `convert_docked_poses` cannot write is reported, not
-    silently replaced" — an unrecognised name is the same case as `pdbqt` (today both fall back
-    to all three formats)."""
+    silently replaced" — an unrecognised name is the same case as `pdbqt`."""
     reply, out = _convert(preparer, tmp_path, ["xyz"])
 
     assert [name for name in files_under(out) if "_poses." in name] == [], files_under(out)

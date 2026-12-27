@@ -18,7 +18,7 @@ pytestmark = pytest.mark.acceptance
 
 #: Contract page -> the version this stage publishes it at (EC8).
 VERSIONS = {"mcp-envelope": "1.3.0", "moldina-runner": "1.4.0", "ligand-preparer": "1.3.0"}
-#: The two pages whose only change is the empty-request rule: a minor row above today's 1.2.0.
+#: The two pages whose only change is the empty-request rule: a minor row above 1.2.0.
 MINOR_ROWS = ("protein-preparer", "rcsb-downloader")
 #: Every page the empty-request rule has to state (EC3).
 EMPTY_REQUEST_PAGES = ("ligand-preparer", "protein-preparer", "rcsb-downloader", "moldina-runner")
@@ -127,8 +127,8 @@ def test_every_service_contract_states_the_empty_request_rule(name):
 
 
 def test_the_glossary_no_longer_makes_the_empty_dock_an_exception():
-    """EC3: GLOSSARY's **Partial** entry states the one rule (today: "the one exception is a
-    docking call with no ligands, which reports *ok*")."""
+    """EC3: GLOSSARY's **Partial** entry states the one rule, with no exception for a docking
+    call with no ligands."""
     glossary = (REPO / "GLOSSARY.md").read_text(encoding="utf-8")
     entry = glossary[glossary.index("**Partial**:"):]
     entry = entry[: entry.index("\n\n**")]
@@ -147,8 +147,8 @@ def test_the_shared_batch_rule_states_the_one_rule():
 
 
 def test_the_runners_docstring_states_the_empty_request_rule():
-    """EC3: "The docstrings ... state one rule" — `run_docking`'s own, which today promises an
-    empty batch is reported `ok`."""
+    """EC3: "The docstrings ... state one rule" — `run_docking`'s own, which must not
+    promise that an empty batch is reported `ok`."""
     from services.moldina_runner import MoldinaRunner
 
     text = MoldinaRunner.run_moldina_docking.__doc__ or ""
@@ -159,8 +159,7 @@ def test_the_runners_docstring_states_the_empty_request_rule():
 
 
 def test_the_contract_tightening_adr_records_the_rule():
-    """EC8: "`docs/adr/0004-contract-tightening-as-a-minor-version.md` records the rule"
-    (owed since R6-18)."""
+    """EC8: "`docs/adr/0004-contract-tightening-as-a-minor-version.md` records the rule"."""
     path = REPO / "docs" / "adr" / "0004-contract-tightening-as-a-minor-version.md"
 
     assert path.is_file(), f"{path} is missing"

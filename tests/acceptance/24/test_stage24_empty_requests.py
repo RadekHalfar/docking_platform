@@ -55,8 +55,7 @@ def test_a_request_with_nothing_in_it_is_failed_with_one_entry_naming_what_is_mi
 
 @pytest.mark.parametrize("case", list(EMPTY_CALLS), ids=list(EMPTY_CALLS))
 def test_an_empty_request_reports_exactly_one_reason(tmp_path, case):
-    """EC3: "one entry" — a `failed` that names nothing (the downloader today) and a pile of
-    entries are both out."""
+    """EC3: "one entry" — a `failed` that names nothing and a pile of entries are both out."""
     service, tool, _argument, rest = EMPTY_CALLS[case]
     arguments, _out = _arguments(tmp_path, service, tool, rest)
 
@@ -69,8 +68,7 @@ def test_an_empty_request_reports_exactly_one_reason(tmp_path, case):
 
 
 def test_an_empty_download_writes_no_metadata_file(tmp_path):
-    """EC3: "The downloader writes no `ligands_download_meta.json`" (today it writes one beside
-    a `failed` that names nothing)."""
+    """EC3: "The downloader writes no `ligands_download_meta.json`"."""
     arguments, out = _arguments(tmp_path, "rcsb_downloader", "download_structures",
                                EMPTY_CALLS["download_structures"][3])
 
@@ -112,8 +110,7 @@ def test_an_empty_preparer_call_still_creates_its_output_dir(tmp_path, case):
 
 def test_a_dock_with_no_ligands_is_refused_and_starts_no_process(tmp_path):
     """EC3: "`run_docking` with `ligand_paths: []` is refused with `-32000` and a message naming
-    the empty `ligand_paths`, and starts no process." The dead `elif not ligand_paths` branch
-    that reported `ok` is gone with it."""
+    the empty `ligand_paths`, and starts no process." """
     root = tmp_path / "moldina_runner"
     receptor = harness.receptor_with_atoms_at(root / "prepared" / "receptor.pdbqt",
                                               [(1.0, 2.0, 3.0)])

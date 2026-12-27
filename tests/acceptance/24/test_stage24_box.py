@@ -1,5 +1,5 @@
 """Stage 24, EC2: `run_docking` refuses a box that holds no receptor atom, before it writes
-anything (`.scratch/r3-findings/issues/02`: such a dock reported success with affinity 0.000).
+anything (`.scratch/r3-findings/issues/02`).
 
 Host tier, through the real `moldina-runner` server around the stand-in binary
 (`harness.stubbed_tool_server`), so the refusal is read where a caller reads it: the JSON-RPC

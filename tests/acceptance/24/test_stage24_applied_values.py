@@ -58,8 +58,7 @@ def _dock(tmp_path, **parameters):
 
 def test_the_result_carries_the_four_values_after_clamping(tmp_path, bounds):
     """EC5: "`run_docking`'s result carries the values the dock ran with, after clamping:
-    `exhaustiveness`, `population`, `num_modes` and `energy_range`" (today they are only
-    logged and written to `parameters_<run_id>.txt`)."""
+    `exhaustiveness`, `population`, `num_modes` and `energy_range`"."""
     far_above = {name: bounds[name][1] * 10 for name in APPLIED_FIELDS}
 
     result = _dock(tmp_path, **far_above)
@@ -116,8 +115,8 @@ def test_the_bounds_live_in_one_checked_in_config_file_under_common(bounds):
 
 
 def test_the_runner_keeps_no_copy_of_the_numbers(bounds):
-    """EC5: "no copy of the numbers is left in code" — the runner's own bound constants are
-    gone, and its clamp follows the config file (the two checks above)."""
+    """EC5: "no copy of the numbers is left in code" — the runner has no bound
+    constants of its own, and its clamp follows the config file (the two checks above)."""
     import services.moldina_runner as runner_module
 
     leftovers = [name for name in ("_POPULATION_BOUNDS", "_EXHAUSTIVENESS_BOUNDS",
@@ -154,7 +153,7 @@ def test_a_value_inside_the_bounds_is_no_issue_and_one_outside_names_the_bounds(
 ])
 def test_the_form_refuses_an_out_of_range_value_and_names_the_bounds(bounds, field, key, label):
     """EC5: "The GUI form ... refuse[s] an out-of-range pH or exhaustiveness and name[s] the
-    bounds." Today the form takes any finite number and the runner clamps it silently."""
+    bounds." """
     from ui.core.form import FormError
 
     low, high = bounds[field]

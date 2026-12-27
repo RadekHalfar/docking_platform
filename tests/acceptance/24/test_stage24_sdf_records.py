@@ -30,8 +30,7 @@ def _prepare(preparer, tmp_path, path):
 
 def test_the_record_after_an_unreadable_one_keeps_its_file_position(preparer, tmp_path):
     """EC4: the three-record file whose second record RDKit cannot read gives ids `<stem>_1`
-    and `<stem>_3`, one error naming the file and record 2, and `status: "partial"` (today:
-    ids `_1` and `_2`, `errors: []` and `ok`)."""
+    and `<stem>_3`, one error naming the file and record 2, and `status: "partial"`."""
     path = harness.sdf_with_unreadable_record(tmp_path / "inputs" / "three.sdf", records=3, bad=2)
 
     result = _prepare(preparer, tmp_path, path)

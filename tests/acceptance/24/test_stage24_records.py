@@ -16,8 +16,16 @@ from stage24_support import REPO
 
 pytestmark = pytest.mark.acceptance
 
-#: Contract page -> the version this stage publishes it at (EC8).
+#: Contract page -> the version this stage published it at (EC8).
+#:
+#: A page's version may only grow: a later additive change publishes a higher minor version on
+#: the same page without touching what this stage tightened. So each row below is read as "at
+#: least this version", and the changelog row that is pinned is the one of *this* stage's
+#: version, not the one at the top of the page.
 VERSIONS = {"mcp-envelope": "1.3.0", "moldina-runner": "1.4.0", "ligand-preparer": "1.3.0"}
+#: What this stage's own changelog row on each of those pages has to describe.
+ROW_STATES = {"mcp-envelope": r"declared type", "moldina-runner": r"applied",
+              "ligand-preparer": r"molecule_index"}
 #: The two pages whose only change is the empty-request rule: a minor row above 1.2.0.
 MINOR_ROWS = ("protein-preparer", "rcsb-downloader")
 #: Every page the empty-request rule has to state (EC3).
@@ -31,6 +39,10 @@ def _page(name: str) -> str:
 def _version(text: str) -> str:
     [version] = re.findall(r"^\|\s*Version\s*\|\s*([0-9]+\.[0-9]+\.[0-9]+)\s*\|", text, re.MULTILINE)
     return version
+
+
+def _as_numbers(version: str) -> tuple:
+    return tuple(int(part) for part in version.split("."))
 
 
 def _changelog_versions(text: str) -> list:
@@ -48,12 +60,21 @@ def _changelog_row(text: str, version: str) -> str:
 @pytest.mark.parametrize("name, version", sorted(VERSIONS.items()))
 def test_each_tightened_contract_publishes_its_new_version_with_a_changelog_row(name, version):
     """EC8: "Each contract change (envelope 1.3.0, moldina-runner 1.4.0, ligand-preparer 1.3.0
-    ...) has its changelog row"."""
+    ...) has its changelog row".
+
+    The promise is that this stage's tightening was published as a *new* version carrying a
+    changelog row that describes it, so the page must stand at that version or above and that
+    version's own row must still name what this stage changed. A later additive change may
+    publish a higher minor version on the same page; it does not undo this one.
+    """
     text = _page(name)
 
-    assert _version(text) == version
+    assert _as_numbers(_version(text)) >= _as_numbers(version), \
+        f"{name} is published at {_version(text)}, below the {version} this stage published"
     assert version in _changelog_versions(text), _changelog_versions(text)
-    assert len(_changelog_row(text, version).strip("| ")) > 20
+    row = _changelog_row(text, version)
+    assert len(row.strip("| ")) > 20
+    assert re.search(ROW_STATES[name], row, re.IGNORECASE), row
 
 
 @pytest.mark.parametrize("name", MINOR_ROWS)

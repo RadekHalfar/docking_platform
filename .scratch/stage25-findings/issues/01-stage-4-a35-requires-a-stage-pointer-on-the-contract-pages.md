@@ -1,6 +1,6 @@
 # Stage 4's frozen A35 requires a "Stage 14" pointer on the contract pages
 
-Status: open (needs an owner decision; R13)
+Status: open (A35 amended 2026-12-27, waiting for the re-freeze; then the words come off the pages)
 Severity: low (the pages are correct; the pointer is history the docs rule keeps out)
 Found in: Stage 25, 2026-12-26, full host suite after slice 10 (the docs sweep).
 
@@ -17,3 +17,7 @@ Found in: Stage 25, 2026-12-26, full host suite after slice 10 (the docs sweep).
 ## Proposed fix
 `/amend-acceptance 4`: A35 checks that the row names the `contracts/<name>.v1.schema.json` file
 and the consumer copy, and drops the "Stage 14" clause. Then the two words come off the pages.
+
+## Correction 2026-12-27
+Neither contract has a consumer copy: `tests/fixtures/contracts/` holds only `ligand-preparer`. The
+amended A35 therefore checks the schema file and that it defines the page's Tools; a copy is not asked for.

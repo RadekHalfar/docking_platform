@@ -15,7 +15,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 -->
 
 ### 2026-12-27 — fix-llm-number-as-text: a number the LLM writes as text is taken as that number
-- Status: AWAITING ACCEPTANCE
+- Status: Accepted 2026-12-27
 - Trigger: review R13, finding R13-8: when the LLM's reply gives `"exhaustiveness": "16"` or `"ph": "6.5"`, the platform answers "exhaustiveness must be a number between 1 and 64" and asks for a value the user already gave.
 - Root cause and fix: the reply readers accept a number written as text and return it as text, while `DockingBounds.issue` takes numbers only. `read_text_numbers` (`common/docking_bounds.py`) turns the text of a bounded Parameter (`ph`, `exhaustiveness`, `population`, `num_modes`, `energy_range`) into its number. `WorkflowParser.validate_workflow` calls it, which covers requests, answers and the GUI chat, and so does `read_change`, whose result the CLI saves without `WorkflowParser`. Text with no finite value ("nan", "1e999") stays text and is still asked for. A first version (`eaf6a83`) converted inside the readers; Stage 12's frozen check A4 requires them to return `"7"` as given, so the conversion moved (`92672c6`) and the check is unchanged.
 - Files: `common/docking_bounds.py`, `services/llm_orchestrator/workflow_parser.py`, `services/llm_orchestrator/workflow_llm_parser.py`, `tests/test_docking_bounds.py`, `tests/test_llm_replies.py`, `docs/DOCKER_DEPLOYMENT.md`

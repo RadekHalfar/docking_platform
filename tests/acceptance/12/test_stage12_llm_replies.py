@@ -230,8 +230,8 @@ READ_PARAMETERS = {
         fake_client(json.dumps({"parameter_updates": p})), text),
 }
 #: `PLAIN` with the box numbers of `NUMBERS` typed in, so a reply that gives one of those boxes gives
-#: the user's own numbers and is kept (amended 2026-12-24: a box number the user's text does not hold
-#: is dropped). It names nothing that adds a visualize Step.
+#: the user's own numbers and is kept (a box number the user's text does not hold is
+#: dropped). It names nothing that adds a visualize Step.
 BOX_TYPED = "dock it at 1 2 3, 1.5 wide"
 # Per Parameter: values of the wrong shape, values of the right one.
 TEXT = ([None, "", "  ", 5, True, ["x"], {"x": 1}], ["1abc", " x "])
@@ -243,8 +243,8 @@ SHAPES = {
     **dict.fromkeys(["ligand_ids", "ligand_files"], NAMES),
     **dict.fromkeys(["center", "box_size"], NUMBERS),
     **dict.fromkeys(["ph", "exhaustiveness", "cpu", "population", "num_modes", "energy_range"], NUMBER),
-    # Amended 2026-12-24: a key the parameter table does not hold is dropped whatever its shape
-    # (R9-4), so this Parameter has no value that is kept.
+    # A key the parameter table does not hold is dropped whatever its shape, so this one has no value
+    # that is kept.
     "some_other_key": ([None, "x", 1, False, [], {"x": 1}], []),
 }
 
@@ -254,8 +254,8 @@ SHAPES = {
 def test_a_parameter_of_the_wrong_shape_is_left_out(function, parameter):
     """EC2: "a value of the wrong shape is left out, as if the LLM had not given it"; the others stay.
 
-    Amended 2026-12-24: `some_other_key` is a key the parameter table does not hold, so every value of
-    it is dropped, whatever its shape; `remove_waters`, which the table does hold, stays."""
+    `some_other_key` is a key the parameter table does not hold, so every value of it is
+    dropped, whatever its shape; `remove_waters`, which the table does hold, stays."""
     wrong, right = SHAPES[parameter]
     text = BOX_TYPED if parameter in ("center", "box_size") else PLAIN
     other = {"remove_waters": True}

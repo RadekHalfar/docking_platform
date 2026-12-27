@@ -173,7 +173,7 @@ def _call(monkeypatch, tmp_path, verbosity, answer, **kwargs):
     so it catches the shared session of `common.mcp_client` (which posts) and the HTTP adapter's
     retry session, however it sends. It sits above the transport adapters, so no retry runs. Patching
     the shared instance would leave an attribute on it that hides every later test's patch of the
-    class (amended 2026-12-09). Moved into `tests/harness/` 2026-12-14."""
+    class."""
     import requests
 
     def answered(_session, method, url, *_args, **_kwargs):
@@ -193,9 +193,9 @@ def test_the_demo_goes_to_on_message(answer, says, monkeypatch, tmp_path, capsys
     """EC7: "a tool call writes nothing to stdout, and `on_message` gets the request and the response";
     decided: "Demo blocks are one message each".
 
-    Amended 2026-12-14 (owner's decision): the blocks are no longer checked for the service URL,
-    `"method": "tool_call"` or `"jsonrpc": "2.0"`, because Stage 13 shows the service, the Tool, its
-    arguments and its result (or error) instead of the JSON-RPC envelope."""
+    The blocks show the service, the Tool, its arguments and its result (or error), not the JSON-RPC
+    envelope, so nothing here looks for the service URL, `"method": "tool_call"` or
+    `"jsonrpc": "2.0"`."""
     messages: list = []
 
     if answer is OK:

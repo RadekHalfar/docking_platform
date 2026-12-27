@@ -1,15 +1,14 @@
-"""Characterisation for Stage 12: what `workflow_llm_parser`, `intent` and `workflow_parser` accept today
-and the design keeps. Green before and after the stage.
+"""Characterisation for Stage 12: what `workflow_llm_parser`, `intent` and `workflow_parser` accept
+and return.
 
     python3 -m pytest tests/characterization/12 -p no:cacheprovider
 
-Amended 2026-12-24 (`/amend-acceptance 12`, for Stage 23): a reply's box number is kept only when the
-user's text holds it, sign included (R9-14), so the requests below are typed with the box numbers the
-replies carry (`TYPED`, `_typed`). What is pinned is unchanged: the Parameters are passed on as read.
+A reply's box number is kept only when the user's text holds it, sign included, so the requests below
+are typed with the box numbers the replies carry (`TYPED`, `_typed`). What is pinned is that the
+Parameters are passed on as read.
 
-Amended 2026-12-24 (`/amend-acceptance 14 12 6b`, for Stage 23's A37: the parser writes no Revision):
-`test_an_update_merges_and_normalises` keeps the merge and normalisation of `update_parameters` and no
-longer pins the parser saving a parameters checkpoint (no state manager, no `source`, no `persist`).
+The parser writes no Revision, so `test_an_update_merges_and_normalises` pins only the merge and the
+normalisation of `update_parameters`.
 """
 
 from __future__ import annotations

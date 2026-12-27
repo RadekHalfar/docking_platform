@@ -2,14 +2,13 @@
 
     python3 -m pytest tests/acceptance/12/test_stage12_front_ends.py -p no:cacheprovider
 
-Amended 2026-12-09 (`/amend-acceptance 12`): every repeated-ligand check below is a run that does not
-ask to co-dock -- co-docking is left unasked, or set false. A run that *does* ask to co-dock is Stage
-12b's criterion (`tests/acceptance/12b/test_stage12b_front_ends.py`), so nothing here pins the
-refusal's full wording, only the field, the ligand it names and that nothing was written.
+Every repeated-ligand check below is a run that does not ask to co-dock -- co-docking is left unasked,
+or set false. A run that *does* ask to co-dock is Stage 12b's criterion
+(`tests/acceptance/12b/test_stage12b_front_ends.py`), so nothing here pins the refusal's full wording,
+only the field, the ligand it names and that nothing was written.
 
-Amended 2026-12-24 (`/amend-acceptance 12`, for Stage 23): a request whose fake reply carries `BOX` is
-typed as `BOXED_REQUEST`, so the box the reply gives is the user's own and is kept (R9-14), and the
-CLI's one change reader is `read_change` (R9-4).
+A reply's box number is kept only when the user's text holds it, so a request whose fake reply carries
+`BOX` is typed as `BOXED_REQUEST`: the box the reply gives is then the user's own.
 """
 
 from __future__ import annotations
@@ -275,11 +274,10 @@ def _reads_the_change(monkeypatch, updates):
     """The CLI's one change reader, given the LLM reply this row needs: the real `read_change` on a
     scripted `FakeLLMClient`, so what reaches the Session is a real parameter change.
 
-    Amended 2026-12-24: the CLI reads a Session command's Parameter change through
-    `read_change(user_input, *, llm, current)`, not `extract_updates_from_command_with_llm(llm, text)`.
-    `ParameterChange`'s fields are settled in Stage 23's detailed design, so nothing here builds one --
-    the reader itself turns the reply into it. Every key of the replies below is in the parameter
-    table, so none of them is dropped, and none carries a box."""
+    The CLI reads a Session command's Parameter change through `read_change(user_input, *, llm,
+    current)`. Nothing here builds a `ParameterChange` -- the reader itself turns the reply into it.
+    Every key of the replies below is in the parameter table, so none of them is dropped, and none
+    carries a box."""
     import nlp_orchestrator
     from services.llm_orchestrator.workflow_llm_parser import read_change
 
@@ -370,7 +368,7 @@ forms = pytest.mark.parametrize("case", FORMS)
 
 
 def _says(message, text):
-    """*message* is *text*, one of today's two, or else names the repeated ligand. A repeat's wording
+    """*message* is *text*, one of the two `TEXT_*`, or else names the repeated ligand. A repeat's wording
     beyond the field and the ligand belongs to Stage 12b."""
     if text is not None:
         return message is not None and message.endswith(text)
@@ -528,7 +526,7 @@ def test_parse_message_merges_with_the_rule():
 
 
 # ---------------------------------------------------------------------------
-# EC11: Jobs saved before this stage
+# EC11: saved Jobs whose Parameters the source rule refuses
 # ---------------------------------------------------------------------------
 
 OLD_JOB = "job_20261201_000000_old012"

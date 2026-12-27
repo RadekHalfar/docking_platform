@@ -3,12 +3,11 @@ front ends) and EC10 (`replace_sources`).
 
     python3 -m pytest tests/acceptance/12/test_stage12_sources.py -p no:cacheprovider
 
-Amended 2026-12-09 (`/amend-acceptance 12`): a repeated ligand is refused in a run that does not ask to
-co-dock. Co-docking itself -- the pass path and the message that names it -- is Stage 12b's criterion.
+A repeated ligand is refused in a run that does not ask to co-dock. Co-docking itself -- the pass path
+and the message that names it -- is Stage 12b's criterion.
 
-Amended 2026-12-24 (`/amend-acceptance 14 12 6b`, for Stage 23's A37: the parser writes no Revision):
-`test_update_parameters_refuses_it` gives the parser no state manager and no longer asserts that one went
-uncalled; it still asserts the refusal and the unchanged parsed Workflow.
+The parser writes no Revision, so `test_update_parameters_refuses_it` gives it no state manager and
+asserts the refusal and the unchanged parsed Workflow.
 """
 
 from __future__ import annotations
@@ -43,7 +42,7 @@ CONTRADICTORY = {
 # One ligand named twice: (the Parameters, what the message names). EC9 refuses these in a run that
 # does **not** ask to co-dock, so every row below is run in each way a run can leave co-docking
 # unasked (`NOT_CO_DOCKING`). What a repeat means when the run *does* ask to co-dock is Stage 12b's
-# criterion, checked in `tests/acceptance/12b/test_stage12b_sources.py` (amended 2026-12-09).
+# criterion, checked in `tests/acceptance/12b/test_stage12b_sources.py`.
 REPEATED = {
     "one ligand twice": ({**PROTEIN, "ligand_ids": ["ATP", "ATP"]}, ["atp"]),
     "in another case": ({**PROTEIN, "ligand_ids": ["HEM", "atp", "ATP"]}, ["atp"]),
@@ -97,7 +96,7 @@ def _error(parameters) -> str:
 @refused
 def test_a_contradiction_is_refused(case):
     """EC8, EC9: the source table; `SourceError`'s field, keys and the values its message names. The
-    rest of the wording is not pinned here: Stage 12b rewrites a repeat's message."""
+    rest of the wording is not pinned here: a repeat's message is Stage 12b's criterion."""
     parameters, field, keys, named = REFUSED[case]
 
     with pytest.raises(_rules().SourceError) as raised:
@@ -167,7 +166,7 @@ def test_validate_workflow_refuses_it(case):
 @refused
 def test_update_parameters_refuses_it(case):
     """"raises, leaving `parsed_workflow` as it was"; the whole update is dropped. "Persisting nothing"
-    holds because the parser writes no Revision at all (Stage 23's A37), so no state manager is given."""
+    holds because the parser writes no Revision at all, so no state manager is given."""
     parser = _loaded()
     before = copy.deepcopy(parser.parsed_workflow)
 

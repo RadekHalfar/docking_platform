@@ -66,6 +66,12 @@ No check was removed, loosened or retargeted; every assertion is as it was apart
 runner does not read the receptor's coordinates at all today, so the box numbers are only
 written to `center_<run_id>.txt` and passed to the (stand-in) engine.
 
+Amended 2026-12-27 (`/amend-acceptance 4`, for review finding R13-6): A35 no longer asks for the
+words "Stage 14" on the two contract pages. It checks that the `Machine-readable definition` row
+names the contract's v1 schema file, that the file exists, and that it defines the page's Tools.
+Docstrings, comments and one assertion message that told history were reworded in
+`tests/acceptance/4/` and `tests/characterization/4/`; no other check changed.
+
 | # | Exit criterion / quality attribute | Check | Expected result |
 |---|---|---|---|
 | A1 | EC1 "A missing Moldina binary fails every ligand with a named per-ligand error, the call fails listing them all, and the run's progress file ends `failed`" (sequential and parallel) | `tests/acceptance/4/test_stage4_terminal_states.py::test_a_missing_binary_fails_every_ligand_by_name_and_ends_the_progress_file_failed` (2 cases) | `RuntimeError("Moldina execution failed for all ligands: ...")` naming `lig_a` and `lig_b`; `docking_progress_<run_id>.json` ends `status: "failed"`, `in_progress: []` |
@@ -102,7 +108,7 @@ written to `center_<run_id>.txt` and passed to the (stand-in) engine.
 | A32 | EC8's two routes and the field's default | `…test_stage4_rcsb_integrity.py::test_a_name_resolved_up_front_is_recorded_as_via_search`, `::test_a_plain_component_id_download_records_no_resolution`, `::test_an_unresolvable_name_still_fails_as_not_found`, `::test_a_404_on_a_plain_component_id_raises_ligand_not_found` | `via: "search"` for a name resolved up front; `[]` for a plain id; an unresolvable name still fails as not found; `LigandNotFound(RuntimeError)` on a 404 with nothing written |
 | A33 | The design's Files table: `download_structures`' declared result fields | `…test_stage4_rcsb_integrity.py::test_download_structures_declares_its_new_result_field` | `tools/list` shows `name_resolutions` and `failed_ligands` in `returns` |
 | A34 | EC9 "Characterisation tests over the rest of both services stay green" | `python3 -m pytest tests/characterization/4 -p no:cacheprovider` | 42 passed (green on today's code, so any red is a behaviour change this stage did not promise) |
-| A35 | EC10 the two contract pages | `tests/acceptance/4/test_stage4_docs_and_contracts.py::test_the_moldina_runner_contract_documents_the_new_result_fields_and_states`, `::test_the_moldina_runner_contract_names_every_terminal_progress_state`, `::test_the_rcsb_downloader_contract_documents_the_body_rule_and_resolutions` | both pages exist, hold no `_template.md` placeholder, name the new fields, the per-run file names and the pointer, the four progress states (and the tolerated `done`), the body-validation rules, and carry a JSON example with `run_id`/`failed_ligands` and one with `name_resolutions`; the `Machine-readable definition` row points at Stage 14 |
+| A35 | EC10 the two contract pages | `tests/acceptance/4/test_stage4_docs_and_contracts.py::test_the_moldina_runner_contract_documents_the_new_result_fields_and_states`, `::test_the_moldina_runner_contract_names_every_terminal_progress_state`, `::test_the_rcsb_downloader_contract_documents_the_body_rule_and_resolutions` | both pages exist, hold no `_template.md` placeholder, name the new fields, the per-run file names and the pointer, the four progress states (and the tolerated `done`), the body-validation rules, and carry a JSON example with `run_id`/`failed_ligands` and one with `name_resolutions`; each page's `Machine-readable definition` row names `contracts/<name>/<name>.v1.schema.json`, that file exists, and its `$defs` hold the result and `_request` definitions of the page's Tools |
 | A36 | EC10 "and `docs/API.md` matches them"; the design's GLOSSARY entry | `…test_stage4_docs_and_contracts.py::test_the_api_doc_matches_the_contracts`, `::test_the_glossary_defines_the_docking_run_id` | `docs/API.md` documents `run_id`, `failed_ligands`, `name_resolutions`, the three `*_<run_id>` file names and the pointer, and no longer tells callers to create a fixed `STOP_REQUESTED`; `GLOSSARY.md` defines **Docking run id** |
 | A37 | Q6 suite trustworthiness: contract tooling stays green | `…test_stage4_docs_and_contracts.py::test_the_contract_checker_passes_on_this_repository` | `python3 tools/check_contracts.py` exits 0 |
 | A38 | Q1 scientific integrity, on the real engine (the stage's real-data example, first half) | `tests/acceptance/4/test_stage4_real_dock.py::test_the_real_binary_run_with_one_blocked_log_is_partial_and_ends_completed` (`-m image`, `mcp-moldina-runner`) | one ligand really docks (at least one pose, a finite negative affinity, a `MODEL` in its output PDBQT), the blocked one is named in `failed_ligands`, result `partial`, progress `completed` with `failed: 1`, `center_<run_id>.txt` present |
@@ -234,8 +240,12 @@ number: it depends on the box and the random seed.
   `.scratch/stage4-findings/issues/` and out of scope, so nothing here checks them. The
   characterisation tests deliberately do not pin the 1–4 character id rule, so fixing it later
   needs no amendment.
-- **Machine-readable schemas** for the two contracts are Stage 14's; A35 checks the written
-  pages and their examples, not a JSON Schema for these two tools.
+- **The content of the two contracts' schemas.** A35 checks the written pages and their
+  examples, that each page names its v1 schema file, and that the file defines the page's Tools;
+  it does not validate a result against the schema.
+- **A consumer's pinned copy** of these two contracts: none exists under
+  `tests/fixtures/contracts/`, so A35 does not ask for one. `tools/check_contracts.py` (run by
+  `::test_the_contract_checker_passes_on_this_repository`) validates a copy once one is added.
 - **The box against the receptor.** Nothing here checks that a box holding no receptor atom is
   refused; that promise, and the refusal's shape, belong to Stage 24's exit criterion 2. These
   rows only keep their boxes over the receptor so that they reach what they do check.

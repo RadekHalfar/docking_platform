@@ -35,7 +35,7 @@ pytestmark = [pytest.mark.acceptance, pytest.mark.image]
 REPO = Path(__file__).resolve().parents[3]
 RECEPTOR = REPO / "tests" / "golden" / "2" / "6LU7.receptor.pdbqt"
 MOLDINA = os.getenv("MOLDINA_PATH") or shutil.which("moldina")
-#: A box over the receptor's 6LU7 binding site, the one Stage 3's real dock used.
+#: A box over the receptor's 6LU7 binding site.
 BOX_CENTRE = (-10.0, 12.0, 68.0)
 BOX_SIZE = (20.0, 20.0, 20.0)
 

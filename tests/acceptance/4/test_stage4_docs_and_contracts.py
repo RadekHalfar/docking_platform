@@ -1,4 +1,4 @@
-"""Stage 4 acceptance — the two contract pages and `docs/API.md` say what the tools now
+"""Stage 4 acceptance — the two contract pages and `docs/API.md` say what the tools
 produce (exit criterion 10).
 
 Host tier.
@@ -44,6 +44,17 @@ MOLDINA_FIELDS = (
 RCSB_FIELDS = ("name_resolutions", "failed_ligands", "search_after_not_found", "max_results")
 
 
+def _schema_the_page_names(page: str, contract: str) -> dict:
+    """The v1 schema that *page*'s "Machine-readable definition" row names, loaded from
+    `contracts/<contract>/`."""
+    row = re.search(r"^\| Machine-readable definition \|(.*)\|[ \t]*$", page, re.M)
+    assert row, "the page has no Machine-readable definition row"
+    schema_file = f"contracts/{contract}/{contract}.v1.schema.json"
+    assert f"`{schema_file}`" in row.group(1), f"the row does not name {schema_file}: {row.group(0)}"
+    assert (REPO / schema_file).is_file(), f"the row names {schema_file}, which does not exist"
+    return json.loads((REPO / schema_file).read_text(encoding="utf-8"))
+
+
 def test_the_moldina_runner_contract_documents_the_new_result_fields_and_states(tmp_path):
     """EC10: "`docs/contracts/moldina-runner.md` ... exist[s] with [its] result-field
     section[] (the terminal progress states, the run-id-suffixed per-run files and the
@@ -54,7 +65,8 @@ def test_the_moldina_runner_contract_documents_the_new_result_fields_and_states(
         assert field in page, field
     for placeholder in TEMPLATE_PLACEHOLDERS:
         assert placeholder not in page, placeholder
-    assert "Stage 14" in page, "the Machine-readable definition row must point at Stage 14"
+    definitions = _schema_the_page_names(page, "moldina-runner")["$defs"]
+    assert {"run_docking", "run_docking_request"} <= set(definitions), sorted(definitions)
     assert "run_docking" in page
 
     examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", page, re.S)]
@@ -67,13 +79,13 @@ def test_the_moldina_runner_contract_documents_the_new_result_fields_and_states(
 
 def test_the_moldina_runner_contract_names_every_terminal_progress_state(tmp_path):
     """EC10 and the design's progress-file shape: the page lists `running`, `completed`,
-    `failed` and `stopped`, and says readers tolerate the pre-Stage-4 `"done"` — a reader
+    `failed` and `stopped`, and says readers tolerate the legacy `"done"` — a reader
     cannot be written without that list."""
     page = read_doc(MOLDINA_CONTRACT)
 
     for state in ("running", "completed", "failed", "stopped"):
         assert f"`{state}`" in page or f'"{state}"' in page, state
-    assert "done" in page, "the page does not mention the pre-Stage-4 `done` state"
+    assert "done" in page, "the page does not mention the legacy `done` state"
 
 
 def test_the_rcsb_downloader_contract_documents_the_body_rule_and_resolutions(tmp_path):
@@ -85,7 +97,9 @@ def test_the_rcsb_downloader_contract_documents_the_body_rule_and_resolutions(tm
         assert field in page, field
     for placeholder in TEMPLATE_PLACEHOLDERS:
         assert placeholder not in page, placeholder
-    assert "Stage 14" in page
+    definitions = _schema_the_page_names(page, "rcsb-downloader")["$defs"]
+    for tool in ("download_structures", "search_ligands"):
+        assert {tool, f"{tool}_request"} <= set(definitions), sorted(definitions)
     assert "download_structures" in page and "search_ligands" in page
     assert "M  END" in page, "the page does not state the SDF truncation rule"
     assert "data_" in page, "the page does not state the mmCIF rule"
@@ -98,8 +112,8 @@ def test_the_rcsb_downloader_contract_documents_the_body_rule_and_resolutions(tm
 
 def test_the_api_doc_matches_the_contracts(tmp_path):
     """EC10: "and `docs/API.md` matches them" — the three tools the stage changes
-    (`run_docking`, `download_structures`, `search_ligands`) describe the new parameter, the
-    new result fields and the per-run file names, and no longer promise the fixed names."""
+    (`run_docking`, `download_structures`, `search_ligands`) describe `run_id`, the result
+    fields and the per-run file names, and do not promise the fixed names."""
     page = read_doc(API_DOC)
 
     assert "`run_id`" in page, "run_docking's new parameter is undocumented"
@@ -129,8 +143,8 @@ def test_the_glossary_defines_the_docking_run_id(tmp_path):
 
 
 def test_the_contract_checker_passes_on_this_repository():
-    """Stage 1's contract tooling must stay green over whatever this stage adds to
-    `contracts/` and the consumers' pinned copies."""
+    """The contract checker passes over `contracts/`, the producers' examples and the
+    consumers' pinned copies."""
     proc = subprocess.run(
         [sys.executable, "tools/check_contracts.py"],
         cwd=REPO, check=False, capture_output=True, text=True, timeout=300,

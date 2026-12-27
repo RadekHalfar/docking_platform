@@ -79,7 +79,7 @@ def test_duplicate_ligand_stems_refuse_the_whole_call_before_anything_is_written
 
 def test_distinct_stems_in_different_folders_still_dock(tmp_path):
     """EC3, the negative: only a *shared* stem is refused; ligands from two folders with
-    different stems dock as before."""
+    different stems dock."""
     runner = make_runner(tmp_path)
     ligands = make_ligands(tmp_path / "a", "x") + make_ligands(tmp_path / "b", "y")
 

@@ -163,8 +163,8 @@ def test_a_bad_protein_body_is_never_written_to_save_dir_or_the_cache(tmp_path):
 
 def test_a_cached_file_that_fails_the_check_is_not_served_and_is_replaced(tmp_path):
     """EC6: "A file already in the cache that fails the same check is not served and is
-    replaced by a fresh download." This is the cache-poisoning defect R0-28: a truncated cache
-    entry was a permanent hit."""
+    replaced by a fresh download." Otherwise a truncated cache entry
+    would be a permanent hit (R0-28)."""
     downloader = _downloader(tmp_path)
     save_dir = tmp_path / "data"
     cached = tmp_path / "cache" / "HEM.sdf"
@@ -249,8 +249,8 @@ HITS = ["URE", "URX", "A1I98", "UR1", "UR2", "UR3", "UR4", "UR5"]
 
 def test_a_float_max_results_returns_the_same_five_candidates_fresh_and_cached(tmp_path):
     """EC7: "`search_ligands(name, max_results=5.0)` returns the same five candidates on the
-    first call and on the identical cached call". The defect R0-29 was the cached path slicing
-    with the raw value, so a float sliced differently (or raised)."""
+    first call and on the identical cached call". Both paths slice with the same
+    whole number (R0-29)."""
     downloader = _downloader(tmp_path)
     fake = FakeRCSB(hits=HITS)
 
@@ -309,8 +309,8 @@ def test_max_results_none_means_ten(tmp_path):
 def test_urea_resolves_to_ure_through_the_search_after_a_not_found(tmp_path):
     """EC8: "With `enable_name_resolution: true`, `"urea"` downloads `URE` (the search's top
     hit) instead of failing as `UREA`, and the result's `name_resolutions` lists
-    `{"query": "urea", "component_id": "URE", "via": "search_after_not_found"}`." The defect
-    R0-30: `"urea"` is four characters, so it is taken for a component id and never searched."""
+    `{"query": "urea", "component_id": "URE", "via": "search_after_not_found"}`." `"urea"` is
+    four characters, so it is taken for a component id first (R0-30)."""
     downloader = _downloader(tmp_path)
     save_dir = tmp_path / "data"
     fake = FakeRCSB(files=_good_files(), hits=HITS)

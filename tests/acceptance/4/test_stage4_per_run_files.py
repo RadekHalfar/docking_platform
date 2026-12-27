@@ -88,8 +88,8 @@ def test_a_run_without_a_run_id_mints_one(tmp_path):
 
 def test_two_runs_into_one_folder_leave_both_docking_boxes_intact(tmp_path):
     """EC5: "two runs into one folder, one after the other, leave both runs' Docking boxes
-    intact" — the defect R0-26 was the second run overwriting the first's `center.txt`, so a
-    saved result pointed at a box that did not produce it."""
+    intact" (R0-26): if the second run overwrote the first's box file, a saved result would
+    point at a box that did not produce it."""
     runner = make_runner(tmp_path)
     ligands = make_ligands(tmp_path / "ligands", "lig_a")
     out = tmp_path / "docking_results"
@@ -115,8 +115,8 @@ def test_two_runs_into_one_folder_leave_both_docking_boxes_intact(tmp_path):
 
 
 def test_a_stop_flag_written_for_one_run_never_stops_another(tmp_path):
-    """EC5: "a stop flag written for one run never stops another" — the stale-flag defect:
-    before this stage, a flag left by a stopped run halted the next run in the same folder."""
+    """EC5: "a stop flag written for one run never stops another": a flag left
+    by a stopped run does not halt the next run in the same folder."""
     from common.docking_stop import request_docking_stop
 
     runner = make_runner(tmp_path)
@@ -209,8 +209,8 @@ def test_the_pointer_round_trips_and_a_stop_without_a_run_id_uses_it(tmp_path):
 
 def test_a_stop_with_neither_a_run_id_nor_a_pointer_writes_the_legacy_flag(tmp_path):
     """EC5's compatibility rule, at the stop seam: "with neither, the legacy `STOP_REQUESTED`",
-    so a job folder written before this stage can still be stopped. A missing folder is
-    `False`, as today."""
+    so a run in a job folder with fixed file names can be stopped. A missing folder is
+    `False`."""
     from common.docking_stop import request_docking_stop
 
     docking_dir = tmp_path / "docking_results"
@@ -298,7 +298,7 @@ def test_the_gui_stop_button_writes_the_pointed_runs_flag(tmp_path):
 
 def test_the_gui_stop_button_falls_back_to_the_legacy_flag_for_an_old_job(tmp_path):
     """EC5's compatibility rule at the GUI's stop: an old job folder has no pointer, so the
-    fixed `STOP_REQUESTED` is written — the only name a pre-Stage-4 run polls."""
+    fixed `STOP_REQUESTED` is written — the only name a run in such a folder polls."""
     with patch("services.llm_orchestrator.orchestrator.WorkflowOrchestrator") as orchestrator:
         orchestrator.return_value.execute_workflow.return_value = {"status": "completed"}
         docking_dir = _job_folder(tmp_path, "job_stop_old")
@@ -384,7 +384,7 @@ def test_a_mixed_folder_prefers_the_pointer(tmp_path):
 def test_the_progress_snapshot_has_the_fields_the_contract_promises(tmp_path):
     """The design's progress-file shape: `{"run_id", "total", "completed", "failed", "status",
     "in_progress"}`, with `status` one of `running | completed | failed | stopped` — what the
-    GUI and Stage 14's job-folder contract read."""
+    GUI and the job-folder contract read."""
     runner = make_runner(tmp_path)
     ligands = make_ligands(tmp_path / "ligands", "lig_a")
     out = tmp_path / "docking_results"

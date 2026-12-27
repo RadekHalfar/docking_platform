@@ -275,7 +275,7 @@ def test_sequential_is_the_default_and_workers_is_clamped_to_the_ligand_count(tm
 
 def test_the_mode_table_parser_reads_the_engines_real_table():
     """`parse_mode_table` on the table the real binary prints: two modes, best affinity
-    first. (The parser itself is Stage 21's; this stage must not change it.)"""
+    first."""
     from services.moldina_runner.pose_table import parse_mode_table
 
     parsed = parse_mode_table(mode_table(-7.5)).as_result()

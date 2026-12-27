@@ -132,7 +132,7 @@ def make_ligands(folder: Path, *stems: str) -> List[Path]:
 
 
 def dock(runner, ligands, output_dir: Path, **kwargs: Any) -> Dict[str, Any]:
-    """Today's call: no run id, because the parameter does not exist yet."""
+    """A docking call that passes no run id."""
     kwargs.setdefault("center", BOX_CENTRE)
     kwargs.setdefault("box_size", BOX_SIZE)
     return runner.run_moldina_docking(

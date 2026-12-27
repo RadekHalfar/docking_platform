@@ -3,6 +3,7 @@
 Status: DONE (2026-12-06)
 Acceptance amended 2026-12-24: a six-character answer replaces `HEME5` as the rejected component id and `A1I98` is pinned as accepted, through the shared `is_probable_component_id` rather than the CLI's own helper, which Stage 23 EC3 forbids (R10-17, EC6); the bare-rerun and no-previous-execution rows take the one rerun rule, dropping the CLI's `CORE_PARAMS` fallback and its hand-written `services_planned` (R10-12, R10-16, R10-21); the change readers are driven by a scripted `FakeLLMClient` instead of patching `extract_updates_from_command_with_llm` (R10-22). **Loosened:** the three reworded save-refusal codes are checked by the fact each must name instead of an exact sentence, with a new row that the five codes give five different messages. Nothing removed (owner, `/amend-acceptance 6b 7 8 9 10 11 12 12b 17 22`). Status stays DONE.
 Acceptance re-frozen 2026-12-24 (`/approve-stage 6b 7 8 9 10 11 12 12b 17 22`)
+Acceptance amended 2026-12-27: wording only: docstrings and comments that told history now say what the checks hold (R13-7); no check changed (owner, `/amend-acceptance 4 8 9 10 12 23 24`)
 
 Kind: **defect** · Module: M3 · Closes: R0-8, R0-33, R0-34, R0-35, R0-48, R0-88, R0-89
 (`.scratch/r0-baseline/issues/03-stage-b-session-and-state-integrity.md`), and Stage 7's

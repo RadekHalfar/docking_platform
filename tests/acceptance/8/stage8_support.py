@@ -185,9 +185,8 @@ def updates_client(**updates) -> FakeLLMClient:
     """An LLM whose one reply holds *updates*, for the CLI's reader of a parameter change.
 
     The checks script the LLM instead of replacing the reader: the reader's name and signature are
-    the Session module's business (Stage 23 retargets
-    ``extract_updates_from_command_with_llm`` to ``read_change(user_input, *, llm, current)``),
-    while what a user types and what the provider answers are the interface these checks drive.
+    internal (``read_change(user_input, *, llm, current)``), while what a user types and what the
+    provider answers are the interface these checks drive.
     """
     return FakeLLMClient([json.dumps({"parameter_updates": dict(updates)})])
 

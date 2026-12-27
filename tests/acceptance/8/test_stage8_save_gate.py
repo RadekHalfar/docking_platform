@@ -91,8 +91,9 @@ def test_save_after_a_rerun_that_did_not_complete_is_refused_naming_the_pending_
     monkeypatch, output_base, capsys, how
 ):
     """EC1: "`save results as <name>` is refused: the message names the pending keys, no bundle
-    folder is written and no question is asked." (R0-8 reproduced: today a failed Rerun clears
-    the pending changes and the save labels the old Poses with the new Parameters.)"""
+    folder is written and no question is asked." The defect this guards against
+    (R0-8): a failed Rerun clears the pending changes and the save labels the old Poses with the
+    new Parameters."""
     ending, answer = NOT_COMPLETED[how]
     session, sm, orchestrator = completed_job(output_base, JOB_ID)
     set_protein(session, orchestrator)
@@ -294,14 +295,14 @@ def _cli_text(code, extras) -> list:
 #: The gate's codes, in the design's order.
 CODES = ("no_job", "running", "pending_changes", "parameters_not_run", "last_run_not_completed")
 _SESSION_WORD = re.compile(r"\bsessions?\b", re.IGNORECASE)
-#: A fact the refusal must still give the user for each code whose wording R10-18 replaced (it
-#: called the stored Job a "session"; Stage 23's EC7 pins only that the word is gone, so these
-#: rows check what the message has to say, not how it says it).
+#: The codes whose GUI text is not pinned word for word, each with a fact the refusal must give the
+#: user: these rows check what the message has to say, not how it says it. No refusal may call the
+#: stored Job a "session" (R10-18, Stage 23's EC7).
 REWORDED = {"no_job": "job", "running": "running", "last_run_not_completed": "run"}
 
 
 def _gui_text(code, extras):
-    """The GUI's text for the codes R10-18 left alone, else None (see `REWORDED`)."""
+    """The GUI's text for the codes pinned word for word, else None (see `REWORDED`)."""
     if code == "pending_changes":
         return (f"Parameters changed since the last completed run ({', '.join(extras['changed'])}) — "
                 "click **Run Docking** first, or restore a revision.")
@@ -315,9 +316,9 @@ def _gui_text(code, extras):
 
 
 def _check_gui_reason(code, extras, reason) -> None:
-    """The GUI's refusal for *code*: its text where this stage fixed one, and for the three R10-18
-    reworded ones a message that names the fact the user needs and never calls the Job a
-    "session"."""
+    """The GUI's refusal for *code*: never a message that calls the Job a "session"; the exact
+    text for the codes `_gui_text` pins, and for the three in `REWORDED` a message that names the
+    fact the user needs."""
     assert reason, code
     assert not _SESSION_WORD.search(reason), reason
     expected = _gui_text(code, extras)
@@ -374,8 +375,8 @@ CLI_ROWS = [row for row, (builder, _c, _e) in TABLE.items() if builder not in (_
 @pytest.mark.parametrize("row", CLI_ROWS)
 def test_the_cli_save_refuses_with_the_gate_code_before_any_question(monkeypatch, output_base, capsys, row):
     """EC2: the CLI's `_handle_save_results` gives the same allow-or-refuse as the gate, in its own
-    words, before asking for a name; the CLI now also refuses when the last run did not complete
-    (new). The `running` rows are GUI only: the CLI runs in the foreground."""
+    words, before asking for a name; the CLI too refuses when the last run did not complete.
+    The `running` rows are GUI only: the CLI runs in the foreground."""
     session, running, code, extras = _build(row, output_base)
     job_dir = session.state_manager.job_dir if session.state_manager else None
     before = folder_snapshot(job_dir) if job_dir else None
@@ -399,8 +400,8 @@ def test_the_cli_save_refuses_with_the_gate_code_before_any_question(monkeypatch
 @pytest.mark.parametrize("row", list(TABLE))
 def test_the_gui_save_refuses_with_the_gate_code_and_its_message(output_base, row):
     """EC2: the GUI's `save_block_reason` and `plan_save` give the same allow-or-refuse as the
-    gate, each code with its own message (the two this stage fixed word for word, the three R10-18
-    reworded by the fact they name), and `plan_save` repeats it after "Cannot save:"."""
+    gate, each code with its own message (two pinned word for word, the three in `REWORDED` by
+    the fact they name), and `plan_save` repeats it after "Cannot save:"."""
     session, running, code, extras = _build(row, output_base)
     state = _gui_state(session, running)
 
@@ -419,8 +420,8 @@ DISTINCT_ROWS = ["no Job", "a run going (GUI only)", "pending changes", "Paramet
 
 
 def test_each_save_refusal_has_its_own_gui_message(tmp_path):
-    """EC2: the five codes are five messages, so a user can tell the states apart (this stage's
-    texts and R10-18's rewording alike)."""
+    """EC2: the five codes are five messages, so a user can tell the states apart (the
+    texts pinned word for word and those in `REWORDED` alike)."""
     reasons = {}
     for number, row in enumerate(DISTINCT_ROWS):
         base = tmp_path / f"row{number}"

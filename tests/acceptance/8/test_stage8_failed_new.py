@@ -69,8 +69,9 @@ ENDED = {
 def test_a_new_run_that_ends_with_errors_activates_the_new_job(monkeypatch, output_base, capsys, how):
     """EC3: "A `new` whose run was started (`execute_workflow` returned) and ended `failed` or
     `cancelled` activates the new Job with that result, whether or not a Step completed … and the
-    `new_workflow` dispatch returns False." The new Job's folder stays. (R0-33 reproduced: today
-    the Session stays on the previous Job and the dispatch returns True.)"""
+    `new_workflow` dispatch returns False." The new Job's folder stays. The defect
+    this guards against (R0-33): the Session stays on the previous Job and the dispatch returns
+    True."""
     ending, status, _line = ENDED[how]
     session, _sm, orchestrator = completed_job(output_base, PREVIOUS)
     orchestrator.endings.append(ending)
@@ -202,8 +203,8 @@ def test_after_a_new_that_ran_nothing_no_command_touches_the_previous_job(
     monkeypatch, output_base, capsys, llm_client, how
 ):
     """EC4: "A following `set`/`rerun`/`save`/`undo` answers "No active job" and changes no Job
-    folder: the previous Job's folder is byte-identical before and after." (R0-33 reproduced:
-    today they act on the previous Job.)"""
+    folder: the previous Job's folder is byte-identical before and after." The defect
+    this guards against (R0-33): they act on the previous Job."""
     session, sm, orchestrator = completed_job(output_base, PREVIOUS)
     orchestrator.candidates = {"aspirin": [{"component_id": "AIN", "name": "ACETYLSALICYLIC ACID"}]}
     before = folder_snapshot(sm.job_dir)

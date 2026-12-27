@@ -68,10 +68,11 @@ def test_a_listed_index_a_component_id_or_a_blank_is_taken_at_once(monkeypatch, 
 def test_an_answer_that_is_not_a_component_id_is_rejected_quoted_and_asked_again(monkeypatch, capsys,
                                                                                 orchestrator, bad):
     """EC7: "An answer that is neither a listed index nor a plausible component ID ... is rejected
-    with a message that quotes it, and the question is asked again." (R0-35 reproduced: today it is
-    upper-cased and returned as an ID.) Which answers are IDs is the one shared rule's business
-    (R10-17: 1-5 letters or digits in the CLI as everywhere), so each row here is an answer that
-    rule refuses: a phrase, a character that is not alphanumeric, six characters."""
+    with a message that quotes it, and the question is asked again." The defect this guards
+    against (R0-35): the answer is upper-cased and returned as an ID. Which answers are IDs is
+    the one shared rule's business (R10-17: 1-5 letters or digits in the CLI as everywhere), so
+    each row here is an answer that rule refuses: a phrase, a character that is not alphanumeric,
+    six characters."""
     assert not is_probable_component_id(bad)
     prompts = script(monkeypatch, bad, "1")
 
@@ -112,7 +113,7 @@ def test_search_ligand_uses_the_one_helper(monkeypatch, tmp_path, capsys):
 
 def test_search_ligand_never_stores_free_text_as_a_component_id(monkeypatch, tmp_path, capsys):
     """EC7 through `search ligand`: free text is rejected and re-asked, then the listed index is
-    stored. (R0-35 reproduced: today "ADENOSINE TRIPHOSPHATE" is stored.)"""
+    stored. The defect this guards against (R0-35): "ADENOSINE TRIPHOSPHATE" is stored."""
     session, sm, _o = completed_job(tmp_path, "job_20261205_000002_lig08")
     orchestrator = FakeOrchestrator(tmp_path, candidates=CANDIDATES)
     script(monkeypatch, "adenosine triphosphate", "2")
@@ -137,7 +138,8 @@ def test_ligand_names_given_during_clarification_are_resolved_before_the_run(mon
                                                                             llm_client):
     """EC7: "Ligand names given during clarification go through the same resolver before the
     Workflow runs, so no name is stored as a component ID." Legacy clarification: the answer
-    "ATP, aspirin" keeps ATP and resolves aspirin by search. (Today "aspirin" is docked as an ID.)"""
+    "ATP, aspirin" keeps ATP and resolves aspirin by search. The
+    defect this guards against: "aspirin" is docked as an ID."""
     orchestrator = FakeOrchestrator(tmp_path, "completed", candidates=CANDIDATES)
     no_ligands = {k: v for k, v in PARAMS.items() if k != "ligand_ids"}
     parse_as(monkeypatch, {"Download 6lu7": {"services": list(SERVICES), "parameters": no_ligands}})
@@ -156,8 +158,8 @@ def test_ligand_names_given_during_clarification_are_resolved_before_the_run(mon
 # ---------------------------------------------------------------------------
 
 def test_the_box_size_default_lives_in_the_workflow_definition():
-    """EC8: "`DEFAULT_BOX_SIZE` from `services/llm_orchestrator/workflow_definition.py`" (today's
-    value, `[25.0, 30.0, 35.0]`)."""
+    """EC8: "`DEFAULT_BOX_SIZE` from `services/llm_orchestrator/workflow_definition.py`", with
+    the value `[25.0, 30.0, 35.0]`."""
     assert workflow_definition.DEFAULT_BOX_SIZE == [25.0, 30.0, 35.0]
 
 
@@ -208,8 +210,8 @@ def _parser(**params):
 
 def test_legacy_clarification_without_a_protein_file_asks_for_the_centre_as_numbers(monkeypatch, capsys):
     """EC8: "A centre must otherwise be typed as numbers": the first answer is the centre itself;
-    the box size is offered as `DEFAULT_BOX_SIZE`. (R0-48 reproduced: today "y" accepts a
-    centre of [10, 20, 30].)"""
+    the box size is offered as `DEFAULT_BOX_SIZE`. The defect this guards against (R0-48): "y"
+    accepts a centre of [10, 20, 30]."""
     parser = _parser(protein_id="6lu7", ligand_ids=["ATP"])
     prompts = script(monkeypatch, "1,2,3", "y")
 

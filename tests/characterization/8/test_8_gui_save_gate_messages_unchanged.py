@@ -1,13 +1,13 @@
-"""The GUI save gate's messages today, pinned for Stage 8 (EC2's "The GUI's messages are
+"""The GUI save gate's messages, pinned for Stage 8 (EC2's "The GUI's messages are
 unchanged", EC11).
 
 `save_block_reason`, `plan_save` and `plan_chat_save` on a plain `GuiSession` whose Job folder is
 `output_base / job_id` (true of every Session the GUI creates or loads, so the gate reading the
 folder through the Session's state manager instead reads the same file).
 
-Amended for R10-18 (`/amend-acceptance 8`, owner 2026-12-24): the three messages that called the
-stored Job a "session" are reworded by Stage 23, which pins only that the word is gone. Those rows
-now pin what each message must still tell the user; the other two keep their words.
+Two messages (pending changes, Parameters not run) are pinned word for word. The other three (no
+Job, a run going, last run not completed) are pinned by what each must tell the user and by never
+calling the stored Job a "session" (R10-18).
 
     python3 -m pytest tests/characterization/8 -p no:cacheprovider
 """
@@ -51,7 +51,7 @@ def state(output_base):
 
 
 _SESSION_WORD = re.compile(r"\bsessions?\b", re.IGNORECASE)
-#: A fact the refusal must still give the user, for each state whose wording R10-18 replaced.
+#: A fact the refusal must give the user, for each state whose message is not pinned word for word.
 REWORDED = {"no_job": "job", "running": "running", "last_run_not_completed": "run"}
 
 
@@ -62,7 +62,7 @@ def _both(state, output_base):
 
 
 def _refused(state, output_base, code) -> str:
-    """The refusal a reworded state gives: no "session", the fact the user needs, and `plan_save`
+    """The refusal a state in `REWORDED` gives: no "session", the fact the user needs, and `plan_save`
     repeating it after "Cannot save:"."""
     reason, reply, job = _both(state, output_base)
 

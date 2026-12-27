@@ -1,16 +1,15 @@
-"""What the CLI's intent dispatch, Rerun and save paths do today, pinned for Stage 8 (EC11).
+"""What the CLI's intent dispatch, Rerun and save paths do, pinned for Stage 8 (EC11).
 
-Left out on purpose (the stage changes them): the pending changes after a Rerun that did not
-complete and the `rerun` dispatch's value then (R0-8), a save after a run that did not complete
+Left out on purpose (`tests/acceptance/8` checks them): the pending changes after a Rerun that
+did not complete and the `rerun` dispatch's value then (R0-8), a save after a run that did not complete
 (R0-8/EC2), the `new_workflow` dispatch's value and the Session after a failed `new` (R0-33),
 the ligand search's answers (R0-35), the clarification's box defaults (R0-48). Every Rerun that
 runs here completes, and every save is on a Job whose last run completed.
 
-Amended for Stage 23's one rerun rule (`/amend-acceptance 8`, owner 2026-12-24): a bare `rerun`
-with nothing changed runs nothing instead of every Step, the CLI's "No previous workflow
-execution" refusal goes with the `CORE_PARAMS` fallback, and a parameter change is read from a
-scripted LLM reply instead of a replaced reader. Those rows pin the agreed rule, so they fail
-until Stage 23 is built.
+The Rerun rows pin the one rerun rule both front ends share (R10-12, R10-16, R10-21): a bare
+`rerun` with nothing changed since the completed run runs no Step and says so, also when the Job's
+results name no Step. A parameter change is read from a scripted LLM reply, so no row names the
+reader.
 
 Hermetic: real Job folders under tmp, an in-process orchestrator that completes every run (the
 real one from `tests/harness/` with its Workflow runs played in memory), scripted `input()`.
@@ -36,15 +35,15 @@ from tests import harness
 
 JOB_ID = "job_20261205_000001_char08"
 PARAMS = {"protein_id": "6lu7", "ligand_ids": ["ATP"], "center": [1.0, 2.0, 3.0], "box_size": [20.0, 20.0, 20.0]}
-#: What a front end says when a Rerun would run nothing (the GUI's words today, the CLI's from
-#: Stage 23 on: one rerun rule, R10-12/R10-16).
+#: What a front end says when a Rerun would run nothing: "nothing to rerun" in the CLI, "nothing to
+#: redock" in the GUI (one rerun rule, R10-12/R10-16).
 NOTHING = re.compile(r"nothing to re(run|dock)", re.IGNORECASE)
 
 
 def _updates_client(**updates) -> FakeLLMClient:
     """An LLM whose one reply holds *updates*: the change is read by whichever reader the CLI uses
-    (Stage 23 retargets `extract_updates_from_command_with_llm` to `read_change`), so no row here
-    names it. The numbers a row asks for are typed in its command, as the reply rule needs."""
+    (`read_change`), so no row here depends on its name. The numbers a row
+    asks for are typed in its command, as the reply rule needs."""
     return FakeLLMClient([json.dumps({"parameter_updates": dict(updates)})])
 
 
@@ -232,9 +231,8 @@ def test_a_completed_rerun_runs_the_affected_steps_and_clears_pending(monkeypatc
 
 
 def test_a_bare_rerun_with_nothing_changed_runs_nothing(monkeypatch, tmp_path, capsys):
-    """One rerun rule (R10-12/R10-16, owner 2026-12-24): nothing has changed since the run that
-    completed, so the CLI answers that there is nothing to rerun and runs no Step. Before Stage 23
-    it passed `CORE_PARAMS` and ran every Step again."""
+    """One rerun rule (R10-12/R10-16): nothing has changed since the run that
+    completed, so the CLI answers that there is nothing to rerun and runs no Step."""
     session, _sm, orchestrator = _completed_job(tmp_path)
     _script(monkeypatch, "y")
 
@@ -245,9 +243,9 @@ def test_a_bare_rerun_with_nothing_changed_runs_nothing(monkeypatch, tmp_path, c
 
 
 def test_a_rerun_of_a_job_whose_results_name_no_step_runs_nothing(monkeypatch, tmp_path, capsys):
-    """One rerun rule: the CLI's own "No previous workflow execution to rerun" refusal goes with
-    the fallback it guarded (R10-12, R10-21), so a Job whose completed results name no Step is the
-    "nothing to rerun" answer too: no Step runs and no question is asked."""
+    """One rerun rule (R10-12, R10-21): a Job whose completed results name no Step gets the
+    "nothing to rerun" answer too, not a refusal of its own: no Step runs and no question is
+    asked."""
     session, _sm, orchestrator = _completed_job(tmp_path)
     session.last_results = {"status": "completed", "services_executed": [], "results": {}}
     _script(monkeypatch)  # no answers: a question fails the test

@@ -249,8 +249,8 @@ def _rcsb_form(state) -> None:
 @pytest.mark.parametrize("error", [RuntimeError("can't start new thread"), OSError("no space left")])
 def test_a_gui_run_whose_start_fails_leaves_no_job_folder(tmp_path, error):
     """EC5: "The GUI's `run_docking` calls it when the start fails, so a failed GUI start leaves no
-    folder; Stage 7's EC9 (the GUI state is as before) still holds." (Stage 7's issue 01
-    reproduced: today the folder stays with its one checkpoint.)"""
+    folder; Stage 7's EC9 (the GUI state is as before) still holds." The
+    defect this guards against (Stage 7's issue 01): the folder stays with its one checkpoint."""
     output_base = tmp_path / "out"
     output_base.mkdir()
     state = GuiSession(worker_cap=WorkerCap(10, "compose"))

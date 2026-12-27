@@ -98,8 +98,8 @@ def test_an_invalid_local_file_flag_is_one_message_and_exit_1(monkeypatch, capsy
     """EC6: "An invalid `--protein-file` …, `--ligand-files` entry … or `--ligand-folder` (not a
     directory) makes `main()` print one message naming the flag and the path and return 1. This
     happens before any LLM client is built, before any `input()` and before any Job folder exists,
-    in single-command and `--interactive` mode alike." (R0-34 reproduced: today an LLM client is
-    built first, then the legacy clarification prompts forever.)"""
+    in single-command and `--interactive` mode alike." The defect this guards against
+    (R0-34): an LLM client is built first, then the legacy clarification prompts forever."""
     inputs = _inputs(guarded)
     flag, name = BAD_FLAGS[case]
     path = str(inputs / name)
@@ -129,7 +129,7 @@ def test_one_bad_entry_among_good_ligand_files_is_the_one_named(monkeypatch, cap
 
 def test_valid_local_file_flags_pass_the_startup_check(monkeypatch, capsys, tmp_path):
     """EC6, the other side: valid flags (an upper-case `.PDB` too) are not refused; with no LLM
-    configured, `main()` goes on to today's no-LLM message."""
+    configured, `main()` goes on to the no-LLM message."""
     inputs = _inputs(tmp_path)
     (inputs / "upper.PDB").write_text("ATOM\n")
     monkeypatch.delenv("LLM_PROVIDER", raising=False)
@@ -156,7 +156,7 @@ def test_valid_local_file_flags_pass_the_startup_check(monkeypatch, capsys, tmp_
 ])
 def test_validate_local_file_is_the_parsers_rule(tmp_path, path_name, kind, expected):
     """EC6 (design: `main()` uses `WorkflowParser`'s own file rule, made public as
-    `validate_local_file(path, kind)`): today's rule, None, "missing" or "invalid"."""
+    `validate_local_file(path, kind)`): None, "missing" or "invalid"."""
     from services.llm_orchestrator.workflow_parser import validate_local_file
 
     inputs = _inputs(tmp_path)
@@ -185,8 +185,8 @@ def test_validate_local_folder(tmp_path, path_name, expected):
 @pytest.mark.parametrize("mode", list(MODES))
 def test_an_unknown_clarification_mode_exits_2_naming_it(monkeypatch, capsys, guarded, mode):
     """EC9: "An unknown `CLARIFICATION_MODE` makes `main()` exit 2 with a message naming
-    `CLARIFICATION_MODE` and the value, before any LLM client is built." (R0-88 reproduced: today
-    it silently becomes hybrid.)"""
+    `CLARIFICATION_MODE` and the value, before any LLM client is built." The defect this guards
+    against (R0-88): it silently becomes hybrid."""
     monkeypatch.setenv("CLARIFICATION_MODE", "fancy")
 
     rc = _run_main(monkeypatch, guarded / "out", *MODES[mode])
@@ -200,7 +200,7 @@ def test_an_unknown_clarification_mode_exits_2_naming_it(monkeypatch, capsys, gu
 @pytest.mark.parametrize("value", ["hybrid", "legacy"])
 def test_a_known_clarification_mode_passes_the_startup_check(monkeypatch, capsys, tmp_path, value):
     """EC9, the other side: `hybrid` and `legacy` pass; with no LLM configured, `main()` goes on
-    to today's no-LLM message."""
+    to the no-LLM message."""
     monkeypatch.setenv("CLARIFICATION_MODE", value)
     monkeypatch.delenv("LLM_PROVIDER", raising=False)
     monkeypatch.setattr(cli, "create_llm_client", Mock(side_effect=AssertionError("no client for 'none'")))
@@ -260,9 +260,9 @@ def test_main_configures_the_cli_logging(tmp_path):
 
 
 def test_constructing_an_mcp_server_configures_no_logging(tmp_path):
-    """EC9: "Constructing an `MCPServer` configures no logging." (R0-88 reproduced: today
-    `MCPServer.__init__` calls `basicConfig`.) The RCSB downloader's server is built by
-    `harness.tool_server` (no socket); the harness and the service module are imported first, so
+    """EC9: "Constructing an `MCPServer` configures no logging." The defect this guards
+    against (R0-88): `MCPServer.__init__` calls `basicConfig`. The RCSB downloader's
+    server is built by `harness.tool_server` (no socket); the harness and the service module are imported first, so
     only the construction is measured."""
     result = _python(
         """
@@ -354,8 +354,8 @@ def test_configure_service_logging_uses_the_format_mcpserver_used(tmp_path):
 
 def test_compare_on_a_cp1250_pipe_prints_its_error_line_and_exits_1(tmp_path):
     """EC10: "With stdout a cp1250 pipe (`PYTHONIOENCODING=cp1250`), `compare <missing folder>`
-    prints its error line (emoji replaced) and exits 1 with no `UnicodeEncodeError`." (R0-89
-    reproduced: today the `❌` raises `UnicodeEncodeError`.)"""
+    prints its error line (emoji replaced) and exits 1 with no `UnicodeEncodeError`." The
+    defect this guards against (R0-89): the `❌` raises `UnicodeEncodeError`."""
     missing = tmp_path / "missing_job_folder"
     env = dict(os.environ)
     env.pop("CLARIFICATION_MODE", None)
@@ -376,8 +376,8 @@ def test_compare_on_a_cp1250_pipe_prints_its_error_line_and_exits_1(tmp_path):
 
 
 def test_compare_help_prints_usage_and_exits_0_without_reading_a_folder(monkeypatch, capsys):
-    """EC10: "`compare --help` prints usage and exits 0 without reading any folder." (R0-89
-    reproduced: today `--help` is read as a Job folder.)"""
+    """EC10: "`compare --help` prints usage and exits 0 without reading any folder." The defect
+    this guards against (R0-89): `--help` is read as a Job folder."""
     monkeypatch.setattr(cli, "compare_jobs", Mock(side_effect=AssertionError("a folder was read")))
     monkeypatch.setattr("sys.argv", ["nlp_orchestrator.py", "compare", "--help"])
 

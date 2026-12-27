@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: every stage, review and fix in the plan is DONE (batch 23 24 25 with R13, and `fix-ci-after-r13`, accepted 2026-12-27). First type `/approve-stage 6` to re-freeze the spec test amended 2026-12-27 (Stage 6 stays DONE; no code to build). Then yours to decide: **R13-8**, a number the LLM gives as text is refused as “must be a number” (recommended: `/approve-fix llm-number-as-text`; `.scratch/r13-findings/issues/03`); and whether modules M1–M4 are declared done (`docs/reviews/R13-2026-12-26.md`, “Module gates”). New work after that comes from Future Work or the open issues and is planned first (`/plan-stage`).
+**Next step:** owner: every stage, review and fix in the plan is DONE (batch 23 24 25 with R13, and `fix-ci-after-r13`, accepted 2026-12-27). Yours to decide: **R13-8**, a number the LLM gives as text is refused as “must be a number” (recommended: `/approve-fix llm-number-as-text`; `.scratch/r13-findings/issues/03`); and whether modules M1–M4 are declared done (`docs/reviews/R13-2026-12-26.md`, “Module gates”). New work after that comes from Future Work or the open issues and is planned first (`/plan-stage`).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

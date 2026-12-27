@@ -15,7 +15,7 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 -->
 
 ### 2026-12-27 — fix-ci-after-r13: the host tier and the real dock pass on Linux again
-- Status: AWAITING ACCEPTANCE
+- Status: Accepted 2026-12-27
 - Trigger: CI run 52082990683 (push of the batch 23 24 25 with R13, `8c1c1f5`) failed in two jobs of `Tests`. `test (ubuntu-latest)`: three EC5 checks of `tests/acceptance/19/test_stage19_installer.py` (`0o40755`) and both rows of Stage 23's A13 (`Permission denied: '/app'`). `real-docking`: both algorithms (`BoxMissesReceptorError`).
 - Root cause and fix: test support, no product code. (1) `World.make_temp_dir` made its folder with a plain `mkdir`, while the real host uses `mkdtemp`; it now asks for 0700. (2) The orchestrator takes its working folder as the workspace and maps paths under it to `/app`; A13's other process starts in the test's temp folder, so its fake Tool services wrote to `/app` (on Windows: `C:\app\out`, unnoticed). `harness.orchestrator` now names the repository as the workspace, wherever the process starts. (3) `tests/test_real_docking.py` docked in a 20 Å box at the centre of a four-atom protein whose atoms all lie outside it, which Stage 24's box check rightly refuses; the box is 40 Å.
 - Files: `tests/installer_fakes.py`, `tests/harness/__init__.py`, `tests/test_real_docking.py`, `tests/test_installer_fakes.py`, `tests/test_harness_orchestrator.py`, `CLAUDE.md`, `docs/DOCKER_DEPLOYMENT.md`

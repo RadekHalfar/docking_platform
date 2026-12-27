@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: every stage, review and fix in the plan is DONE (batch 23 24 25 with R13, `fix-ci-after-r13`, `fix-llm-number-as-text` and `fix-huge-number-bounds-check`, accepted 2026-12-27). Modules M1–M4 are declared done (owner, 2026-12-27); what stays open per module is in `docs/reviews/R13-2026-12-26.md`, “Module gates”. New work comes from Future Work or the open issues and is planned first (`/plan-stage`).
+**Next step:** owner: type `/plan-stage 26 27 28` to design the next batch (Stages 26, 27 and 28, ended by review R14), whose scope the owner agreed on 2026-12-27 after triaging every open issue and every Future Work row. Everything before it is DONE (batch 23 24 25 with R13, `fix-ci-after-r13`, `fix-llm-number-as-text` and `fix-huge-number-bounds-check`, accepted 2026-12-27), and modules M1–M4 are declared done (owner, 2026-12-27); what stays open per module is in `docs/reviews/R13-2026-12-26.md`, “Module gates”.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -172,6 +172,37 @@ first, then state integrity, then the ports and contracts an L3 system owes.
   Stage 14 because it changes the `run_docking` contract; Stage 12 refuses repeated ligand IDs until then.
   A CLI file flag that contradicts an ID the LLM read is refused (owner). Rejected: docking a repeated
   ligand once with a notice, and letting the flag win.
+- 2026-12-27 — The batch of Stages 26, 27 and 28 is drawn from the open issues and Future Work
+  (owner, during the triage that followed R13): in goes what can give a wrong or misleading result,
+  block or confuse a user, risk security or data loss, or is cheap in code the batch opens anyway.
+  Cosmetic items, mutation survivors and refactors with no defect behind them stay where they are.
+  `.scratch/r0-baseline/issues/05` and `/06` close as bookkeeping: every finding they list is
+  claimed by a stage that is DONE (R0-18, R0-20, R0-21, R0-58, R0-59 and R0-62 by Stage 12; R0-13,
+  R0-14, R0-44 and R0-85 by Stage 13; R0-46 by Stage 14; R0-86 by Stage 20; R0-43, R0-A2 and R0-61
+  by Stage 11; SEC-11 and R0-93 by Stage 18; SEC-04 by Stage 19).
+- 2026-12-27 — A first interactive-CLI request that starts with "dock" is read as a workflow
+  request (owner, during the batch triage): with no active Job, a `rerun_steps` intent whose text is
+  not a bare run command goes to the workflow parser, as the GUI already does with "run 6lu7".
+  Rejected: narrowing the intent regex — it is pinned by frozen rows in Stages 7, 9, 11 and 23, and
+  it would also change what the rule means while a Job is active.
+- 2026-12-27 — A dock's seed is minted, passed and recorded (owner, during the batch triage): the
+  orchestrator mints a seed per run, the runner passes it to the binary, and the result, the
+  progress file and the saved bundle record it, so a bundle can be re-docked to the same Poses.
+  Whether the product-default PSO search honours `--seed` is Stage 27's one open fork, settled by a
+  probe before the design is approved; if PSO ignores it, the stage records the seed the binary logs
+  and the owner decides what else to do. Rejected: recording the seed without passing it (a bundle
+  still could not be reproduced) and taking a caller's seed as well (the widest contract surface for
+  a need nobody has reported).
+- 2026-12-27 — Per-chain dropped residues get a field of their own (owner, during the batch triage):
+  `dropped_residues` keeps its name-only meaning and a second, additive field carries
+  (chain, number, name) triples. Rejected: retyping `dropped_residues` to triples — a major version
+  of `prepare_proteins` and a full compatibility review, for a field whose readers all tolerate the
+  names it carries today.
+- 2026-12-27 — The redocking gate stays at three complexes (owner, during the batch triage): 3PTB,
+  which Stage 28's insertion-code fix makes preparable on the trustworthy path for the first time,
+  and 3ERT are each measured once and recorded in the stage file. Rejected: a fourth complex in the
+  gate — it raises the `-m validation` wall clock by about a third and needs a re-baseline, for
+  evidence a single measurement already gives (Q7).
 - 2026-12-03 — Duplicate ligand stems are refused, not suffixed (agent, during Stage 4 design): a
   suffix would change the ligand id that results, pose files and Comparison rows are keyed by, and
   the workflow itself never produces duplicates.
@@ -329,6 +360,10 @@ adds mutation testing on each stage's changed files.
 | 24 | M1 hardening: R11's Q1 gaps (box vs receptor, an empty dock, dropped SDF records) and the envelope type check | DONE (2026-12-27, with review R13; closed 2026-12-25; batch 23 24 25 → R13, approved 2026-12-24; R11's decisions taken 2026-12-24; forced `/amend-acceptance 3` and 24, 16, all re-frozen) | [stage](stages/24/stage.md) |
 | 25 | M4 hardening: the Q6 guards, the ratchet, the installer under WSL, mutation over the image tiers | DONE (2026-12-27, with review R13; closed 2026-12-26; batch 23 24 25 → R13, approved 2026-12-24; R12's decisions taken 2026-12-24) | [stage](stages/25/stage.md) |
 | R13 | Review: Stages 23–25 (Tier 2), with the compatibility checks of Stage 24's envelope change | DONE (2026-12-27) | [stage](stages/R13/stage.md) |
+| 26 | The request path says what the user said: a clarification answer changes only the parameter it names, and a first CLI "dock …" request starts a Job (defect) | NOT PLANNED (scope agreed 2026-12-27; batch 26 27 28 → review R14) | [stage](stages/26/stage.md) |
+| 27 | A dock can be reproduced: a minted seed passed to the binary and recorded in the result, the progress file and the saved bundle (defect) | NOT PLANNED (scope agreed 2026-12-27; batch 26 27 28 → review R14) | [stage](stages/27/stage.md) |
+| 28 | A receptor is prepared trustworthily, or says exactly why: insertion-coded residues renumbered, dropped residues reported per chain (defect) | NOT PLANNED (scope agreed 2026-12-27; batch 26 27 28 → review R14) | [stage](stages/28/stage.md) |
+| R14 | Review: Stages 26–28 (Tier 2), with the compatibility checks of the `run_docking` seed field and the `prepare_proteins` additions | NOT PLANNED (ends batch 26 27 28) | [stage](stages/R14/stage.md) |
 
 Fixes between stages: [devlog](devlog.md). Ids are unique in the repo.
 
@@ -352,7 +387,6 @@ rule for every defect stage rather than owned by one stage.
 # Future Work
 | Item | Reason deferred | Trigger to revisit | Links |
 |---|---|---|---|
-| R10-14: docking is unseeded and no seed is recorded, so the same inputs docked twice may give other Poses and a saved bundle cannot be reproduced from its metadata | Runner scope (M4), not M3; R10's real-data criterion is relaxed to identical inputs and identical derived files meanwhile | The redocking benchmark needs reproducible Poses, or a Stage opens moldina-runner's request: it takes a seed and records it in the dock's results | `docs/reviews/R10-2026-12-22.md`; `docs/stages/R10/stage.md` |
 | `services/moldina_runner` keeps its own `_PROGRESS_REPLACE_RETRY_SECONDS = 2.0`, now the same value as `common.file_io`'s default retry window | Harmless duplication; the explicit argument still says that this path expects a busy target | The default changes again, or a third call site needs its own window | `common/file_io.py`, `services/moldina_runner/__init__.py` |
 | R5-8: a co-dock copy of a ligand RCSB resolves from a name collapses to one dock, because copies are counted by the downloaded file's stem | Unreachable today: the Workflow always sends `enable_name_resolution: False`, so a name never resolves on that path | The stage that turns name resolution on in the Workflow | `docs/reviews/R5-2026-12-15.md`; `services/llm_orchestrator/ligand_inputs.py` `downloaded_per_copy` docstring |
 | R5-18: `tools/stack_harness.py up` generates the stack's secret and discards it, so driving a CLI-made stack by hand needs `docker inspect` | It changes the harness's CLI, which a review should not | The owner next drives a throwaway stack by hand | `docs/reviews/R5-2026-12-15.md` |
@@ -425,7 +459,7 @@ rule for every defect stage rather than owned by one stage.
 | Ask moldina-runner for its worker cap instead of parsing `docker-compose.yml` | The compose read works on this host | moldina-runner stops running on this host with this compose file (remote/HPC, renamed service) | archive; `ui/worker_cap.py` |
 | Exact peak memory per benchmark configuration via cgroup `memory.peak` | Caption-only today | The per-worker memory figure starts deciding a limit | archive; `benchmark_docking.py` |
 | Engine-neutral names for `moldina-runner`, `MCP_MOLDINA_RUNNER_URL`, `*_moldina_output.log` | Churn across compose, config, orchestrator and installer | A second docking engine is added, or the contracts are versioned past v1 | archive (Phase 15) |
-| Vina-only options (`--scoring`, `--seed`, `--min_rmsd`, `--max_evals`) | Out of scope by decision; the binary already supports them | Someone needs a non-default scoring function, or Stage 5 needs seed control to stabilise a number | archive (Phase 15); Stage 5 |
+| Vina-only options (`--scoring`, `--min_rmsd`, `--max_evals`) | Out of scope by decision; the binary already supports them (`--seed` is Stage 27's) | Someone needs a non-default scoring function | archive (Phase 15); Stage 5 |
 | `parameters_<run_id>.txt` records a `cpu` that PSO ignores | The file faithfully records the command line; nothing reads it programmatically | Someone is misled by it | archive (Phase 15) |
 | Configurable padding percentage via chat | Unrequested scope; the signature already accepts `padding_fraction` | The owner asks for it | archive (Phase 12) |
 | One module-level `runner` fixture in `tests/test_moldina_runner.py` (six copies) | No defect behind it | The file is restructured, or a seventh copy is about to be added | archive (Phase 15) |

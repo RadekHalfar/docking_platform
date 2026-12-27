@@ -8,7 +8,6 @@ this module prints or asks.
 from __future__ import annotations
 
 import logging
-import math
 import re
 import shutil
 from dataclasses import dataclass, field
@@ -23,7 +22,7 @@ from common.file_io import JsonFileError, atomic_write_json, load_json_dict, ret
 from common.job_log import append_job_log
 from common.param_diff import changed_parameter_keys
 from common.docking_box import box_size_issue, center_issue
-from common.utils import ensure_shared_directory, generate_job_id, sanitize_filename
+from common.utils import ensure_shared_directory, generate_job_id, is_finite_number, sanitize_filename
 from .job_cleanup import discard_unstarted_job
 from .job_comparator import preparation_of_job
 from .rerun_planner import compute_rerun_steps, missing_required_params
@@ -303,12 +302,7 @@ def _applied_parameters(job_dir: Path, parameters: Dict[str, Any]) -> Dict[str, 
     if not isinstance(applied, Mapping):
         return parameters
     return {**parameters, **{name: value for name, value in applied.items()
-                             if name in APPLIED_PARAMS and _finite_number(value)}}
-
-
-def _finite_number(value: Any) -> bool:
-    return (isinstance(value, (int, float)) and not isinstance(value, bool)
-            and math.isfinite(value))
+                             if name in APPLIED_PARAMS and is_finite_number(value)}}
 
 
 def _docked_ligand_ids(job_dir: Path) -> Optional[Set[str]]:

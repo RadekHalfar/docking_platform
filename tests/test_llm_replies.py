@@ -257,3 +257,12 @@ def test_the_change_reader_shows_the_llm_the_current_table_parameters():
 
     prompt = client.calls[-1][0]
     assert '"ligand_ids": ["ATP"]' in prompt and "not_a_parameter" not in prompt and "center" not in prompt.split("reference:")[1]
+
+
+def test_a_number_with_hundreds_of_digits_is_asked_for_again():
+    """The LLM's reply holds it as a JSON number, not as text."""
+    huge = 10 ** 400
+    parser = WorkflowParser()
+    parser.validate_workflow(_parse({"services": ["dock"], "parameters": {"exhaustiveness": huge, "ph": huge}}))
+
+    assert {"exhaustiveness", "ph"} <= set(parser.parsed_workflow["missing_required"])

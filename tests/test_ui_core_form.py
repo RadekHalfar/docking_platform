@@ -284,3 +284,13 @@ def test_the_co_dock_folder_refusal_is_not_read_as_two_sources(state):
         form.run_source(state)
 
     assert "cannot be co-docked" in str(raised.value)
+
+
+def test_exhaustiveness_with_hundreds_of_digits_names_the_field_and_its_bounds(state):
+    _fill_box(state)
+    state.form["param_exhaustiveness"] = "9" * 400
+
+    with pytest.raises(FormError) as raised:
+        form.collect_form_params(state)
+
+    assert str(raised.value) == "Exhaustiveness: exhaustiveness must be a number between 1 and 64."

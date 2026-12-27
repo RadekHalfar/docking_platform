@@ -110,3 +110,11 @@ def test_the_run_docking_tool_refuses_a_non_list_box_as_an_array_argument(tmp_pa
 
     assert reply["error"] == {"code": -32602,
                               "message": "Invalid params: center must be an array, not a number"}
+
+
+@pytest.mark.parametrize("huge", [10 ** 400, -10 ** 400, 10 ** 5000], ids=["400 digits", "negative", "5000 digits"])
+def test_a_whole_number_too_large_for_a_float_is_refused_in_a_box(huge):
+    for issue in (center_issue([0, huge, 0]), box_size_issue([20, huge, 20])):
+        assert issue and len(issue) < 200
+    with pytest.raises(ValueError, match="^center"):
+        require_docking_box([huge, 0, 0], [20, 20, 20])

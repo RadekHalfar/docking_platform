@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, Mapping, Optional, Union
 
+from common.utils import is_finite_number
+
 Number = Union[int, float]
 
 #: The search numbers a dock reports as applied, in the order a result's ``applied`` lists them.
@@ -54,8 +56,7 @@ class DockingBounds:
         bound = self.bounds.get(name)
         if bound is None:
             return None
-        if isinstance(value, bool) or not isinstance(value, (int, float)) \
-                or not math.isfinite(value):
+        if not is_finite_number(value):
             return f"{name} must be a number between {bound.low} and {bound.high}"
         if not bound.low <= value <= bound.high:
             return f"{name} must be between {bound.low} and {bound.high} (got {value})"
@@ -69,7 +70,9 @@ class DockingBounds:
             return value
         if bound.whole:
             return max(int(bound.low), min(int(value), int(bound.high)))
-        return max(float(bound.low), min(float(value), float(bound.high)))
+        # A whole number is compared before it becomes a float, which cannot hold the largest ones.
+        number = value if isinstance(value, int) else float(value)
+        return float(max(bound.low, min(number, bound.high)))
 
 
 def load_bounds(path: Path = CONFIG_PATH) -> DockingBounds:

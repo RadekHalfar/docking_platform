@@ -3,6 +3,7 @@ Common utilities for the docking system.
 """
 import hashlib
 import logging
+import math
 import os
 import re
 import secrets
@@ -12,6 +13,18 @@ from typing import Any, Dict, Optional
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
+
+
+def is_finite_number(value: Any) -> bool:
+    """Whether *value* is a number a float can hold: no bool, no text, no nan or infinity, and no
+    whole number beyond a float's range (one of 309 digits or more), which ``float`` and
+    ``math.isfinite`` answer with an OverflowError."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def whole_number(value: Any) -> Optional[int]:

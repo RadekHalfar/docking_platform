@@ -31,3 +31,9 @@ def test_a_search_number_that_is_not_a_finite_number_is_not_recorded(tmp_path):
     assert metadata["parameters"]["exhaustiveness"] == 8
     assert "population" not in metadata["applied"]
     assert "num_modes" not in metadata["applied"]
+
+
+def test_a_whole_number_too_large_for_a_float_is_not_recorded(tmp_path):
+    metadata = harness.saved_bundle_metadata(tmp_path, parameters=ASKED, applied={"exhaustiveness": 10 ** 400})
+
+    assert metadata["parameters"]["exhaustiveness"] == 8

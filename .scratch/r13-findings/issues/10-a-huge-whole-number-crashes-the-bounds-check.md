@@ -1,6 +1,6 @@
 # A whole number of 309 digits or more crashes the bounds check
 
-Status: open
+Status: resolved (`fix-huge-number-bounds-check`, 2026-12-27: the range check, `clamp`, the Docking box rule and the saved bundle ask `is_finite_number`, `common/utils.py`)
 Severity: low (needs an absurd number; nothing is saved)
 Found in: `fix-llm-number-as-text`, 2026-12-27, reproduced.
 

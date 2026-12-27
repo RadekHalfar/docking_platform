@@ -71,3 +71,16 @@ def test_a_value_with_no_finite_number_in_text_stays_as_it_is(value):
     read_text_numbers(parameters)
 
     assert parameters == {"ph": value}
+
+
+@pytest.mark.parametrize("name", BOUNDED)
+@pytest.mark.parametrize("value", [10 ** 400, -10 ** 400, 10 ** 5000], ids=["400 digits", "negative", "5000 digits"])
+def test_a_whole_number_too_large_for_a_float_is_refused_or_clamped_like_any_other(name, value):
+    """Python cannot turn such a number into a float, and cannot print the longest ones."""
+    bounds = load_bounds()
+
+    message = bounds.issue(name, value)
+
+    assert message and str(bounds.low(name)) in message and str(bounds.high(name)) in message
+    assert len(message) < 200
+    assert bounds.clamp(name, value) == (bounds.high(name) if value > 0 else bounds.low(name))

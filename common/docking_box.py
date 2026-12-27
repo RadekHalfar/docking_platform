@@ -9,8 +9,9 @@ are not checked here.
 """
 from __future__ import annotations
 
-import math
 from typing import Any, Iterable, Optional, Tuple
+
+from common.utils import is_finite_number
 
 Vector = Tuple[float, float, float]
 
@@ -23,8 +24,9 @@ def _vector_issue(value: Any) -> Optional[str]:
     for item in value:
         if isinstance(item, bool) or not isinstance(item, (int, float)):
             return f"{item!r} is not a number"
-        if not math.isfinite(item):
-            return f"{item!r} is not a finite number"
+        if not is_finite_number(item):
+            # A whole number this large is hundreds of digits long, so it is not repeated.
+            return "a number is too large" if isinstance(item, int) else f"{item!r} is not a finite number"
     return None
 
 

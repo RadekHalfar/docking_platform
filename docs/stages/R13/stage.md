@@ -76,9 +76,7 @@ ones are `.scratch/r13-findings/issues/03-08`.
 ## Owner decisions
 - **R13-5, R13-6, R13-7** (frozen spec files): settled 2026-12-27, `/amend-acceptance 4 8 9 10 12 23 24`,
   re-frozen the same day.
-- **R13-8**, open: a number the LLM gives as text is refused as "must be a number". Recommended: a
-  small fix after this review, which changes one test's expectation.
-  (`.scratch/r13-findings/issues/03`)
+- **R13-8**, decided 2026-12-27 (`/approve-fix llm-number-as-text`): a number the LLM gives as text
+  is read as that number (`docs/devlog.md`).
 
-Whether M1-M4 are declared done is the owner's call; nothing in this review blocks it beyond
-R13-8.
+Whether M1-M4 are declared done is the owner's call; nothing in this review blocks it.

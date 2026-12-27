@@ -14,6 +14,17 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 - Commits: <short SHAs>
 -->
 
+### 2026-12-27 — fix-llm-number-as-text: a number the LLM writes as text is taken as that number
+- Status: AWAITING ACCEPTANCE
+- Trigger: review R13, finding R13-8: when the LLM's reply gives `"exhaustiveness": "16"` or `"ph": "6.5"`, the platform answers "exhaustiveness must be a number between 1 and 64" and asks for a value the user already gave.
+- Root cause and fix: the reply readers accept a number written as text and return it as text, while `DockingBounds.issue` takes numbers only. `read_text_numbers` (`common/docking_bounds.py`) turns the text of a bounded Parameter (`ph`, `exhaustiveness`, `population`, `num_modes`, `energy_range`) into its number. `WorkflowParser.validate_workflow` calls it, which covers requests, answers and the GUI chat, and so does `read_change`, whose result the CLI saves without `WorkflowParser`. Text with no finite value ("nan", "1e999") stays text and is still asked for. A first version (`eaf6a83`) converted inside the readers; Stage 12's frozen check A4 requires them to return `"7"` as given, so the conversion moved (`92672c6`) and the check is unchanged.
+- Files: `common/docking_bounds.py`, `services/llm_orchestrator/workflow_parser.py`, `services/llm_orchestrator/workflow_llm_parser.py`, `tests/test_docking_bounds.py`, `tests/test_llm_replies.py`, `docs/DOCKER_DEPLOYMENT.md`
+- Regression test: in `tests/test_llm_replies.py`, `test_a_request_and_an_answer_take_a_bounded_number_written_as_text_as_that_number` and `test_a_session_change_takes_a_bounded_number_written_as_text_as_that_number`; in `tests/test_docking_bounds.py`, `test_a_bounded_number_written_as_text_is_read_as_that_number` (all red before). No existing test's expectation changed.
+- Verified by: at `92672c6`, the host suite on Windows, in five parts → 8996 passed, 184 skipped, 263 deselected; on Linux (`python:3.12`, hashed locks, a user who is not root) → result pending; the GUI chat and setup tests in `mcp-docking-ui-test:s25` → 70 passed; gitleaks over `stage-fix-ci-after-r13-done..HEAD` → no leaks; ratchet `noqa` 216 → 216; contracts valid. A first Linux run failed two installer tests: the command in `docs/DOCKER_DEPLOYMENT.md` left out the `umask 022` that CI's runner has, and now sets it.
+- Commits: `eaf6a83`, `92672c6`
+- Resolves: R13-8; `.scratch/r13-findings/issues/03-a-number-the-llm-gives-as-text-is-refused-as-not-a-number.md`
+- Left unfixed: a JSON whole number of 309 digits or more makes `DockingBounds.issue` raise `OverflowError` instead of refusing it; it was there before this fix (`.scratch/r13-findings/issues/10-a-huge-whole-number-crashes-the-bounds-check.md`, low).
+
 ### 2026-12-27 — fix-ci-after-r13: the host tier and the real dock pass on Linux again
 - Status: Accepted 2026-12-27
 - Trigger: CI run 52082990683 (push of the batch 23 24 25 with R13, `8c1c1f5`) failed in two jobs of `Tests`. `test (ubuntu-latest)`: three EC5 checks of `tests/acceptance/19/test_stage19_installer.py` (`0o40755`) and both rows of Stage 23's A13 (`Permission denied: '/app'`). `real-docking`: both algorithms (`BoxMissesReceptorError`).

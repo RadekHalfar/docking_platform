@@ -427,7 +427,7 @@ On a Windows machine, run the host tier the way CI's Linux job does, as a user w
 clones the repository inside the container, so it tests the last commit, not uncommitted changes:
 
 ```bash
-MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/repo:ro" python:3.12 bash -c 'git config --system --add safe.directory "*"; useradd -m tester; git clone -q /repo /w && chown -R tester /w && cd /w && pip install -q --require-hashes -r requirements.txt && su tester -c "python -m pytest -p no:cacheprovider"'
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/repo:ro" python:3.12 bash -c 'git config --system --add safe.directory "*"; useradd -m tester; git clone -q /repo /w && chown -R tester /w && cd /w && pip install -q --require-hashes -r requirements.txt && su tester -c "umask 022; python -m pytest -p no:cacheprovider"'
 ```
 
 ### GUI Tests

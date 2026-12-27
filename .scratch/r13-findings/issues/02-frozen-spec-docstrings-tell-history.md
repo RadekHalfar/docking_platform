@@ -1,6 +1,6 @@
 # Docstrings in frozen spec files tell history
 
-Status: open (needs an owner decision; R13 standards pass)
+Status: resolved (amended 2026-12-27 with `/amend-acceptance 4 8 9 10 12 23 24`; re-frozen the same day)
 Severity: low (wording; `CODING_STANDARDS.md` says docs describe what is)
 Found in: review R13, 2026-12-26 (Standards axis).
 

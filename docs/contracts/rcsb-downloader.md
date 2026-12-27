@@ -7,7 +7,7 @@
 | Producer (owner) | `services/rcsb_downloader` |
 | Consumers | `services/llm_orchestrator` (`download_structures`), the CLI's ligand search in `nlp_orchestrator.py` (`search_ligands`) |
 | Format | JSON Schema 2020-12 (the Tools' arguments and results); the downloaded structure files |
-| Machine-readable definition | `contracts/rcsb-downloader/rcsb-downloader.v1.schema.json`, the v1 schema set of Stage 14: `$defs.<tool>` is a Tool's result, `$defs.<tool>_request` its arguments |
+| Machine-readable definition | `contracts/rcsb-downloader/rcsb-downloader.v1.schema.json`: `$defs.<tool>` is a Tool's result, `$defs.<tool>_request` its arguments |
 | Examples | `contracts/rcsb-downloader/examples/` (`<definition>.<case>.json`) |
 
 ## Purpose

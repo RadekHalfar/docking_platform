@@ -53,7 +53,7 @@ None: a review stage has no acceptance folder.
 ## Close report (2026-12-26)
 In the review report: `docs/reviews/R13-2026-12-26.md`, sections "Results by owning pass" and
 "Owner decisions". The findings, their triage and their one home are in the same file; the open
-ones are `.scratch/r13-findings/issues/01-07` and `.scratch/stage25-findings/issues/01`.
+ones are `.scratch/r13-findings/issues/03-08`.
 
 ## Delivered
 - A full Tier-2 review of the batch 23 24 25: the main reviewer, the spec and standards axes,
@@ -69,19 +69,15 @@ ones are `.scratch/r13-findings/issues/01-07` and `.scratch/stage25-findings/iss
   budget still is not met. The logic survivors in changed functions and in the runner were read
   one by one; the gaps they showed are covered by `tests/test_session_planning_gaps.py`,
   `tests/test_run_record.py` and, for the ligand preparer, `tests/test_ligand_preparer.py`.
-- Seven issues filed, four Future Work rows added, and three trigger comments written where the
+- Eight issues filed, four Future Work rows added, and three trigger comments written where the
   deferred findings live.
 
-## Owner decisions (the first three are about frozen spec files)
-1. **R13-5**: the batch's push turns the CI ratchet red over 13 `noqa`s in frozen spec files.
-   Recommended: `/amend-acceptance 10 23 24`. (`.scratch/r13-findings/issues/01`)
-2. **R13-6**: Stage 4's A35 requires the words "Stage 14" on two contract pages.
-   Recommended: `/amend-acceptance 4`. (`.scratch/stage25-findings/issues/01`)
-3. **R13-7**: four frozen spec files tell history in their docstrings. Recommended: fold into
-   decision 1's amendment. (`.scratch/r13-findings/issues/02`)
-4. **R13-8**: a number the LLM gives as text is refused as "must be a number". Recommended: a
-   small fix after this review, which changes one test's expectation.
-   (`.scratch/r13-findings/issues/03`)
+## Owner decisions
+- **R13-5, R13-6, R13-7** (frozen spec files): settled 2026-12-27, `/amend-acceptance 4 8 9 10 12 23 24`,
+  re-frozen the same day.
+- **R13-8**, open: a number the LLM gives as text is refused as "must be a number". Recommended: a
+  small fix after this review, which changes one test's expectation.
+  (`.scratch/r13-findings/issues/03`)
 
 Whether M1-M4 are declared done is the owner's call; nothing in this review blocks it beyond
-these four.
+R13-8.

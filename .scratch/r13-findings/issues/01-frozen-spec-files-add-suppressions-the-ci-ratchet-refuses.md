@@ -1,6 +1,6 @@
 # Frozen spec files add 13 suppressions, so the batch's push turns the CI ratchet red
 
-Status: open (needs an owner decision; R13-e)
+Status: resolved (amended 2026-12-27 with `/amend-acceptance 4 8 9 10 12 23 24`; re-frozen the same day)
 Severity: medium (one CI job red on the push that accepts the batch; no product effect)
 Found in: review R13, 2026-12-26 (main reviewer, confirmed by command).
 

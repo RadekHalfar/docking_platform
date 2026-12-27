@@ -1,10 +1,11 @@
 # Stage 23 - M2 hardening (structural and defect)
 
-Status: AWAITING APPROVAL (acceptance amended 2026-12-27; the work itself is CLOSED)
+Status: CLOSED
 Batch: 23 24 25 → review R13
 Stop after close: yes (approved 2026-12-24)
 Design approved 2026-12-24 (`/approve-stage 23 24 25 [stop-after=23]`; no owner notes beyond the stop: the forks as settled 2026-12-24 in Working notes)
 Acceptance amended 2026-12-27: construction only: the spec files need no `# noqa` any more (path set-up before the imports, `__all__`, and the page's imports inside the functions that use them; R13-5); a few docstrings reworded; no check changed (owner, `/amend-acceptance 4 8 9 10 12 23 24`)
+Acceptance re-frozen 2026-12-27 (`/approve-stage 4 8 9 10 12 23 24`)
 
 Kind: **structural** and **defect** · Modules: M2 (orchestrator and state), M3 (front ends) ·
 Closes: R9-4, R9-7, R9-8, R9-11, R9-14, R9-27, R9-30, R9-33, R9-36, R6-A1, R10-12, R10-14,

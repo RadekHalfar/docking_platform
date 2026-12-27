@@ -16,6 +16,7 @@ Acceptance re-frozen 2026-12-24 (`/approve-stage 14 12 6b`)
 
 Design approved 2026-12-08
 Acceptance amended 2026-12-27: wording only: docstrings and comments that told history now say what the checks hold (R13-7); no check changed (owner, `/amend-acceptance 4 8 9 10 12 23 24`)
+Acceptance re-frozen 2026-12-27 (`/approve-stage 4 8 9 10 12 23 24`)
 
 Re-approved 2026-12-09 after the acceptance amendment (owner, `/approve-stage 12`); the checks are
 frozen again. No design change; nothing to build unless the refrozen set is red on today's code.

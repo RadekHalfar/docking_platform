@@ -1,6 +1,6 @@
 # Stage 4's frozen A35 requires a "Stage 14" pointer on the contract pages
 
-Status: open (A35 amended 2026-12-27, waiting for the re-freeze; then the words come off the pages)
+Status: resolved (amended 2026-12-27 with `/amend-acceptance 4 8 9 10 12 23 24`; re-frozen the same day)
 Severity: low (the pages are correct; the pointer is history the docs rule keeps out)
 Found in: Stage 25, 2026-12-26, full host suite after slice 10 (the docs sweep).
 

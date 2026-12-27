@@ -14,6 +14,17 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 - Commits: <short SHAs>
 -->
 
+### 2026-12-27 — fix-huge-number-bounds-check: a whole number with hundreds of digits is refused, not a crash
+- Status: AWAITING ACCEPTANCE
+- Trigger: found in `fix-llm-number-as-text`: `load_bounds().issue("exhaustiveness", 10**400)` raises `OverflowError: int too large to convert to float`, and so does `WorkflowParser.validate_workflow` for an LLM reply that holds such a number.
+- Root cause and fix: Python's `math.isfinite` and `float` raise for a whole number beyond a float's range (309 digits or more) instead of answering. The same check stood in four places: `DockingBounds.issue` (LLM replies, the CLI, the GUI form's Exhaustiveness field), `DockingBounds.clamp` (`ph`, `energy_range`; the docking runner), the Docking box rule (`center`, `box_size`) and the `applied` numbers a saved bundle records. All ask one `is_finite_number` (`common/utils.py`) now, and `clamp` compares before it converts. The messages name the bounds or say "a number is too large" without repeating the digits.
+- Files: `common/utils.py`, `common/docking_bounds.py`, `common/docking_box.py`, `services/llm_orchestrator/interactive_session.py`; tests in `tests/test_docking_bounds.py`, `tests/test_docking_box.py`, `tests/test_llm_replies.py`, `tests/test_saved_bundle_applied.py`, `tests/test_ui_core_form.py`
+- Regression test: `test_a_whole_number_too_large_for_a_float_is_refused_or_clamped_like_any_other`, `test_a_whole_number_too_large_for_a_float_is_refused_in_a_box`, `test_a_number_with_hundreds_of_digits_is_asked_for_again`, `test_a_whole_number_too_large_for_a_float_is_not_recorded`, `test_exhaustiveness_with_hundreds_of_digits_names_the_field_and_its_bounds` (21 cases, all red before). No existing test changed.
+- Verified by: at `aa7cdb5`, the host suite on Windows, in five parts → 9017 passed, 184 skipped, 263 deselected; on Linux (the command in `docs/DOCKER_DEPLOYMENT.md`, in two parts) → 9064 passed, 137 skipped, 263 deselected; the real dock in `mcp-ligand-preparer-test:s25` → 2 passed; the GUI chat and setup tests in `mcp-docking-ui-test:s25` → 70 passed; gitleaks over `stage-fix-llm-number-as-text-done..HEAD` → no leaks; ratchet `noqa` 216 → 216; contracts valid.
+- Commits: `aa7cdb5`
+- Resolves: `.scratch/r13-findings/issues/10-a-huge-whole-number-crashes-the-bounds-check.md`
+- Left unfixed: none.
+
 ### 2026-12-27 — fix-llm-number-as-text: a number the LLM writes as text is taken as that number
 - Status: Accepted 2026-12-27
 - Trigger: review R13, finding R13-8: when the LLM's reply gives `"exhaustiveness": "16"` or `"ph": "6.5"`, the platform answers "exhaustiveness must be a number between 1 and 64" and asks for a value the user already gave.

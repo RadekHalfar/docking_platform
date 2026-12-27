@@ -14,6 +14,17 @@ between stages are opened by the owner with /approve-fix and accepted with /acce
 - Commits: <short SHAs>
 -->
 
+### 2026-12-27 — fix-ci-after-r13: the host tier and the real dock pass on Linux again
+- Status: AWAITING ACCEPTANCE
+- Trigger: CI run 52082990683 (push of the batch 23 24 25 with R13, `8c1c1f5`) failed in two jobs of `Tests`. `test (ubuntu-latest)`: three EC5 checks of `tests/acceptance/19/test_stage19_installer.py` (`0o40755`) and both rows of Stage 23's A13 (`Permission denied: '/app'`). `real-docking`: both algorithms (`BoxMissesReceptorError`).
+- Root cause and fix: test support, no product code. (1) `World.make_temp_dir` made its folder with a plain `mkdir`, while the real host uses `mkdtemp`; it now asks for 0700. (2) The orchestrator takes its working folder as the workspace and maps paths under it to `/app`; A13's other process starts in the test's temp folder, so its fake Tool services wrote to `/app` (on Windows: `C:\app\out`, unnoticed). `harness.orchestrator` now names the repository as the workspace, wherever the process starts. (3) `tests/test_real_docking.py` docked in a 20 Å box at the centre of a four-atom protein whose atoms all lie outside it, which Stage 24's box check rightly refuses; the box is 40 Å.
+- Files: `tests/installer_fakes.py`, `tests/harness/__init__.py`, `tests/test_real_docking.py`, `tests/test_installer_fakes.py`, `tests/test_harness_orchestrator.py`, `CLAUDE.md`, `docs/DOCKER_DEPLOYMENT.md`
+- Regression test: `test_a_job_keeps_its_paths_when_the_process_starts_in_the_tests_folder` (red before on Windows and Linux) and `test_a_temp_folder_is_fresh_and_private_like_the_real_hosts` (POSIX only; red before). The real dock is its own check.
+- Verified by: at `9ed8a03`, the host suite on Linux (`python:3.12`, hashed locks, a user who is not root) → 9025 passed, 137 skipped, exit 0; on Windows, in three parts → 8977 passed, 184 skipped and **1 failed**, the known flaky check below, which passes when its file is run again; `C:\app` is not recreated; real dock in `mcp-ligand-preparer-test:s25` → 2 passed; gitleaks over `stage-R13-done..HEAD` → no leaks; ratchet `noqa` 216 → 216.
+- Commits: `9ed8a03`
+- Resolves: the acceptance finding on R13's push; `.scratch/r13-findings/issues/09-ci-red-on-linux-after-the-batch.md`
+- Left unfixed: `tests/acceptance/6/test_stage6_atomic_write.py::test_the_temp_file_is_unique_per_call_and_beside_the_target` counts a retried replace as a fourth write, so it fails now and then on Windows (`.scratch/r11-findings/issues/09-the-atomic-write-uniqueness-spec-test-counts-retries.md`; frozen, needs `/amend-acceptance 6`).
+
 ### 2026-12-23 — fix-atomic-write-retry-budget: a busy target gets a retry window that outlasts it
 - Status: Accepted 2026-12-23
 - Trigger: CI run 51324889650 (push of `fix-docker-stub-append-race`, `faf9e48`) failed in the `test (windows-latest)` job only: `tests/acceptance/6/test_stage6_atomic_write.py::test_eight_threads_writing_one_path_leave_one_whole_payload` → 4 of 400 writes raised `PermissionError(13, 'Access is denied')`. The same family as `.scratch/stage9-findings/issues/01`, closed with "reopen if it recurs", at a different call site.

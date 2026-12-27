@@ -1,6 +1,6 @@
 # CI's `Tests` workflow is red on Linux after the batch 23 24 25
 
-Status: open (acceptance finding; owner: `/approve-fix ci-after-r13`)
+Status: resolved (`fix-ci-after-r13`, `9ed8a03`; the Linux command for the host tier is in `docs/DOCKER_DEPLOYMENT.md`)
 Severity: medium (two CI jobs red; test support only, no product defect)
 Found in: CI run 52082990683 on `8c1c1f5`, 2026-12-27.
 

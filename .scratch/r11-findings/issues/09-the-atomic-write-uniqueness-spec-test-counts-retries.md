@@ -30,3 +30,8 @@ The check that belongs here is "three distinct temp files, each beside the targe
 three `os.replace` calls". It is a frozen spec test, so changing it needs `/amend-acceptance 6`:
 count distinct `src` paths and assert each `dst` is the target, dropping the call count. Until
 then the test is flaky on Windows whenever a replace is retried.
+
+## Seen again 2026-12-27
+In the full run of `fix-ci-after-r13`, and on an idle machine too: 2 of 11 runs of the test alone failed.
+With each replace recorded: one write's replace was refused (`winerror 5`) and the retry of the same temp
+file succeeded, so the product behaved as designed.

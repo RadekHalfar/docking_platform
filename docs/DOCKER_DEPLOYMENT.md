@@ -421,6 +421,15 @@ commands ([GUI Tests](#gui-tests), [Real Docking Tests](#real-docking-tests)).
 Opt-in tiers (`integration`, `validation`, `docker`, `image`) run only when `-m`
 names them.
 
+### Host tier on Linux
+
+On a Windows machine, run the host tier the way CI's Linux job does, as a user who is not root. It
+clones the repository inside the container, so it tests the last commit, not uncommitted changes:
+
+```bash
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/repo:ro" python:3.12 bash -c 'git config --system --add safe.directory "*"; useradd -m tester; git clone -q /repo /w && chown -R tester /w && cd /w && pip install -q --require-hashes -r requirements.txt && su tester -c "python -m pytest -p no:cacheprovider"'
+```
+
 ### GUI Tests
 
 `nicegui`, `pandas` and `plotly` are only in the `ui` service's image

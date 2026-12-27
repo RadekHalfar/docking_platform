@@ -79,4 +79,4 @@ ones are `.scratch/r13-findings/issues/03-08`.
 - **R13-8**, decided 2026-12-27 (`/approve-fix llm-number-as-text`): a number the LLM gives as text
   is read as that number (`docs/devlog.md`).
 
-Whether M1-M4 are declared done is the owner's call; nothing in this review blocks it.
+M1-M4 are declared done (owner, 2026-12-27); nothing in this review blocked it.

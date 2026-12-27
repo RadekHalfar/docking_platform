@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: every stage, review and fix in the plan is DONE (batch 23 24 25 with R13, `fix-ci-after-r13`, `fix-llm-number-as-text` and `fix-huge-number-bounds-check`, accepted 2026-12-27). Yours to decide: whether modules M1–M4 are declared done (`docs/reviews/R13-2026-12-26.md`, “Module gates”). New work after that comes from Future Work or the open issues and is planned first (`/plan-stage`).
+**Next step:** owner: every stage, review and fix in the plan is DONE (batch 23 24 25 with R13, `fix-ci-after-r13`, `fix-llm-number-as-text` and `fix-huge-number-bounds-check`, accepted 2026-12-27). Modules M1–M4 are declared done (owner, 2026-12-27); what stays open per module is in `docs/reviews/R13-2026-12-26.md`, “Module gates”. New work comes from Future Work or the open issues and is planned first (`/plan-stage`).
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -321,10 +321,10 @@ adds mutation testing on each stage's changed files.
 | 21 | D7 — one Pose table parser (structural) | DONE (2026-12-22) | [stage](stages/21/stage.md) |
 | 22 | D8 — `StructureSource` port for RCSB (structural) | DONE (2026-12-22) | [stage](stages/22/stage.md) |
 | R8 | Review: Stages 20–22 (Tier 2) | DONE (2026-12-22) | [stage](stages/R8/stage.md) |
-| R9 | Review: M2 orchestrator and state — Tier 3, the module's acceptance gate | DONE (2026-12-22) (M2 not declared done; gaps → Stage 23) | [stage](stages/R9/stage.md) |
-| R10 | Review: M3 front ends — Tier 3, the module's acceptance gate | DONE (2026-12-23) (M3 not declared done; gaps → Stage 23) | [stage](stages/R10/stage.md) |
-| R11 | Review: M1 tool services — Tier 3, the module's acceptance gate | DONE (2026-12-23) (M1 not declared done; gaps → Stage 24) | [stage](stages/R11/stage.md) |
-| R12 | Review: M4 entry points and tooling — Tier 3, the module's acceptance gate | DONE (2026-12-24) (M4 not declared done; gaps → Stage 25) | [stage](stages/R12/stage.md) |
+| R9 | Review: M2 orchestrator and state — Tier 3, the module's acceptance gate | DONE (2026-12-22) (M2 declared done 2026-12-27, after Stage 23 and R13) | [stage](stages/R9/stage.md) |
+| R10 | Review: M3 front ends — Tier 3, the module's acceptance gate | DONE (2026-12-23) (M3 declared done 2026-12-27, after Stage 23 and R13) | [stage](stages/R10/stage.md) |
+| R11 | Review: M1 tool services — Tier 3, the module's acceptance gate | DONE (2026-12-23) (M1 declared done 2026-12-27, after Stage 24 and R13) | [stage](stages/R11/stage.md) |
+| R12 | Review: M4 entry points and tooling — Tier 3, the module's acceptance gate | DONE (2026-12-24) (M4 declared done 2026-12-27, after Stage 25 and R13) | [stage](stages/R12/stage.md) |
 | 23 | M2 hardening: R9's remaining gaps (structural, defect) | DONE (2026-12-27, with review R13; closed 2026-12-24; batch 23 24 25 → R13, stop after close; R9's decisions taken 2026-12-23, R10's 2026-12-24) | [stage](stages/23/stage.md) |
 | 24 | M1 hardening: R11's Q1 gaps (box vs receptor, an empty dock, dropped SDF records) and the envelope type check | DONE (2026-12-27, with review R13; closed 2026-12-25; batch 23 24 25 → R13, approved 2026-12-24; R11's decisions taken 2026-12-24; forced `/amend-acceptance 3` and 24, 16, all re-frozen) | [stage](stages/24/stage.md) |
 | 25 | M4 hardening: the Q6 guards, the ratchet, the installer under WSL, mutation over the image tiers | DONE (2026-12-27, with review R13; closed 2026-12-26; batch 23 24 25 → R13, approved 2026-12-24; R12's decisions taken 2026-12-24) | [stage](stages/25/stage.md) |

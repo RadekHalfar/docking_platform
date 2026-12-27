@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: type `/approve-stage 4 8 9 10 12 23 24` to re-freeze the spec tests amended 2026-12-27 (it opens nothing; the done stages stay DONE). Then the words “Stage 14” come off `docs/contracts/moldina-runner.md` and `rcsb-downloader.md`, the review report's R13-5, R13-6 and R13-7 are closed, and R13 is back at its acceptance: read `docs/reviews/R13-2026-12-26.md`, then `/accept-stage R13 accepted` — which accepts the batch 23 24 25 — or `/accept-stage R13 findings: …`. Still the owner's: **R13-8** a number the LLM gives as text is refused as “must be a number” (a small fix after this review), and whether M1–M4 are declared done.
+**Next step:** owner: type `/approve-stage 4 8 9 10 12 23 24` to re-freeze the spec tests amended 2026-12-27 (it opens nothing; the done stages stay DONE). Then the words “Stage 14” come off `docs/contracts/moldina-runner.md` and `docs/contracts/rcsb-downloader.md`, the review report's R13-5, R13-6 and R13-7 are closed, and R13 is back at its acceptance: read `docs/reviews/R13-2026-12-26.md`, then `/accept-stage R13 accepted` — which accepts the batch 23 24 25 — or `/accept-stage R13 findings: …`. Still the owner's: **R13-8** a number the LLM gives as text is refused as “must be a number” (a small fix after this review), and whether M1–M4 are declared done.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

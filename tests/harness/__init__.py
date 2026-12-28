@@ -235,6 +235,69 @@ def moldina_runner_printing(root: Path, stdout: str, *, stderr: str = "", poses:
     return service_stubs.stub_moldina_runner(str(root), stdout=stdout, stderr=stderr, poses=poses)
 
 
+class MoldinaRecording(NamedTuple):
+    """One recording docking runner: the runner, a real server over it, and the argv of every
+    invocation of the binary, in call order."""
+
+    runner: Any
+    server: Any
+    commands: list
+
+
+def moldina_recording(root: Path, *, stdout: Optional[str] = None, poses: Optional[int] = None) -> MoldinaRecording:
+    """A `MoldinaRunner` as `moldina_runner_printing` builds it (its process step the stand-in
+    that writes *poses* poses and prints *stdout*, the stand-in's own defaults when neither is
+    given), the real `MoldinaRunnerServer` serving it (Tools registered, `TEST_SECRET`, path roots
+    `(root.parent,)`, cache under *root*), and the full command line of every invocation: nothing
+    on disk records the command line the binary is given."""
+    from tests import service_stubs
+
+    root = Path(root)
+    runner = service_stubs.stub_moldina_runner(str(root / "stub-cache"),
+                                              stdout=stdout or service_stubs.MODE_TABLE, poses=poses)
+    commands: list = []
+    invoke = runner._run_process
+
+    def record(cmd: Sequence[str], stop_check: Callable[[], bool]) -> Any:
+        commands.append(list(cmd))
+        return invoke(cmd, stop_check)
+
+    runner._run_process = record
+    module, name = _SERVER_CLASSES["moldina_runner"]
+    server_class = getattr(importlib.import_module(module), name)
+    server = server_class(port=0, host="127.0.0.1", cache_dir=str(Path(root) / "server-cache"),
+                          settings=_work_folder_settings(root, {}), shared_secret=TEST_SECRET,
+                          runner=runner)
+    server.setup_tools()
+    return MoldinaRecording(runner, server, commands)
+
+
+def dock_requests(root: Path, *, runs: int = 2,
+                  parameters: Optional[Mapping[str, Any]] = None) -> list:
+    """The `run_docking` arguments of each of *runs* successive Workflow runs of one Job under
+    *root*, one entry per run in run order. The real orchestrator runs the four Steps of a dock
+    Workflow on `fake_tools` answering as the Tools' contract examples do
+    (`tests/harness/workflow_replies.py`), its Parameters *parameters* over the Workflow's own
+    defaults."""
+    from services.llm_orchestrator import WorkflowParser, WorkflowStateManager
+    from services.llm_orchestrator.orchestrator import VERBOSITY_LOW
+    from tests.harness.workflow_replies import DOCK_STEPS, WorkflowReplies
+
+    root = Path(root)
+    job = "job_dock_requests"
+    replies = WorkflowReplies()
+    workflow = WorkflowParser().validate_workflow(
+        {"services": list(DOCK_STEPS), "parameters": dict(parameters or {})})
+    state_manager = WorkflowStateManager(root / job)
+    state_manager.save_parameters_checkpoint(dict(workflow["parameters"]), source="initial_parse")
+    built = orchestrator(root, fake_tools(replies.handlers()), verbosity=VERBOSITY_LOW,
+                         on_message=lambda _message: None)
+    for _run in range(runs):
+        built.execute_workflow({"services": list(DOCK_STEPS), "parameters": dict(workflow["parameters"])},
+                              job_id=job, state_manager=state_manager)
+    return replies.dock_arguments
+
+
 class ReceptorFiles(NamedTuple):
     """A prepared receptor: its PDBQT and the prepared PDB beside it."""
 
@@ -337,10 +400,18 @@ def cli_parameter_issues(parameters: Mapping[str, Any]) -> Any:
     return parser.get_missing_parameters(), parser.format_missing_prompt()
 
 
+def _dropping_none(**fields: Any) -> Dict[str, Any]:
+    """*fields* minus those named None: a record whose field a caller named None does not carry
+    the key at all (a dock result from before the seed was recorded has no `seed`)."""
+    return {key: value for key, value in fields.items() if value is not None}  # harness-ok: a field named None is absent from the record, not null in it
+
+
 def saved_bundle_metadata(root: Path, *, parameters: Mapping[str, Any],
-                          applied: Mapping[str, Any]) -> Dict[str, Any]:
+                          applied: Mapping[str, Any],
+                          seed: Optional[int] = None) -> Dict[str, Any]:
     """The `metadata.json` of a results bundle saved from a Job under *root* whose dock Step
-    reported a result carrying *applied* and whose Parameters are *parameters*."""
+    reported a result carrying *applied* and the top-level *seed* (a result with no seed at all
+    when it is None), and whose Parameters are *parameters*."""
     import json
 
     from services.llm_orchestrator.interactive_session import save_results_bundle
@@ -353,7 +424,8 @@ def saved_bundle_metadata(root: Path, *, parameters: Mapping[str, Any],
         "status": "completed",
         "results": {
             "dock": {"status": "ok", "applied": dict(applied),
-                     "results": [{"ligand_id": "LIG", "best_affinity": -9.1}]},
+                     "results": [{"ligand_id": "LIG", "best_affinity": -9.1}],
+                     **_dropping_none(seed=seed)},
         },
     }
     (job_dir / "workflow_results.json").write_text(json.dumps(results), encoding="utf-8")

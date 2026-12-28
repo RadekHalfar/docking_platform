@@ -1,8 +1,20 @@
 # Stage 28 - a receptor is prepared trustworthily, or says exactly why (defect)
 
-Status: APPROVED
+Status: IN PROGRESS
 Batch: 26 27 28 → review R14
 Design approved 2026-12-28 (`/approve-stage 26 27 28`; no owner notes, no stop-after)
+
+## Drift check (2026-12-28, at the stage's start)
+Code changed since the design commit (`575e753`): `common/docking_seed.py`, the moldina-runner and
+orchestrator files of Stage 27, `tools/redocking_run.py`, `tools/tiers.py` and three contracts.
+Nothing under `services/protein_preparer/` or `contracts/protein-preparer/` changed, so every seam
+the design names is as it found it: `_prepare_through_polymer` (now at `__init__.py:540`, its
+`run_pdb2pqr` at `:548` and `build_receptor` at `:556`), `dropped_residue_names`
+(`receptor.py:124`), `_residue_names` (`:141`), `build_receptor` (`:149`), `_dropped_atom_count`
+(`__init__.py:84`), `tests/service_stubs.py:183`'s `_prepare_through_polymer` override and
+`tests/test_protein_preparer.py:612`'s monkeypatched pair. `tools/redocking_run._receptor_facts`
+(`:106`), which the design keeps untouched, is still there and still reads `dropped_residues`.
+Only line numbers moved, by five at most; no design change needed.
 
 ## Goal
 A receptor with residue insertion codes reaches the Meeko `Polymer` path with real atom types,

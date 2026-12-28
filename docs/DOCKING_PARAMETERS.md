@@ -238,6 +238,7 @@ needs; keeping a cofactor would need a Meeko residue template for it.
 | `exhaustiveness` | integer | No | `8` | Search exhaustiveness (Vina mode only — PSO ignores it) |
 | `num_modes` | integer | No | `15` | Maximum number of binding modes |
 | `energy_range` | number | No | `100.0` | Max energy difference for modes (kcal/mol) |
+| `seed` | integer | No | a freshly minted seed | Random seed both searches honour, so the same inputs with the same seed give the same poses — see below |
 | `parallel` | boolean | No | `false` | Dock up to `max_workers` ligands concurrently instead of one at a time |
 | `max_workers` | integer | No | `1` | Max ligands docked concurrently when `parallel` is true |
 | `co_dock` | boolean | No | `false` | Dock every ligand together in one box, in one invocation; a repeated ligand is one more copy. One affinity for the assembly, not comparable with a per-ligand one; ignores `parallel`/`max_workers`; at most `MAX_CO_DOCK_LIGANDS` (default 4) — see [MOLDINA_DOCKING.md § Co-docking](MOLDINA_DOCKING.md#co-docking-co_dock) |
@@ -390,6 +391,20 @@ needs; keeping a cofactor would need a Meeko residue template for it.
 - **Purpose:** Keep poses within this energy of best pose
 - **Typical:** 3-5 kcal/mol for publication
 - **High value (100):** Keeps all poses for analysis
+
+#### `seed` - Random Seed
+
+- **Range:** 0 and above; a minted seed is 1 to 2147483647 (`common/docking_seed.py`)
+- **Default:** a seed minted for the run
+- **Purpose:** Both searches honour `--seed`, so the same inputs with the same
+  seed give the same poses. The binary never reports the seed it picked
+  itself, so a request that names no seed — or names `0`, the binary's own
+  "choose one" fallback — is given a minted one instead.
+- **Where it is recorded:** the run's result (`seed`), `docking_progress.json`,
+  `parameters_<run_id>.txt` and a saved bundle's `metadata.seed`, so a bundle
+  can be re-docked from its metadata. The orchestrator mints one seed per
+  docking run and sends it with the request, so every ligand of one run shares
+  it.
 
 #### Where the ranges live
 

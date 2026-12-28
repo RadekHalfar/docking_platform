@@ -47,7 +47,9 @@ output uses 1.2.x formatting (`Performing docking (random seed: …)`,
 inside this Moldina fork — not Vina 1.1.2, and not an unmodified upstream
 Vina release. The fork's exact source commit is unknown
 ([Moldina/README.md](../Moldina/README.md#provenance-of-the-committed-binary)).
-Vina-only options such as `--scoring` and `--seed` aren't exposed.
+Vina-only options such as `--scoring` aren't exposed. `--seed` is not
+Vina-only: both searches honour it, `moldina-runner` passes one on every run
+and reports it back (`seed` in the tool's parameters and in its result).
 
 **Which parameters apply** — measured on the committed binary (2026-10-05; 6lu7 receptor, ATP, center `[-10.8, 12.5, 68.9]`, box 22 Å,
 `num_modes=15`, `energy_range=100`, one ligand at a time, `moldina-runner`

@@ -120,6 +120,15 @@ Every per-run file carries it in its name — the **Docking box** file `center_<
 it and points `current_docking_run.json` at it before the call.
 _Avoid_: job id (a job holds many runs), session id
 
+**Docking seed**:
+The random seed one docking run searches with (`seed`), which both **Docking algorithm** searches
+honour, so the same inputs with the same seed give the same **Poses**. The orchestrator mints one per
+run (`common/docking_seed.new_seed`, 1 to `MAX_SEED`); a `run_docking` call that names none, or
+names 0 (the engine's own "choose one", which it never reports), is given a minted one, and the
+run records the seed it ran with either way — in its result, its progress file,
+`parameters_<id>.txt` and a **Saved results** bundle's metadata.
+_Avoid_: random state, seed value
+
 **Pose**:
 One placement of a **Ligand** in the **Docking box** produced by a docking run, with its
 **Affinity**. A **Co-dock** pose holds one placement per ligand of the assembly, scored as one.

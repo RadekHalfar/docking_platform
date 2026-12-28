@@ -73,8 +73,9 @@ Three repeats of the **default PSO search** per complex, one **Vina** run.
   crystal pose. In place means exactly that — `rdMolAlign.CalcRMS`, no superposition. An aligned
   RMSD (`GetBestRMS`) measures the conformation and ignores the position, under which a pose docked
   outside the pocket scores 0.000.
-- **Why three repeats**: the search is stochastic — every repeat is docked with a seed of its
-  own, as a user's dock is, and the report records it — and it does not near-miss — it either finds the pose or puts it somewhere else entirely. Over five
+- **Why three repeats**: the search is stochastic: every repeat is docked with a seed of its own,
+  as a user's dock is, and the report records the seeds it used. And it does not near-miss — it
+  either finds the pose or puts it somewhere else entirely. Over five
   repeats per complex it missed once on 1HSG (5.949 Å) and once on 1STP (7.830 Å), while every
   complex's best repeat stayed under 1.3 Å. Raising `population` from 500 to 8000 shrank the
   outliers (2.17 Å, 2.07 Å) without changing how often they happen, at twice the time, so the tier
@@ -97,7 +98,9 @@ Three repeats of the **default PSO search** per complex, one **Vina** run.
 The failure message carries the measured numbers: all three repeats, the best of them and the gate
 they missed. The report at `DOCKING_VALIDATION_REPORT` holds everything the run measured, including
 each repeat's mode affinities and the best-of-nine-modes RMSD, which says whether a miss was the
-search (no mode near the crystal pose) or the ranking (a good mode ranked below a wrong one).
+search (no mode near the crystal pose) or the ranking (a good mode ranked below a wrong one). It
+also records each algorithm's `seeds`, one per repeat, so a repeat that missed can be docked again
+exactly as it ran, and `errors`, one line per complex the run could not measure.
 
 Before anything else, re-run it once: the gate carries a residual flake of about 0.8% per complex,
 and a single red run is not yet a regression.

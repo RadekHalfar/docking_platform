@@ -1562,6 +1562,83 @@ class TestTheSeedOnTheCommandLine:
         assert settings.seed == 4242
 
 
+class TestTheSeedARunRecords:
+    """A run settles on one seed, passes it to the binary and records it in the three files a
+    reader of a finished run has: the result, the progress snapshot and the parameter summary."""
+
+    @pytest.fixture
+    def runner(self, temp_dir, mock_platform_linux):
+        with patch.object(MoldinaRunner, '_find_moldina_executable', return_value='/usr/bin/Moldina'):
+            return MoldinaRunner(cache_dir=temp_dir)
+
+    @staticmethod
+    def _files(temp_dir, name="output"):
+        receptor = os.path.join(temp_dir, "receptor.pdbqt")
+        Path(receptor).touch()
+        ligand = os.path.join(temp_dir, "ligand0.pdbqt")
+        Path(ligand).touch()
+        return receptor, [ligand], os.path.join(temp_dir, name)
+
+    def _dock(self, runner, temp_dir, mock_subprocess, *, name="output", **extra):
+        receptor, ligands, output_dir = self._files(temp_dir, name)
+        mock_subprocess.run.return_value = Mock(returncode=0, stdout='', stderr='')
+        return runner.run_moldina_docking(receptor, ligands, output_dir, (0, 0, 0), (20, 20, 20),
+                                          **extra)
+
+    def test_a_named_seed_is_the_one_used_and_recorded(self, runner, temp_dir, mock_subprocess):
+        result = self._dock(runner, temp_dir, mock_subprocess, seed=4242)
+
+        cmd = mock_subprocess.run.call_args[0][0]
+        assert cmd[cmd.index("--seed") + 1] == "4242"
+        assert result["seed"] == 4242
+        assert "seed = 4242" in Path(result["parameters_file"]).read_text()
+        assert json.loads(Path(result["progress_file"]).read_text())["seed"] == 4242
+
+    def test_a_run_that_names_no_seed_mints_one(self, runner, temp_dir, mock_subprocess):
+        result = self._dock(runner, temp_dir, mock_subprocess)
+
+        minted = result["seed"]
+        assert isinstance(minted, int) and minted >= 1
+        cmd = mock_subprocess.run.call_args[0][0]
+        assert cmd[cmd.index("--seed") + 1] == str(minted)
+
+    def test_a_seed_of_zero_is_minted_over(self, runner, temp_dir, mock_subprocess):
+        """0 is what the binary falls back to and means "choose one", which is not
+        reproducible, so it is never the seed a run runs with."""
+        result = self._dock(runner, temp_dir, mock_subprocess, seed=0)
+
+        assert result["seed"] >= 1
+        assert mock_subprocess.run.call_args[0][0][-1] != "0"
+
+    def test_two_runs_that_name_no_seed_are_minted_different_ones(self, runner, temp_dir,
+                                                                  mock_subprocess):
+        first = self._dock(runner, temp_dir, mock_subprocess, name="first")
+        second = self._dock(runner, temp_dir, mock_subprocess, name="second")
+
+        assert first["seed"] != second["seed"]
+
+    def test_the_seed_is_recorded_beside_the_applied_values(self, runner, temp_dir, mock_subprocess):
+        """`applied` is the search numbers the dock clamped to; the seed is not one of them."""
+        result = self._dock(runner, temp_dir, mock_subprocess, seed=4242)
+
+        assert "seed" not in result["applied"]
+
+    def test_the_box_file_carries_no_seed(self, runner, temp_dir, mock_subprocess):
+        result = self._dock(runner, temp_dir, mock_subprocess, seed=4242)
+
+        assert "seed" not in Path(result["config_file"]).read_text()
+
+    @pytest.mark.parametrize("algorithm,expected", [("vina", True), ("moldina", False)])
+    def test_the_parameter_summary_names_cpu_only_where_it_is_used(self, runner, temp_dir,
+                                                                   mock_subprocess, algorithm,
+                                                                   expected):
+        """PSO ignores `--cpu`, so the summary of a PSO run no longer claims a CPU count it did
+        not use, as it already leaves out the Vina-irrelevant PSO lines."""
+        result = self._dock(runner, temp_dir, mock_subprocess, docking_algorithm=algorithm)
+
+        assert ("cpu = " in Path(result["parameters_file"]).read_text()) is expected
+
+
 class TestProgressWrite:
     """The progress snapshot survives a reader holding the file open."""
 
@@ -1587,9 +1664,12 @@ class TestProgressWrite:
     def test_a_write_that_keeps_failing_reports_false_and_leaves_no_temp(self, tmp_path):
         from services.moldina_runner import _write_docking_progress
 
+        from common import file_io
+
         path = str(tmp_path / "docking_progress_r.json")
+        retry = file_io.retry_while_busy
         with patch("services.moldina_runner.os.replace", side_effect=PermissionError(13, "in use")), \
-                patch("services.moldina_runner._PROGRESS_REPLACE_RETRY_SECONDS", 0.01):
+                patch.object(file_io, "retry_while_busy", lambda action, _seconds=None: retry(action, 0.01)):
             assert _write_docking_progress(path, {"status": "completed"}) is False
 
         assert list(tmp_path.iterdir()) == []

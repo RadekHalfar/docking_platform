@@ -21,6 +21,7 @@ import shlex
 import platform
 import subprocess
 import logging
+import secrets
 import shutil
 import tempfile
 import threading
@@ -285,6 +286,16 @@ class _DockSettings:
     seed: Optional[int] = None
 
 
+#: A minted seed is drawn from 1 .. this, so it is never 0 (the binary's "choose one", which is
+#: not reproducible) and always fits the binary's signed 32-bit seed.
+_MAX_MINTED_SEED = 2 ** 31 - 1
+
+
+def _mint_seed() -> int:
+    """One run's random seed, so a run that was asked for without one is reproducible too."""
+    return secrets.randbelow(_MAX_MINTED_SEED) + 1
+
+
 class DockingRunInProgressError(MCPToolError):
     """A docking run is already live in the requested output folder."""
 
@@ -354,18 +365,13 @@ def _check_unique_stems(ligand_paths: List[str]) -> None:
         ))
 
 
-# How long a progress write keeps retrying a replace refused because a reader
-# has the file open (Windows refuses os.replace onto an open file).
-_PROGRESS_REPLACE_RETRY_SECONDS = 2.0
-
-
 def _write_docking_progress(path: str, payload: Dict[str, Any]) -> bool:
     """Atomically write a progress snapshot so readers never see a partial write.
 
     Returns False when the snapshot could not be written (logged).
     """
     try:
-        atomic_write_json(path, payload, indent=None, retry_seconds=_PROGRESS_REPLACE_RETRY_SECONDS)
+        atomic_write_json(path, payload, indent=None)
         return True
     except OSError as e:
         logger.warning(f"Failed to write docking progress file {path}: {e}")
@@ -443,10 +449,11 @@ class _DockingProgress:
     clobber each other.
     """
 
-    def __init__(self, path: str, run_id: str, total: int):
+    def __init__(self, path: str, run_id: str, total: int, seed: Optional[int] = None):
         self._path = path
         self._run_id = run_id
         self._total = total
+        self._seed = seed
         self._completed = 0
         self._failed = 0
         self._in_progress: Dict[str, Dict[str, Any]] = {}
@@ -459,6 +466,7 @@ class _DockingProgress:
             return  # a terminal snapshot is final
         payload: Dict[str, Any] = {
             "run_id": self._run_id,
+            "seed": self._seed,
             "total": self._total,
             "completed": self._completed,
             "failed": self._failed,
@@ -850,6 +858,7 @@ class MoldinaRunner:
         docking_algorithm: str = DEFAULT_DOCKING_ALGORITHM,
         run_id: Optional[str] = None,
         co_dock: bool = False,
+        seed: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Run Moldina docking.
@@ -893,6 +902,11 @@ class MoldinaRunner:
                 ``assembly_ligand_id``, whose affinity is the assembly's
                 (``affinity_scope: "assembly"``); ``parallel`` and
                 ``max_workers`` are ignored. With one ligand it is a no-op.
+            seed: the random seed both searches honour, so the same inputs
+                with the same seed give the same poses. A run that names
+                none, or names 0 (the binary's own "choose one", which is not
+                reproducible), is given a minted one; the run records the
+                seed it ran with either way.
 
         Raises:
             DuplicateLigandStemError: two ligand paths share a stem and
@@ -969,6 +983,9 @@ class MoldinaRunner:
             cpu=cpu, population=population, exhaustiveness=exhaustiveness,
             num_modes=num_modes, energy_range=energy_range, parallel=parallel,
             max_workers=max_workers, algorithm=algorithm, run_id=run_id, co_dock=co_dock,
+            # 0 is the binary's fallback and means "choose one", which is not reproducible, so a
+            # request that names no seed or names 0 is given one of ours instead.
+            seed=int(seed) if seed else _mint_seed(),
         )
         with _claimed_output_dir(output_dir, run_id):
             return self._run_claimed(
@@ -1025,7 +1042,10 @@ size_z = {box_size[2]}
             f.write(f"config = {config_wsl}\n")
             if settings.co_dock:
                 f.write("co_dock = true\n")
-            f.write(f"cpu = {settings.cpu}\n")
+            f.write(f"seed = {settings.seed}\n")
+            # PSO ignores --cpu, as Vina mode ignores the two PSO lines below.
+            if algorithm == "vina":
+                f.write(f"cpu = {settings.cpu}\n")
             if algorithm == "moldina":
                 f.write(f"population = {settings.population}\n")
             f.write(f"exhaustiveness = {settings.exhaustiveness}\n")
@@ -1086,7 +1106,8 @@ size_z = {box_size[2]}
         )
 
         progress_path = str(run_file_path(output_dir, "progress", run_id))
-        progress = _DockingProgress(progress_path, run_id, total=len(units))
+        progress = _DockingProgress(progress_path, run_id, total=len(units),
+                                    seed=settings.seed)
 
         def _dock(idx: int, unit: _DockUnit):
             return self._dock_unit(
@@ -1159,6 +1180,9 @@ size_z = {box_size[2]}
             "failed_ligands": failed_ligands,
             "results": results,
             "applied": {name: getattr(settings, name) for name in APPLIED_PARAMS},
+            # Beside `applied`, not inside it: `applied` is what the search numbers were clamped
+            # to, while the seed is what makes this run reproducible.
+            "seed": settings.seed,
             "config_file": config_path,
             "parameters_file": params_path,
             "progress_file": progress_path,

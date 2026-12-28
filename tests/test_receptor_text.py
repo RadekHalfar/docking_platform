@@ -109,6 +109,53 @@ class TestRenumberingInsertionCodes:
 
 
 
+    def test_a_negative_residue_number_is_a_number_and_is_not_renumbered(self):
+        """A deposited file may number residues from below zero (an expression tag, say). The
+        minus sign is part of the number, not an insertion code, so the residue keeps it and the
+        chain's maximum is still read from the integers."""
+        text = _pqr([("N", "GLY", "A", "-5"), ("N", "LYS", "A", "12"),
+                     ("N", "LYS", "A", "12A")])
+
+        renumbered, mapping = renumber_insertion_codes(text)
+
+        assert mapping == {"A/12A": 13}
+        assert "  -5 " in renumbered
+
+    def test_the_chains_maximum_is_its_largest_number_not_its_last_one(self):
+        """The number has to be free, and a PQR need not list residues in ascending order: taking
+        the last row's number would hand out one that a later residue already has."""
+        text = _pqr([("N", "GLY", "A", "80"), ("N", "SER", "A", "12"),
+                     ("N", "LYS", "A", "12A")])
+
+        _renumbered, mapping = renumber_insertion_codes(text)
+
+        assert mapping == {"A/12A": 81}
+
+    def test_the_last_number_the_residue_columns_hold_is_still_given(self):
+        """9999 fits the four digit columns and leaves the space that separates the field from
+        the chain letter; 10000 would run into it, and is refused rather than written."""
+        fits = _pqr([("N", "GLY", "A", "9998"), ("N", "LYS", "A", "12A")])
+
+        _renumbered, mapping = renumber_insertion_codes(fits)
+        assert mapping == {"A/12A": 9999}
+
+        with pytest.raises(ReceptorPreparationError) as refused:
+            renumber_insertion_codes(_pqr([("N", "GLY", "A", "9999"),
+                                           ("N", "LYS", "A", "12A")]))
+        assert "10000" in str(refused.value)
+
+    def test_a_row_that_ends_at_the_residue_field_is_still_an_atom_row(self):
+        """The residue field ends at column 27, so a row truncated there carries everything the
+        renumbering reads; requiring more would skip it and leave the code in place."""
+        rows = _pqr([("N", "GLY", "A", "40"), ("N", "LYS", "A", "40A")]).splitlines()
+        rows[2] = rows[2][:27]
+        assert len(rows[2]) == 27
+
+        _renumbered, mapping = renumber_insertion_codes("\n".join(rows) + "\n")
+
+        assert mapping == {"A/40A": 41}
+
+
 def _pdb(rows):
     """Deposited-structure text in the same columns, for the source side of a drop."""
     lines = []
@@ -178,6 +225,18 @@ class TestWritingTheReceptorPair:
         assert (tmp_path / "r.pdbqt").read_text() == "PDBQT\n"
         assert (tmp_path / "r.pdb").read_text() == "PDB\n"
 
+    def test_a_rerun_over_an_earlier_receptor_leaves_nothing_beside_the_pair(self, tmp_path):
+        """The earlier pair is kept aside until both moves have succeeded; once they have, the
+        copies go, or every rerun would leave a second receptor in the folder."""
+        (tmp_path / "r.pdbqt").write_text("OLD PDBQT\n", encoding="utf-8")
+        (tmp_path / "r.pdb").write_text("OLD PDB\n", encoding="utf-8")
+
+        _write_receptor_pair(tmp_path / "r.pdbqt", "NEW PDBQT\n",
+                             tmp_path / "r.pdb", "NEW PDB\n")
+
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["r.pdb", "r.pdbqt"]
+        assert (tmp_path / "r.pdbqt").read_text() == "NEW PDBQT\n"
+
     def test_a_failure_on_the_second_write_leaves_neither(self, tmp_path):
         """R1-23: the PDBQT used to be written first, so an OSError on the PDB left it behind."""
         with pytest.raises(OSError):
@@ -246,6 +305,13 @@ Traceback (most recent call last):
   raise RuntimeError from err
 RuntimeError
 """
+
+    def test_the_last_bare_class_is_the_fallback_when_nothing_carries_a_message(self):
+        """Every marked line a bare class: there is no message to find, so the reason is the last
+        one, which is the exception the run actually died of."""
+        stderr = "ValueError\nTraceback\nRuntimeError\n"
+
+        assert _last_meaningful_line(stderr) == "RuntimeError"
 
     def test_a_bare_exception_class_is_not_the_reason(self):
         """The defect of `.scratch/stage5-findings/issues/02`: 3ERT's receptor was refused with

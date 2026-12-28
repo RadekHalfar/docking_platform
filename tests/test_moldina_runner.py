@@ -1639,6 +1639,24 @@ class TestTheSeedARunRecords:
         assert ("cpu = " in Path(result["parameters_file"]).read_text()) is expected
 
 
+class TestTheSeedTheToolDeclares:
+    """What `tools/list` tells a caller about the seed. The names of a Tool's `returns` map are
+    checked against its contract in `tests/acceptance/14`; the types it claims are checked here."""
+
+    def test_run_docking_says_the_seed_it_gives_back_is_a_number(self, tmp_path):
+        from tests import harness
+
+        server = harness.stubbed_tool_server("moldina_runner", tmp_path)
+        reply = server.app.test_client().post(
+            "/mcp", json={"jsonrpc": "2.0", "id": "l", "method": "tools/list"},
+            headers=harness.auth_headers(),
+        )
+
+        assert reply.status_code == 200, reply.get_data(as_text=True)
+        served = {tool["name"]: tool for tool in reply.get_json()["result"]["tools"]}
+        assert served["run_docking"]["returns"]["seed"] == "number"
+
+
 class TestProgressWrite:
     """The progress snapshot survives a reader holding the file open."""
 

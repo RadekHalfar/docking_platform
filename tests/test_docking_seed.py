@@ -5,6 +5,9 @@
 
 from __future__ import annotations
 
+import pytest
+
+from common import docking_seed
 from common.docking_seed import MAX_SEED, new_seed
 
 
@@ -22,3 +25,16 @@ def test_two_minted_seeds_differ():
     seeds = {new_seed() for _ in range(50)}
 
     assert len(seeds) == 50
+
+
+@pytest.mark.parametrize("drawn, expected", [(0, 1), (MAX_SEED - 1, MAX_SEED)])
+def test_the_minted_seed_spans_one_to_max_seed(monkeypatch, drawn, expected):
+    """The two ends of the range, which random draws cannot show: the smallest draw mints 1, never
+    0 (the binary's own "choose one"), and the largest mints MAX_SEED, never one above it, which is
+    no longer a signed 32-bit integer."""
+    asked = []
+    monkeypatch.setattr(docking_seed.secrets, "randbelow",
+                        lambda below: asked.append(below) or drawn)
+
+    assert docking_seed.new_seed() == expected
+    assert asked == [MAX_SEED]

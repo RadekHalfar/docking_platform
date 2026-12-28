@@ -75,7 +75,19 @@ class TestRenumberingInsertionCodes:
 
         before, after = text.splitlines()[2], renumbered.splitlines()[2]
         assert (before[:22], before[27:]) == (after[:22], after[27:])
-        assert after[22:27] == "   2 "
+        assert after[22:27] == "    2"
+        assert after[21] == "A", "the chain letter keeps the space that separates it"
+
+    def test_a_four_digit_number_still_leaves_a_space_after_the_chain(self):
+        """Meeko splits a PQR row on whitespace, so a number filling columns 23-26 would run
+        into the chain letter (`LYS A4661`) and shift every field after it."""
+        text = _pqr([("N", "LYS", "A", "999"), ("N", "GLY", "A", "999A")])
+
+        renumbered, mapping = renumber_insertion_codes(text)
+
+        assert mapping == {"A/999A": 1000}
+        row = [line for line in renumbered.splitlines() if line[22:27].strip() == "1000"][0]
+        assert row[21:27] == "A 1000"
 
     def test_windows_line_endings_survive(self):
         text = _pqr([("N", "LYS", "A", "1"), ("CA", "LYS", "A", "1A")]).replace("\n", "\r\n")

@@ -53,7 +53,9 @@ from services.protein_preparer.receptor import (
     WATER_RESIDUES,
     ReceptorPreparationError,
     build_receptor,
+    dropped_residue_ids,
     dropped_residue_names,
+    renumber_insertion_codes,
     run_pdb2pqr,
     tool_versions,
     unhonoured_request_warnings,
@@ -553,7 +555,12 @@ class ProteinPreparer:
             )
 
         dropped = dropped_residue_names(source_text, pqr_text)
-        build_receptor(pqr_text, entry["pdbqt_path"], entry["pdb_path"])
+        dropped_ids = dropped_residue_ids(source_text, pqr_text)
+        # Both read the PQR as pdb2pqr wrote it, so a dropped residue keeps its deposited
+        # identity; only Meeko sees the renumbered text, because it is the one that reads the
+        # residue field with int().
+        for_meeko, renumbered = renumber_insertion_codes(pqr_text)
+        build_receptor(for_meeko, entry["pdbqt_path"], entry["pdb_path"])
 
         warnings.extend(unhonoured_request_warnings(
             add_hydrogens=add_hydrogens,
@@ -568,6 +575,8 @@ class ProteinPreparer:
             ph_applied=True,
             ph_method=PH_METHOD_NAME,
             dropped_residues=dropped,
+            dropped_residue_ids=dropped_ids,
+            renumbered_residues=renumbered,
         )
 
     def _prepare_through_fallback(

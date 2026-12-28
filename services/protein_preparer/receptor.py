@@ -124,7 +124,10 @@ def _last_meaningful_line(stderr: str) -> str:
 #: The residue-number field of an atom line: columns 23-26 hold the digits, 27 the insertion
 #: code. Meeko 0.8 hands the whole field to `int()`, which is why a code has to go.
 _RESIDUE_FIELD = slice(22, 27)
-#: The largest number the four digit columns hold.
+#: The largest number the residue-number field holds. The number is written right-aligned
+#: across the whole field (columns 23-27), so four digits still leave the space that separates
+#: it from the chain letter: Meeko reads a PQR row by splitting it on whitespace, and
+#: ``LYS A4661`` would shift every field after it into the wrong place.
 _MAX_RESIDUE_NUMBER = 9999
 
 
@@ -160,32 +163,32 @@ def renumber_insertion_codes(pqr_text: str) -> Tuple[str, Dict[str, int]]:
     if not coded:
         return pqr_text, {}
 
-    next_free: Dict[str, int] = {}
+    highest: Dict[str, int] = {}
     for line in lines:
         if not _atom_line(line):
             continue
         field = _residue_field(line)
         if field.lstrip("-").isdigit():
             chain = line[21]
-            next_free[chain] = max(next_free.get(chain, 0), int(field)) + 1
+            highest[chain] = max(highest.get(chain, 0), int(field))
 
     given: Dict[str, int] = {}
     for chain, field in sorted(coded):
-        number = max(next_free.get(chain, 1), 1)
+        number = highest.get(chain, 0) + 1
         if number > _MAX_RESIDUE_NUMBER:
             raise ReceptorPreparationError(
                 f"renumbering chain {chain} residue {field} needs number {number}, which does "
-                f"not fit the PQR's four residue-number columns"
+                f"not fit the PQR's residue-number columns"
             )
         given[f"{chain}/{field}"] = number
-        next_free[chain] = number + 1
+        highest[chain] = number
 
     renumbered = []
     for line in lines:
         if _atom_line(line):
             number = given.get(f"{line[21]}/{_residue_field(line)}")
             if number is not None:
-                line = f"{line[:22]}{number:>4d} {line[27:]}"
+                line = f"{line[:22]}{number:>5d}{line[27:]}"
         renumbered.append(line)
     return "".join(renumbered), given
 

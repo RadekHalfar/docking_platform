@@ -654,6 +654,79 @@ class TestTheResultSaysWhatWasNotHonoured:
         assert entry["atoms_removed"] == 5  # three LIG atoms and two waters
 
 
+
+class TestTheRenumberingBetweenPdb2pqrAndMeeko:
+    """Slice 3's wiring: the PQR Meeko is handed has no field `int()` cannot read, and the entry
+    carries both the map back and the per-chain drop report. pdb2pqr and Meeko are stubbed, so
+    what is measured here is the wiring; the chemistry is the acceptance tier's."""
+
+    @staticmethod
+    def _stub(monkeypatch, pqr_text):
+        """Stub the two ends and record the text `build_receptor` was handed."""
+        import services.protein_preparer as module
+
+        handed = {}
+
+        def build(pqr, pdbqt_path, pdb_path):
+            handed["pqr"] = pqr
+            Path(pdbqt_path).write_text(
+                "ATOM      1  N   ALA A   1      10.000  20.000  30.000  1.00  0.00"
+                "     0.000 N\n", encoding="utf-8")
+            Path(pdb_path).write_text("END\n", encoding="utf-8")
+
+        monkeypatch.setattr(module, "run_pdb2pqr", lambda *a, **k: pqr_text)
+        monkeypatch.setattr(module, "build_receptor", build)
+        return handed
+
+    CODED_PQR = (
+        "ATOM      1  N   ALA A   1      10.000  20.000  30.000 -0.4157 1.8240\n"
+        "ATOM      2  N   LYS A   1A     11.000  20.000  30.000 -0.4157 1.8240\n"
+    )
+    CLEAN_PQR = (
+        "ATOM      1  N   ALA A   1      10.000  20.000  30.000 -0.4157 1.8240\n"
+    )
+
+    def test_meeko_is_handed_a_pqr_with_no_insertion_code_left(
+        self, monkeypatch, sample_protein_pdb, temp_dir
+    ):
+        handed = self._stub(monkeypatch, self.CODED_PQR)
+
+        entry = ProteinPreparer().prepare_protein_file(
+            sample_protein_pdb, os.path.join(temp_dir, "out.pdbqt")
+        )
+
+        assert entry["conversion_method"] == "meeko_polymer"
+        assert "1A" not in handed["pqr"]
+        assert entry["renumbered_residues"] == {"A/1A": 2}
+
+    def test_a_receptor_without_insertion_codes_is_handed_over_unchanged(
+        self, monkeypatch, sample_protein_pdb, temp_dir
+    ):
+        """The inert case, which keeps Stage 2's byte-exact golden receptor byte-exact."""
+        handed = self._stub(monkeypatch, self.CLEAN_PQR)
+
+        entry = ProteinPreparer().prepare_protein_file(
+            sample_protein_pdb, os.path.join(temp_dir, "out.pdbqt")
+        )
+
+        assert handed["pqr"] == self.CLEAN_PQR
+        assert entry["renumbered_residues"] == {}
+
+    def test_the_entry_reports_a_dropped_residue_by_chain_and_number(
+        self, monkeypatch, protein_with_ligand, temp_dir
+    ):
+        """The per-chain field beside the name-only one, both read from the pre-renumber PQR."""
+        self._stub(monkeypatch, self.CLEAN_PQR)
+
+        entry = ProteinPreparer().prepare_protein_file(
+            protein_with_ligand, os.path.join(temp_dir, "out.pdbqt")
+        )
+
+        assert entry["dropped_residues"] == ["LIG"]
+        assert [item["name"] for item in entry["dropped_residue_ids"]] == ["LIG"]
+        assert all({"chain", "number", "name"} == set(item)
+                   for item in entry["dropped_residue_ids"])
+
 # Run tests
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

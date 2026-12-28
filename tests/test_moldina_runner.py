@@ -1935,3 +1935,16 @@ class TestAMissingBinaryReachesTheCaller:
                         ligand_paths=[str(tmp_path / "l.pdbqt")],
                         output_dir=str(tmp_path / "out"),
                         center=[0.0, 0.0, 0.0], box_size=[20.0, 20.0, 20.0])
+
+
+def test_a_progress_snapshot_without_a_seed_leaves_the_key_out(tmp_path):
+    """The job folder's schema declares `seed` an integer and says it is absent from a run
+    recorded before the seed was, so a writer with no seed omits the key rather than writing
+    null, which that schema refuses."""
+    from services.moldina_runner import _DockingProgress
+
+    progress = _DockingProgress(str(tmp_path / "progress.json"), "abc123", 1)
+
+    snapshot = json.loads((tmp_path / "progress.json").read_text(encoding="utf-8"))
+    assert "seed" not in snapshot, snapshot
+    assert progress is not None

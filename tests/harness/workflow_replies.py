@@ -104,6 +104,7 @@ class WorkflowReplies:
         } for p in a["ligand_paths"]]
         return {
             "status": "ok", "stopped": False, "run_id": run_id,
+            "seed": a.get("seed") or 1739284051,
             "docking_algorithm": a["docking_algorithm"], "co_dock": a["co_dock"], "workers": 1,
             "applied": {"exhaustiveness": a["exhaustiveness"], "population": a["population"],
                         "num_modes": a["num_modes"], "energy_range": a["energy_range"]},

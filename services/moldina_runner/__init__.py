@@ -456,7 +456,6 @@ class _DockingProgress:
             return  # a terminal snapshot is final
         payload: Dict[str, Any] = {
             "run_id": self._run_id,
-            "seed": self._seed,
             "total": self._total,
             "completed": self._completed,
             "failed": self._failed,
@@ -466,6 +465,10 @@ class _DockingProgress:
                 for ligand_id, info in self._in_progress.items()
             ],
         }
+        if self._seed is not None:
+            # The schema declares an integer and says the key is absent from a run recorded
+            # before the seed was, so a run without one leaves it out rather than writing null.
+            payload["seed"] = self._seed
         if error is not None:
             payload["error"] = error
         if _write_docking_progress(self._path, payload):

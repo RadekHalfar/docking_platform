@@ -151,7 +151,7 @@ class MoldinaRunnerServer(MCPServer):
                 ("max_workers", "number", "Maximum number of ligands to dock concurrently when parallel is true; clamped to the container's CPU quota divided by cpu in Vina mode (PSO uses 1 CPU per ligand) (default: 1)"),
                 ("docking_algorithm", "string", "Search algorithm: 'moldina' (PSO, default) or 'vina' (classic Monte Carlo search)"),
                 ("co_dock", "boolean", "Dock every path in ligand_paths together in one box, in one invocation; a repeated path is one more copy. One result entry for the assembly, with affinity_scope 'assembly'; parallel and max_workers are ignored; at most MAX_CO_DOCK_LIGANDS ligands (default: false)"),
-                ("seed", "number", "Random seed both searches honour, so the same inputs with the same seed give the same poses; 0 or above. A request that names none, or names 0 (the binary's own choose-one seed, which is not reproducible), is given a minted one, and the run records the seed it ran with either way"),
+                ("seed", "integer", "Random seed both searches honour, so the same inputs with the same seed give the same poses; 0 or above. A request that names none, or names 0 (the binary's own choose-one seed, which is not reproducible), is given a minted one, and the run records the seed it ran with either way"),
                 ("run_id", "string", "Docking run id naming this run's per-run files (center_<run_id>.txt, parameters_<run_id>.txt, docking_progress_<run_id>.json, STOP_REQUESTED_<run_id>); 1-64 of [A-Za-z0-9_-], generated when omitted; single-use, since a stop flag is never deleted"),
             ]),
             # The run's fields; `results` shows one docked unit's fields (a single ligand carries

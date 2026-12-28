@@ -22,6 +22,7 @@ deliberately instead of returning a success-shaped default.
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -262,8 +263,7 @@ def build_receptor(
     """Write the receptor PDBQT and the matching all-hydrogen PDB from *pqr_text*.
 
     Raises :class:`PolymerBuildFailed` or :class:`ReceptorWriteFailed` before writing
-    anything. The two files are written one after the other, so an ``OSError`` on the
-    second leaves the first behind.
+    anything, and either writes both files or neither (see `_write_receptor_pair`).
     """
     from meeko import (
         MoleculePreparation,
@@ -303,11 +303,61 @@ def build_receptor(
     except Exception as exc:
         raise ReceptorWriteFailed(f"Meeko could not write the prepared PDB: {exc}") from exc
 
-    # Revisit (R1-23, docs/reviews/R1-2026-12-03.md): an OSError on the second write leaves
-    # a PDBQT without its PDB. Fix: write both to temporary names and rename them. Trigger:
-    # a lone receptor PDBQT is seen in an output folder, or the next change to build_receptor.
-    Path(pdbqt_path).write_text(pdbqt_text, encoding="utf-8", newline="\n")
-    Path(pdb_path).write_text(prepared_pdb, encoding="utf-8", newline="\n")
+    _write_receptor_pair(pdbqt_path, pdbqt_text, pdb_path, prepared_pdb)
+
+
+
+def _write_receptor_pair(pdbqt_path: Any, pdbqt_text: str, pdb_path: Any, pdb_text: str) -> None:
+    """Write the receptor PDBQT and its all-hydrogen PDB, or leave both as they were.
+
+    The two describe one receptor, so a reader must never find one without the other, nor a
+    new one beside an old one. Both are written under temporary names beside their
+    destinations, and only once both are on disk is either moved into place; a receptor
+    already there is kept aside until both moves have succeeded, and any failure puts back
+    what was there and removes what was not finished.
+    """
+    written: List[Any] = []
+    moved: List[Any] = []
+    kept: List[Any] = []
+    try:
+        for path, text in ((pdbqt_path, pdbqt_text), (pdb_path, pdb_text)):
+            target = Path(path)
+            scratch = target.with_name(target.name + ".tmp")
+            scratch.write_text(text, encoding="utf-8", newline="\n")
+            written.append((scratch, target))
+        for scratch, target in written:
+            aside = target.with_name(target.name + ".bak")
+            if target.exists():
+                os.replace(target, aside)
+                kept.append((aside, target))
+            os.replace(scratch, target)
+            moved.append((scratch, target))
+    except OSError:
+        # Order matters: take the half-written new files away first, then put back what was
+        # there, or the restore would be undone by the cleanup.
+        for _scratch, target in moved:
+            _remove_quietly(target)
+        for scratch, _target in written:
+            _remove_quietly(scratch)
+        for aside, target in kept:
+            try:
+                os.replace(aside, target)
+            except OSError:
+                logger.warning("could not put the earlier receptor file %s back", target)
+        raise
+    for aside, _target in kept:
+        _remove_quietly(aside)
+
+
+def _remove_quietly(path: Any) -> None:
+    """Remove *path* if it is there, logging rather than raising: the caller is already
+    handling a failure, and a leftover temporary file must not replace its reason."""
+    try:
+        Path(path).unlink()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        logger.warning("could not remove the receptor file %s", path)
 
 
 def keep_residues_warning(

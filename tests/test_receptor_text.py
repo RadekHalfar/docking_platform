@@ -13,6 +13,7 @@ import pytest
 
 from services.protein_preparer.receptor import (
     ReceptorPreparationError,
+    _write_receptor_pair,
     dropped_residue_ids,
     dropped_residue_names,
     renumber_insertion_codes,
@@ -164,3 +165,66 @@ class TestWhatTheDroppedResidueFieldsReport:
     def test_the_name_only_field_still_answers_sorted_names(self):
         """EC5: `dropped_residues` keeps its meaning and its readers."""
         assert dropped_residue_names(self.SOURCE, self.KEPT) == ["ZN"]
+
+
+class TestWritingTheReceptorPair:
+    """The PDBQT and the all-hydrogen PDB belong together: a reader that finds one without the
+    other cannot tell a half-written receptor from a prepared one."""
+
+    def test_both_files_are_there_when_both_writes_succeed(self, tmp_path):
+        _write_receptor_pair(tmp_path / "r.pdbqt", "PDBQT\n", tmp_path / "r.pdb", "PDB\n")
+
+        assert (tmp_path / "r.pdbqt").read_text() == "PDBQT\n"
+        assert (tmp_path / "r.pdb").read_text() == "PDB\n"
+
+    def test_a_failure_on_the_second_write_leaves_neither(self, tmp_path):
+        """R1-23: the PDBQT used to be written first, so an OSError on the PDB left it behind."""
+        with pytest.raises(OSError):
+            _write_receptor_pair(tmp_path / "r.pdbqt", "PDBQT\n",
+                                 tmp_path / "missing" / "r.pdb", "PDB\n")
+
+        assert sorted(path.name for path in tmp_path.iterdir()) == []
+
+    def test_an_earlier_receptor_is_left_alone_when_the_write_fails(self, tmp_path):
+        """A rerun that fails must not destroy the receptor the last good run wrote."""
+        pdbqt = tmp_path / "r.pdbqt"
+        pdbqt.write_text("OLD\n", encoding="utf-8")
+
+        with pytest.raises(OSError):
+            _write_receptor_pair(pdbqt, "PDBQT\n", tmp_path / "missing" / "r.pdb", "PDB\n")
+
+        assert pdbqt.read_text() == "OLD\n"
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["r.pdbqt"]
+
+    def test_a_failure_while_moving_the_second_file_puts_the_first_back(self, monkeypatch,
+                                                                       tmp_path):
+        """The window the temporary names alone leave open: the PDBQT is already in place when
+        the PDB cannot be moved, so the earlier pair has to come back."""
+        import services.protein_preparer.receptor as module
+
+        pdbqt, pdb = tmp_path / "r.pdbqt", tmp_path / "r.pdb"
+        pdbqt.write_text("OLD PDBQT\n", encoding="utf-8")
+        pdb.write_text("OLD PDB\n", encoding="utf-8")
+        real_replace = module.os.replace
+        calls = []
+
+        def replace(src, dst):
+            calls.append(dst)
+            if len(calls) == 4:  # the second file's move into place
+                raise OSError("stubbed failure")
+            return real_replace(src, dst)
+
+        monkeypatch.setattr(module.os, "replace", replace)
+
+        with pytest.raises(OSError):
+            _write_receptor_pair(pdbqt, "NEW PDBQT\n", pdb, "NEW PDB\n")
+
+        assert pdbqt.read_text() == "OLD PDBQT\n"
+        assert pdb.read_text() == "OLD PDB\n"
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["r.pdb", "r.pdbqt"]
+
+    def test_the_files_are_written_with_unix_line_endings(self, tmp_path):
+        _write_receptor_pair(tmp_path / "r.pdbqt", "A\nB\n", tmp_path / "r.pdb", "C\nD\n")
+
+        assert (tmp_path / "r.pdbqt").read_bytes() == b"A\nB\n"
+        assert (tmp_path / "r.pdb").read_bytes() == b"C\nD\n"

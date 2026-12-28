@@ -267,12 +267,15 @@ def main() -> int:
         "baseline_measured": baseline.get("measured"),
         "tier_repeats": repeats,
         "complexes": [],
-        # Written before the first complex, so a reader of a report left behind by a run that
-        # fell over mid-measurement finds the key too.
+        # A reader of a report left behind by a run that fell over mid-measurement finds the key
+        # too, whatever escaped.
         "errors": [],
     }
     started = time.monotonic()
     failures: list[str] = report["errors"]
+    # Before the first complex: a measurement that raises something this launcher does not catch
+    # has nothing written yet, and no file at all is worse than an empty one.
+    _write(report, started)
     for complex_entry in baseline["complexes"]:
         pdb_id = str(complex_entry["pdb_id"]).upper()
         print(f"=== {pdb_id}", flush=True)

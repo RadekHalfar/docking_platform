@@ -370,3 +370,33 @@ def test_the_runner_refuses_to_run_outside_its_container(monkeypatch, tmp_path):
 
 def test_a_pose_exactly_at_the_echo_floor_counts_as_searched():
     assert redocking.echo_finding([0.0, redocking.ECHO_FLOOR_A]) is None
+
+
+def test_the_report_exists_before_the_first_complex_is_measured(monkeypatch, tmp_path):
+    """A measurement that raises something the launcher does not catch leaves the report it has
+    written so far. For the first complex there is nothing measured yet, so the report has to be
+    on disk before the loop starts, or its reader finds no file at all."""
+    import json
+    import shutil
+
+    from tools import redocking_run
+
+    work = tmp_path / "report"
+    work.mkdir(parents=True)
+    shutil.copyfile("docs/benchmarks/redocking_baseline.json", work / "baseline.json")
+    monkeypatch.setenv("DOCKING_VALIDATION_WORK", str(work))
+    monkeypatch.delenv("DOCKING_VALIDATION_REPEATS", raising=False)
+    monkeypatch.setattr(redocking_run, "WORK", work)
+    monkeypatch.setattr(redocking_run, "SHARED", tmp_path / "shared")
+
+    def measure(_complex_entry, _tier_repeats):
+        raise ZeroDivisionError("nobody predicted this, on the very first complex")
+
+    monkeypatch.setattr(redocking_run, "measure", measure)
+
+    with pytest.raises(ZeroDivisionError):
+        redocking_run.main()
+
+    report = json.loads((work / "report.json").read_text(encoding="utf-8"))
+    assert report["errors"] == []
+    assert report["complexes"] == []

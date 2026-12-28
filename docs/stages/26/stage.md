@@ -227,5 +227,23 @@ switch slice 3 adds a branch to.
 - 2026-12-28 — `/approve-stage 26 27 28`, no owner notes, no stop-after. Drift check: clean (no
   source file changed between the design commit `cba3838` and the start tag; the only changes are
   the four spec-test amendments the designs asked for, re-frozen 2026-12-28).
-- Current slice: 1 (`names_parameter` and its config). Next action: write its unit tests, then the
-  config and the reader.
+- 2026-12-28 — all four slices built, each test-first, its own commit:
+  1. `names_parameter` + `services/llm_orchestrator/parameter_words.json` (`0582fa1`). The
+     qualifier rule is phrase-level: a key's qualifier phrases are cut out of the text before its
+     words are looked for, so "box center 13 22.5 5.5" and "center of the box" name the centre
+     alone while "center 13 22.5 5.5, box size 20 20 20" names both. The config also carries words
+     for `ligand_ids`, `protein_id`, `docking_algorithm`, `exhaustiveness`, `num_modes` and
+     `co_dock`, so the filter reads more than the two box keys. `box_numbers` imports
+     `workflow_definition` for the table (no cycle: that module imports `common` only), and a name
+     the table does not hold is never named.
+  2. The clarification filter in `_collect_missing_parameters_hybrid` (`98d58ae`), four lines in
+     the loop; the four readers untouched.
+  3. The first-request branch in `_dispatch_intent`, above the active-Job gate (`7f885d2`).
+  4. The two fold-ins (`0c9cdcb`): the thirteen bare-string intent comparisons (fourteen with the
+     new branch) became `IntentName` members, and the `running` save refusal now says a run of the
+     job is going and to wait for it. The old text repeated `last_run_not_completed`'s wording and
+     told the user to rerun while a run was going.
+- Spec tests: 86/86 green (21 failed at the start tag, exactly the set `acceptance.md` recorded).
+  Guards re-run green along the way: acceptance 8, 10, 20, 23, characterisation 8, 9, 12, 20
+  (1340 checks over three runs), and `tests/test_nlp_orchestrator.py` (157).
+- Next action: /close-stage 26 (the full host tier is running).

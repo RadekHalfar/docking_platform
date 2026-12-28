@@ -1,6 +1,6 @@
 # Stage 28 - a receptor is prepared trustworthily, or says exactly why (defect)
 
-Status: IN PROGRESS
+Status: CLOSED
 Batch: 26 27 28 → review R14
 Design approved 2026-12-28 (`/approve-stage 26 27 28`; no owner notes, no stop-after)
 
@@ -312,4 +312,149 @@ two hand-sliced readers become one.
   as a fixture.
 - Left as it is: a fallback entry carries neither new field. Both are optional, the fallback does
   not renumber, and its dropped-residue report is the RDKit arm the design left out of scope.
-- Current slice: none. Next action: /close-stage 28.
+- Current slice: none. The stage is CLOSED; review R14 ends the batch.
+
+## Close report (2026-12-28)
+
+**Delivered:** A deposited insertion code no longer confines a receptor to the charge-free
+fallback. Between pdb2pqr and Meeko the prepared text now renumbers every insertion-coded residue
+to a free number in its own chain, and the receptor entry reports the map back by deposited
+identity (`renumbered_residues`) beside a per-chain account of what was dropped
+(`dropped_residue_ids`, chain + number + name), both additive and optional in protein-preparer
+1.4.0. A refusal from pdb2pqr now carries the message pdb2pqr wrote rather than the bare exception
+class, and the receptor PDBQT and its PDB are written together or not at all. On real data 3PTB —
+chymotrypsin-numbered, three coded residues — prepares on the trustworthy path for the first time.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `9277 passed, 189 skipped, 267
+deselected in 1645.83s` (re-run after the close's seven new tests; `9270 passed` before them) · spec tests: `tests/acceptance/28` (host) 29 passed 2 skipped; receptor
+tier `test_stage28_receptor_chemistry.py` 8 passed; receptor + live tier
+`test_stage28_real_receptors.py -m integration` 2 passed; no characterisation, contract or eval
+set of its own · other tiers on `s28`/`s27` images: chemistry 257 passed, gui 297 passed, receptor
+119 passed, real-dock 6 passed, redocking validation `15 passed in 180.71s` (every RMSD gate held,
+measuring run 155.0 s) · lint / types / architecture: `pre-commit run --all-files` Passed (ruff,
+mypy, import-linter, gitleaks) · `python3 tools/check_contracts.py` exit 0.
+**Rewires:** none — `git diff stage-28-start..HEAD -- tests/acceptance/28
+docs/stages/28/acceptance.md` is empty, so the frozen checks are exactly as approved · **Harness:**
+`git diff --stat stage-28-start..HEAD -- tests/harness` → no files changed · `harness-ok` lines:
+none added.
+**Build mode:** in this session, 7 slices, no slice subagents.
+**Mutation testing:** `DOCKING_REPO_WRITE_GUARD=off tools/mutate.sh --tag s28 --acceptance 28
+services/protein_preparer/receptor.py` (mutmut 3.9.0 in `mcp-docking-base-test:s28`, judged by the
+host tier plus `tests/acceptance/28`) → after the close's new tests **194/333 killed**, 36 reached
+by no test, 103 survived · not covered: `services/protein_preparer/server.py` — mutmut rewrites it
+into one module of ~200 mutant variants, and the frozen `stage28_support.declared_returns` asserts
+the source registers exactly one `returns=` map, so the run dies in its baseline pass
+(`.scratch/stage28-findings/issues/02`); `tools/tiers.py` had no survivor in the first run · triage
+(survivors in the functions this stage changed; 31 of the 103, the other 72 are in
+`run_pdb2pqr`, `tool_versions`, `unhonoured_request_warnings` and `keep_residues_warning`, which
+the stage did not change and the base image cannot exercise — counts only):
+
+| Survivor | Verdict |
+|---|---|
+| `_last_meaningful_line` `marked[-1]` → `marked[+1]` (1) | killed by `test_the_last_bare_class_is_the_fallback_when_nothing_carries_a_message` (`3dfc760`) |
+| `renumber_insertion_codes` `highest.get(chain, 0)` → `get(None, 0)` (1) | killed by `test_the_chains_maximum_is_its_largest_number_not_its_last_one` (`3dfc760`) |
+| `renumber_insertion_codes` `number > _MAX_RESIDUE_NUMBER` → `>=` (1) | killed by `test_the_last_number_the_residue_columns_hold_is_still_given` (`3dfc760`) |
+| `renumber_insertion_codes` / `_residue_order` `lstrip("-")` → `rstrip`, `lstrip(None)` in the *classifying* reads (2) | killed by `test_a_negative_residue_number_is_a_number_and_is_not_renumbered` (`3dfc760`) |
+| `_atom_line` `len(line) >= 27` → `> 27`, `>= 28` (2) | killed by `test_a_file_that_ends_mid_row_without_a_newline_is_read_to_its_last_residue` (`ea0f00d`): the step reads lines with their newlines kept, so only a file's last line can be exactly 27 characters |
+| `_write_receptor_pair` `_remove_quietly(aside)` → `(None)` (1) | killed by `test_a_rerun_over_an_earlier_receptor_leaves_nothing_beside_the_pair` (`3dfc760`) |
+| `renumber_insertion_codes` `field.lstrip("-")` → `rstrip("-")`, `lstrip(None)` in the *maximum* loop (2) | equivalent: a negative field can never raise a chain's maximum (`max(0, -5) == 0`), so including or skipping it gives the same number |
+| `lstrip("-")` → `lstrip("XX-XX")` (3, in both functions) | equivalent: the strip set gains `X`, and no residue field begins with `X` |
+| `renumber_insertion_codes` `highest.get(chain, 1)` (1) | equivalent under the promised behaviour: it differs only for a chain whose integers are all ≤ 0, and then both numbers are free — A7 pins collision-freedom, deliberately not which free number |
+| `_residue_order` `else 0` → `else 1`, and its `lstrip` variants (4) | equivalent under the promised behaviour: the key only orders the report list, and A9-A12 pin which residues `dropped_residue_ids` names, not their order; no caller reads it in order |
+| `_residue_triples` `line[17:20]` → `line[17:21]` (1) | equivalent: column 21 is blank in both formats, and a four-character residue name does not exist in PDB or PQR |
+| `_write_receptor_pair` `.tmp`/`.bak` suffix spelling, `encoding="utf-8"` → `None`/absent/`"UTF-8"`, and the two `newline="\n"` variants (10) | equivalent in the container: the temporary names are internal and removed either way, the files are ASCII under a UTF-8 default locale, and on Linux `newline=None` writes `\n`. `test_the_files_are_written_with_unix_line_endings` kills the newline pair on a Windows host, where the difference is real |
+| log-message text and arguments in `_write_receptor_pair`'s restore warning and `_remove_quietly` (11) | equivalent by policy: no test asserts log prose, and neither line changes what is on disk |
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| Stage 24's changelog-row check reads the row of whatever version a page currently publishes, so every new minor version has to repeat Stage 24's empty-request rule in its own row | `tests/acceptance/24/test_stage24_sdf_records.py` `test_the_two_remaining_pages_get_their_minor_row_for_the_empty_request_rule[protein-preparer]` | Full host suite after publishing 1.4.0: `1 failed, 9269 passed …`; green again (`9270 passed`) once 1.4.0's row also said what stays as it was | `/amend-acceptance 24` at the batch's acceptance, so the check reads the row of the version that introduced the rule; the prose fix is honest but the next minor version hits it again | `.scratch/stage28-findings/issues/01` |
+| `services/protein_preparer/server.py` cannot be mutation-tested with `--acceptance 28`: mutmut's mutant module makes the frozen contract check see 200 `returns=` maps | `tests/acceptance/28/stage28_support.py:326` (`assert len(found) == 1`) | `tools/mutate.sh … --acceptance 28 … server.py` died in the baseline pass: `AssertionError: server.py registers 200 returns= maps`, `failed to collect stats` | Leave: the file's two changed lines are a declaration, pinned by A18, and loosening the "exactly one" assertion would need `/amend-acceptance 28` for no behavioural gain. A source-reading spec check and `--acceptance` do not mix for the file it reads | `.scratch/stage28-findings/issues/02` |
+| `prepare_proteins.fallback.json` still shows `pdb2pqr exited 1: RuntimeError`, the bare refusal the code no longer writes | `contracts/protein-preparer/examples/prepare_proteins.fallback.json` | Deliberate in slice 6: `tests/acceptance/6b/stage6b_support.py:45` quotes that string verbatim as a fixture, so changing it reddens a done stage | Defer to the next `/amend-acceptance 6b`: move the string into the support file, then update the example to a reason the code really writes | `.scratch/stage28-findings/issues/03` |
+| A fallback entry reports neither new field, so what the RDKit arm dropped is still only a list of names | `services/protein_preparer/__init__.py` (`_prepare_through_polymer` only) | The 3ERT real-data run: both keys absent from the fallback entry | Defer: both fields are optional and the fallback renumbers nothing; reading the RDKit arm's own loss is a stage of its own | `docs/plan.md` Future Work |
+
+Fixed in this stage, with their commits: `.scratch/stage5-findings/issues/01` (insertion codes,
+`2cfb759` + `f1a6c0e`), `02` (the bare refusal, `aa8e105`), `03` (the per-chain drop report,
+`2490352`) — all three closed in `0e4f5db`.
+
+**3. Docs updated:** `docs/PROTEIN_PREPARATION.md`, `docs/API.md`,
+`docs/contracts/protein-preparer.md` (1.4.0), `CLAUDE.md` and `docs/DOCKER_DEPLOYMENT.md` (the
+receptor tier's new file), `docs/stages/28/stage.md`, `docs/plan.md` · pre-existing drift fixed:
+none found in this stage's keywords · GLOSSARY: **Deposited residue identity**, **Renumbered
+residue**.
+
+**4. Acceptance run sheet** (the manual rows of `acceptance.md`; A1-A23 are executable and are in
+section 1):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| Step 0 | "Build the stage's images, including the -test images (never touching :latest)" | `./docker_build.sh --tag s28 --test` built all six images and their `-test` images; `:latest` untouched (the owner's live stack kept running on it throughout) |
+| Step 1 | "The host tier (hermetic: the renumbering, the per-chain field, the contract)"; green with `git status --porcelain` unchanged | `PLAYBOOK_RUN_ALL_SPECS=1 python3 -m pytest tests/acceptance/28` → 29 passed, 2 skipped (the two image-tier modules, which the host cannot run); `git status --porcelain` empty before and after |
+| Step 2 | "The receptor tier: the insertion-coded 6LU7 really prepared"; green with no skips | `mcp-protein-preparer-test:s28 … test_stage28_receptor_chemistry.py --fail-on-skip` → 8 passed |
+| Step 3 | "EC7, on the two receptors the defects were found on (downloads from RCSB)"; green with no skips | the same image with `test_stage28_real_receptors.py -m integration` → 2 passed |
+| Step 4 | "prints 3PTB with `conversion_method: "meeko_polymer"`, `charges: "amber"`, `ph_method: "propka"`, a `renumbered_residues` naming `A/184A`, `A/188A` and `A/221A`, and a `dropped_residue_ids` carrying chain-and-number triples; those values and 3ERT's `fallback_reason` in full go into `docs/stages/28/stage.md`" | ran verbatim; output in section 5. All four values as expected, `renumbered_residues` `{A/184A: 246, A/188A: 247, A/221A: 248}`, `dropped_residue_ids` `[{A, 1, BEN}, {A, 480, CA}]`, no `fallback_reason`, batch `ok`. 3ERT's reason in full is in "EC7, measured on real data" above, which A20 reads |
+| Step 5 | "green — in particular the byte-exact golden 6LU7 receptor and the pH 5.0/8.0 His172 pair … and the redocking gate at 1HSG, 6W63 and 1STP" | the receptor image on Stage 2's chemistry, `tests/characterization/2` and `tests/test_protein_preparer.py` → 75 passed; the whole receptor tier → 119 passed; `DOCKING_IMAGE_TAG=s28 python3 -m pytest tests/validation -m validation` → `15 passed in 180.71s`, every RMSD gate held |
+| A24 | "The host-tier modules open no socket, start no subprocess but `tools/check_contracts.py`, and write nothing … `git status --porcelain` unchanged and no "test-suite guards" section" | the host run above printed no "test-suite guards" section and left the tree clean; the suite's own socket, docker and repo-write guards were active (the default `pytest` plugin) |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/28` → 29 passed, 2 skipped (host)
++ 8 passed (receptor tier) + 2 passed (live tier) · acceptance files unchanged since approval: yes
+(`git diff stage-28-start..HEAD -- tests/acceptance/28 docs/stages/28/acceptance.md` is empty).
+
+**5. Real-data example:** step 4 of `acceptance.md`, run verbatim in
+`mcp-protein-preparer-test:s28` (3PTB and 3ERT downloaded from RCSB):
+```
+{
+ "id": "3PTB",
+ "conversion_method": "meeko_polymer",
+ "charges": "amber",
+ "ph_applied": true,
+ "ph_method": "propka",
+ "dropped_residues": ["BEN", "CA"],
+ "dropped_residue_ids": [
+  {"chain": "A", "number": "1", "name": "BEN"},
+  {"chain": "A", "number": "480", "name": "CA"}
+ ],
+ "renumbered_residues": {"A/184A": 246, "A/188A": 247, "A/221A": 248},
+ "final_atoms": 2012,
+ "atoms_removed": 72,
+ "checksum": "d8a7b0e44143b8aa49bf4adbbbbace1e",
+ "warnings": ["non-standard residues were dropped from the receptor: ['BEN', 'CA']. …"],
+ "fallback_reason": null
+}
+BATCH STATUS ok
+
+3ERT: status "partial", conversion_method "manual_rigid", charges "none", ph_applied false,
+fallback_reason "pdb2pqr exited 1: ValueError: Too few atoms present to reconstruct or cap
+residue PRO A 552 in structure! This error is generally caused by missing backbone atoms in this
+biomolecule; you must use an external program to complete gaps in the biomolecule backbone. Heavy
+atoms missing from PRO A 552:  C O CB CG CD OXT CA"
+```
+3PTB is the stage's point: a chymotrypsin-numbered serine protease, three deposited insertion
+codes, prepared with AMBER charges at PROPKA's pH for the first time. 3ERT still falls back — its
+deposited file really is missing PRO A 552's backbone — but now says so in pdb2pqr's own words.
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-28-start..HEAD"` → 11 commits scanned, no
+leaks found; `git diff stage-28-start..HEAD | grep -nE 'key|token|secret|password|BEGIN .*PRIVATE
+KEY|Authorization:|sk-|ghp_|glpat-|AKIA'` → every hit is the word `monkeypatch` or doc prose about
+the envelope's shared secret, no values. `.gitignore` still covers the secret-bearing files
+(`.env`, `.stack-secret`); the stage added none.
+
+**7. Commits in this stage:**
+```
+ea0f00d test(receptor): a file cut off at the residue field is still read
+3dfc760 test(receptor): the renumbering's edges are pinned by tests
+8bc6f35 docs(contract): the 1.4.0 row says what stays as it was
+0e4f5db docs(28): close the three Stage 5 receptor findings
+dd20361 docs(28): the renumbering and the per-chain drop report
+aa8e105 fix(receptor): a refusal names what pdb2pqr refused
+9241f2e feat(contract): protein-preparer 1.4.0 declares the two additive fields
+d025749 ci(receptor): the insertion-code check runs in the tier that has pdb2pqr
+17a9ed0 fix(receptor): the receptor PDBQT and its PDB are written together or not at all
+f1a6c0e feat(receptor): the renumbering runs between pdb2pqr and Meeko
+2490352 feat(receptor): a dropped residue is reported by chain and number too
+2cfb759 feat(receptor): a deposited insertion code becomes a free residue number
+67ca71f docs(28): detailed design
+```
+Status: CLOSED (a stage of batch 26 27 28; nothing is pushed, the start tag stays, and review R14
+ends the batch).

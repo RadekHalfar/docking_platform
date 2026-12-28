@@ -327,5 +327,18 @@ anything that reads the recorded seed.
 - `harness.saved_bundle_metadata` writes one bundle per call under one root, and a second save of
   the same name does not rewrite the first bundle's metadata: a check of several seeds needs one
   `tmp_path` per case (`tests/test_saved_bundle_applied.py` is parametrized for that reason).
-- Current slice: none; the build is complete. Next action: the image tiers (real dock with EC7,
-  chemistry, receptor, GUI), the Linux host tier, then /close-stage 27.
+- 2026-12-28 — tiers measured at tag `s25`: chemistry 254 passed, receptor 108 passed, GUI 297
+  passed. Real dock: `tests/test_real_docking.py` 2 passed, EC7's own file 4 errors (below).
+- 2026-12-28 — **EC7 is blocked by a frozen check that cannot pass as written.**
+  `tests/acceptance/27/test_stage27_reproducible_poses.py` breaks path confinement
+  (`common/path_confinement.py`, frozen since Stage 13): its `prepared` fixture reads from
+  `<tmp>/stage27X/inputs` and writes to `<tmp>/stage27X/prepared`, which are two work folders of
+  the preparer servers the harness builds, and `_dock` names a receptor under the module folder
+  with an `output_dir` under the test's own `tmp_path`, so no single work folder holds both. Both
+  calls are refused with `-32602 "must lie in the same work folder as the call's other paths"`.
+  No harness change can fix it: `_dock` passes its own `path_roots`, and the two trees share no
+  work folder whatever the roots are. Owner, 2026-12-28: amend the acceptance (chosen over a
+  rewire and over closing with EC7 unmeasured), so the file's calls keep one work folder per run.
+- Current slice: none; the build is complete. Next action: the owner types `/amend-acceptance 27`;
+  then the acceptance-author rewrites that one file, the stage is re-approved, EC7 is measured in
+  the real-dock tier, and /close-stage 27 follows.

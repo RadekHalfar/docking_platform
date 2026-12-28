@@ -98,6 +98,7 @@ TIERS: Dict[str, Tier] = {
         pytest_args=("-p", "no:cacheprovider", "--fail-on-skip"),
         files=(
             "tests/acceptance/2/test_stage2_receptor_chemistry.py",
+            "tests/acceptance/28/test_stage28_receptor_chemistry.py",
             "tests/characterization/2",
             "tests/test_protein_preparer.py",
         ),

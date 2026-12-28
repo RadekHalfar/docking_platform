@@ -117,6 +117,7 @@ jobs:
           mcp-protein-preparer-test:latest
           python -m pytest -p no:cacheprovider --fail-on-skip
           tests/acceptance/2/test_stage2_receptor_chemistry.py
+          tests/acceptance/28/test_stage28_receptor_chemistry.py
           tests/characterization/2
           tests/test_protein_preparer.py
         # Named file by file on purpose: this image has no jsonschema, so the host-tier

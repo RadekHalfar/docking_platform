@@ -762,7 +762,7 @@ run, since the commit a tag points at has already been tested on its branch):
 - **`receptor-chemistry`**: builds the base and `protein-preparer` images and their test images (the only image
   with pdb2pqr and PROPKA) and runs the receptor tests and the receptor acceptance tests
   there with `--fail-on-skip`. Locally:
-  `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace mcp-protein-preparer-test:latest python -m pytest tests/acceptance/2/test_stage2_receptor_chemistry.py tests/characterization/2 tests/test_protein_preparer.py -p no:cacheprovider --fail-on-skip`;
+  `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace mcp-protein-preparer-test:latest python -m pytest tests/acceptance/2/test_stage2_receptor_chemistry.py tests/acceptance/28/test_stage28_receptor_chemistry.py tests/characterization/2 tests/test_protein_preparer.py -p no:cacheprovider --fail-on-skip`;
 - **`real-docking`**: builds the base and `ligand-preparer` images and their test images and runs
   [`tests/test_real_docking.py`](#real-docking-tests) there.
 

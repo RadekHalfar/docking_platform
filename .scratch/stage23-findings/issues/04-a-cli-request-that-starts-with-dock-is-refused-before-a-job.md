@@ -1,6 +1,6 @@
 # In the interactive CLI, a first request that starts with "dock" is refused
 
-Status: open (needs triage; predates Stage 23)
+Status: fixed in Stage 26 (`7f885d2`: a first request that names what to dock starts a Job); confirmed at review R14, 2026-12-28
 Severity: medium (the natural first request "dock MK1 into 1HSG at …" does nothing in `-i` mode; the user must reword it)
 Found in: Stage 23 close, 2026-12-24, the real-data example on a throwaway `s23` stack.
 

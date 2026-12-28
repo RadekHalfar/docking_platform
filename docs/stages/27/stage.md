@@ -338,8 +338,8 @@ stage's images: chemistry `254 passed`, receptor `108 passed`, GUI `297 passed`,
 validation `15 passed in 263.65s` (second run; see Unfixed issues).
 **Rewires:** none · **Harness:** `git diff --stat stage-27-start..HEAD -- tests/harness` →
 `tests/harness/__init__.py` (+78), `tests/harness/workflow_replies.py` (new, +119) ·
-`harness-ok` lines added: `tests/harness/__init__.py:82` — "a field named None is absent from the
-record, not null in it" (20 in the harness overall, 19 of them older).
+`harness-ok` lines added: `tests/harness/__init__.py:406` — "a field named None is absent from the
+record, not null in it" (19 in the harness overall, 18 of them older).
 **Build mode:** in this session · main-session compactions: 1.
 **Mutation testing:** `DOCKING_REPO_WRITE_GUARD=off tools/mutate.sh --tag s27 --acceptance 27
 <files>` (mutmut 3.9.0 in `mcp-docking-base-test:s27`, host tier plus this stage's spec folder; no

@@ -1,6 +1,6 @@
 # A clarification answer sets a parameter it was not asked for
 
-Status: open (needs triage; predates Stage 23)
+Status: fixed in Stage 26 (`98d58ae`: an answer changes only the Parameter it names); confirmed at review R14, 2026-12-28
 Severity: medium (the box size can silently take the centre's numbers; the user sees it only in the summary before the confirmation)
 Found in: Stage 23, 2026-12-25, real-data check of `5b39efe` on a throwaway `s23b` stack (local Ollama `gemma3:4b`).
 

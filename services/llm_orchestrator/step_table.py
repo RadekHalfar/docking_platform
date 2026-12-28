@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Callable, Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from common.docking_budget import co_dock_seconds, screening_seconds
+from common.docking_seed import new_seed
 from common.docking_stop import (
     new_run_id,
     read_current_run,
@@ -411,12 +412,15 @@ def prepare_protein(context: StepContext) -> Mapping[str, Any]:
 
 def mint_docking_run(context: StepContext) -> None:
     """Before the dock Step's Stop check (``common/docking_stop.py``): create the docking folder,
-    mint this run's id and point ``current_docking_run.json`` at it. A stop arriving after this
+    mint this run's id and its search seed, and point ``current_docking_run.json`` at it. A stop arriving after this
     point is either seen by the Stop check or writes this run's own flag, which moldina-runner
     picks up mid-run; a flag left by an earlier run has another id."""
     docking_dir = ensure_shared_directory(context.job_dir / "docking_results")
     context.scratch["previous_run_id"] = read_current_run(docking_dir)
     context.scratch["docking_run_id"] = new_run_id()
+    # Per run, not per Job: two runs of one Job dock the same inputs, and the seed each recorded
+    # is what tells their results apart and makes either one repeatable.
+    context.scratch["docking_seed"] = new_seed()
     write_current_run(docking_dir, context.scratch["docking_run_id"])
 
 
@@ -473,6 +477,7 @@ def dock(context: StepContext) -> Mapping[str, Any]:
                 "docking_algorithm": algorithm,
                 "run_id": run_id,
                 "co_dock": co_dock,
+                "seed": context.scratch.get("docking_seed"),
             },
             timeout=timeout,
         )

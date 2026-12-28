@@ -21,7 +21,6 @@ import shlex
 import platform
 import subprocess
 import logging
-import secrets
 import shutil
 import tempfile
 import threading
@@ -53,6 +52,7 @@ from common.config import ServerSettings, load_server_settings
 from common.docking_budget import co_dock_seconds
 from common.docking_bounds import APPLIED_PARAMS, load_bounds
 from common.docking_box import box_holds_any, require_docking_box
+from common.docking_seed import new_seed
 from common.file_io import atomic_write_json
 from common.receptor_files import receptor_atoms
 from common.tool_errors import MCPToolError
@@ -284,16 +284,6 @@ class _DockSettings:
     co_dock: bool
     #: The random seed every invocation of this run is given, so the run is reproducible.
     seed: Optional[int] = None
-
-
-#: A minted seed is drawn from 1 .. this, so it is never 0 (the binary's "choose one", which is
-#: not reproducible) and always fits the binary's signed 32-bit seed.
-_MAX_MINTED_SEED = 2 ** 31 - 1
-
-
-def _mint_seed() -> int:
-    """One run's random seed, so a run that was asked for without one is reproducible too."""
-    return secrets.randbelow(_MAX_MINTED_SEED) + 1
 
 
 class DockingRunInProgressError(MCPToolError):
@@ -985,7 +975,7 @@ class MoldinaRunner:
             max_workers=max_workers, algorithm=algorithm, run_id=run_id, co_dock=co_dock,
             # 0 is the binary's fallback and means "choose one", which is not reproducible, so a
             # request that names no seed or names 0 is given one of ours instead.
-            seed=int(seed) if seed else _mint_seed(),
+            seed=int(seed) if seed else new_seed(),
         )
         with _claimed_output_dir(output_dir, run_id):
             return self._run_claimed(

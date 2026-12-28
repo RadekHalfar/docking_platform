@@ -167,6 +167,7 @@ def _build_docking_command(
     exhaustiveness: int,
     num_modes: int,
     energy_range: float,
+    seed: Optional[int] = None,
 ) -> List[str]:
     """Build one invocation's Moldina command line.
 
@@ -178,6 +179,11 @@ def _build_docking_command(
     ("moldina") adds ``--population`` and ``--search_alg_PSO``; without
     them the binary runs Vina's Monte Carlo search ("vina"). The remaining
     flags are shared by both modes.
+
+    ``seed`` is the random seed both searches honour, so two invocations of
+    the same inputs with one seed produce the same poses. No seed means no
+    flag: ``--seed 0``, which is what the binary falls back to, means "choose
+    one" and is not reproducible.
     """
     cmd = [
         moldina_path,
@@ -188,8 +194,10 @@ def _build_docking_command(
         '--cpu', str(cpu),
         '--exhaustiveness', str(exhaustiveness),
         '--num_modes', str(num_modes),
-        '--energy_range', str(energy_range),
     ]
+    if seed is not None:
+        cmd += ['--seed', str(seed)]
+    cmd += ['--energy_range', str(energy_range)]
     if algorithm == "moldina":
         cmd += ['--population', str(population), '--search_alg_PSO']
     return cmd
@@ -273,6 +281,8 @@ class _DockSettings:
     algorithm: str
     run_id: str
     co_dock: bool
+    #: The random seed every invocation of this run is given, so the run is reproducible.
+    seed: Optional[int] = None
 
 
 class DockingRunInProgressError(MCPToolError):
@@ -752,7 +762,7 @@ class MoldinaRunner:
             self.moldina_path, receptor_wsl, ligands_wsl, config_wsl, output_prefix_wsl,
             algorithm=settings.algorithm, cpu=settings.cpu, population=settings.population,
             exhaustiveness=settings.exhaustiveness, num_modes=settings.num_modes,
-            energy_range=settings.energy_range,
+            energy_range=settings.energy_range, seed=settings.seed,
         )
 
         # The process run and the log write are this unit's I/O boundary:

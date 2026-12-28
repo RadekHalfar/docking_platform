@@ -28,6 +28,7 @@ from services.moldina_runner import (
     _build_docking_command,
     _clamp_docking_params,
     _detect_effective_cpu_count,
+    _DockSettings,
     _DockUnit,
     _ProcessResult,
 )
@@ -1514,6 +1515,51 @@ class TestDockingAlgorithm:
             mock_pool.assert_called_once_with(max_workers=expected_workers)
         else:
             mock_pool.assert_not_called()  # one worker runs the sequential loop
+
+
+class TestTheSeedOnTheCommandLine:
+    """`--seed` is a global option of the binary, so one run's seed goes to both searches.
+
+    It is inserted before `--energy_range` rather than appended: the tails the Vina and the PSO
+    command end with are read by name elsewhere.
+    """
+
+    _SHARED = dict(cpu=2, population=300, exhaustiveness=8, num_modes=9, energy_range=3.0)
+
+    @pytest.mark.parametrize("algorithm", ["moldina", "vina"])
+    def test_the_command_carries_the_seed_it_is_given(self, algorithm):
+        cmd = _build_docking_command("m", "r", "l", "c", "o", algorithm=algorithm, seed=4242,
+                                     **self._SHARED)
+
+        assert cmd[cmd.index("--seed") + 1] == "4242"
+
+    def test_the_energy_range_stays_the_last_flag_in_vina_mode(self):
+        cmd = _build_docking_command("m", "r", "l", "c", "o", algorithm="vina", seed=4242,
+                                     **self._SHARED)
+
+        assert cmd[-2:] == ["--energy_range", "3.0"]
+
+    def test_the_pso_flags_stay_the_last_two_in_pso_mode(self):
+        cmd = _build_docking_command("m", "r", "l", "c", "o", algorithm="moldina", seed=4242,
+                                     **self._SHARED)
+
+        assert cmd[-3:] == ["--population", "300", "--search_alg_PSO"]
+
+    def test_a_command_built_without_a_seed_names_none(self):
+        """`--seed 0` is the binary's "choose one", which is not reproducible, so a command
+        with no seed to pass carries no flag at all rather than a zero."""
+        cmd = _build_docking_command("m", "r", "l", "c", "o", algorithm="moldina", **self._SHARED)
+
+        assert "--seed" not in cmd
+
+    def test_a_runs_settings_carry_the_seed_the_invocations_are_given(self):
+        """The seed travels with the run's other settings, so every invocation of one run is
+        given the same number (`_run_claimed` builds each command from the settings)."""
+        settings = _DockSettings(cpu=1, population=500, exhaustiveness=8, num_modes=15,
+                                 energy_range=100.0, parallel=False, max_workers=1,
+                                 algorithm="moldina", run_id="r1", co_dock=False, seed=4242)
+
+        assert settings.seed == 4242
 
 
 class TestProgressWrite:

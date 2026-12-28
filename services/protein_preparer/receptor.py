@@ -24,7 +24,7 @@ from __future__ import annotations
 import logging
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from common.tool_errors import MCPToolError
 
@@ -119,6 +119,75 @@ def _last_meaningful_line(stderr: str) -> str:
         if line.startswith(("ERROR", "CRITICAL", "RuntimeError", "ValueError", "Traceback")):
             return line
     return lines[-1] if lines else ""
+
+
+#: The residue-number field of an atom line: columns 23-26 hold the digits, 27 the insertion
+#: code. Meeko 0.8 hands the whole field to `int()`, which is why a code has to go.
+_RESIDUE_FIELD = slice(22, 27)
+#: The largest number the four digit columns hold.
+_MAX_RESIDUE_NUMBER = 9999
+
+
+def _atom_line(line: str) -> bool:
+    return line.startswith(("ATOM", "HETATM")) and len(line) >= 27
+
+
+def _residue_field(line: str) -> str:
+    """The residue-number field as the file carries it, insertion code included."""
+    return line[_RESIDUE_FIELD].strip()
+
+
+def renumber_insertion_codes(pqr_text: str) -> Tuple[str, Dict[str, int]]:
+    """*pqr_text* with every non-integer residue field replaced by a free integer, and the
+    map from the deposited identity ("<chain>/<field>") to the number it was given.
+
+    Returns the text unchanged and an empty map when every residue field is already an
+    integer, so a receptor without insertion codes is byte-identical to before.
+
+    pdb2pqr writes a deposited insertion code into the residue-number field as it stands
+    (``100A``), and Meeko 0.8 reads that field with ``int()``, so every chymotrypsin-numbered
+    receptor could otherwise only reach the labelled fallback. The number is chosen per chain,
+    one above the largest integer that chain already carries, counting up: it collides with no
+    residue of that chain, and `renumbered_residues` in the result is the way back to the
+    deposited identity.
+    """
+    lines = pqr_text.splitlines(keepends=True)
+    coded = {
+        (line[21], _residue_field(line))
+        for line in lines
+        if _atom_line(line) and not _residue_field(line).lstrip("-").isdigit()
+    }
+    if not coded:
+        return pqr_text, {}
+
+    next_free: Dict[str, int] = {}
+    for line in lines:
+        if not _atom_line(line):
+            continue
+        field = _residue_field(line)
+        if field.lstrip("-").isdigit():
+            chain = line[21]
+            next_free[chain] = max(next_free.get(chain, 0), int(field)) + 1
+
+    given: Dict[str, int] = {}
+    for chain, field in sorted(coded):
+        number = max(next_free.get(chain, 1), 1)
+        if number > _MAX_RESIDUE_NUMBER:
+            raise ReceptorPreparationError(
+                f"renumbering chain {chain} residue {field} needs number {number}, which does "
+                f"not fit the PQR's four residue-number columns"
+            )
+        given[f"{chain}/{field}"] = number
+        next_free[chain] = number + 1
+
+    renumbered = []
+    for line in lines:
+        if _atom_line(line):
+            number = given.get(f"{line[21]}/{_residue_field(line)}")
+            if number is not None:
+                line = f"{line[:22]}{number:>4d} {line[27:]}"
+        renumbered.append(line)
+    return "".join(renumbered), given
 
 
 def dropped_residue_names(source_text: str, pqr_text: str) -> List[str]:

@@ -1,6 +1,6 @@
 # Stage 27 - a dock can be reproduced (defect)
 
-Status: IN PROGRESS
+Status: CLOSED
 Batch: 26 27 28 → review R14
 Design approved 2026-12-28 (`/approve-stage 26 27 28`; no owner notes, no stop-after)
 Acceptance amended 2026-12-28: EC7's file (A30-A32) named paths in two work folders, which path
@@ -313,6 +313,175 @@ anything that reads the recorded seed.
 - `redocking_run.main()` over a stand-in `measure` (`run_launcher`), the launcher's only hermetic
   seam.
 
+## Close report (2026-12-28)
+
+**Delivered:** Every dock now runs with a seed and records it. `run_docking` takes an optional
+`seed`, passes it to both searches as `--seed <n>` and reports back the seed it ran with, in its
+result, its progress snapshot and `parameters_<run_id>.txt`; a request that names none, or names 0
+(the binary's own "choose one", which the stage measured as not reproducible), is minted one from
+`common/docking_seed`. The orchestrator mints a seed per docking run, so two runs of one Job differ
+in it by design, and a saved bundle's `metadata.json` carries the seed its results were docked
+with, which makes a bundle re-dockable from its metadata (R10-14). The redocking launcher sends a
+seed per repeat and records them, and now names in the report's `errors` every complex whose
+measurement raised, with its exception type, so a port error no longer ends a validation run
+without a report (`.scratch/stage17-findings/issues/02`). Two fold-ins came with it: the parameter
+summary names `cpu` only in Vina mode, as PSO ignores it, and the progress writer's retry window
+comes from `common/file_io`'s default instead of a constant of its own.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `9214 passed, 215 skipped, 267
+deselected in 1316.31s` · spec tests: `tests/acceptance/27` → `57 passed, 4 deselected` on the host,
+and the 4 deselected (`-m image`, EC7's real-binary checks) in the real-dock tier →
+`6 passed in 28.84s` with `tests/test_real_docking.py` (no characterisation, contract or eval set
+for this stage) · lint / types / architecture: `pre-commit run --all-files` → gitleaks, large
+files, private key, merge conflicts, ruff, import-linter and mypy all Passed · other tiers on this
+stage's images: chemistry `254 passed`, receptor `108 passed`, GUI `297 passed`, redocking
+validation `15 passed in 263.65s` (second run; see Unfixed issues).
+**Rewires:** none · **Harness:** `git diff --stat stage-27-start..HEAD -- tests/harness` →
+`tests/harness/__init__.py` (+78), `tests/harness/workflow_replies.py` (new, +119) ·
+`harness-ok` lines added: `tests/harness/__init__.py:82` — "a field named None is absent from the
+record, not null in it" (20 in the harness overall, 19 of them older).
+**Build mode:** in this session · main-session compactions: 1.
+**Mutation testing:** `DOCKING_REPO_WRITE_GUARD=off tools/mutate.sh --tag s27 --acceptance 27
+<files>` (mutmut 3.9.0 in `mcp-docking-base-test:s27`, host tier plus this stage's spec folder; no
+time limit), over the seven source files the stage changed, in two rounds of two runs each:
+
+| Run | Files | Mutants | Killed | No tests | Survived |
+|---|---|---:|---:|---:|---:|
+| A | `common/docking_seed.py`, `services/moldina_runner/server.py`, `services/llm_orchestrator/step_table.py`, `tools/redocking_run.py`, `tools/tiers.py` | 2141 | 1035 | 659 | 447 |
+| C | `services/moldina_runner/__init__.py`, `services/llm_orchestrator/interactive_session.py` | 2496 | 1960 | 8 | 487 |
+| B (re-run after the new tests) | `common/docking_seed.py`, `services/moldina_runner/server.py` | 503 | 142 | 72 | 289 |
+| D (re-run after the new test) | `services/llm_orchestrator/interactive_session.py` | 1268 | 1099 | — | 164 (+5 timeouts) |
+
+First rounds together: **2995 / 4637 killed (64.6 %; 75.4 % of the 3970 mutants a test reaches)**
+· not covered (budget): none — every changed file was mutated · triage: **10 survivors in what this
+stage changed; 6 killed by new tests, 1 equivalent, 3 left unkilled**:
+
+- `common.docking_seed.new_seed` ×2 — `secrets.randbelow(MAX_SEED) + 1` could become `- 1` or
+  `+ 2`, minting 0, -1 or a number one past the binary's signed 32-bit range, and 200 random draws
+  cannot reach either end of a 2^31 range to notice. **Killed** by
+  `tests/test_docking_seed.py::test_the_minted_seed_spans_one_to_max_seed` (`4ed848a`), which draws
+  both ends through a stubbed `randbelow` and checks the number it was asked for.
+- `services.moldina_runner.server.setup_tools` ×2 — the `returns` entry `"seed": "number"` could
+  claim any type at all, because `tests/acceptance/14` compares the map's names with the contract's
+  result properties, not its types. **Killed** by
+  `tests/test_moldina_runner.py::TestTheSeedTheToolDeclares` (`4ed848a`), which asks `tools/list`.
+- `services.llm_orchestrator.interactive_session._docked_seed` ×2 — `seed < 1` could become
+  `seed <= 1` or `seed < 2`, so a bundle of a run that really docked with seed 1 (a seed
+  `new_seed` can mint) would claim no seed. **Killed** by the new `(1, 1)` case of
+  `tests/test_saved_bundle_applied.py::test_only_a_seed_the_result_reports_as_a_whole_number_is_recorded`
+  (`2ff1eb8`).
+- `_docked_seed` ×1 — `read_results(job_dir, strict=False)` → `strict=None`. **Equivalent**:
+  `workflow_results.read_results` tests it with `if strict:`, which cannot tell the two apart.
+- `setup_tools` ×3 — the `seed` row's description with its text wrapped in `XX…XX`, lower-cased or
+  upper-cased. **Left unkilled, and not equivalent**: killing them means pinning a help text's
+  prose and case, which no check in this repository does for any Tool's descriptions; A28 asserts
+  that the row has a description, not what it says.
+
+Survivors elsewhere (code this stage did not change) are the counts above, no list: they sit mostly
+in `_find_moldina_executable` (98), `save_results_bundle` (34), `_run_claimed` (44) and
+`_dock_unit` (41), and in `setup_tools`' and `__init__`'s descriptions and defaults (291 in run A).
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| The redocking tier's budget check went red once at 633 s against the recorded 600 s, with every RMSD and affinity gate holding. Two containers of another workspace's mutation run (`irp-mutation-11306`, `irp-mutation-11308`) were each taking ~640 % CPU, so the Vina docks, the ones that use `cpu` cores, stretched 2-3× (1HSG 470 s against a 115-172 s baseline) while the PSO docks, which ignore `cpu`, stretched 1.3× | `tests/validation/test_redocking.py::test_the_run_finished_inside_its_recorded_budget` | `DOCKING_IMAGE_TAG=s27 python3 -m pytest tests/validation -m validation`: first run `1 failed, 14 passed in 713.59s`, `docker stats` naming the two containers; after they exited, `15 passed in 263.65s` with `elapsed_seconds` 206.4 and 1HSG's Vina run back at 110.2 s | Leave the gate as it is (G2): it measures wall clock, which is the point, and nothing in this stage changes how much work a dock does. Documented instead | `docs/benchmarks/redocking.md` gained a paragraph on what a budget miss means when the gates held (`2ff1eb8`) |
+| Stage 5's frozen check calls the redocking search "seedless" in its docstring; every repeat now gets a minted seed of its own, which the report records | `tests/acceptance/5/test_stage5_baseline_and_harness.py:207` | Read during the docs sweep; what the check asserts is unchanged and still true | Reword the docstring at the next `/amend-acceptance 5`; a spec file is not touched otherwise | plan Future Work |
+| Three mutants of the `seed` row's description survive | `services/moldina_runner/server.py:154` | Mutation rounds A and B | Leave: pinning description prose is not a test this repository writes | Triage list above |
+
+An open defect this stage fixed: `.scratch/stage17-findings/issues/02` ("a redocking validation run
+stopped after 1HSG without saying why") is now `Status: fixed in Stage 27 (c86f58a)`, with what the
+fix does recorded in the issue file.
+
+**3. Docs updated:** `docs/DOCKING_PARAMETERS.md` (a `seed` row in `run_docking`'s parameters and a
+section on it), `docs/MOLDINA_DOCKING.md`, `docs/GUI_GUIDE.md` (the bundle's metadata line),
+`docs/architecture.md` (`docking_seed` in the `common/` map), `docs/benchmarks/redocking.md` (the
+report's `seeds` and `errors`, and the budget paragraph), `docs/plan.md`, `GLOSSARY.md`, and the
+three contract pages with their changelog rows (`moldina-runner` 1.5.0, `job-folder` 1.4.0,
+`saved-bundle` 1.3.0) · pre-existing drift fixed: `docs/MOLDINA_DOCKING.md` claimed "Vina-only
+options such as `--scoring` and `--seed` aren't exposed", which was wrong twice over — `--seed` is
+not Vina-only and is now exposed and recorded; the "Why three repeats" paragraph in
+`docs/benchmarks/redocking.md` had two em-dash clauses running into each other · GLOSSARY: **Docking
+seed**.
+
+**4. Acceptance run sheet** (the three manual rows of `acceptance.md`; A1-A38 are the executable
+checks above):
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A39 | every complex's `runs.<algorithm>` names one seed per repeat, all different, none 0 | `DOCKING_IMAGE_TAG=s27 DOCKING_VALIDATION_REPORT=… python3 -m pytest tests/validation -m validation` → `15 passed`; the report names `moldina` seeds `[1697398670, 851249073, 1742992183]` (1HSG), `[1653659535, 1006545820, 1581459026]` (6W63), `[1458200036, 196522363, 594754689]` (1STP) and one `vina` seed each, all distinct, none 0, with `errors: []` |
+| A40 | the two runs re-docked with one seed leave byte-identical `*_out.pdbqt`, their bundles' `metadata.json` names that seed, and the third run's poses differ | Run on a throwaway stack of this stage's images — see the real-data example below. The CLI run minted seed 72661083 and `saved_results/run1/metadata.json` names it; re-docked twice with it, the pose files' coordinate lines have the same SHA-256; with seed 7 they differ |
+| A41 | the new image file is listed in the `real-dock` tier, so CI runs the reproducibility check | `python3 tools/tiers.py files real-dock` → `tests/test_real_docking.py`, `tests/acceptance/27/test_stage27_reproducible_poses.py`; `tests/acceptance/25` (the tier manifest against CI and `docs/DOCKER_DEPLOYMENT.md`) → `112 passed, 5 deselected` |
+
+Executable acceptance tests: `python3 -m pytest tests/acceptance/27 -p no:cacheprovider` →
+`57 passed, 4 deselected in 20.31s`; the 4 in the real-dock tier → `6 passed in 28.84s` ·
+acceptance files unchanged since approval: amended on 2026-12-28 (`85b7d43`, the only change to
+`tests/acceptance/27` or `docs/stages/27/acceptance.md` since `stage-27-start`), re-frozen the same
+day.
+
+**5. Real-data example:** a throwaway stack on this stage's images
+(`./docker_build.sh --tag s27 --test`, `python3 tools/stack_harness.py up --tag s27` →
+`dockingtest-bc042edd`, all four services healthy), the CLI run in `script-runner` with the local
+Ollama (`gemma3:4b`). Taken down afterwards; the owner's live stack was not touched.
+
+The workflow, then `save results as run1`:
+```
+$ printf 'dock MK1 into 1HSG with center 13 22.5 5.5 and box size 20 20 20\ny\nsave results as run1\nend\n' | docker compose -p dockingtest-bc042edd … run --rm -T -e LLM_PROVIDER=ollama … script-runner python nlp_orchestrator.py --interactive
+⛛️  STEP 4: Running molecular docking...   ✅ Docking completed: 1 successful
+✅ WORKFLOW COMPLETED SUCCESSFULLY
+Job ID: job_20261228_133502_ae5fca   Status: completed
+✅ Saved bundle 'run1' (scope: all)
+```
+What the run recorded — the bundle, the parameter summary and the progress snapshot:
+```
+bundle metadata seed: 72661083
+parameters_d374e71ef574.txt
+# Docking run parameters
+run_id = d374e71ef574
+docking_algorithm = moldina
+receptor = /app/orchestrator_output/job_20261228_133502_ae5fca/prepared/receptor/1HSG.pdbqt
+ligand = /app/orchestrator_output/job_20261228_133502_ae5fca/prepared/MK1.pdbqt
+config = /app/orchestrator_output/job_20261228_133502_ae5fca/docking_results/center_d374e71ef574.txt
+seed = 72661083
+population = 500
+exhaustiveness = 8
+num_modes = 15
+energy_range = 100.0
+search_alg_PSO
+
+docking_progress_d374e71ef574.json status completed seed 72661083
+```
+The same prepared pair re-docked over `/mcp` — twice with the seed the bundle names, once with
+another:
+```
+redock_a: status ok seed 72661083 best affinity -8.7 poses sha256 f973ad8e022be563
+redock_b: status ok seed 72661083 best affinity -8.7 poses sha256 f973ad8e022be563
+redock_c: status ok seed 7        best affinity -8.7 poses sha256 a946c4ed2bf0f05b
+
+the CLI run's seed, docked twice: identical poses
+another seed (7):                 different poses
+```
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-27-start..HEAD"` → 20 commits scanned, no
+leaks found · `git diff stage-27-start..HEAD | grep -nE 'key|token|secret|password|BEGIN .*PRIVATE
+KEY|Authorization:|sk-|ghp_|glpat-|AKIA'` → 42 lines, every one of them the words "key", "keyword"
+or "secret" in prose, a `key = value` file format, the `secrets` module, or the harness's own
+`TEST_SECRET`/`MCP_SHARED_SECRET` names; no values. `.gitignore` covers `.env` and the ignored
+secret-bearing files; the stack secret this close recovered with `docker inspect` (R5-18) was kept
+in the session scratchpad and deleted, never printed and never in the repository.
+
+**7. Commits in this stage:** see `git log --oneline stage-27-start..HEAD` — 21 commits, from
+`b116deb` (detailed design) to `2ff1eb8`. The design's nine slices landed in eight commits —
+`fdcab9e` (the harness slice), `085eb43`, `de0b68c`, `1fd6ea1`, `744536b`, `98d6ef0`, `c86f58a`,
+`3f5642c` — because the moldina-runner half of slice 7 was pulled forward into slice 4, so that no
+commit left `tests/contract/14` red; the
+amendments are `85b7d43` (stage 27), `5643f3c` (12b) and `8225c21` (13); the close adds `477e7c7`
+(docs sweep), `4ed848a` and `2ff1eb8` (the mutation-driven tests; `2ff1eb8` also carries the issue
+close, the budget paragraph and the Future Work row).
+
+Status: CLOSED (a stage of batch 26 27 28 → review R14): nothing is pushed, the start tag stays,
+and the batch continues with Stage 28.
+
 ## Working notes
 - 2026-12-28 — Stage 26 CLOSED; batch continues. Drift check for 27: clean.
 - Baseline at `stage-27-start`: `tests/acceptance/27` → 30 failed, 8 passed, 4 deselected
@@ -368,4 +537,10 @@ anything that reads the recorded seed.
   own — Stage 27's slices are what they test — and wait for `/approve-stage 12b 13`.
 - 2026-12-28 — `/approve-stage 27`: the amended checks are frozen again and the stage is back to
   IN PROGRESS. The build is complete.
-- Current slice: none. Next action: /close-stage 27.
+- 2026-12-28 — /close-stage 27: closed. Two mutation survivors in this stage's own code led to
+  three new tests (`4ed848a`, `2ff1eb8`); the docs sweep corrected `MOLDINA_DOCKING.md`'s claim
+  that `--seed` is an unexposed Vina-only option and documented the seed in the parameters
+  reference, the GUI guide, the module map and the glossary. The first redocking run missed the
+  wall-clock budget because another workspace's mutation containers held two thirds of the host's
+  CPU; the re-run passed in 263 s. The close report is above.
+- Current slice: none. Next action: Stage 28 (`/approve-stage` step 4).

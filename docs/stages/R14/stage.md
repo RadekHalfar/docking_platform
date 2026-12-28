@@ -1,6 +1,6 @@
 # R14 - review: Stages 26-28 (Tier 2)
 
-Status: IN PROGRESS (started 2026-12-28, tag `stage-R14-start`)
+Status: AWAITING ACCEPTANCE (reviewed 2026-12-28, closed 2026-12-29; tag `stage-R14-start`)
 Batch: 26 27 28 → review R14
 
 ## Goal
@@ -35,3 +35,93 @@ The review's own, as the batch's approval set them:
 Range `stage-26-start..HEAD` = `7513885..abb1815`, 48 commits, 13 changed source files (502 changed
 lines in the source dirs), the working tree clean. Mode: **full** (the plan's profile is Full, and
 the diff is over the light-mode line count).
+
+## Close report (2026-12-29)
+
+**Delivered:** The review of batch 26 27 28 ran in full mode: the main reviewer, both axes of
+code-review, a security pass, a docs audit and the mechanical runs, with two mutation runs over the
+two batch files no close report had measured. It found 30 findings, none high. Twenty-six are
+fixed here in ten commits — the unenforced `seed` contract, the validation report that was not on
+disk when the first complex fell over, the look-alike digit that ended preparation with a bare
+`ValueError`, the shared scratch names in the paired write, the qualifier that worked at one space
+only, the `"seed": null` the job-folder schema refuses, and seventeen documentation gaps, chief
+among them a service API reference that never heard of the seed and a benchmark note still saying
+3PTB's receptor can only be built by the fallback writer. Four are left for the owner, three
+because the fix needs a spec test amended.
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `9298 passed, 191 skipped, 267
+deselected in 1862.58s`, exit 0 · the covered stages' spec sets ran inside it (`tests/acceptance/26`
+35 passed, `27` 57 passed, `28` 29 passed 2 skipped on the host, plus their image tiers below) ·
+image tiers on `s28`: gui **297 passed**, chemistry **257 passed**, receptor **121 passed**,
+real-dock **6 passed** · redocking validation `15 passed in 180.71s` · `pre-commit run --all-files`
+(ruff, mypy baseline 0, import-linter, gitleaks) **Passed** · `tools/check_contracts.py` all valid ·
+`tools/ci_guard.py` exit 0 · ratchet `ruff_baseline=88, importlinter_ignores=0`, unchanged.
+A note on the guard line: two earlier full runs printed a "test-suite guards" section naming a file
+this session had edited **while the run was in progress** (`tests/test_protein_preparer.py`, then
+`docs/reviews/R14-2026-12-28.md`). The guard was right both times and the cause was mine, not the
+suite's; the run above is the one taken with nothing touched.
+**Rewires:** none · **Harness:** `tests/harness/workflow_replies.py` (the fake reports a `seed`,
+R14-12) · `harness-ok` lines: none added.
+**Build mode:** in this session; five independent passes, four of them as subagents.
+**Mutation testing:** two runs, reported in the review report's Mechanical section:
+`nlp_orchestrator.py` with `--acceptance 26` → **1595/2578 killed**, 914 survived, 69 timeouts
+(Stage 26's acceptance asked this review for exactly this; the branch the stage added to
+`_dispatch_intent` has no survivor) · `services/protein_preparer/__init__.py` in the receptor tier
+with `--acceptance 28` → **447/673 killed**, 222 survived, 4 timeouts; one survivor in the changed
+function was real and is fixed (`dfaf19f`), thirteen are equivalent. Not covered:
+`services/protein_preparer/server.py` (R14-6).
+
+**2. Unfixed issues:** the four under "Owner decisions" in the review report (R14-2 the
+clarification filter's reach, R14-6 the structural `returns=` check, R14-D5b Stage 24's changelog
+row, R14-S5 the `cpu` line published as additive), plus the low findings triaged "deferred" or
+"accepted risk" there (R14-8, R14-S6, R14-S3, R14-S4, R14-Std3 … R14-Std7). Each is recorded in its
+one home: `.scratch/stage28-findings/issues/01` and `02` for the two amendment questions, and four
+Future Work rows in `docs/plan.md` (the run command that names nothing to dock, the truncated-line
+narrowing, the residue triple wanting a type, and the 23 unprinted mutant diffs).
+
+**3. Docs updated:** `docs/API.md`, `docs/MOLDINA_DOCKING.md`, `docs/benchmarks/redocking.md`,
+`docs/contracts/moldina-runner.md`, `docs/contracts/protein-preparer.md`,
+`docs/PROTEIN_PREPARATION.md`, `docs/GUI_GUIDE.md`, `docs/DOCKER_DEPLOYMENT.md`,
+`docs/architecture.md`, `docs/DOCKING_PARAMETERS.md`, `GLOSSARY.md`, `README.md`,
+`contracts/moldina-runner/moldina-runner.v1.schema.json` · pre-existing drift fixed: the `common/`
+tree in the README was four modules out of date, and the `tools/` row of the module map two
+imports · GLOSSARY: no new term; two entries corrected.
+
+**4. Acceptance run sheet:** a review has no `acceptance.md`; its checks are the passes above and
+its exit criteria at the head of this file. Each is met: every EC of all three stages maps to a
+named check and the ones read assert the promise (EC1); each stage's detailed design is listed
+decision by decision in the report (EC2); both sides of the four contract changes agree, with the
+one non-additive change named out loud for the owner (EC3); every finding is triaged (EC4).
+
+**5. Real-data example:** the batch's own, re-run for this review: the redocking validation on
+`s28` images (`15 passed in 180.71s`, every RMSD gate held, `errors: []`) and 3PTB prepared through
+the real services (`meeko_polymer`, `amber`, `propka`, `renumbered_residues {A/184A: 246, A/188A:
+247, A/221A: 248}`), both recorded in `docs/stages/28/stage.md`. The review added no behaviour of
+its own that real data could show beyond those.
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-R14-start..HEAD"` → 10 commits scanned, no
+leaks found; the diff grep returns only the word `secrets` in `secrets.randbelow`, prose about the
+envelope's shared secret, and the report's own sentences. `.gitignore` unchanged and still covers
+the secret-bearing files.
+
+**7. Commits in this review:**
+```
+dfaf19f test(receptor): the polymer path passes a request's own values on
+02a710e docs(R14): the review report and the rows it defers
+d36bb02 docs(plan): two fixed rows go, three statements are corrected
+19e386b docs: the seed reaches the service references, and 3PTB prepares
+cd5d821 fix(receptor): a failure part-way through a write leaves no scratch file
+ee4638d fix(docking): a run without a seed leaves the key out of its snapshot
+f1b5ef0 fix(receptor): the receptor pair is staged under names of its own
+0b96370 fix(docking): a seed the Tool does not accept is refused
+49e2aa7 fix(receptor): a look-alike digit is not read as a residue number
+0104cb0 fix(validation): the report is on disk before the first complex
+```
+`f1b5ef0` also carries R14-7's fix, whose files were still staged from a commit ruff had refused;
+the review report says so where a reader of the log would notice.
+
+**Planning ahead (P-2.1):** nothing to plan. R14 is the last row of the plan's stage table, so
+there are no next stages to design. What comes after this acceptance is a question for the owner,
+in the Next step below.
+
+Status: AWAITING ACCEPTANCE

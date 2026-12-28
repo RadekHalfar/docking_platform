@@ -35,7 +35,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common.batch_status import OK, is_usable  # noqa: E402
 from common.config import load_shared_secret  # noqa: E402
+from common.docking_seed import new_seed  # noqa: E402
 from common.mcp_client import call_mcp_tool  # noqa: E402
+from common.tool_port import ToolCallError  # noqa: E402
 from tools.redocking import (  # noqa: E402
     RedockingSetupError,
     best_pose_rmsd,
@@ -178,12 +180,15 @@ def measure(complex_entry: dict[str, Any], tier_repeats: dict[str, int]) -> dict
     for algorithm, run in complex_entry["runs"].items():
         repeats = int(tier_repeats[algorithm])
         settings = {key: value for key, value in run["settings"].items() if key != "docking_algorithm"}
-        rmsds, modes, seconds, best_modes = [], [], [], []
+        rmsds, modes, seconds, best_modes, seeds = [], [], [], [], []
         for repeat in range(repeats):
             started = time.monotonic()
             # Its own output_dir per repeat: moldina-runner refuses a second live run in one
             # folder, because the per-ligand pose and log files keep their stem names.
             out = f"{base}/dock/{algorithm}_{repeat}"
+            # One seed per repeat, so the repeats stay the sample of a stochastic search the
+            # gates rest on, and each of them can be docked again on its own.
+            seed = new_seed()
             docked = call_mcp_tool(SERVICES["docking"], "run_docking", {
                 "receptor_path": receptor_entry["pdbqt_path"],
                 "ligand_paths": [ligand_entry["pdbqt_path"]],
@@ -191,6 +196,7 @@ def measure(complex_entry: dict[str, Any], tier_repeats: dict[str, int]) -> dict
                 "center": complex_entry["centre"],
                 "box_size": complex_entry["box_size"],
                 "docking_algorithm": algorithm,
+                "seed": seed,
                 **settings,
             }, timeout=DOCK_TIMEOUT_S, secret=load_shared_secret())
             elapsed = round(time.monotonic() - started, 1)
@@ -217,8 +223,10 @@ def measure(complex_entry: dict[str, Any], tier_repeats: dict[str, int]) -> dict
             best_modes.append(best)
             modes.append([float(mode["affinity"]) for mode in result["modes"]])
             seconds.append(elapsed)
+            seeds.append(seed)
         measured["runs"][algorithm] = {
             "rmsd": rmsds,
+            "seeds": seeds,
             "rmsd_best_mode": best_modes,
             "affinities": modes,
             "seconds": seconds,
@@ -259,21 +267,29 @@ def main() -> int:
         "baseline_measured": baseline.get("measured"),
         "tier_repeats": repeats,
         "complexes": [],
+        # Written before the first complex, so a reader of a report left behind by a run that
+        # fell over mid-measurement finds the key too.
+        "errors": [],
     }
     started = time.monotonic()
-    failures = []
+    failures: list[str] = report["errors"]
     for complex_entry in baseline["complexes"]:
         pdb_id = str(complex_entry["pdb_id"]).upper()
         print(f"=== {pdb_id}", flush=True)
         try:
             measured = measure(complex_entry, repeats)
-        except (MeasurementFailed, RedockingSetupError, LookupError, OSError) as failure:
+        # A measurement reaches the four services over HTTP, so a Tool call that is refused,
+        # answers an error or cannot be reached (`ToolCallError` and its subclasses) fails this
+        # complex and no other; `requests`' own errors are OSErrors and are caught here too.
+        except (MeasurementFailed, RedockingSetupError, LookupError, OSError,
+                ToolCallError) as failure:
             measured = {"pdb_id": pdb_id, "error": f"{type(failure).__name__}: {failure}"}
-            failures.append(measured["error"])
+            # With the complex's id: a port error's own message names the service and the Tool,
+            # not the complex whose measurement it ended.
+            failures.append(f"{pdb_id}: {measured['error']}")
         report["complexes"].append(measured)
         print(json.dumps(measured, default=str), flush=True)
         _write(report, started)
-    report["errors"] = failures
     _write(report, started)
     return 1 if failures else 0
 

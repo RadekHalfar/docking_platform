@@ -12,9 +12,10 @@ numbers here, against `docs/benchmarks/redocking_baseline.json`. The gates are a
 report rather than inside the measuring process, so a failed run still leaves its numbers on
 disk for the owner.
 
-What is gated, and why (owner, 2026-12-04): the PSO search is stochastic and seedless and misses
-outright about one run in five, so the hard gate is the *best* of three repeats within 2.0 A, with
-the median recorded as the drift signal. The Vina cross-check runs once and is gated per complex,
+What is gated, and why (owner, 2026-12-04): the PSO search misses outright about one run in five,
+so the hard gate is the *best* of three repeats within 2.0 A, with the median recorded as the
+drift signal. Each repeat is docked with a seed of its own, so the three stay a sample of the
+search as users get it, and the report records which seed produced which number. The Vina cross-check runs once and is gated per complex,
 because Vina ranks an X77 pose 6.2 A from the crystal pose first on 6W63.
 """
 
@@ -113,7 +114,13 @@ def _entry(measured: dict, pdb_id: str) -> dict:
     for entry in measured["report"]["complexes"]:
         if str(entry["pdb_id"]).upper() == pdb_id.upper():
             return entry
-    raise AssertionError(f"the report does not cover {pdb_id}: {measured['report']}")
+    raise AssertionError(
+        f"the report does not cover {pdb_id}: {measured['report']}\n"
+        # The report says nothing about a container that was killed mid-measurement; its output
+        # does.
+        f"the measuring container's output (exit {measured.get('returncode')}):\n"
+        f"{str(measured.get('output', ''))[-4000:]}"
+    )
 
 
 def _run(measured: dict, pdb_id: str, algorithm: str) -> dict:

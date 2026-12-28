@@ -74,7 +74,10 @@ all 42 passed (2026-12-11).
 
 - `test_13_step_calls_unchanged.py` — the five Step calls' service, Tool, arguments and timeout
   for a co-dock of two copies (dock timeout 480) and for a run with every user parameter set
-  (Vina, parallel 3, dock timeout 320); the dock's `run_id` is the one `current_docking_run.json`
+  (Vina, parallel 3, dock timeout 320); the dock call's two per-run values are taken out of the
+  compared arguments by `_without_per_run_values`, which asserts the shape of each (`run_id`
+  twelve hex characters, `seed` a whole number of at least 1, present); the dock's `run_id` is
+  the one `current_docking_run.json`
   names; one `[INFO] MCP call: <tool> @ … completed in N.Ns` line per call and one
   `[ERROR] MCP call failed: <tool> @ … (after N.Ns): <reason>` line for a failed one; no `job.log`
   for a call outside a Job; MCP-demo mode shows a request block (`MCP Client → Server`, the Tool
@@ -100,6 +103,25 @@ Excluded as the named defects: error bodies on non-2xx, `raise_on_error=False`, 
 result, malformed envelopes, unknown argument names, the missing secret.
 
 ## Amendments
+
+Amended 2026-12-28 (`/amend-acceptance 12b 13`), so the two whole-call checks hold with Stage 27's
+minted seed. Only `tests/characterization/13/test_13_step_calls_unchanged.py` changed; both checks
+keep their promise — the five Step calls carry exactly these arguments, with these timeouts, in this
+order:
+
+- Stage 27 makes every docking run reproducible: the orchestrator mints a search seed per run
+  (`common/docking_seed.new_seed`, `context.scratch["docking_seed"]`) and sends it as the
+  `run_docking` argument `seed`. The seed is minted per run and is never a Parameter (the owner's
+  decision of 2026-12-27 for the same conflict in Stage 10, extended to these checks 2026-12-28),
+  so a check that pins a call's arguments treats it as it already treats the per-run `run_id`.
+- The helper `_without_run_id` becomes `_without_per_run_values`: it pops `seed` as well as
+  `run_id` from the dock call before the dicts are compared, and asserts the shape of each —
+  `run_id` twelve hex characters as before, and `seed` present and a whole number (not a bool) of
+  at least 1, since `--seed 0` is the binary's "choose one" and must never be sent. Nothing is
+  ignored: the two checks now also pin that every run sends a usable seed.
+- Nothing else changed. Every other argument, every timeout and the call order stay pinned exactly
+  as they were, and `test_the_dock_call_carries_the_run_id_the_pointer_names` is untouched (it
+  reads `run_id` from the dock call and compares no whole dict).
 
 Amended 2026-12-16 (`/amend-acceptance 13`, with 1, 6, 6b and 12b), so the checks hold both
 before and after Stages 15-17 (their acceptance files, "Conflicts with frozen checks"). Only

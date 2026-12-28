@@ -45,10 +45,21 @@ def _run(root: Path, parameters: dict, job_id: str = "job_char13"):
     return calls, results
 
 
-def _without_run_id(calls):
+def _without_per_run_values(calls):
+    """Take the dock call's per-run values out of its arguments, asserting the shape of each.
+
+    The orchestrator mints both a run id and a search seed per run (`common/docking_seed.new_seed`),
+    so neither can be a literal in the dicts below, which pin every other argument. A seed is never
+    a Parameter the user sets, and `--seed 0` is the binary's own "choose one", so a minted seed is
+    a whole number of at least 1 -- asserted here rather than ignored.
+    """
     for _service, tool, arguments, _timeout in calls:
         if tool == "run_docking":
             assert re.fullmatch(r"[0-9a-f]{12}", arguments.pop("run_id")), arguments
+            assert "seed" in arguments, arguments
+            seed = arguments.pop("seed")
+            assert isinstance(seed, int) and not isinstance(seed, bool), repr(seed)
+            assert seed >= 1, seed
     return calls
 
 
@@ -58,7 +69,7 @@ POSE = {"best_affinity": -7.0, "modes": [{"mode": 1, "affinity": -7.0}]}
 def test_the_five_step_calls_of_a_co_dock_of_two_copies(tmp_path):
     calls, _ = _run(tmp_path, {"protein_id": "1HSG", "ligand_ids": ["MK1", "MK1"], "co_dock": True, **BOX})
 
-    assert _without_run_id(calls) == [
+    assert _without_per_run_values(calls) == [
         ("rcsb_downloader", "download_structures", {
             "protein_id": "1HSG", "ligand_ids": ["MK1"], "enable_name_resolution": False,
             "formats": {"protein": "pdb", "ligand": "sdf"}, "save_dir": "<root>/job_char13/downloads"}, 300),
@@ -93,7 +104,7 @@ def test_the_five_step_calls_carry_every_user_parameter(tmp_path):
 
     calls, _ = _run(tmp_path, parameters)
 
-    assert _without_run_id(calls) == [
+    assert _without_per_run_values(calls) == [
         ("rcsb_downloader", "download_structures", {
             "protein_id": "1HSG", "ligand_ids": ["MK1", "ATP"], "enable_name_resolution": False,
             "formats": {"protein": "cif", "ligand": "sdf"}, "save_dir": "<root>/job_char13/downloads"}, 300),

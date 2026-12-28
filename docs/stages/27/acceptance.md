@@ -13,6 +13,21 @@ python3 -m pytest tests/acceptance/27 -p no:cacheprovider
 EC7 needs the real binary, so its file runs in the ligand-preparer test image (its header has
 the command); everything else is hermetic. No check here needs a stack, a network or Docker.
 
+**Amendment, 2026-12-28 (`/amend-acceptance 27`).** `test_stage27_reproducible_poses.py` (A30-A32)
+asked for paths in two work folders, which path confinement (`common/path_confinement.py`, frozen
+since Stage 13) refuses: all path arguments of one call must resolve into one work folder, a
+first-level folder under a path root. Its `prepared` fixture read from `<tmp>/stage27*/inputs` and
+wrote to `<tmp>/stage27*/prepared` (two work folders of servers built with path roots `<tmp>`), and
+each dock named a receptor in the module folder with an `output_dir` under the test's own
+`tmp_path` (two disjoint trees, which no path root makes one work folder), so every call came back
+`-32602 … "must lie in the same work folder as the call's other paths"` and all four checks errored
+in the fixture. The file now puts the inputs, the prepared files and every dock's `output_dir`
+inside **one** work folder, `<tmp>/stage27*/job`, with the three servers' path root its parent
+`<tmp>/stage27*` and each server's cache in a sibling folder of `job`; the docks keep a folder each
+(`job/dock_<run>`), so no run reads another's poses. Nothing was loosened: the same four checks,
+the same digests, affinities, seeds and recorded files, the same single self-skip ("no Moldina
+binary"). Measured after the amendment in `mcp-ligand-preparer-test:s25`: 4 passed.
+
 | # | Exit criterion / quality attribute | Check | Expected result |
 |---|---|---|---|
 | A1 | EC1: "for both algorithms the built command contains `--seed <n>` with the request's seed" | `test_stage27_seeded_run.py::test_the_binary_is_run_with_the_seed_the_request_names` (2 algorithms) | the one recorded invocation carries `--seed 4242`, and the run is `ok` (today: `run_moldina_docking` has no `seed` keyword) |
@@ -46,9 +61,9 @@ the command); everything else is hermetic. No check here needs a stack, a networ
 | A27 | EC6: "`tools/check_contracts.py` passes" | `::test_the_contract_checker_stays_green` | exit code 0 |
 | A28 | Public interface 1: "Declared in `services/moldina_runner/server.py`'s `build_tool_parameters` row" | `::test_run_docking_declares_seed_as_an_optional_argument` | `tools/list` offers `seed`, numeric, not required, with a description |
 | A29 | EC6: "every Tool's `tools/list` `returns` still equals its schema's result properties" | `::test_the_returns_map_still_equals_the_contracts_result_properties` | for `run_docking` the two sets are equal and both hold `seed` (Stage 14 checks all six Tools) |
-| A30 | EC7: "two runs of identical inputs with one seed produce identical pose files" | `test_stage27_reproducible_poses.py::test_two_runs_of_one_seed_produce_identical_poses` (2 algorithms, `-m image`) | the SHA-256 of the two pose files' coordinate lines is equal, and so are their mode affinities (the stage measured a = b and h = i) |
-| A31 | EC7: "with different seeds they do not" | `::test_another_seed_searches_differently` (`-m image`) | seed 42 and seed 7 give different pose digests in the product-default PSO search (the stage measured run c) |
-| A32 | EC2 with the real binary | `::test_the_real_run_records_the_seed_in_its_files_too` (`-m image`) | `parameters_<run_id>.txt` holds `seed = 42`, the progress file ends `completed` with `seed: 42` |
+| A30 | EC7: "two runs of identical inputs with one seed produce identical pose files" | `test_stage27_reproducible_poses.py::test_two_runs_of_one_seed_produce_identical_poses` (2 algorithms, `-m image`; both runs dock the module's prepared pair over `/mcp`, each into its own `dock_<run>` folder of the module's one work folder) | both runs are `ok` and record `seed == 42`; the SHA-256 of the two pose files' coordinate lines is equal, and so are their mode affinities (the stage measured a = b and h = i) |
+| A31 | EC7: "with different seeds they do not" | `::test_another_seed_searches_differently` (`-m image`, two docks in the same work folder, separate output folders) | both runs are `ok`, the second records `seed == 7`, and seed 42 and seed 7 give different pose digests in the product-default PSO search (the stage measured run c) |
+| A32 | EC2 with the real binary | `::test_the_real_run_records_the_seed_in_its_files_too` (`-m image`, one dock in its own folder of the work folder) | `parameters_<run_id>.txt` holds `seed = 42`, the progress file ends `completed` with `seed: 42` |
 | A33 | EC8: "A complex whose measurement raises anything is named in the validation report's `errors` with its exception type" | `test_stage27_validation_report.py::test_a_complex_whose_measurement_raises_is_named_in_the_reports_errors` (5 failure types: `ToolCallError`, `ToolUnreachableError`, `ToolRefusedError`, `ReadTimeout`, `ConnectionError`) | nothing escapes `main()`, a report exists, its `errors` name every complex and the exception type, and `main()` returns 1 (today a port error ends the run with no report at all, and a `requests` error — already caught as `OSError` — is recorded without naming its complex) |
 | A34 | EC8 with Stage 5's frozen `test_every_complex_was_measured`, which reads each entry's `error` | `::test_each_complex_entry_says_why_it_was_not_measured` (5 types) | the report still covers every complex of the baseline, each entry carrying its own reason |
 | A35 | EC8: "the report must always have an `errors` key" | `::test_the_report_always_has_an_errors_key` | a measurement that raises something nobody predicted still leaves the report written so far, and it has an `errors` list (today the key is written only after the last complex) |
@@ -117,8 +132,11 @@ the first slice. The stage design names only `fake_tools`, `orchestrator`, `brid
   `None`), so EC5 can be read off a bundle of a seeded run. The default keeps Stage 24's A32
   calling as it does.
 
-EC7 needs no new function: it builds the two preparers and the runner with
-`harness.tool_server(service, root, **settings)` and calls their Tools over `/mcp`.
+EC7 needs no new function, after the 2026-12-28 amendment either: it builds the two preparers and
+the runner with `harness.tool_server(service, <cache folder>, path_roots=(str(root),))` — the
+existing keyword — and calls their Tools over `/mcp`, every path argument inside the one work
+folder `root / "job"`. No harness change could have made the frozen layout pass: the two trees it
+named share no work folder whatever path roots are given.
 
 ## Conflicts with frozen checks
 

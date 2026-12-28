@@ -1,8 +1,11 @@
 # Stage 27 - a dock can be reproduced (defect)
 
-Status: IN PROGRESS
+Status: AWAITING APPROVAL
 Batch: 26 27 28 → review R14
 Design approved 2026-12-28 (`/approve-stage 26 27 28`; no owner notes, no stop-after)
+Acceptance amended 2026-12-28: EC7's file (A30-A32) named paths in two work folders, which path
+confinement refuses, so all four of its checks errored in their fixture; its calls now keep one
+work folder per run. Nothing loosened, and EC7 is measured: 4 passed with the real binary.
 
 ## Goal
 Every dock records the seed it ran with, so the same inputs give the same Poses and a saved bundle
@@ -349,6 +352,13 @@ anything that reads the recorded seed.
   (it already pops `output_dir` and `run_id`) and
   `tests/characterization/13/test_13_step_calls_unchanged.py`'s two whole-call checks (their
   `_without_run_id` already strips the run id). Both need `/amend-acceptance 12b 13`.
-- Current slice: none; the build is complete. Next action: the owner types `/amend-acceptance 27`;
-  then the acceptance-author rewrites that one file, the stage is re-approved, EC7 is measured in
-  the real-dock tier, and /close-stage 27 follows.
+- 2026-12-28 — the amendment landed (`/amend-acceptance 27`): the `acceptance-author` rewrote
+  `test_stage27_reproducible_poses.py` so the inputs, the prepared files and every dock's
+  `output_dir` sit in one work folder, `<tmp>/stage27*/job`, with the three servers' path root its
+  parent. The four checks are unchanged in strictness and one assertion was added (a dock's output
+  folder must not exist yet). **EC7 measured** in `mcp-ligand-preparer-test:s25`: 4 passed, both
+  searches reproducing on one seed and PSO differing on another. `tests/acceptance/27` on the
+  host: 57 passed, 4 deselected.
+- Current slice: none; the build is complete. Next action: the owner re-freezes this stage's
+  checks with `/approve-stage 27`, and types `/amend-acceptance 12b 13` for the two frozen
+  whole-request checks above; then /close-stage 27.

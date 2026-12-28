@@ -5,6 +5,7 @@
   "docking_algorithm": "moldina",
   "co_dock": false,
   "workers": 1,
+  "seed": 1739284051,
   "applied": {
     "exhaustiveness": 8,
     "population": 500,

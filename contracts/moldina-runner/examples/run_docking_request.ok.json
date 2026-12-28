@@ -18,5 +18,6 @@
   "population": 500,
   "exhaustiveness": 8,
   "num_modes": 3,
-  "run_id": "5f0c2a9e41d7"
+  "run_id": "5f0c2a9e41d7",
+  "seed": 1739284051
 }

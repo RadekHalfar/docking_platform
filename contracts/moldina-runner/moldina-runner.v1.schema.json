@@ -115,6 +115,11 @@
         "output_dir": {
           "type": "string"
         },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The random seed this run was given, so the same inputs re-docked with it give the same poses. Absent from a run recorded before the seed was."
+        },
         "applied": {
           "type": "object",
           "description": "The search numbers this dock ran with, after clamping to common/docking_bounds.json.",
@@ -338,6 +343,11 @@
         "run_id": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The random seed both searches honour. Omitted, or 0 (the binary's own choose-one seed, which is not reproducible), the run is given a minted one; it records the seed it ran with either way."
         }
       },
       "additionalProperties": false

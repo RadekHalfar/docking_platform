@@ -1,11 +1,12 @@
 # Stage 27 - a dock can be reproduced (defect)
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 Batch: 26 27 28 → review R14
 Design approved 2026-12-28 (`/approve-stage 26 27 28`; no owner notes, no stop-after)
 Acceptance amended 2026-12-28: EC7's file (A30-A32) named paths in two work folders, which path
 confinement refuses, so all four of its checks errored in their fixture; its calls now keep one
 work folder per run. Nothing loosened, and EC7 is measured: 4 passed with the real binary.
+Acceptance re-frozen 2026-12-28
 
 ## Goal
 Every dock records the seed it ran with, so the same inputs give the same Poses and a saved bundle
@@ -359,6 +360,12 @@ anything that reads the recorded seed.
   folder must not exist yet). **EC7 measured** in `mcp-ligand-preparer-test:s25`: 4 passed, both
   searches reproducing on one seed and PSO differing on another. `tests/acceptance/27` on the
   host: 57 passed, 4 deselected.
-- Current slice: none; the build is complete. Next action: the owner re-freezes this stage's
-  checks with `/approve-stage 27`, and types `/amend-acceptance 12b 13` for the two frozen
-  whole-request checks above; then /close-stage 27.
+- 2026-12-28 — Stages 12b and 13 amended as well (`/amend-acceptance 12b 13`), both done stages,
+  both committed: the front-end parity check sets the minted seed aside beside `output_dir` and
+  `run_id`, and the two whole-call characterisation checks take it out beside `run_id` and assert
+  its shape. Nothing loosened beyond the seed's value in each, and both gained assertions. Measured
+  together: 559 passed, 2 skipped (stages 12b, 13 and 18's folders). They need no code of their
+  own — Stage 27's slices are what they test — and wait for `/approve-stage 12b 13`.
+- 2026-12-28 — `/approve-stage 27`: the amended checks are frozen again and the stage is back to
+  IN PROGRESS. The build is complete.
+- Current slice: none. Next action: /close-stage 27.

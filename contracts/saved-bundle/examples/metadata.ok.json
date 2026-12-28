@@ -59,6 +59,7 @@
     "num_modes": 15,
     "energy_range": 100.0
   },
+  "seed": 1739284051,
   "preparation_version": 2,
   "preparation": {
     "version": 2,

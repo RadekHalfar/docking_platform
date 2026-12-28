@@ -305,6 +305,22 @@ def _applied_parameters(job_dir: Path, parameters: Dict[str, Any]) -> Dict[str, 
                              if name in APPLIED_PARAMS and is_finite_number(value)}}
 
 
+def _docked_seed(job_dir: Path) -> Optional[int]:
+    """The seed the last run's dock Step reported, or None when it reported none (a run from
+    before the seed was recorded).
+
+    Only a whole number above 0 counts, for the reason ``_applied_parameters`` gives: the result
+    file sits in a Job folder other uids can write, and a bundle claims no seed rather than one
+    nothing docked with."""
+    on_disk = read_results(job_dir, strict=False)
+    steps = (on_disk.raw if on_disk else {}).get("results")
+    dock = steps.get("dock") if isinstance(steps, dict) else None
+    seed = dock.get("seed") if isinstance(dock, dict) else None
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 1:
+        return None
+    return seed
+
+
 def _docked_ligand_ids(job_dir: Path) -> Optional[Set[str]]:
     """The ligands the last run's dock Step lists in ``workflow_results.json``,
     or None when the file is missing or unreadable (the save gate refuses that
@@ -469,6 +485,11 @@ def _write_bundle_contents(
         "preparation_version": (preparation or {}).get("version"),
         "preparation": preparation,
     }
+    # The seed the dock ran with, so the bundle's poses can be produced again; a bundle of a run
+    # that recorded none claims none.
+    seed = _docked_seed(job_dir)
+    if seed is not None:
+        metadata["seed"] = seed
     atomic_write_json(bundle_dir / "metadata.json", metadata)
     return included
 

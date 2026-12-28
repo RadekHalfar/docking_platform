@@ -472,6 +472,11 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{1,64}$"
         },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The random seed the dock ran with, so its poses can be produced again. Absent from a run recorded before the seed was."
+        },
         "total": {
           "type": "integer",
           "minimum": 0

@@ -105,6 +105,11 @@
               "type": "number"
             }
           }
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The random seed the saved run docked with, as its result reported it, so the bundle's poses can be produced again. Absent from a bundle of a run that recorded none."
         }
       }
     },

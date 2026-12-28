@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.3.0 |
+| Version | 1.4.0 |
 | Status | active |
 | Producer (owner) | orchestrator (`services/llm_orchestrator`) and `moldina-runner`; the downloader and the ligand preparer write their metadata files |
 | Consumers | CLI (`nlp_orchestrator.py`), GUI (`ui/core`, `ui_nice`), Comparison (`job_comparator`), `benchmark_docking.py` |
@@ -153,8 +153,8 @@ The live-run pointer: `run_id` and `started_at` of the Job's current docking run
 - **Schema:** `$defs.current_docking_run`.
 
 ### `docking_results/docking_progress_<run_id>.json`
-A docking run's progress: `run_id`, `total`, `completed`, `failed`, `status` and the ligands
-`in_progress`; `error` on a failed run. `status` is `running` until the run ends, then
+A docking run's progress: `run_id`, `seed` (the random seed the run docked with), `total`,
+`completed`, `failed`, `status` and the ligands `in_progress`; `error` on a failed run. `status` is `running` until the run ends, then
 `completed`, `failed` or `stopped`, and a terminal state is final.
 - **Writer:** `moldina-runner`, atomically, on every start and finish.
 - **Readers:** the Results view (`ui/core/results_view.read_docking_progress`), through the pointer;
@@ -169,8 +169,8 @@ The Docking box the run used and its parameter summary.
 - **Format:** text. `center_<run_id>.txt` is six `key = value` lines (`center_x`, `center_y`,
   `center_z`, `size_x`, `size_y`, `size_z`, in Å); `parameters_<run_id>.txt` is a `#` comment line
   and one `key = value` line per setting (`run_id`, `docking_algorithm`, `receptor`, one `ligand`
-  per ligand, `config`, `cpu`, `exhaustiveness`, ...), plus a bare `search_alg_PSO` line in PSO
-  mode.
+  per ligand, `config`, `seed`, `exhaustiveness`, ...; `cpu` in Vina mode, which is the mode that
+  uses it), plus `population` and a bare `search_alg_PSO` line in PSO mode.
 
 ### `docking_results/STOP_REQUESTED_<run_id>`
 The stop flag of one run; its presence is the signal, its content is not read.
@@ -237,6 +237,7 @@ copies out of the id.
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.4.0 | 2026-12-28 | Additive: `seed` in `docking_progress_<run_id>.json`, the random seed the run docked with, and a `seed` line in `parameters_<run_id>.txt`; its `cpu` line is written in Vina mode only, the mode that uses it | — |
 | 1.3.0 | 2026-12-24 | `.run.lock`: the lock a live run holds, so a Job runs once at a time | — |
 | 1.2.0 | 2026-12-14 | Active: every file of the folder with its writer, readers and schema or format; the mount paths; the live-run protocol (pointer, progress, stop flag) and the fixed-name fallbacks; the v1 schema with examples | — |
 | 1.1.0 | 2026-12-09 | Per-ligand file names, and the co-docked assembly id as one of their values | — |

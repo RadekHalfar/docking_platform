@@ -1,6 +1,6 @@
 # An existing install keeps its GUI settings in cache/ until the installer runs
 
-Status: open (owner: once, when the live stack is next rebuilt)
+Status: resolved (2026-12-27: the file was moved when the live stack was recreated)
 Severity: low (one-off upgrade step)
 Found in: Stage 16 build, 2026-12-16.
 
@@ -18,3 +18,5 @@ never overwrites a file already in `ui_settings/`. On Linux, `ui_settings/` must
 localhost, add it to `DOCKING_ALLOWED_HOSTS` in `.env`.
 
 ## Comments
+2026-12-27: the installer's `move_settings_file` moved the file to `ui_settings/`, none is left in
+`cache/`, and the recreated GUI reads it from there.

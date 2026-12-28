@@ -134,6 +134,82 @@ def test_collect_missing_parameters_hybrid_asks_for_box_directly(monkeypatch, tm
     assert params["box_size"] == [24.0, 25.0, 26.0]
 
 
+def test_collect_missing_parameters_hybrid_keeps_only_what_the_answer_is_about(monkeypatch, tmp_path, llm_client):
+    """An answer to the centre question that the reader also reads as a box size sets the centre
+    alone: the answer names no box, so the box is asked for next
+    (`.scratch/stage23-findings/issues/06`)."""
+    parser = WorkflowParser()
+    parser.validate_workflow(
+        {
+            "services": ["dock"],
+            "parameters": {
+                "protein_id": "6lu7",
+                "ligand_ids": ["ATP"],
+            },
+        }
+    )
+
+    llm_client.generate.side_effect = [
+        "Please provide docking box center as x,y,z.",
+        '{"parameter_updates": {"center": [11.0, 22.0, 33.0], "box_size": [11.0, 22.0, 33.0]}}',
+        "Please provide docking box size as x,y,z.",
+        '{"parameter_updates": {"box_size": [24.0, 25.0, 26.0]}}',
+    ]
+
+    answers = iter(["11,22,33", "24,25,26"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
+
+    cli._collect_missing_parameters_hybrid(parser, llm_client=llm_client)
+
+    params = parser.parsed_workflow["parameters"]
+    assert params["center"] == [11.0, 22.0, 33.0]
+    assert params["box_size"] == [24.0, 25.0, 26.0]
+
+
+def test_collect_missing_parameters_hybrid_sets_the_key_it_asked_for(monkeypatch, tmp_path, llm_client):
+    """The target key is never filtered, however the answer is worded."""
+    parser = WorkflowParser()
+    parser.validate_workflow({"services": ["get_input_files"], "parameters": {"ligand_ids": ["ATP"]}})
+
+    llm_client.generate.side_effect = [
+        "Please provide a valid protein PDB ID (4 characters).",
+        '{"parameter_updates": {"protein_id": "6lu7"}}',
+    ]
+
+    answers = iter(["6lu7"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
+
+    cli._collect_missing_parameters_hybrid(parser, llm_client=llm_client)
+
+    assert parser.parsed_workflow["parameters"]["protein_id"] == "6lu7"
+
+
+def test_collect_missing_parameters_hybrid_says_nothing_was_read_only_when_nothing_was(
+    monkeypatch, tmp_path, llm_client, capsys
+):
+    """A reply the filter empties of everything but nothing: the target key was not read either,
+    so the loop asks again instead of claiming a value it does not have."""
+    parser = WorkflowParser()
+    parser.validate_workflow({"services": ["get_input_files"], "parameters": {"ligand_ids": ["ATP"]}})
+
+    llm_client.generate.side_effect = [
+        "Please provide a valid protein PDB ID (4 characters).",
+        '{"parameter_updates": {"remove_waters": false}}',
+        "Please provide a valid protein PDB ID (4 characters).",
+        '{"parameter_updates": {"protein_id": "6lu7"}}',
+    ]
+
+    answers = iter(["drop the waters", "6lu7"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
+
+    cli._collect_missing_parameters_hybrid(parser, llm_client=llm_client)
+
+    printed = capsys.readouterr().out
+    assert "could not extract a valid value" in printed, printed
+    assert parser.parsed_workflow["parameters"]["protein_id"] == "6lu7"
+    assert parser.parsed_workflow["parameters"]["remove_waters"] is True
+
+
 def test_collect_missing_parameters_hybrid_allows_state_during_box_prompt(monkeypatch, tmp_path, llm_client):
     parser = WorkflowParser()
     parser.validate_workflow(

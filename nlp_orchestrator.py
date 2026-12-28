@@ -36,6 +36,7 @@ from services.llm_orchestrator import (
     find_prunable_jobs,
     delete_jobs,
 )
+from services.llm_orchestrator.box_numbers import names_parameter
 from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
 from services.llm_orchestrator import workflow_definition
 from services.llm_orchestrator.run_sources import SourceError
@@ -1429,6 +1430,14 @@ def _collect_missing_parameters_hybrid(
             user_answer=user_answer,
             target_param=current_param,
         )
+        # Only what this answer is about: the Parameter the loop asked for, plus any other the
+        # answer names itself. The reader is shared by four callers and hands back every table
+        # key its reply holds, so this loop -- the only place that knows which Parameter was
+        # asked about -- is where an answer about one Parameter stops setting another.
+        updates = {
+            key: value for key, value in updates.items()
+            if key == current_param or names_parameter(user_answer, key)
+        }
 
         if updates:
             try:

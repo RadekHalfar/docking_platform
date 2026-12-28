@@ -731,3 +731,35 @@ class TestTheRenumberingBetweenPdb2pqrAndMeeko:
 # Run tests
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+class TestWhatThePolymerPathPassesOn:
+    """The polymer path reports what a request asked of it that the path cannot honour, so the
+    request's own values have to reach that report unchanged."""
+
+    def test_a_run_that_asked_for_hydrogens_is_not_told_they_were_refused(
+        self, monkeypatch, sample_protein_pdb, temp_dir
+    ):
+        """pdb2pqr always protonates, so the warning belongs to `add_hydrogens=False` alone; a
+        run that asked for hydrogens and got them must not be told its request was dropped."""
+        TestTheRenumberingBetweenPdb2pqrAndMeeko._stub(
+            monkeypatch, TestTheRenumberingBetweenPdb2pqrAndMeeko.CLEAN_PQR)
+
+        entry = ProteinPreparer().prepare_protein_file(
+            sample_protein_pdb, os.path.join(temp_dir, "out.pdbqt"), add_hydrogens=True
+        )
+
+        assert entry["conversion_method"] == "meeko_polymer"
+        assert not [text for text in entry["warnings"] if "add_hydrogens" in text], entry["warnings"]
+
+    def test_a_run_that_asked_for_no_hydrogens_is_told_they_came_anyway(
+        self, monkeypatch, sample_protein_pdb, temp_dir
+    ):
+        TestTheRenumberingBetweenPdb2pqrAndMeeko._stub(
+            monkeypatch, TestTheRenumberingBetweenPdb2pqrAndMeeko.CLEAN_PQR)
+
+        entry = ProteinPreparer().prepare_protein_file(
+            sample_protein_pdb, os.path.join(temp_dir, "out.pdbqt"), add_hydrogens=False
+        )
+
+        assert [text for text in entry["warnings"] if "add_hydrogens=false" in text]

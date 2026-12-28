@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.3.0 |
+| Version | 1.4.0 |
 | Status | active |
 | Producer (owner) | `services/protein_preparer` |
 | Consumers | `services/llm_orchestrator`, the Results and Comparison views, the saved-bundle writer, the redocking validation tier (`tools/redocking_run.py`) |
@@ -47,6 +47,8 @@ envelope around it, with the error codes, is [mcp-envelope](mcp-envelope.md).
 | `ph_method` | `"propka"` / `null` | what applied it |
 | `preparation_version` | integer | see below |
 | `dropped_residues` | array | the **names** of non-standard residues removed from the receptor; compared by name, so a residue removed from one chain only, or one sharing a name with a kept residue, is not listed |
+| `dropped_residue_ids` | array | the same removed residues, one object per residue with the identity the deposited file gives it: `chain`, `number` (the residue-number field as deposited, insertion code included, so a string) and `name`. This is the field that shows a residue removed from one chain while a same-named one survives in another |
+| `renumbered_residues` | object | `{"<chain>/<deposited field>": number}` for every residue whose deposited insertion code was renumbered before Meeko read the PQR — the way back from the number the prepared receptor carries to the identity the deposit gives. `{}` for a receptor without insertion codes |
 | `warnings` | array | non-fatal notes: an unhonoured `keep_residues`, a disambiguated output name |
 | `fallback_reason` | string | present only on `manual_rigid`: the typed failure that caused the fallback |
 | `tool_versions` | object | the chemistry stack that produced this receptor |
@@ -150,6 +152,7 @@ calls. The caller is authenticated by the envelope's shared secret ([mcp-envelop
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
+| 1.4.0 | 2026-12-28 | Additive: `dropped_residue_ids`, the removed residues by chain, number and name, and `renumbered_residues`, the map from a renumbered residue's deposited identity to the number the prepared receptor carries. Both optional, both per receptor; `dropped_residues` keeps its name-only meaning and its readers. A deposited insertion code is now renumbered between pdb2pqr and Meeko, so a receptor that reached only the labelled fallback (every chymotrypsin-numbered serine protease) now prepares on the trustworthy path, and its prepared files carry numbers the deposited file does not | — |
 | 1.3.0 | 2026-12-25 | An empty request (`protein_paths: []`) is `failed` carrying one `tool: "request"` entry naming the input, the same rule in every service (no documented client is affected: the orchestrator skips a Step with no input; the entry's `error` text is the only change to a reply that was already `failed`, so the Results and Comparison views and the saved-bundle writer read what they read before; and the redocking tier always sends one protein path) | — |
 | 1.2.0 | 2026-12-17 | `protein_paths` and `output_dir` are confined to one work folder (-32602 otherwise) | — |
 | 1.1.0 | 2026-12-14 | Additive: the schema gains the Tool's arguments (`$defs.prepare_proteins_request`); the result moves under `$defs.prepare_proteins`; `tools/list` declares the result's fields in its `returns` map | — |
@@ -176,6 +179,12 @@ calls. The caller is authenticated by the envelope's shared secret ([mcp-envelop
       "ph_method": "propka",
       "preparation_version": 2,
       "dropped_residues": ["010", "02J", "PJE"],
+      "dropped_residue_ids": [
+        {"chain": "C", "number": "1", "name": "02J"},
+        {"chain": "C", "number": "5", "name": "PJE"},
+        {"chain": "C", "number": "6", "name": "010"}
+      ],
+      "renumbered_residues": {},
       "initial_atoms": 2500,
       "final_atoms": 2918,
       "atoms_removed": 113,

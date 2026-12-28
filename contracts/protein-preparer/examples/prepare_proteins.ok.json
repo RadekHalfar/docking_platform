@@ -29,6 +29,14 @@
       "dropped_residues": [
         "MK1"
       ],
+      "dropped_residue_ids": [
+        {
+          "chain": "B",
+          "number": "902",
+          "name": "MK1"
+        }
+      ],
+      "renumbered_residues": {},
       "final_atoms": 1844,
       "atoms_removed": 172,
       "checksum": "7e6d5c4b3a2918f7e6d5c4b3a2918f70",

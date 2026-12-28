@@ -86,6 +86,36 @@
             "type": "string"
           }
         },
+        "dropped_residue_ids": {
+          "description": "The same dropped residues, each by the identity the deposited file gives it: its chain, its residue-number field (insertion code included, so it is a string) and its residue name. Reports a residue dropped from one chain while a same-named one survives in another, which `dropped_residues` cannot.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "chain": {
+                "type": "string"
+              },
+              "number": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "chain",
+              "number",
+              "name"
+            ]
+          }
+        },
+        "renumbered_residues": {
+          "description": "The residues whose deposited insertion code was renumbered before Meeko read the PQR, as {\"<chain>/<deposited field>\": number} -- the way back from the number the prepared receptor carries to the identity the deposit gives. Empty for a receptor without insertion codes, which is every structure that needs no renumbering.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
         "warnings": {
           "description": "Non-fatal notes for the caller: a `keep_residues` request that could not be honoured, a disambiguated output name, a swallowed read failure.",
           "type": "array",

@@ -92,6 +92,8 @@ class ProteinPreparerServer(MCPServer):
                     "ph_method": "string",
                     "conversion_method": "string",
                     "dropped_residues": "array",
+                    "dropped_residue_ids": "array",
+                    "renumbered_residues": "object",
                     "preparation_version": "number",
                     "fallback_reason": "string",
                     "warnings": "array",

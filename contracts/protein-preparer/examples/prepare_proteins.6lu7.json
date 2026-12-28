@@ -31,6 +31,24 @@
         "02J",
         "PJE"
       ],
+      "dropped_residue_ids": [
+        {
+          "chain": "C",
+          "number": "1",
+          "name": "02J"
+        },
+        {
+          "chain": "C",
+          "number": "5",
+          "name": "PJE"
+        },
+        {
+          "chain": "C",
+          "number": "6",
+          "name": "010"
+        }
+      ],
+      "renumbered_residues": {},
       "final_atoms": 2918,
       "atoms_removed": 113,
       "checksum": "455bf526937f4538f0480e7294bd1a0a",

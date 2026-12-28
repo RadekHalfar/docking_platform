@@ -173,3 +173,104 @@ which would make the insertion-code field an amendment of Stage 2.
   `docs/DOCKER_DEPLOYMENT.md` in one change — four places pinned by frozen Stage 25 checks.
 - **Characterisation**: none of its own; the receptor path's current behaviour is recorded in
   characterisation 2, which this stage leaves green.
+
+## Detailed design (2026-12-28)
+
+### What the code does today
+`_prepare_through_polymer` (`services/protein_preparer/__init__.py:540-571`) writes the normalised
+input into a scratch folder, calls `run_pdb2pqr` (`:548`), then `dropped_residue_names(source_text,
+pqr_text)` (`:555`) and `build_receptor(pqr_text, entry["pdbqt_path"], entry["pdb_path"])` (`:556`),
+and finally fills `entry` with `conversion_method`, `charges`, `ph_applied`, `ph_method` and
+`dropped_residues`. Nothing between pdb2pqr and Meeko touches the PQR text, which is why an
+insertion-coded residue field reaches `Polymer.from_pqr_string` and `int()` raises
+(`receptor.py:166-176` turns that into `PolymerBuildFailed`, and `:583-600`'s fallback path
+records it as `fallback_reason`).
+
+`dropped_residue_names` (`receptor.py:124-139`) subtracts `_residue_names(pqr_text)` from
+`_residue_names(source_text) - WATER_RESIDUES` — name sets, both read by a hand-written
+`line[17:20]` slice (`:141-146`). `build_receptor` writes the PDBQT at `receptor.py:201` and the
+PDB at `:202`, in that order, with nothing to undo the first if the second raises.
+
+### The step and the numbers it picks
+`renumber_insertion_codes(pqr_text)` reads each atom line's residue field as columns 23-27
+(`line[22:27].strip()`, digits plus the insertion code, which is where pdb2pqr may put either
+form), and rewrites only those five columns: `line[:22] + f"{number:>4d} " + line[27:]`, so
+`outside_the_residue_field` (A7) sees byte-identical halves and the non-atom lines, the row order
+and the line endings are kept (`splitlines(keepends=True)`, the recipe `plant_insertion_code`
+uses).
+
+The free number is chosen **per chain**, as the probe measured (`A/100A → 307`, chain A's deposited
+maximum being 306): for each chain, start one above the largest integer residue field that chain
+already carries and count up, one number per coded residue in file order. This satisfies EC3's
+collision-freedom (A7 pairs every row with its deposited identity and refuses any merge) and keeps
+the number inside the four-wide field for every real receptor; a number past 9999 would not fit the
+columns, so the step raises `ReceptorPreparationError` rather than writing a corrupt field — no
+committed or deposited structure comes near it.
+
+Text without a coded field returns **the same object** and `{}` (A4, and the guard for Stage 2's
+byte-exact golden receptor).
+
+### The identity triple both dropped-residue fields read
+One private reader, `_residue_triples(text)`, answers `{(chain, field, name)}` from the fixed
+columns (21, 23-27, 18-20), and both public steps are written on it: `dropped_residue_names` keeps
+its name-only meaning by projecting the names (`sorted({name for ...})`), and
+`dropped_residue_ids(source_text, pqr_text)` returns the lost triples as
+`[{"chain", "number", "name"}]`, sorted by chain, then number, then name. `number` is the residue
+field **as the deposited file carries it**, a string, so an insertion-coded residue keeps its
+deposited identity (`100A`) rather than being forced through `int()` — which is also what A9 and
+A12 compare (`str(item["number"])`). Waters are excluded on the source side exactly as the
+name-only step excludes them (A11). This is R2-9's narrow half and R1-29's remainder in one: the
+two hand-sliced readers become one.
+
+### Build order
+
+1. **The renumbering step** — `renumber_insertion_codes` in `services/protein_preparer/receptor.py`,
+   with its own unit tests beside the frozen host checks. Files: `receptor.py`,
+   `tests/test_protein_preparer.py`. Drives A4, A6, A7. Depends on nothing.
+2. **The identity triple** — `_residue_triples` and `dropped_residue_ids`, `dropped_residue_names`
+   rewritten on top of it (its result unchanged, A14). Files: `receptor.py`,
+   `tests/test_protein_preparer.py`. Drives A9-A11, A14. Depends on nothing.
+3. **The wiring** — `_prepare_through_polymer` renumbers between pdb2pqr and Meeko, passes the
+   renumbered text to `build_receptor`, computes both dropped fields from the **pre-renumber** PQR,
+   and adds `dropped_residue_ids` and `renumbered_residues` to `entry`. Files:
+   `services/protein_preparer/__init__.py`, `tests/test_protein_preparer.py`. Drives A1, A2, A5,
+   A8, A12, A13 (receptor tier). Depends on 1 and 2. The monkeypatched pair at
+   `tests/test_protein_preparer.py:612` feeds a one-line stub PQR through this path, so the step
+   must tolerate text with no atom line at all.
+4. **The paired write** (R1-23 fold-in) — `build_receptor` writes both files under temporary names
+   in the destination folder and renames them, so an `OSError` on the second leaves neither.
+   Files: `receptor.py`, `tests/test_protein_preparer.py`. Depends on nothing; kept apart from 1
+   so a failure here cannot be mistaken for the renumbering.
+5. **The contract** — `dropped_residue_ids` and `renumbered_residues` in
+   `$defs.preparedProtein.properties` (neither `required` list), both committed
+   `prepare_proteins` examples, `docs/contracts/protein-preparer.md` 1.3.0 → 1.4.0 with a
+   changelog row and a per-receptor table row each, and the nested `returns` map in
+   `services/protein_preparer/server.py:84-102`. Drives A15-A18. Depends on 3 (the examples show
+   what a real run produces).
+6. **The tier manifest** — `tests/acceptance/28/test_stage28_receptor_chemistry.py` into
+   `tools/tiers.py`, the CI `receptor-chemistry` job, CLAUDE.md's "Receptor tier" bullet and
+   `docs/DOCKER_DEPLOYMENT.md`, in one commit (Stage 25's frozen checks hold the four in step).
+   Drives A21. Depends on nothing.
+7. **The real-data record** (EC7, A20) — 3PTB and 3ERT measured on a throwaway stack at close, and
+   written into this file. Depends on everything above.
+
+### Seams the checks drive
+- `services.protein_preparer.receptor.renumber_insertion_codes(text) -> (text, {identity: int})`
+  and `dropped_residue_ids(source_text, pqr_text) -> [{"chain","number","name"}]`, both imported
+  lazily by `tests/acceptance/28/stage28_support.py`.
+- `ProteinPreparer().prepare_proteins(...)`'s per-receptor entry, for the two new fields.
+- `tools.tiers.TIERS["receptor"].files` for A21, and `stage28_support.declared_returns()`, which
+  reads `server.py`'s single `returns=` map with `ast`, for A18.
+
+### Risks taken in this design
+- The renumbering runs on **every** polymer-path receptor, so its inert case is load-bearing for
+  Stage 2's frozen golden bytes and its His172 check. Slice 1 lands with A4's two checks and the
+  real 6LU7 text before anything is wired in (slice 3).
+- `number` as a string in `dropped_residue_ids` differs from the integer a reader might expect from
+  the name; the contract row and the page say so, and it is the only form that can carry a
+  deposited `100A`.
+- Renumbering before Meeko means the prepared PDBQT and PDB speak numbers the deposited file does
+  not. Nothing downstream resolves a residue number (`common/receptor_files.receptor_atoms` reads
+  coordinates), and `renumbered_residues` is the map back; A8 pins that the map names the deposited
+  identity and that the receptor carries the new number.
+

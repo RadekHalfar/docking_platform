@@ -2,7 +2,13 @@
 
 import pytest
 
-from services.llm_orchestrator.box_numbers import keep_typed_boxes, typed_numbers
+from services.llm_orchestrator.box_numbers import (
+    WORDS_PATH,
+    keep_typed_boxes,
+    load_parameter_words,
+    names_parameter,
+    typed_numbers,
+)
 
 
 @pytest.mark.parametrize("text, numbers", [
@@ -44,3 +50,63 @@ def test_the_parameters_given_are_left_as_they_were():
     keep_typed_boxes("no numbers", parameters)
 
     assert parameters == {"center": [1, 2, 3]}
+
+
+# ---------------------------------------------------------------------------
+# names_parameter: whether a text asks for one Parameter
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("text, name", [
+    ("CENTRE 13 22.5 5.5", "center"),
+    ("Box Size 20 20 20", "box_size"),
+    ("set box_size to 20 20 20", "box_size"),
+    ("set box size to 20 20 20", "box_size"),
+    ("use ph 6.5", "ph"),
+    ("remove_waters false", "remove_waters"),
+    ("remove waters false", "remove_waters"),
+])
+def test_a_parameter_is_named_by_its_table_name_or_an_everyday_word_of_its_own(text, name):
+    assert names_parameter(text, name) is True
+
+
+@pytest.mark.parametrize("text, name", [
+    ("", "center"),
+    ("20 20 20", "box_size"),
+    ("recentering the protein", "center"),      # inside a longer word
+    ("oversized", "box_size"),
+    ("box size 20 20 20", "ph"),                # a key with no everyday word of its own
+    ("the centre is 13 22.5 5.5", "ph"),
+])
+def test_a_text_that_does_not_ask_for_the_parameter_does_not_name_it(text, name):
+    assert names_parameter(text, name) is False
+
+
+@pytest.mark.parametrize("text", [
+    "box center 13 22.5 5.5",
+    "docking box center 13 22.5 5.5",
+    "the centre of the box",
+    "box centre 13 22.5 5.5",
+])
+def test_a_box_word_that_only_qualifies_the_centre_names_the_centre_alone(text):
+    """The deterministic centre question is itself worded "docking box center", so an answer
+    that echoes it must not set the box size."""
+    assert names_parameter(text, "center") is True
+    assert names_parameter(text, "box_size") is False
+
+
+def test_a_box_named_beside_a_qualified_centre_is_still_named():
+    assert names_parameter("the center of the box is 13 22.5 5.5, box size 20 20 20", "box_size") is True
+
+
+def test_a_parameter_the_table_does_not_hold_is_never_named():
+    assert names_parameter("seed 42", "seed") is False
+
+
+def test_the_words_live_in_the_checked_in_config():
+    """The per-key vocabulary is config, not a constant beside the function
+    (`services/llm_orchestrator/parameter_words.json` is its one home)."""
+    words = load_parameter_words()
+
+    assert WORDS_PATH.name == "parameter_words.json" and WORDS_PATH.exists()
+    assert "centre" in words.words["center"] and "box" in words.words["box_size"]
+    assert any("box" in phrase for phrase in words.qualifiers["box_size"])

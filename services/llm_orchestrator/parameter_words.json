@@ -1,0 +1,17 @@
+{
+  "_comment": "The everyday words each Parameter is asked for by, beside its table name. The CLI's clarification loop keeps an LLM-read update only for the Parameter it asked about and for any other the answer names in these words, so an answer about one Parameter cannot set another (services/llm_orchestrator/box_numbers.py reads this file). One home for the vocabulary: widening a key's words needs no code change.",
+  "words": {
+    "center": ["center", "centre"],
+    "box_size": ["box", "size"],
+    "ligand_ids": ["ligand", "ligands"],
+    "protein_id": ["protein", "receptor"],
+    "docking_algorithm": ["algorithm", "vina", "moldina", "pso"],
+    "exhaustiveness": ["exhaustiveness"],
+    "num_modes": ["modes", "poses"],
+    "co_dock": ["co-dock", "together"]
+  },
+  "qualifiers": {
+    "box_size": ["box center", "box centre", "docking box center", "docking box centre",
+                 "center of the box", "centre of the box"]
+  }
+}

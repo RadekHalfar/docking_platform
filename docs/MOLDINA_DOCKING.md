@@ -200,6 +200,7 @@ results = runner.run_moldina_docking(
 {
     "status": "ok",          # "partial" when some ligand failed; "stopped" after a stop request
     "run_id": "3f9c0a1b2c4d",  # the Docking run id naming the per-run files
+    "seed": 1739284051,      # the random seed this run docked with
     "docking_algorithm": "moldina",  # which search produced these results
     "stopped": False,        # True when the run was stopped (see below)
     "skipped": 0,            # ligands never docked because of the stop
@@ -210,6 +211,9 @@ results = runner.run_moldina_docking(
     "failed": 0,             # ligands whose Moldina run failed (not stopped ones)
     "errors": [],            # one "<ligand_id>: <reason>" per failed ligand
     "failed_ligands": [],    # one {"ligand_id", "ligand_path", "error"} per failed ligand
+    "applied": {             # the search numbers this dock ran with, after clamping
+        "exhaustiveness": 8, "population": 500, "num_modes": 15, "energy_range": 100.0,
+    },
     "config_file": "docking_results/center_3f9c0a1b2c4d.txt",
     "parameters_file": "docking_results/parameters_3f9c0a1b2c4d.txt",
     "progress_file": "docking_results/docking_progress_3f9c0a1b2c4d.json",
@@ -302,7 +306,7 @@ result = response.json()
 
 `run_docking` takes `receptor_path`, `ligand_paths`, `output_dir`, `center`,
 `box_size` (required) and `docking_algorithm`, `cpu`, `population`,
-`exhaustiveness`, `num_modes`, `energy_range`, `parallel`, `max_workers`,
+`exhaustiveness`, `num_modes`, `energy_range`, `seed`, `parallel`, `max_workers`,
 `run_id`, `co_dock` (optional; see [Co-docking](#co-docking-co_dock)). For the full parameter
 table — types, defaults, ranges, tuning guidance, and the `cpu` vs.
 `parallel`/`max_workers` distinction — see
@@ -384,7 +388,8 @@ Once per run, in the output directory:
 
 3. **center_<run_id>.txt** - The box center and size passed to Moldina
 4. **parameters_<run_id>.txt** - The search parameters used (run id, algorithm,
-   population, exhaustiveness, cpu, modes, energy range)
+   population, exhaustiveness, modes, energy range, seed, and `cpu` in Vina
+   mode, the mode that uses it)
 5. **docking_progress_<run_id>.json** - Live per-ligand progress (read by the
    GUI); it always ends `completed`, `failed` or `stopped`
 6. **current_docking_run.json** - Written by the orchestrator before each

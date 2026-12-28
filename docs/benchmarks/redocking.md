@@ -14,10 +14,12 @@ how to read a failure.
 | 6W63 | X77 | 34 | 8 | SARS-CoV-2 Mpro: this project's own chemistry, non-covalent |
 | 1STP | BTN (biotin) | 16 | 5 | Streptavidin: a small rigid ligand, the easy case |
 
-6LU7 and 3PTB were in the first draft of the set and are not usable: 6LU7's N3 inhibitor is a
-six-residue chain covalently bonded to Cys145, and 3PTB's receptor can only be built by the
-labelled fallback writer, because pdb2pqr writes trypsin's insertion-coded residues 184A/188A/221A
-and Meeko 0.8 parses that field with `int()`.
+6LU7 and 3PTB were in the first draft of the set and are not in it: 6LU7's N3 inhibitor is a
+six-residue chain covalently bonded to Cys145, which this redocking measures nothing useful about,
+and the set is kept at three complexes so the tier stays inside its time budget. 3PTB's receptor
+does prepare on the trustworthy path: pdb2pqr writes trypsin's insertion-coded residues
+184A/188A/221A into the residue-number field, and the preparer renumbers them before Meeko reads
+it.
 
 ## Re-running it
 

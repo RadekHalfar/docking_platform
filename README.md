@@ -345,6 +345,10 @@ docking_platform/
 │   ├── docking_box.py          # The Docking box rule (center, box_size) for parser and runner
 │   ├── docking_stop.py         # Per-run file names and the Stop request flag
 │   ├── docking_budget.py       # The time budget of a docking call (client timeout, server refusal)
+│   ├── docking_bounds.py       # The checked-in ranges of the search numbers, and what was applied
+│   ├── docking_seed.py         # The minted random seed of a docking run, and the check of a given one
+│   ├── receptor_files.py       # Which prepared receptor file a reader should take
+│   ├── run_lock.py             # The lock a live docking run holds on its Job folder
 │   ├── batch_status.py         # The ok / partial / failed rule for a Tool's batch result
 │   ├── pdb_geometry.py         # Protein centre and box from PDB coordinates
 │   ├── path_utils.py           # Host<->container path conversion
@@ -530,7 +534,8 @@ docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
 # A real dock with the real Moldina binary, poses converted with RDKit (no network or services needed)
 docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace \
   -e MOLDINA_PATH=/workspace/Moldina/moldina \
-  mcp-ligand-preparer-test:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider
+  mcp-ligand-preparer-test:latest python -m pytest tests/test_real_docking.py \
+  tests/acceptance/27/test_stage27_reproducible_poses.py -m image -p no:cacheprovider
 
 # The live-service tests, in a throwaway stack of their own (never a running one)
 DOCKING_IMAGE_TAG=latest python3 -m pytest -m docker

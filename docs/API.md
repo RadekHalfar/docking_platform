@@ -674,6 +674,7 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
 | `energy_range` | number | No | Max energy difference for modes in kcal/mol (default: 100.0) |
 | `parallel` | boolean | No | Dock up to `max_workers` ligands concurrently (default: false) |
 | `max_workers` | integer | No | Concurrent ligands when `parallel` is true (default: 1); clamped to the ligand count and to the container's CPU budget divided by `cpu` in Vina mode (PSO uses 1 CPU per ligand); the count actually used is returned as `workers` |
+| `seed` | integer | No | Random seed both searches honour, so the same inputs docked again with it give the same poses; a whole number from 0 to 2147483647. A request that names none, or names `0` (the binary's own "choose one", which is not reproducible), is given a minted one, and the run records the seed it ran with either way |
 | `run_id` | string | No | The **Docking run id** that names this run's per-run files; 1–64 of `A-Z a-z 0-9 _ -`, generated when omitted. The orchestrator passes its own, so it can stop the run |
 | `co_dock` | boolean | No | Dock every path in `ligand_paths` together in one box, in one invocation; a repeated path is one more copy (default: false). One result entry for the assembly (`complex_2xATP`, `affinity_scope: "assembly"`, `ligand_ids`, `ligand_paths`); `parallel` and `max_workers` are ignored; refused past `MAX_CO_DOCK_LIGANDS` (default 4) or when its time estimate is past `MAX_JOB_RUNTIME_SECONDS` — see [MOLDINA_DOCKING.md § Co-docking](MOLDINA_DOCKING.md#co-docking-co_dock) |
 
@@ -714,6 +715,7 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
     "status": "ok",
     "stopped": false,
     "run_id": "3f9c0a1b2c4d",
+    "seed": 1739284051,
     "docking_algorithm": "moldina",
     "co_dock": false,
     "workers": 1,
@@ -810,6 +812,10 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
   `energy_range`) names the search numbers this dock ran with, after the
   ranges in `common/docking_bounds.json` were applied — see
   [DOCKING_PARAMETERS.md § Where the ranges live](DOCKING_PARAMETERS.md#where-the-ranges-live).
+- The result's `seed` is the random seed this run docked with, minted when the
+  request named none or named `0`, so the same inputs can be docked again with
+  it and give the same poses. One seed covers the whole run, every ligand of it
+  included.
 - One run at a time per `output_dir`: a second call into a folder whose run is
   still live is refused, naming the live run id.
 - Per-run files carry the run id: `center_<run_id>.txt` (the Docking box),
@@ -820,7 +826,9 @@ Performs molecular docking with the Moldina binary via WSL on Windows or nativel
   the fixed names (`docking_progress.json`, `center.txt`) in job folders from
   before run ids.
 - `docking_progress_<run_id>.json` is
-  `{"run_id", "total", "completed", "failed", "status", "in_progress", "error"?}`;
+  `{"run_id", "seed"?, "total", "completed", "failed", "status", "in_progress", "error"?}`;
+  `seed` is the seed the run docked with, absent from a run recorded before
+  the seed was;
   `status` is `running` while docking and always ends `completed` (at least
   one ligand docked), `failed` (none docked, or the run raised; `error` says
   why) or `stopped`. Folders from before run ids may say `done`.

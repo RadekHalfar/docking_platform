@@ -192,7 +192,7 @@ print(result["renumbered_residues"])  # 3PTB: {'A/184A': 246, 'A/188A': 247, 'A/
 ```
 
 The prepared PDBQT and PDB therefore carry numbers the deposited file does not, for those
-residues only; `renumbered_residues` is `{}` for every structure without an insertion code, whose
+residues only; `renumbered_residues` is `{}` for every structure whose residue-number fields are all plain integers, whose
 prepared files are byte-identical to what they were before.
 
 ## Parameters

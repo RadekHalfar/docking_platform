@@ -26,7 +26,7 @@ as the schema's.
 ## Operations or messages
 | Name | Direction | Request / payload | Response | Errors |
 |---|---|---|---|---|
-| `run_docking` | orchestrator → moldina-runner | `receptor_path`, `ligand_paths`, `output_dir`, `center`, `box_size` (required); `docking_algorithm`, `cpu`, `population`, `exhaustiveness`, `num_modes`, `energy_range`, `parallel`, `max_workers`, `run_id`, `co_dock`, `seed` (optional) | the result object below | the call fails (`-32000`) when every ligand failed, on duplicate ligand stems without `co_dock`, on a co-dock call past `MAX_CO_DOCK_LIGANDS` or past `MAX_JOB_RUNTIME_SECONDS`, on a live run in `output_dir`, on an invalid `run_id` or algorithm, on an invalid `center` or `box_size` (each must be three finite numbers, no bools, the sizes > 0; nothing is written), or on a box that holds no atom of the receptor (nothing is written); `-32003` on the server's tool timeout |
+| `run_docking` | orchestrator → moldina-runner | `receptor_path`, `ligand_paths`, `output_dir`, `center`, `box_size` (required); `docking_algorithm`, `cpu`, `population`, `exhaustiveness`, `num_modes`, `energy_range`, `parallel`, `max_workers`, `run_id`, `co_dock`, `seed` (optional) | the result object below | the call fails (`-32000`) when every ligand failed, on duplicate ligand stems without `co_dock`, on a co-dock call past `MAX_CO_DOCK_LIGANDS` or past `MAX_JOB_RUNTIME_SECONDS`, on a live run in `output_dir`, on an invalid `run_id` or algorithm, on a `seed` that is not a whole number from 0 to 2147483647 (nothing is written), on an invalid `center` or `box_size` (each must be three finite numbers, no bools, the sizes > 0; nothing is written), or on a box that holds no atom of the receptor (nothing is written); `-32003` on the server's tool timeout |
 
 ### Co-docking (`co_dock`)
 `co_dock: true` docks every path in `ligand_paths` **together in one Docking box, in one
@@ -194,7 +194,7 @@ and `output_dir` are confined: Each path argument must be absolute and lie, with
 ## Changelog
 | Version | Date | Change | Deprecation window |
 |---|---|---|---|
-| 1.5.0 | 2026-12-28 | Additive: the optional request field `seed`, the random seed both searches honour, and the result's top-level `seed`, the one the run was given (minted when the request names none or names 0, which is the binary's own choose-one seed and not reproducible). The run's `parameters_<run_id>.txt` and progress snapshot record it too; `center_<run_id>.txt` is unchanged. The summary names `cpu` in Vina mode only, as PSO ignores it | — |
+| 1.5.0 | 2026-12-28 | Additive: the optional request field `seed`, the random seed both searches honour, and the result's top-level `seed`, the one the run was given (minted when the request names none or names 0, which is the binary's own choose-one seed and not reproducible). The run's `parameters_<run_id>.txt` and progress snapshot record it too; `center_<run_id>.txt` is unchanged. A seed the field does not allow is refused before anything is written. The summary names `cpu` in Vina mode only, as PSO ignores it | — |
 | 1.4.0 | 2026-12-25 | Additive: the result's `applied` names the search numbers the dock ran with after clamping (they were only logged and written into `parameters_<run_id>.txt`), and the ranges move into the checked-in `common/docking_bounds.json` that the GUI form and the CLI read. `ligand_paths: []` is refused with `-32000` naming the input, where the reply was `ok` with no results (no documented client is affected: the orchestrator skips the dock Step when it has no ligand, and the GUI and CLI refuse a run without one). A box that holds no ATOM of the receptor (its prepared PDB, else the PDBQT) is refused with `-32000` before anything is written; a receptor whose atoms cannot be read is let through (no documented client is affected: the orchestrator, the GUI and the CLI dock in a box drawn on the protein or the ligand, `benchmark_docking.py` and the redocking validation in the crystal ligand's box, and the pose converter reads results only) | — |
 | 1.3.0 | 2026-12-17 | `receptor_path`, `ligand_paths` and `output_dir` are confined to one work folder (-32602 otherwise) | — |
 | 1.2.0 | 2026-12-14 | Active. The schema (arguments and result) and examples; `tools/list` declares the result's fields in a `returns` map | — |
@@ -258,5 +258,5 @@ blocked by a directory — the stage's real-data run of 2026-12-03:
 Its progress file at the end of the run:
 
 ```json
-{"run_id": "3f9c0a1b2c4d", "total": 2, "completed": 2, "failed": 1, "status": "completed", "in_progress": []}
+{"run_id": "3f9c0a1b2c4d", "total": 2, "completed": 2, "failed": 1, "status": "completed", "in_progress": [], "seed": 1739284051}
 ```

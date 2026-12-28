@@ -48,7 +48,7 @@ envelope around it, with the error codes, is [mcp-envelope](mcp-envelope.md).
 | `preparation_version` | integer | see below |
 | `dropped_residues` | array | the **names** of non-standard residues removed from the receptor; compared by name, so a residue removed from one chain only, or one sharing a name with a kept residue, is not listed |
 | `dropped_residue_ids` | array | the same removed residues, one object per residue with the identity the deposited file gives it: `chain`, `number` (the residue-number field as deposited, insertion code included, so a string) and `name`. This is the field that shows a residue removed from one chain while a same-named one survives in another |
-| `renumbered_residues` | object | `{"<chain>/<deposited field>": number}` for every residue whose deposited insertion code was renumbered before Meeko read the PQR — the way back from the number the prepared receptor carries to the identity the deposit gives. `{}` for a receptor without insertion codes |
+| `renumbered_residues` | object | `{"<chain>/<deposited field>": number}` for every residue whose residue-number field was not a plain integer (a deposited insertion code, in practice) and was renumbered before Meeko read the PQR — the way back from the number the prepared receptor carries to the identity the deposit gives. `{}` for a receptor without insertion codes |
 | `warnings` | array | non-fatal notes: an unhonoured `keep_residues`, a disambiguated output name |
 | `fallback_reason` | string | present only on `manual_rigid`: the typed failure that caused the fallback |
 | `tool_versions` | object | the chemistry stack that produced this receptor |

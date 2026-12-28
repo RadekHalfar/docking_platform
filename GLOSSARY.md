@@ -49,8 +49,9 @@ lost from one chain apart from a name lost everywhere.
 _Avoid_: residue id (ambiguous), residue number alone
 
 **Renumbered residue**:
-A residue whose deposited insertion code was replaced by a free number of its own chain before
-Meeko read the protonated structure, because Meeko reads the residue-number field with `int()`.
+A residue whose residue-number field was not a plain integer - a deposited insertion code, in
+practice - and was replaced by a free number of its own chain before Meeko read the protonated
+structure, because Meeko reads that field with `int()`.
 Chymotrypsin-numbered proteins (the serine proteases) carry such codes, and without this they
 could reach only the *manual rigid* **Receptor preparation method**. The **Prepared structure**
 carries the new number and the result's `renumbered_residues` maps it back to the
@@ -140,7 +141,8 @@ _Avoid_: job id (a job holds many runs), session id
 The random seed one docking run searches with (`seed`), which both **Docking algorithm** searches
 honour, so the same inputs with the same seed give the same **Poses**. The orchestrator mints one per
 run (`common/docking_seed.new_seed`, 1 to `MAX_SEED`); a `run_docking` call that names none, or
-names 0 (the engine's own "choose one", which it never reports), is given a minted one, and the
+names 0 (the engine's own "choose one", which it never reports), is given a minted one, a seed it
+does name is refused unless it is a whole number from 0 to `MAX_SEED` (`validate_seed`), and the
 run records the seed it ran with either way — in its result, its progress file,
 `parameters_<id>.txt` and a **Saved results** bundle's metadata.
 _Avoid_: random state, seed value

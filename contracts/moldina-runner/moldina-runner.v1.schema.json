@@ -347,6 +347,7 @@
         "seed": {
           "type": "integer",
           "minimum": 0,
+          "maximum": 2147483647,
           "description": "The random seed both searches honour. Omitted, or 0 (the binary's own choose-one seed, which is not reproducible), the run is given a minted one; it records the seed it ran with either way."
         }
       },

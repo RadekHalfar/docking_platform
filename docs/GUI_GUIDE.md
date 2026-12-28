@@ -375,7 +375,8 @@ bundle**. The bundle is written to
 ```
 orchestrator_output/job_<id>/saved_results/<name>/
   metadata.json        ← name, scope, revision, timestamp, parameters, the `seed`
-                         the dock ran with, and the receptor and ligand
+                         the dock ran with (when the run recorded one), and
+                         the receptor and ligand
                          preparation that produced the affinities
                          (`preparation_version`, `preparation`)
   docking_results/     ← docking or all

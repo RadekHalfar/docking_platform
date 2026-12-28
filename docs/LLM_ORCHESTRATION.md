@@ -368,7 +368,10 @@ help, undo, save, new, search, algorithm, rerun, geometry, then the `change|set|
 prefix) answer without an LLM call; "change ligand to HEM" is an `update_parameters` by its prefix.
 During an active job, a message no rule matches is classified by the LLM
 (`workflow_llm_parser.classify_intent_with_llm`); a failed call is `unknown`. With no job, an
-unmatched message is a new Workflow request.
+unmatched message is a new Workflow request, and so is a `rerun_steps` that names what to dock
+(`dock MK1 into 1HSG …`, `run 6lu7`): with nothing to re-execute it is read as the request it is.
+A bare run word (`run`, `rerun`, `start docking`) names nothing, so with no job it answers
+`No active job yet. Start a workflow first.` Both front ends apply this rule.
 
 #### Update parameters
 
@@ -732,6 +735,11 @@ Hybrid clarification keeps validation deterministic, but uses the LLM to improve
 - Uses LLM to generate concise clarification questions.
 - Uses LLM to extract structured updates (JSON only).
 - Parses `center` and `box_size` from natural-language answers with the LLM.
+- Applies an answer only to the parameter the question asked about and to any other parameter the
+  answer names itself, so an answer of `13 22.5 5.5` to the box-centre question cannot also set the
+  box size. The words each parameter is named by are checked-in config,
+  `services/llm_orchestrator/parameter_words.json`; a word that only qualifies another parameter
+  does not name it, so "box center 13 22.5 5.5" names the centre alone.
 - Never bypasses validation; updates must satisfy required parameter rules.
 
 ### Failure Safety

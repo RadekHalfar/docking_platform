@@ -195,3 +195,123 @@ frozen Stage 25 checks compare.
   (it needs the real binary) and the launcher rows hermetic.
 - **Characterisation**: none of its own; the runner's current behaviour is recorded in
   characterisation 4 and 12b, and amendment 1 above updates the one row the new flag changes.
+
+## Detailed design (2026-12-28)
+Written against the code at `stage-27-start`. Nothing this stage opens has moved since the batch's
+design commit: Stage 26 changed `nlp_orchestrator.py`, `box_numbers.py` and a new config file only,
+so every line reference above still points where it did.
+
+### What the code does today
+- `_build_docking_command` (`services/moldina_runner/__init__.py:157-195`) takes keyword-only
+  `algorithm, cpu, population, exhaustiveness, num_modes, energy_range` and ends with
+  `--energy_range <n>`, plus `--population <n> --search_alg_PSO` in PSO mode. No seed.
+- `run_moldina_docking` (`:826-966`) validates, clamps, builds `_DockSettings` (`:262-276`,
+  frozen, ten fields) and calls `_run_claimed`; the one invocation per `_DockUnit` is built at
+  `:751-756` from `settings`.
+- The run's three records: the batch result (`:1135-1156`, with `applied` built from
+  `APPLIED_PARAMS`), the progress snapshot (`_DockingProgress._write_snapshot:447-464`, a fixed
+  payload of six keys plus an optional `error`) and `parameters_<run_id>.txt` (`:1005-1025`,
+  `key = value` lines; `cpu` written unconditionally, `population` and `search_alg_PSO` guarded by
+  the algorithm).
+- The Tool declares fifteen arguments (`server.py:137-152`, `build_tool_parameters` rows) and its
+  handler repeats them as keywords (`:51-67`); the request definition is the only closed one.
+- `step_table.mint_docking_run` (`:412-420`) mints `docking_run_id` into `context.scratch`; the
+  dock request is built at `:454-476` and names fifteen arguments.
+- `interactive_session._write_bundle_contents` (`:453-471`) writes `metadata.json` with `applied`
+  taken from `_applied_parameters`.
+- `tools/redocking_run.py`: `measure` sends one `run_docking` per repeat (`:186-194`) and records
+  `rmsd`, `rmsd_best_mode`, `affinities`, `seconds`, `settings` per algorithm (`:220-226`);
+  `main` catches four exception types per complex (`:270`) and writes `report["errors"]` only
+  after the loop (`:276`).
+
+### Build order
+Each slice is one commit, test-first, footer `Stage: 27`. The order is: the harness the checks
+need, then the seed down the runner (command line, then records), then its callers, then the
+contracts, then the validation launcher. Slices 2-4 are what EC1-EC3 measure, so they come before
+anything that reads the recorded seed.
+
+1. **The three harness additions** (`tests/harness/__init__.py`; the spec's 19 errors are all the
+   missing fixture). `moldina_recording(root, *, stdout=None, poses=None)` returning
+   `.runner`, `.server` and `.commands`: the stand-in runner of `service_stubs.stub_moldina_runner`
+   (which overrides `_run_process` only, so everything else is the real runner) with the argv of
+   every invocation recorded, and a real `MoldinaRunnerServer` built over that runner
+   (`runner=` is already a constructor argument, `server.py:37`). `dock_requests(root, *, runs=2,
+   parameters=None)`: the `run_docking` arguments of successive Workflow runs of one Job, through
+   `fake_tools`. A `seed=` keyword on `saved_bundle_metadata`, defaulted so Stage 24's rows stay
+   green. Harness rules (P-1.10): no assertions, no branches on test state; anything kept needs
+   `# harness-ok: <reason>`.
+   Files: `tests/harness/__init__.py`, `tests/service_stubs.py` (only if the stand-in needs the
+   argv hook). Depends on: nothing.
+2. **`--seed` on the command line** (EC1; A1-A5). `_build_docking_command` gains
+   `seed: Optional[int] = None`, inserted **before** `--energy_range` so both tails stay as the
+   frozen checks read them (`cmd[-2:]` in Vina, `cmd[-3:]` in PSO); `_DockSettings` gains `seed:
+   int`; the invocation at `:751` passes `seed=settings.seed`. One seed per run therefore reaches
+   every unit, co-docked assemblies included (a co-dock run is a batch of one `_DockUnit`).
+   Files: `services/moldina_runner/__init__.py`, `tests/test_moldina_runner.py`. Depends on: 1.
+3. **Minting, and the three records** (EC2, EC3, EC4; A6-A11, A14). `run_moldina_docking` gains
+   `seed: Optional[int] = None` and mints one when the caller names none or names 0 — `--seed 0`
+   is the binary's "choose one", which the stage measured as not reproducible, so it is never
+   passed on. The minted value comes from `secrets.randbelow` over a checked-in range, so two runs
+   of one process differ (A8b). The seed is written to: the batch result as a top-level `seed`
+   (never into `applied`, which Stage 24 pins by set equality), the progress payload, and
+   `parameters_<run_id>.txt` as a `seed = <n>` line inside the same block; `center_<run_id>.txt` is
+   not touched. Fold-in here: the `cpu` line becomes guarded by the algorithm, as `population` and
+   `search_alg_PSO` already are (Future Work: PSO ignores `cpu`).
+   Files: `services/moldina_runner/__init__.py`, `tests/test_moldina_runner.py`. Depends on: 2.
+4. **The Tool argument** (EC4; A12, A13, A24, A28, A29). A `("seed", "number", "...")` row in
+   `build_tool_parameters` and a `seed: int | None = None` keyword on the handler, forwarded. The
+   schema's `minimum: 0` and `type: integer` do the refusing of `-5` and `2.5` (A24), so the
+   handler needs no check of its own.
+   Files: `services/moldina_runner/server.py`, `tests/test_mcp_contract.py`. Depends on: 3.
+5. **The orchestrator mints per run** (EC3; A15-A18). `mint_docking_run` mints
+   `context.scratch["docking_seed"]` beside the run id; `dock` sends it. The seed stays out of
+   `workflow_definition.PARAMETERS` and `DEFAULT_PARAMETERS` (owner, 2026-12-27), so the LLM
+   readers still drop it (Stage 23's and Stage 26's rows).
+   Files: `services/llm_orchestrator/step_table.py`, `tests/test_step_table.py`. Depends on: 4.
+6. **The saved bundle** (EC5; A19, A20). `_write_bundle_contents` reads the dock result's `seed`
+   and writes it beside `applied`; a run that recorded none claims none.
+   Files: `services/llm_orchestrator/interactive_session.py`, `tests/test_interactive_session.py`
+   (or the bundle's own unit file). Depends on: 3.
+7. **The three contracts** (EC6; A21-A23, A25-A27). `seed` declared in
+   `$defs.run_docking_request`, `$defs.run_docking`, the job folder's `docking_progress` and the
+   bundle's `metadata`, each `integer`, `minimum: 0`, in no `required` list; the committed examples
+   gain it; the pages go to 1.5.0 / 1.4.0 / 1.3.0 with a changelog row each; `server.py`'s nested
+   `returns` map gains it.
+   Files: `contracts/moldina-runner/*.schema.json`, `contracts/job-folder/*`,
+   `contracts/saved-bundle/*`, their `examples/`, `docs/contracts/*.md`,
+   `services/moldina_runner/server.py`, `tests/fixtures/contracts/` (consumer copies, through
+   `tools/check_contracts.py`). Depends on: 3, 4, 6.
+8. **The validation launcher** (EC8; A33-A37). `report["errors"] = []` seeded before the loop and
+   updated per complex, so a report on disk always has the key; the `except` tuple gains the tool
+   port's typed errors (`ToolCallError`, `ToolUnreachableError`, `ToolRefusedError`) beside the
+   four it has, each recorded with the complex's PDB id and the exception type; the fixture's "does
+   not cover" assertion carries `measured["output"]`'s tail. **Not** `except Exception`: Stage 6b
+   freezes `CEILINGS["tools/redocking_run.py"] = 0`. The launcher also sends a seed per repeat and
+   records them in `runs.<algorithm>.seeds` (A39).
+   Files: `tools/redocking_run.py`, `tests/validation/test_redocking.py`,
+   `docs/benchmarks/redocking.md` (its "stochastic and seedless" prose becomes false).
+   Depends on: 4.
+9. **The reproducibility check reaches CI** (A41). `tests/acceptance/27/test_stage27_reproducible_poses.py`
+   is `image`-marked and the `real-dock` tier lists `tests/test_real_docking.py` alone, so the file
+   joins `tools/tiers.py`, the CI job and `docs/DOCKER_DEPLOYMENT.md` in one change — three places
+   frozen Stage 25 checks compare.
+   Files: `tools/tiers.py`, `.github/workflows/ci.yml`, `docs/DOCKER_DEPLOYMENT.md`, `CLAUDE.md`.
+   Depends on: 2 (the flag must exist before the image tier runs).
+
+### Seams the checks drive
+- `harness.moldina_recording(...).commands` — the argv of every invocation; nothing on disk records
+  a command line, so EC1 is unreachable without it.
+- `run_moldina_docking(..., seed=)` and the `/mcp` envelope (`dock_over_the_envelope`), for a
+  caller that names a seed and one that does not.
+- The three files a run leaves: `result["seed"]`, `progress_file`, `parameters_file`,
+  `config_file` (byte-compared).
+- `harness.dock_requests` — the `run_docking` arguments the orchestrator sends, per run.
+- `redocking_run.main()` over a stand-in `measure` (`run_launcher`), the launcher's only hermetic
+  seam.
+
+## Working notes
+- 2026-12-28 — Stage 26 CLOSED; batch continues. Drift check for 27: clean.
+- Baseline at `stage-27-start`: `tests/acceptance/27` → 30 failed, 8 passed, 4 deselected
+  (`-m image`), 19 errors (every error is the missing `harness.moldina_recording`).
+- Current slice: 1 (the three harness additions). Next action: write `moldina_recording` so the 19
+  errors become failures, then `dock_requests` and the `seed=` keyword.

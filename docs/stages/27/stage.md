@@ -313,5 +313,19 @@ anything that reads the recorded seed.
 - 2026-12-28 — Stage 26 CLOSED; batch continues. Drift check for 27: clean.
 - Baseline at `stage-27-start`: `tests/acceptance/27` → 30 failed, 8 passed, 4 deselected
   (`-m image`), 19 errors (every error is the missing `harness.moldina_recording`).
-- Current slice: 1 (the three harness additions). Next action: write `moldina_recording` so the 19
-  errors become failures, then `dock_requests` and the `seed=` keyword.
+- 2026-12-28 — all nine slices built, one commit each, host tier green after slice 1 (9135 passed).
+  `tests/acceptance/27` on the host: 53 passed, 4 deselected (`-m image`).
+- Decided while building (no owner call needed): the minting rule has one home,
+  `common/docking_seed.new_seed` (never 0, a signed 32-bit integer), which both the runner and the
+  orchestrator mint from; the runner cannot be imported by the orchestrator, and the design's
+  "checked-in range" is that module's `MAX_SEED`. `_DockSettings.seed` is `Optional[int]` rather
+  than `int`: `_build_docking_command` keeps the same option for a caller with no seed to pass,
+  and the runner always sets one.
+- Slice 7 (the contracts) was split: moldina-runner's two definitions landed with slice 4, because
+  the result's new field reddens `tests/contract/14` until the schema declares it; job-folder and
+  saved-bundle landed with slice 6.
+- `harness.saved_bundle_metadata` writes one bundle per call under one root, and a second save of
+  the same name does not rewrite the first bundle's metadata: a check of several seeds needs one
+  `tmp_path` per case (`tests/test_saved_bundle_applied.py` is parametrized for that reason).
+- Current slice: none; the build is complete. Next action: the image tiers (real dock with EC7,
+  chemistry, receptor, GUI), the Linux host tier, then /close-stage 27.

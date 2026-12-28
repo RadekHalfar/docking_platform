@@ -1,7 +1,8 @@
 # Stage 28 - a receptor is prepared trustworthily, or says exactly why (defect)
 
-Status: AWAITING APPROVAL
+Status: APPROVED
 Batch: 26 27 28 → review R14
+Design approved 2026-12-28 (`/approve-stage 26 27 28`; no owner notes, no stop-after)
 
 ## Goal
 A receptor with residue insertion codes reaches the Meeko `Polymer` path with real atom types,

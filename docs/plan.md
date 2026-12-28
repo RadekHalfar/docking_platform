@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: review the design of Stages 26, 27 and 28 and type `/approve-stage 26 27 28 [stop-after=<id>]`. The four spec-test amendments the batch needs are done and re-frozen (Stages 4, 10, 20 and 24, 2026-12-28; each stage file's header says what was loosened); Stage 23's waits until Stage 27 closes. Nothing is open: the re-freeze opened no work item. Everything before the batch is DONE (batch 23 24 25 with R13, `fix-ci-after-r13`, `fix-llm-number-as-text` and `fix-huge-number-bounds-check`, accepted 2026-12-27), and modules M1–M4 are declared done (owner, 2026-12-27); what stays open per module is in `docs/reviews/R13-2026-12-26.md`, “Module gates”.
+**Next step:** build Stage 26 (batch 26 27 28 → review R14, approved 2026-12-28 with no stop-after): its detailed design, then test-first against the frozen `tests/acceptance/26/`; then Stages 27 and 28 in turn, then review R14. The four spec-test amendments the batch needs are done and re-frozen (Stages 4, 10, 20 and 24, 2026-12-28; each stage file's header says what was loosened); Stage 23's waits until Stage 27 closes. Everything before the batch is DONE (batch 23 24 25 with R13, `fix-ci-after-r13`, `fix-llm-number-as-text` and `fix-huge-number-bounds-check`, accepted 2026-12-27), and modules M1–M4 are declared done (owner, 2026-12-27); what stays open per module is in `docs/reviews/R13-2026-12-26.md`, “Module gates”.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow
@@ -360,9 +360,9 @@ adds mutation testing on each stage's changed files.
 | 24 | M1 hardening: R11's Q1 gaps (box vs receptor, an empty dock, dropped SDF records) and the envelope type check | DONE (2026-12-27, with review R13; closed 2026-12-25; batch 23 24 25 → R13, approved 2026-12-24; R11's decisions taken 2026-12-24; forced `/amend-acceptance 3` and 24, 16, all re-frozen) | [stage](stages/24/stage.md) |
 | 25 | M4 hardening: the Q6 guards, the ratchet, the installer under WSL, mutation over the image tiers | DONE (2026-12-27, with review R13; closed 2026-12-26; batch 23 24 25 → R13, approved 2026-12-24; R12's decisions taken 2026-12-24) | [stage](stages/25/stage.md) |
 | R13 | Review: Stages 23–25 (Tier 2), with the compatibility checks of Stage 24's envelope change | DONE (2026-12-27) | [stage](stages/R13/stage.md) |
-| 26 | The request path says what the user said: a clarification answer changes only the parameter it names, and a first CLI "dock …" request starts a Job (defect) | AWAITING APPROVAL (batch 26 27 28 → review R14) | [stage](stages/26/stage.md) |
-| 27 | A dock can be reproduced: a minted seed passed to the binary and recorded in the result, the progress file and the saved bundle (defect) | AWAITING APPROVAL (batch 26 27 28 → review R14) | [stage](stages/27/stage.md) |
-| 28 | A receptor is prepared trustworthily, or says exactly why: insertion-coded residues renumbered, dropped residues reported per chain (defect) | AWAITING APPROVAL (batch 26 27 28 → review R14) | [stage](stages/28/stage.md) |
+| 26 | The request path says what the user said: a clarification answer changes only the parameter it names, and a first CLI "dock …" request starts a Job (defect) | IN PROGRESS (batch 26 27 28 → review R14; approved 2026-12-28) | [stage](stages/26/stage.md) |
+| 27 | A dock can be reproduced: a minted seed passed to the binary and recorded in the result, the progress file and the saved bundle (defect) | APPROVED (batch 26 27 28 → review R14; approved 2026-12-28) | [stage](stages/27/stage.md) |
+| 28 | A receptor is prepared trustworthily, or says exactly why: insertion-coded residues renumbered, dropped residues reported per chain (defect) | APPROVED (batch 26 27 28 → review R14; approved 2026-12-28) | [stage](stages/28/stage.md) |
 | R14 | Review: Stages 26–28 (Tier 2), with the compatibility checks of the `run_docking` seed field and the `prepare_proteins` additions | NOT PLANNED (ends batch 26 27 28) | [stage](stages/R14/stage.md) |
 
 Fixes between stages: [devlog](devlog.md). Ids are unique in the repo.

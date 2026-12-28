@@ -1,7 +1,8 @@
 # Stage 26 - the request path says what the user said (defect)
 
-Status: AWAITING APPROVAL
+Status: IN PROGRESS
 Batch: 26 27 28 → review R14
+Design approved 2026-12-28 (`/approve-stage 26 27 28`; no owner notes, no stop-after)
 
 ## Goal
 A clarification answer changes only the parameter it names, and a first interactive-CLI request

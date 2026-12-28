@@ -135,6 +135,21 @@ downloaded through `rcsb-downloader`. Recorded in this file at close: 3PTB's `co
 `charges`, `ph_method`, `renumbered_residues` and `dropped_residue_ids`; 3ERT's `fallback_reason`
 in full, and whether it prepares once the message is visible.
 
+## EC7, measured on real data (2026-12-28, `mcp-protein-preparer-test:s27`)
+Both receptors downloaded from RCSB and prepared through `ProteinPreparer().prepare_proteins`:
+
+- **3PTB** (trypsin, the insertion-coded family this stage is about) prepared as `conversion_method: meeko_polymer`, `charges: amber`, `ph_applied: true`, `ph_method: propka`, no `fallback_reason`, 2012 atoms.
+  Its three deposited insertion codes were renumbered in chain A: `renumbered_residues:
+  {"A/184A": 246, "A/188A": 247, "A/221A": 248}`. `dropped_residue_ids` reports the benzamidine inhibitor and the calcium ion by
+  their deposited identities, `[{"chain": "A", "number": "1", "name": "BEN"}, {"chain": "A",
+  "number": "480", "name": "CA"}]`, the same two names `dropped_residues` reports. Before this
+  stage the same input reached only the labelled fallback.
+- **3ERT** still takes the fallback, and its reason now carries pdb2pqr's own message in full: `pdb2pqr exited 1: ValueError: Too few atoms present to reconstruct or cap residue PRO A 552 in structure! This error is generally caused by missing backbone atoms in this biomolecule; you must use an external program to complete gaps in the biomolecule backbone. Heavy atoms missing from PRO A 552:  C O CB CG CD OXT CA`. So a real limitation does hide behind its exit 1 — the
+  deposited structure's last proline has no backbone — and `.scratch/stage5-findings/issues/02`
+  closes: pdb2pqr refuses an incomplete backbone, which is its job, and the receptor path now says
+  so instead of answering `RuntimeError`. The fallback entry carries neither new field, as both are
+  optional and the fallback does not renumber.
+
 ## Open defects and triggers
 | Item | Where | Recommendation |
 |---|---|---|
@@ -274,3 +289,27 @@ two hand-sliced readers become one.
   coordinates), and `renumbered_residues` is the map back; A8 pins that the map names the deposited
   identity and that the receptor carries the new number.
 
+
+## Working notes
+- 2026-12-28 — slices 1-7 built in this session, one commit each. Nothing was blocked and no
+  approach had to be abandoned; two corrections came from the real binary rather than from a
+  design change (below).
+- The real pdb2pqr output corrected two things slice 1 had guessed: the per-chain maximum must be
+  computed once (the first version incremented it per row, so chain A's coded residue was numbered
+  4661 instead of 307), and the number must be written **right-aligned across the whole residue
+  field** (columns 23-27), not into the four digit columns, because Meeko reads a PQR row by
+  splitting it on whitespace and `LYS A4661` leaves no separator — the symptom was
+  `invalid literal for int() with base 10: '-31.343'`, a coordinate read as a residue number.
+- The paired write (slice 4) promised more than renaming gives: a failure while moving the
+  *second* file leaves the first already in place. It keeps a receptor already there aside until
+  both moves have succeeded and puts it back on failure, and the order of the undo matters (take
+  the new files away first, then restore) — a test with an injected `os.replace` failure pins it.
+- EC7 needed one code change, not just a measurement: 3ERT's reason really was the bare
+  `pdb2pqr exited 1: RuntimeError`, because the picker took the last marked line of the traceback,
+  which is the exception class pdb2pqr raises `from err`. It now takes the last marked line that
+  carries a message of its own, so the reason names the missing backbone atoms. The committed
+  `prepare_proteins.fallback.json` keeps its old reason text, which `tests/acceptance/6b` quotes
+  as a fixture.
+- Left as it is: a fallback entry carries neither new field. Both are optional, the fallback does
+  not renumber, and its dropped-residue report is the RDKit arm the design left out of scope.
+- Current slice: none. Next action: /close-stage 28.

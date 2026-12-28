@@ -113,12 +113,27 @@ def run_pdb2pqr(
     return pqr_path.read_text(encoding="utf-8")
 
 
+#: Line openings that mark pdb2pqr's own complaint in its chatty stderr.
+_REASON_MARKERS = ("ERROR", "CRITICAL", "RuntimeError", "ValueError", "Traceback")
+
+
 def _last_meaningful_line(stderr: str) -> str:
-    """The most informative tail of pdb2pqr's chatty stderr, for a one-line reason."""
+    """The most informative tail of pdb2pqr's chatty stderr, for a one-line reason.
+
+    Its stderr ends in a traceback whose last line is often the bare exception class
+    (``RuntimeError``, which pdb2pqr raises ``from err``), while the cause it was raised for
+    sits above it — "Too few atoms present to reconstruct or cap residue PRO A 552 … missing
+    backbone atoms", for example. A reason a reader can act on is the last marked line that
+    carries a message of its own; a bare class is the fallback, and better than silence.
+    """
     lines = [line.strip() for line in (stderr or "").splitlines() if line.strip()]
-    for line in reversed(lines):
-        if line.startswith(("ERROR", "CRITICAL", "RuntimeError", "ValueError", "Traceback")):
+    marked = [line for line in lines if line.startswith(_REASON_MARKERS)]
+    for line in reversed(marked):
+        _marker, _colon, message = line.partition(":")
+        if message.strip():
             return line
+    if marked:
+        return marked[-1]
     return lines[-1] if lines else ""
 
 

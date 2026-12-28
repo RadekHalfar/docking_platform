@@ -13,6 +13,7 @@ import pytest
 
 from services.protein_preparer.receptor import (
     ReceptorPreparationError,
+    _last_meaningful_line,
     _write_receptor_pair,
     dropped_residue_ids,
     dropped_residue_names,
@@ -228,3 +229,46 @@ class TestWritingTheReceptorPair:
 
         assert (tmp_path / "r.pdbqt").read_bytes() == b"A\nB\n"
         assert (tmp_path / "r.pdb").read_bytes() == b"C\nD\n"
+
+
+class TestTheReasonPdb2pqrGives:
+    """A refusal is only useful if it says what pdb2pqr refused. Its stderr ends in a traceback
+    whose last line is often the bare exception class, so the picker looks past it."""
+
+    #: 3ERT as RCSB serves it, abridged: the cause is three lines above the bare class.
+    REAL_3ERT = """INFO:Checking that main chain atoms are present.
+CRITICAL:Too few atoms present to reconstruct or cap residue PRO A 552 in structure! This error is generally caused by missing backbone atoms in this biomolecule; you must use an external program to add them.
+CRITICAL:Giving up.
+Traceback (most recent call last):
+ValueError: Too few atoms present to reconstruct or cap residue PRO A 552 in structure! This error is generally caused by missing backbone atoms in this biomolecule; you must use an external program to add them.
+The above exception was the direct cause of the following exception:
+Traceback (most recent call last):
+  raise RuntimeError from err
+RuntimeError
+"""
+
+    def test_a_bare_exception_class_is_not_the_reason(self):
+        """The defect of `.scratch/stage5-findings/issues/02`: 3ERT's receptor was refused with
+        `pdb2pqr exited 1: RuntimeError`, which says nothing a reader can act on."""
+        reason = _last_meaningful_line(self.REAL_3ERT)
+
+        assert reason != "RuntimeError"
+        assert "Too few atoms present" in reason
+        assert "PRO A 552" in reason
+
+    def test_the_most_specific_message_wins(self):
+        """Two lines carry the cause; the later one is the exception pdb2pqr raised."""
+        stderr = "CRITICAL:first cause\nValueError: the real cause\nRuntimeError\n"
+
+        assert _last_meaningful_line(stderr) == "ValueError: the real cause"
+
+    def test_a_stderr_of_bare_classes_only_still_answers_the_class(self):
+        """Nothing better to say: the class is still better than silence."""
+        assert _last_meaningful_line("Traceback (most recent call last):\nRuntimeError\n") == \
+            "RuntimeError"
+
+    def test_an_unmarked_tail_is_the_last_resort(self):
+        assert _last_meaningful_line("something went wrong\n") == "something went wrong"
+
+    def test_no_output_answers_nothing(self):
+        assert _last_meaningful_line("") == ""

@@ -13,6 +13,8 @@ import pytest
 
 from services.protein_preparer.receptor import (
     ReceptorPreparationError,
+    dropped_residue_ids,
+    dropped_residue_names,
     renumber_insertion_codes,
 )
 
@@ -91,3 +93,62 @@ class TestRenumberingInsertionCodes:
         with pytest.raises(ReceptorPreparationError, match="10000"):
             renumber_insertion_codes(text)
 
+
+
+def _pdb(rows):
+    """Deposited-structure text in the same columns, for the source side of a drop."""
+    lines = []
+    for serial, row in enumerate(rows, start=1):
+        atom, res_name, chain, field = row[:4]
+        record = row[4] if len(row) > 4 else "ATOM"
+        body = _pqr_row(serial, atom, res_name, chain, field)[:54]
+        lines.append(record.ljust(6) + body[6:])
+    return "\n".join(lines + ["TER", "END", ""])
+
+
+class TestWhatTheDroppedResidueFieldsReport:
+    """Both fields answer one question — which residues pdb2pqr left behind — the old one by
+    name, the new one by the (chain, number, name) identity the deposited file gives."""
+
+    SOURCE = _pdb([
+        ("N", "LYS", "A", "100"),
+        ("FE", "HEM", "A", "400", "HETATM"),
+        ("FE", "HEM", "B", "400", "HETATM"),
+        ("ZN", "ZN", "B", "500", "HETATM"),
+        ("O", "HOH", "B", "900", "HETATM"),
+    ])
+    KEPT = _pqr([("N", "LYS", "A", "100"), ("FE", "HEM", "A", "400")])
+
+    def test_each_dropped_residue_is_one_entry_of_chain_number_and_name(self):
+        assert dropped_residue_ids(self.SOURCE, self.KEPT) == [
+            {"chain": "B", "number": "400", "name": "HEM"},
+            {"chain": "B", "number": "500", "name": "ZN"},
+        ]
+
+    def test_the_entries_are_ordered_by_chain_then_number(self):
+        """A stable order, so a reader and a test see the same list twice."""
+        source = _pdb([("N", "LYS", "B", "20"), ("N", "GLY", "A", "9"), ("N", "SER", "A", "100")])
+
+        reported = dropped_residue_ids(source, _pqr([("N", "VAL", "C", "1")]))
+
+        assert [(item["chain"], item["number"]) for item in reported] == [
+            ("A", "9"), ("A", "100"), ("B", "20")]
+
+    def test_a_deposited_insertion_code_is_reported_as_deposited(self):
+        """The identity is the deposited one, so a dropped `100A` is not forced through int()."""
+        source = _pdb([("FE", "HEM", "A", "100A", "HETATM")])
+
+        assert dropped_residue_ids(source, _pqr([])) == [
+            {"chain": "A", "number": "100A", "name": "HEM"}]
+
+    def test_water_is_not_a_drop_in_either_field(self):
+        """Dropping water is what `remove_waters` asks for, so neither field reports it."""
+        source = _pdb([("N", "LYS", "A", "1"), ("O", "HOH", "A", "900", "HETATM")])
+        kept = _pqr([("N", "LYS", "A", "1")])
+
+        assert dropped_residue_ids(source, kept) == []
+        assert dropped_residue_names(source, kept) == []
+
+    def test_the_name_only_field_still_answers_sorted_names(self):
+        """EC5: `dropped_residues` keeps its meaning and its readers."""
+        assert dropped_residue_names(self.SOURCE, self.KEPT) == ["ZN"]

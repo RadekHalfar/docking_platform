@@ -193,25 +193,61 @@ def renumber_insertion_codes(pqr_text: str) -> Tuple[str, Dict[str, int]]:
 def dropped_residue_names(source_text: str, pqr_text: str) -> List[str]:
     """Residue names present in the input structure but absent from the PQR.
 
-    Revisit (R1-24, docs/reviews/R1-2026-12-03.md): compared by name, so a residue dropped
-    from one chain only, or one sharing its name with a kept one, is not reported. Fix:
-    compare (chain, number, name) triples, with an altloc and a two-chain test. Trigger: a
-    multi-chain receptor is docked, which 1HSG is, so the fix is filed as
-    .scratch/stage5-findings/issues/03-dropped-residues-compares-names-only.md.
+    Compared by name, so a residue dropped from one chain while a same-named one survives in
+    another is not reported here: `dropped_residue_ids` is the field that sees it. This one
+    keeps its name-only meaning for its readers (the atom-count report, the redocking tier's
+    receptor facts): it asks which residue *names* the PQR no longer holds anywhere, so a name
+    kept in one chain is not a loss here even when one chain's copy went.
 
     Waters are excluded: dropping them is what `remove_waters` asks for, and they are
     reported through the atom counts rather than as a surprise.
     """
-    before = _residue_names(source_text) - set(WATER_RESIDUES)
-    after = _residue_names(pqr_text)
-    return sorted(before - after)
+    before = {name for _chain, _number, name in _residue_triples(source_text)}
+    after = {name for _chain, _number, name in _residue_triples(pqr_text)}
+    return sorted(before - set(WATER_RESIDUES) - after)
 
 
-def _residue_names(text: str) -> set:
+def dropped_residue_ids(source_text: str, pqr_text: str) -> List[Dict[str, str]]:
+    """The dropped residues as {"chain", "number", "name"} triples, waters excluded as
+    `dropped_residue_names` excludes them.
+
+    *number* is the residue-number field as the deposited file carries it, insertion code and
+    all, because that is the identity the deposit gives the residue and the one a reader looks
+    it up by. Ordered by chain, then number, then name, so two reads agree.
+    """
+    return [
+        {"chain": chain, "number": number, "name": name}
+        for chain, number, name in sorted(_dropped(source_text, pqr_text), key=_residue_order)
+    ]
+
+
+def _dropped(source_text: str, pqr_text: str) -> set:
+    """The (chain, number, name) triples of *source_text*, water aside, that the PQR lost.
+
+    The one place the receptor path's "what did pdb2pqr drop" rule is written: a residue
+    counts as kept when its own (chain, number, name) is still there, which is what tells a
+    drop from one chain apart from a drop everywhere.
+    """
+    before = {
+        triple for triple in _residue_triples(source_text) if triple[2] not in WATER_RESIDUES
+    }
+    return before - _residue_triples(pqr_text)
+
+
+def _residue_order(triple: Sequence[str]) -> Tuple[str, int, str, str]:
+    """Chain, then residue number read as a number where it is one, then its field, then name."""
+    chain, number, name = triple
+    digits = number.lstrip("-")
+    numeric = int(number) if digits.isdigit() else 0
+    return (chain, numeric, number, name)
+
+
+def _residue_triples(text: str) -> set:
+    """``{(chain, residue field, residue name)}`` of every atom line of *text*."""
     return {
-        line[17:20].strip()
+        (line[21], _residue_field(line), line[17:20].strip())
         for line in text.splitlines()
-        if line.startswith(("ATOM", "HETATM")) and len(line) >= 20
+        if _atom_line(line)
     }
 
 

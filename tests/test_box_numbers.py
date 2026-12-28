@@ -86,6 +86,8 @@ def test_a_text_that_does_not_ask_for_the_parameter_does_not_name_it(text, name)
     "docking box center 13 22.5 5.5",
     "the centre of the box",
     "box centre 13 22.5 5.5",
+    "box  center 13 22.5 5.5",
+    "box\ncenter 13 22.5 5.5",
 ])
 def test_a_box_word_that_only_qualifies_the_centre_names_the_centre_alone(text):
     """The deterministic centre question is itself worded "docking box center", so an answer

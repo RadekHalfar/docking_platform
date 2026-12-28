@@ -24,9 +24,11 @@ from __future__ import annotations
 import logging
 import os
 import subprocess
+import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from common.file_io import retry_while_busy
 from common.tool_errors import MCPToolError
 
 logger = logging.getLogger(__name__)
@@ -325,6 +327,29 @@ def build_receptor(
 
 
 
+def _write_new(path: Path, text: str) -> None:
+    """Write *text* to *path*, which must not exist, and flush it to disk.
+
+    The file is created, never opened: a name another writer or a planted symlink already holds
+    fails instead of being written through. The bytes are on disk before the name is moved into
+    place, so a host that stops mid-write leaves a scratch file, not half a receptor.
+    """
+    handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o666)
+    try:
+        view = memoryview(text.encode("utf-8"))
+        while view:
+            view = view[os.write(handle, view):]
+        os.fsync(handle)
+    finally:
+        os.close(handle)
+
+
+def _move(source: Path, destination: Any) -> None:
+    """Move *source* onto *destination*, retrying a replace the system refuses while a reader
+    holds the file open, as every other writer of a shared folder does."""
+    retry_while_busy(lambda: os.replace(source, destination))
+
+
 def _write_receptor_pair(pdbqt_path: Any, pdbqt_text: str, pdb_path: Any, pdb_text: str) -> None:
     """Write the receptor PDBQT and its all-hydrogen PDB, or leave both as they were.
 
@@ -337,18 +362,19 @@ def _write_receptor_pair(pdbqt_path: Any, pdbqt_text: str, pdb_path: Any, pdb_te
     written: List[Any] = []
     moved: List[Any] = []
     kept: List[Any] = []
+    run = uuid.uuid4().hex
     try:
         for path, text in ((pdbqt_path, pdbqt_text), (pdb_path, pdb_text)):
             target = Path(path)
-            scratch = target.with_name(target.name + ".tmp")
-            scratch.write_text(text, encoding="utf-8", newline="\n")
+            scratch = target.with_name(f".{target.name}.{run}.tmp")
+            _write_new(scratch, text)
             written.append((scratch, target))
         for scratch, target in written:
-            aside = target.with_name(target.name + ".bak")
+            aside = target.with_name(f".{target.name}.{run}.bak")
             if target.exists():
-                os.replace(target, aside)
+                _move(target, aside)
                 kept.append((aside, target))
-            os.replace(scratch, target)
+            _move(scratch, target)
             moved.append((scratch, target))
     except OSError:
         # Order matters: take the half-written new files away first, then put back what was
@@ -359,7 +385,7 @@ def _write_receptor_pair(pdbqt_path: Any, pdbqt_text: str, pdb_path: Any, pdb_te
             _remove_quietly(scratch)
         for aside, target in kept:
             try:
-                os.replace(aside, target)
+                _move(aside, target)
             except OSError:
                 logger.warning("could not put the earlier receptor file %s back", target)
         raise

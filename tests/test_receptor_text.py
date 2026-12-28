@@ -306,6 +306,42 @@ class TestWritingTheReceptorPair:
         assert pdb.read_text() == "OLD PDB\n"
         assert sorted(path.name for path in tmp_path.iterdir()) == ["r.pdb", "r.pdbqt"]
 
+    def test_a_file_already_at_a_temporary_name_is_not_clobbered(self, tmp_path):
+        """Two preparations of one receptor folder must not share a scratch file, and a scratch
+        name must not be something another writer can occupy: each write gets a name of its own."""
+        planted = tmp_path / "r.pdbqt.tmp"
+        planted.write_text("SOMEBODY ELSE\n", encoding="utf-8")
+
+        _write_receptor_pair(tmp_path / "r.pdbqt", "PDBQT\n", tmp_path / "r.pdb", "PDB\n")
+
+        assert planted.read_text() == "SOMEBODY ELSE\n"
+        assert (tmp_path / "r.pdbqt").read_text() == "PDBQT\n"
+
+    def test_a_replace_the_system_refuses_while_a_reader_holds_the_file_is_retried(
+        self, monkeypatch, tmp_path
+    ):
+        """Windows refuses to replace a file another process has open. One reader holding the
+        earlier receptor must not fail the preparation that writes the next one."""
+        import services.protein_preparer.receptor as module
+
+        real_replace = module.os.replace
+        refusals = []
+
+        def replace(src, dst):
+            if len(refusals) < 1:
+                refusals.append(dst)
+                raise PermissionError(32, "being used by another process")
+            return real_replace(src, dst)
+
+        monkeypatch.setattr(module.os, "replace", replace)
+
+        _write_receptor_pair(tmp_path / "r.pdbqt", "PDBQT\n", tmp_path / "r.pdb", "PDB\n")
+
+        assert refusals, "the test did not exercise a refused replace"
+        assert (tmp_path / "r.pdbqt").read_text() == "PDBQT\n"
+        assert (tmp_path / "r.pdb").read_text() == "PDB\n"
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["r.pdb", "r.pdbqt"]
+
     def test_the_files_are_written_with_unix_line_endings(self, tmp_path):
         _write_receptor_pair(tmp_path / "r.pdbqt", "A\nB\n", tmp_path / "r.pdb", "C\nD\n")
 

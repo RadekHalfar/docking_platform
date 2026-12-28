@@ -79,10 +79,15 @@ def load_parameter_words(path: Path = WORDS_PATH) -> ParameterWords:
     return _words(str(path))
 
 
+def _whole_words(phrase: str) -> str:
+    """*phrase* as a pattern matching it as whole words, whatever the spacing between them."""
+    pattern = r"\s+".join(re.escape(word) for word in phrase.split())
+    return rf"(?<![\w-]){pattern}(?![\w-])"
+
+
 def _says(text: str, phrase: str) -> bool:
     """Whether *text* holds *phrase* as whole words (any spacing between them)."""
-    pattern = r"\s+".join(re.escape(word) for word in phrase.split())
-    return re.search(rf"(?<![\w-]){pattern}(?![\w-])", text) is not None
+    return re.search(_whole_words(phrase), text) is not None
 
 
 def names_parameter(text: str, name: str) -> bool:
@@ -102,7 +107,9 @@ def names_parameter(text: str, name: str) -> bool:
     lowered = (text or "").lower()
     vocabulary = load_parameter_words()
     for phrase in vocabulary.qualifiers.get(name, ()):
-        lowered = re.sub(rf"(?<![\w-]){re.escape(phrase)}(?![\w-])", " ", lowered)
+        # The same pattern the words themselves are looked for with, so the two halves of the
+        # rule agree about spacing: "box  center" qualifies the centre as "box center" does.
+        lowered = re.sub(_whole_words(phrase), " ", lowered)
 
     spellings = (name, name.replace("_", " ")) + vocabulary.words.get(name, ())
     return any(_says(lowered, spelling) for spelling in spellings)

@@ -1,6 +1,6 @@
 # Stage 27 - a dock can be reproduced (defect)
 
-Status: APPROVED
+Status: IN PROGRESS
 Batch: 26 27 28 → review R14
 Design approved 2026-12-28 (`/approve-stage 26 27 28`; no owner notes, no stop-after)
 

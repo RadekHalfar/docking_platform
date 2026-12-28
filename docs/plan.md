@@ -361,7 +361,7 @@ adds mutation testing on each stage's changed files.
 | 25 | M4 hardening: the Q6 guards, the ratchet, the installer under WSL, mutation over the image tiers | DONE (2026-12-27, with review R13; closed 2026-12-26; batch 23 24 25 → R13, approved 2026-12-24; R12's decisions taken 2026-12-24) | [stage](stages/25/stage.md) |
 | R13 | Review: Stages 23–25 (Tier 2), with the compatibility checks of Stage 24's envelope change | DONE (2026-12-27) | [stage](stages/R13/stage.md) |
 | 26 | The request path says what the user said: a clarification answer changes only the parameter it names, and a first CLI "dock …" request starts a Job (defect) | CLOSED (2026-12-28; batch 26 27 28 → review R14; approved 2026-12-28) | [stage](stages/26/stage.md) |
-| 27 | A dock can be reproduced: a minted seed passed to the binary and recorded in the result, the progress file and the saved bundle (defect) | APPROVED (batch 26 27 28 → review R14; approved 2026-12-28) | [stage](stages/27/stage.md) |
+| 27 | A dock can be reproduced: a minted seed passed to the binary and recorded in the result, the progress file and the saved bundle (defect) | IN PROGRESS (batch 26 27 28 → review R14; approved 2026-12-28) | [stage](stages/27/stage.md) |
 | 28 | A receptor is prepared trustworthily, or says exactly why: insertion-coded residues renumbered, dropped residues reported per chain (defect) | APPROVED (batch 26 27 28 → review R14; approved 2026-12-28) | [stage](stages/28/stage.md) |
 | R14 | Review: Stages 26–28 (Tier 2), with the compatibility checks of the `run_docking` seed field and the `prepare_proteins` additions | NOT PLANNED (ends batch 26 27 28) | [stage](stages/R14/stage.md) |
 

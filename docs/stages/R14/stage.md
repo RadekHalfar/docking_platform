@@ -1,6 +1,6 @@
 # R14 - review: Stages 26-28 (Tier 2)
 
-Status: NOT PLANNED (the batch's review; it runs after Stage 28 closes)
+Status: IN PROGRESS (started 2026-12-28, tag `stage-R14-start`)
 Batch: 26 27 28 → review R14
 
 ## Goal
@@ -21,4 +21,17 @@ additive contract changes the batch makes.
 - Triage of its own findings; the owner's decisions wait for the acceptance stop.
 
 ## Exit criteria
-Set when the batch is approved.
+The review's own, as the batch's approval set them:
+
+1. Every exit criterion of Stages 26, 27 and 28 is met by the code, and each stage's frozen checks
+   pin the promise rather than the construction.
+2. Each stage's detailed design, which the owner has not seen, is listed decision by decision with
+   whether the code conforms.
+3. Both sides of the four contract changes agree: producer, consumers, the committed examples and
+   each side's pinned copy.
+4. Every finding is triaged, with the owner's decisions left for the acceptance stop.
+
+## Target
+Range `stage-26-start..HEAD` = `7513885..abb1815`, 48 commits, 13 changed source files (502 changed
+lines in the source dirs), the working tree clean. Mode: **full** (the plan's profile is Full, and
+the diff is over the light-mode line count).

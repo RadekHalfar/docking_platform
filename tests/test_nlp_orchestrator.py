@@ -2596,6 +2596,41 @@ def test_rerun_pending_clears_the_changes_when_the_rerun_completes(monkeypatch, 
     assert session.pending_changed_params == set()
 
 
+def _dispatch_without_a_job(text, orchestrator=None):
+    """*text* dispatched as a `rerun_steps` with no active Job, with `process_workflow` stood in
+    for: the requests it was given, and what the dispatch printed."""
+    session = InteractiveSession()
+    with patch.object(cli, "process_workflow", return_value=0) as workflow:
+        answered = cli._dispatch_intent(
+            {"intent": "rerun_steps", "name": None}, text, Mock(), orchestrator or Mock(),
+            WorkflowParser(), session, cli.CLARIFICATION_MODE_HYBRID, None, None, None,
+        )
+    return answered, [call.args[0] for call in workflow.call_args_list]
+
+
+@pytest.mark.parametrize("text", ["dock MK1 into 1HSG with center 13 22.5 5.5",
+                                  "run 6lu7", "redock ATP into 6lu7"])
+def test_a_rerun_that_names_something_with_no_job_starts_a_workflow(capsys, text):
+    """A first interactive request the rerun regex claims ("dock ...", "run 6lu7") names what to
+    dock, so with no Job it is a request, not a rerun of nothing
+    (`.scratch/stage23-findings/issues/04`); this is the rule the GUI chat already applies."""
+    answered, requests = _dispatch_without_a_job(text)
+
+    assert answered is True
+    assert requests == [text]
+    assert "No active job yet." not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("text", ["run", "rerun", "start docking", "execute"])
+def test_a_bare_run_word_with_no_job_is_still_refused(capsys, text):
+    """A bare run word names nothing to dock, so with no Job it stays the refusal."""
+    answered, requests = _dispatch_without_a_job(text)
+
+    assert answered is False
+    assert requests == []
+    assert "No active job yet. Start a workflow first." in capsys.readouterr().out
+
+
 def test_dock_with_vina_that_fails_leaves_the_switch_pending(monkeypatch, tmp_path, llm_client):
     session, orchestrator = _rerun_session(tmp_path, "failed", pending=())
     monkeypatch.setattr("builtins.input", lambda _prompt: "y")

@@ -37,6 +37,7 @@ from services.llm_orchestrator import (
     delete_jobs,
 )
 from services.llm_orchestrator.box_numbers import names_parameter
+from services.llm_orchestrator.intent import detect_run_command
 from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
 from services.llm_orchestrator import workflow_definition
 from services.llm_orchestrator.run_sources import SourceError
@@ -765,6 +766,22 @@ def _dispatch_intent(
         # failed Job or on none (process_workflow).
         return process_workflow(
             new_req,
+            llm_client,
+            orchestrator,
+            parser_obj,
+            clarification_mode=clarification_mode,
+            session=session,
+            protein_file=protein_file,
+            ligand_files=ligand_files,
+            ligand_folder=ligand_folder,
+        ) == 0
+
+    # "dock ATP into 6lu7" or "run 6lu7" with no Job names what to dock, so it is a request and
+    # not a rerun of nothing; a bare "run" or "rerun" names nothing and falls through to the
+    # refusal below. This is the GUI chat's rule (`ui/core/chat.py`), applied here too.
+    if intent == "rerun_steps" and not session.has_active_job() and not detect_run_command(user_input):
+        return process_workflow(
+            user_input,
             llm_client,
             orchestrator,
             parser_obj,

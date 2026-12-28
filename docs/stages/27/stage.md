@@ -339,6 +339,16 @@ anything that reads the recorded seed.
   No harness change can fix it: `_dock` passes its own `path_roots`, and the two trees share no
   work folder whatever the roots are. Owner, 2026-12-28: amend the acceptance (chosen over a
   rewire and over closing with EC7 unmeasured), so the file's calls keep one work folder per run.
+- 2026-12-28 — full host tier: 4 failed, 9210 passed. One was mine and is fixed in the working
+  tree (two runner files had been rewritten with CRLF while `.gitattributes` marks them
+  `text eol=lf`; re-checked out, the committed content was already LF, and
+  `tests/acceptance/18` is green again). The other three are **two frozen checks the design did
+  not list**, both of the same family as the Stage 10 conflict the owner already decided — a
+  minted number now differs where a whole request or call dict is compared:
+  `tests/acceptance/12b/test_stage12b_front_ends.py::test_the_cli_and_the_gui_send_the_same_run_docking_request`
+  (it already pops `output_dir` and `run_id`) and
+  `tests/characterization/13/test_13_step_calls_unchanged.py`'s two whole-call checks (their
+  `_without_run_id` already strips the run id). Both need `/amend-acceptance 12b 13`.
 - Current slice: none; the build is complete. Next action: the owner types `/amend-acceptance 27`;
   then the acceptance-author rewrites that one file, the stage is re-approved, EC7 is measured in
   the real-dock tier, and /close-stage 27 follows.

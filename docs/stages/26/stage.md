@@ -133,3 +133,99 @@ command (then it is unaffected) or needs the same amendment.
 - **Acceptance** `tests/acceptance/26/`: EC1-EC7.
 - **Characterisation**: none of its own — the behaviour it changes is recorded in
   characterisation 20's intent table, which the amendment above updates.
+
+## Detailed design (2026-12-28)
+Written against the code at `stage-26-start`; nothing in `services/`, `ui/` or `nlp_orchestrator.py`
+has moved since the design commit, so every line reference above still points where it did.
+
+### What the two paths do today
+- `_collect_missing_parameters_hybrid` (`nlp_orchestrator.py:1404-1446`) picks `current_param` from
+  `prompt_order`, words the question, reads the answer with `extract_updates_with_llm(...,
+  target_param=current_param)` and hands **everything it returns** to
+  `parser_obj.update_parameters(updates)` at `:1434`. `target_param` reaches the reader's prompt
+  text only. There is no place between the reader and `update_parameters` that knows the question.
+- `_dispatch_intent` (`nlp_orchestrator.py:739-852`) handles `end_session`, `help`, `show_state`,
+  `show_history` and `new_workflow`, then gates everything else on
+  `session.has_active_job()` at `:777-780` and prints `No active job yet. Start a workflow first.`.
+  `rerun_steps` is answered below that gate at `:830`, so every `rerun_steps` with no Job is
+  refused, bare run word or not. The GUI already splits the two
+  (`ui/core/chat.py:144-148`: `detect_run_command(message)` runs the dock, anything else falls
+  through to its request parse).
+- The words the answers are matched against do not exist: `box_numbers.py` (40 lines) holds
+  `typed_numbers`, `_untyped` and `keep_typed_boxes` only, and no checked-in config in the package
+  carries per-Parameter vocabulary. The pattern to copy is `common/docking_bounds.json` +
+  `common/docking_bounds.py` (`CONFIG_PATH = Path(__file__).with_name(...)`, a `load_*` reader).
+
+### Build order
+Each slice is one commit, test-first, footer `Stage: 26`, with `tests/acceptance/26/` as the target.
+Slice 1 comes first because slice 2 calls what it adds; slice 4 is last because it rewrites the
+switch slice 3 adds a branch to.
+
+1. **`names_parameter` and its config** (Public interface 1; A6's 14 rows). New checked-in
+   `services/llm_orchestrator/parameter_words.json`: per-Parameter everyday words (`center`:
+   center, centre; `box_size`: box, size) and, beside them, the centre phrases whose box word only
+   qualifies the centre (`box center`, `center of the box`, their `centre` spellings). A reader in
+   `box_numbers.py` beside `keep_typed_boxes`, loading it as `common/docking_bounds.py` loads its
+   JSON. A Parameter's own table name always counts, written with `_` or with a space; matching is
+   case-insensitive and on whole words (`\b`), so `6lu7` does not name `protein_id` and the `size`
+   of a longer word does not name the box. The qualifier rule is phrase-level: the centre phrases
+   are cut out of the text before the box words are looked for, which is what separates A6's
+   `box center 13 22.5 5.5` and `center of the box` (box_size False) from
+   `center 13 22.5 5.5, box size 20 20 20` (box_size True) — both name the centre.
+   Files: `services/llm_orchestrator/parameter_words.json` (new),
+   `services/llm_orchestrator/box_numbers.py`, `tests/test_box_numbers.py` (unit, mine).
+   Depends on: nothing.
+   Risk: too narrow and A3's "a box of 20 20 20" fails; too wide and A4 fails. Both are rows, and
+   the words are in config so the owner can widen them without a code change.
+2. **The clarification loop keeps only what the answer is about** (Public interface 2; EC1-EC3,
+   A1-A5). In `_collect_missing_parameters_hybrid`, between the reader at `:1427-1432` and
+   `update_parameters` at `:1434`: keep `current_param` always, and any other key
+   `names_parameter(user_answer, key)` is true for; drop the rest. The `else` branch's "I could not
+   extract a valid value" must not fire when the filter emptied a non-empty reply — the target key
+   is always kept, so an emptied reply means the reader returned nothing for the target either.
+   Files: `nlp_orchestrator.py`, `tests/test_nlp_orchestrator.py` (unit, mine).
+   Depends on: 1.
+   Guard: `test_collect_missing_parameters_hybrid_asks_for_box_directly` (editable, answers both
+   keys at once) and `tests/acceptance/23/…::test_the_cli_asks_again_after_an_answer_of_y` stay
+   green; the filter is in the loop, never in the four readers (A7-A9).
+3. **A first request that names something goes to the workflow path** (Public interface 3; EC5,
+   EC6, A10-A14, A16). One branch in `_dispatch_intent` above the active-Job gate at `:777`,
+   worded as the GUI's rule: a `rerun_steps` with no active Job whose text is not
+   `detect_run_command` is passed to `process_workflow(user_input, ...)` with the same arguments
+   the `new_workflow` branch passes at `:757-775`. Import
+   `from services.llm_orchestrator.intent import detect_run_command` (not a lazy package export;
+   `ui/core/chat.py:34` imports it the same way).
+   Files: `nlp_orchestrator.py`, `tests/test_session_intents.py` (unit, mine).
+   Depends on: nothing (independent of 1 and 2; committed after 2 to keep the file's history in
+   one line).
+   Guard: `tests/characterization/8/…:192` dispatches `rerun_steps` with the text `rerun`, which
+   `detect_run_command` matches, so the branch does not take it and the refusal still prints.
+4. **The two fold-ins** (no exit criterion; the review judges them). `SAVE_REFUSALS[SaveBlockCode.
+   RUNNING]` (`nlp_orchestrator.py:619-624`) is worded for the refusal it actually answers — a run
+   in a CLI session is in the foreground, so the code means "no results from this session's run" —
+   and the CLI's intent switch (`:739-852`, 13 string comparisons plus the branch slice 3 adds)
+   compares `IntentName` members (`services/llm_orchestrator/intent_names.py`) instead of bare
+   strings. `IntentName` is a `StrEnum`, so `intent == IntentName.HELP` holds for the string the
+   recognition returns and no recorded Intent value changes.
+   Files: `nlp_orchestrator.py`, `tests/test_nlp_orchestrator.py`.
+   Depends on: 3.
+   Guard: `tests/acceptance/10/…::test_each_front_end_words_exactly_the_five_codes` checks the five
+   keys, not the texts; A15 and A16 re-run the whole recorded table after the rewrite.
+
+### Seams the checks drive
+- `names_parameter(text, name)` — called directly by A6, and by slice 2 for every non-target key.
+- The hybrid loop, end to end through Stage 12's scripted `main()` (`cli`): the LLM is a
+  `FakeLLMClient` fed the leak the defect recorded, the answers are typed, and the Parameters are
+  read back from the Job's Revisions (`saved_parameters`). The filter has no other observable
+  surface: A1-A5 see it only through what the Job keeps.
+- `_dispatch_intent`, through `harness.cli_turn(..., job_active=False)`, whose `_CLI_REPLIES`
+  stand-in for `process_workflow` reports reply kind `workflow` and whose `_CLI_PRINTED` marker
+  `"No active job yet."` reports `needs_job` (`tests/harness/__init__.py:576-598`). Nothing in the
+  branch may print the refusal before calling `process_workflow`, or the turn reports both kinds.
+
+## Working notes
+- 2026-12-28 — `/approve-stage 26 27 28`, no owner notes, no stop-after. Drift check: clean (no
+  source file changed between the design commit `cba3838` and the start tag; the only changes are
+  the four spec-test amendments the designs asked for, re-frozen 2026-12-28).
+- Current slice: 1 (`names_parameter` and its config). Next action: write its unit tests, then the
+  config and the reader.

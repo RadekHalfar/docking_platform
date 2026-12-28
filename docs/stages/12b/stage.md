@@ -1,6 +1,7 @@
 # Stage 12b — Copies of a ligand dock
 
 Status: DONE (2026-12-09)
+Acceptance amended 2026-12-28: the front-end parity check (A21) sets the minted `seed` aside beside `output_dir` and `run_id` before comparing the two `run_docking` requests — Stage 27 mints a search seed per run, so no two runs of one command carry the same one, and the seed is not a Parameter either front end chooses. Every other key must still match exactly, and three assertions were added: each request carries a `seed`, an `int` above zero (owner, `/amend-acceptance 12b 13`). Status stays DONE.
 Acceptance amended 2026-12-16: tool calls put every path in one work folder, the results-view checks pass the output base, the folder-refusal check's folder lies under the output base and the assembly-id case uses `ATP-1`, for Stage 17 (`/amend-acceptance 1 6 6b 12b 13`)
 Acceptance re-frozen 2026-12-16 (`/approve-stage 1 6 6b 12b 13`)
 

@@ -198,6 +198,7 @@ def test_the_cli_and_the_gui_send_the_same_run_docking_request(monkeypatch, tmp_
     assert from_gui["ligand_ids"] == from_cli["ligand_ids"] == ["ATP", "ATP"]
 
     requests = []
+    seeds = []
     for name, parameters in (("a", from_cli), ("b", from_gui)):
         _results, run_tools = run_workflow(tmp_path / name, {
             key: parameters[key]
@@ -205,6 +206,12 @@ def test_the_cli_and_the_gui_send_the_same_run_docking_request(monkeypatch, tmp_
             if key in parameters
         })
         request = dict(run_tools.only("run_docking"))
+        # `seed` joins `output_dir` and `run_id` as a value of the run rather than of the
+        # request: the orchestrator mints a fresh search seed per run, so no two runs of the
+        # same command can carry the same one. Neither front end chooses it (it is not a
+        # Parameter), so parity is about every other key -- and about a seed being sent.
+        assert "seed" in request, request
+        seeds.append(request.pop("seed"))
         for key in ("output_dir", "run_id"):
             request.pop(key, None)
         request["ligand_paths"] = [Path(p).name for p in request["ligand_paths"]]
@@ -212,6 +219,11 @@ def test_the_cli_and_the_gui_send_the_same_run_docking_request(monkeypatch, tmp_
         requests.append(request)
 
     assert requests[0] == requests[1]
+    # One seed each, a positive integer (the binary's `--seed 0` means "choose one"); that the
+    # minting itself is random and recorded is Stage 27's own promise, not this check's.
+    assert len(seeds) == 2
+    assert [type(seed) for seed in seeds] == [int, int], seeds
+    assert all(seed > 0 for seed in seeds), seeds
 
 
 @pytest.mark.parametrize("co_dock", [True, False])

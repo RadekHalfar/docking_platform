@@ -268,6 +268,32 @@ class TestWritingTheReceptorPair:
 
         assert sorted(path.name for path in tmp_path.iterdir()) == []
 
+    def test_a_failure_part_way_through_a_write_leaves_no_scratch_file(self, tmp_path):
+        """The scratch file exists from the moment it is created, so the cleanup has to know
+        about it before the bytes are in it: a disk-full on the second write must not leave a
+        stray file beside the receptor the Results view lists."""
+        import services.protein_preparer.receptor as module
+
+        real_write = module.os.write
+
+        def write(handle, data):
+            if (tmp_path / "r.pdbqt").exists() or len(scratch_names(tmp_path)) == 2:
+                raise OSError(28, "no space left on device")
+            return real_write(handle, data)
+
+        def scratch_names(folder):
+            return [path.name for path in folder.iterdir() if path.name.endswith(".tmp")]
+
+        monkey = pytest.MonkeyPatch()
+        monkey.setattr(module.os, "write", write)
+        try:
+            with pytest.raises(OSError):
+                _write_receptor_pair(tmp_path / "r.pdbqt", "PDBQT\n", tmp_path / "r.pdb", "PDB\n")
+        finally:
+            monkey.undo()
+
+        assert sorted(path.name for path in tmp_path.iterdir()) == []
+
     def test_an_earlier_receptor_is_left_alone_when_the_write_fails(self, tmp_path):
         """A rerun that fails must not destroy the receptor the last good run wrote."""
         pdbqt = tmp_path / "r.pdbqt"

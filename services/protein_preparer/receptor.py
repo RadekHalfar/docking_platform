@@ -367,8 +367,10 @@ def _write_receptor_pair(pdbqt_path: Any, pdbqt_text: str, pdb_path: Any, pdb_te
         for path, text in ((pdbqt_path, pdbqt_text), (pdb_path, pdb_text)):
             target = Path(path)
             scratch = target.with_name(f".{target.name}.{run}.tmp")
-            _write_new(scratch, text)
+            # Recorded before it is written: the file exists from the moment it is created, so a
+            # failure part-way through the bytes must leave the cleanup able to find it.
             written.append((scratch, target))
+            _write_new(scratch, text)
         for scratch, target in written:
             aside = target.with_name(f".{target.name}.{run}.bak")
             if target.exists():

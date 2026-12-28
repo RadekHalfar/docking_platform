@@ -65,6 +65,11 @@ is **10 minutes** (`budget_seconds: 600`, plan Q7). Roughly: PSO docks take 1–
 check times the measuring run inside `chem-runner` (the report's `elapsed_seconds`); bringing the
 stack up and down is outside it.
 
+The budget is wall clock, so it measures the host as much as the code: another CPU-hungry job on
+the same machine stretches the Vina docks most, because they are the ones that use `cpu` cores.
+A budget miss whose RMSD gates all held is a reason to look at what else was running (`docker
+stats`) and run the tier again, not a docking regression.
+
 ## How the gates work
 
 Three repeats of the **default PSO search** per complex, one **Vina** run.

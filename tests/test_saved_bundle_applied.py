@@ -41,7 +41,7 @@ def test_a_whole_number_too_large_for_a_float_is_not_recorded(tmp_path):
     assert metadata["parameters"]["exhaustiveness"] == 8
 
 
-@pytest.mark.parametrize("reported, recorded", [(4242, 4242), ("4242", None), (True, None),
+@pytest.mark.parametrize("reported, recorded", [(4242, 4242), (1, 1), ("4242", None), (True, None),
                                                 (4.5, None), (0, None), (-1, None)])
 def test_only_a_seed_the_result_reports_as_a_whole_number_is_recorded(tmp_path, reported, recorded):
     """The same guard for the seed: a bundle records the seed of the run it saved, and nothing

@@ -1,6 +1,6 @@
 # A redocking validation run stopped after 1HSG without saying why
 
-Status: open (needs triage)
+Status: fixed in Stage 27 (`c86f58a`)
 Severity: low (one of two runs on the same images; the re-run passed all 15 checks)
 Found in: Stage 17, 2026-12-17, at close (A25).
 
@@ -21,3 +21,13 @@ Found in: Stage 17, 2026-12-17, at close (A25).
 Let `redocking_run.py` record any exception of a complex in `errors` (it is the top of a one-off
 run), and have the fixture include the container's output tail in the "does not cover" failure.
 Both files are outside the spec folders, so a small fix covers them.
+
+## Fix (Stage 27, `c86f58a`)
+
+`tools/redocking_run.py` now seeds `report["errors"] = []` before the loop, so the key is in every
+report it writes, and records any complex whose measurement raises one of the expected failures
+(`MeasurementFailed`, `RedockingSetupError`, `LookupError`, `OSError`, `ToolCallError`) as
+`"<pdb_id>: <ExceptionType>: <message>"` — a port error no longer ends the run without a report,
+and `main()` returns 1. The fixture's "does not cover" `AssertionError` now carries the measuring
+container's output tail (last 4000 characters) and its return code, so the cause is in the failure
+itself. Pinned by `tests/acceptance/27/test_stage27_validation_report.py` (A33-A37).

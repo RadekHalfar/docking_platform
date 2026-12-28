@@ -41,6 +41,22 @@ partial charges) or *manual rigid* (the hand-written writer, which reports no ch
 only a labelled fallback). Every preparation result names the one that really ran.
 _Avoid_: conversion method (in prose; it is the result field's name)
 
+**Deposited residue identity**:
+How a structure's own file names one residue: its chain, its residue-number field (the insertion
+code included, so `184A` is one field) and its residue name. A **Receptor preparation** result
+speaks it in `dropped_residue_ids`, one object per residue pdb2pqr dropped, which tells a residue
+lost from one chain apart from a name lost everywhere.
+_Avoid_: residue id (ambiguous), residue number alone
+
+**Renumbered residue**:
+A residue whose deposited insertion code was replaced by a free number of its own chain before
+Meeko read the protonated structure, because Meeko reads the residue-number field with `int()`.
+Chymotrypsin-numbered proteins (the serine proteases) carry such codes, and without this they
+could reach only the *manual rigid* **Receptor preparation method**. The **Prepared structure**
+carries the new number and the result's `renumbered_residues` maps it back to the
+**Deposited residue identity**; a structure without insertion codes has none.
+_Avoid_: renamed residue, reindexed residue
+
 **Ligand preparation method**:
 How a **Ligand**'s **Prepared structure** was produced: *Meeko* (AutoDock atom types,
 Gasteiger partial charges and a torsion tree) or *Open Babel* (a labelled fallback used only

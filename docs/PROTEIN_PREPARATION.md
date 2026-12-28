@@ -168,9 +168,32 @@ a receptor whose binding site depends on a cofactor or metal cannot be prepared 
 
 ```python
 result = preparer.prepare_protein_file("enzyme.pdb", "enzyme.pdbqt")
-print(result["dropped_residues"])   # e.g. ['HEM', 'ZN']
-print(result["warnings"])           # names what the receptor lost
+print(result["dropped_residues"])     # e.g. ['HEM', 'ZN'] -- the names
+print(result["dropped_residue_ids"])  # e.g. [{'chain': 'B', 'number': '400', 'name': 'HEM'}]
+print(result["warnings"])             # names what the receptor lost
 ```
+
+`dropped_residues` compares residue *names*, so a residue dropped from one chain while a
+same-named one survives in another does not appear there; `dropped_residue_ids` reports the same
+loss by the identity the deposited file gives each residue -- chain, residue-number field
+(insertion code included, so a string) and name -- which is the field to read for a multi-chain
+receptor.
+
+### A deposited insertion code is renumbered
+
+Chymotrypsin-numbered structures (trypsin and the other serine proteases, PDB 3PTB among them)
+carry residues such as `184A`, `188A` and `221A`. pdb2pqr writes that field into the PQR as it
+stands and Meeko reads it with `int()`, so the whole family used to reach only the labelled
+fallback. The pipeline now gives each coded residue the next number free in its own chain,
+between pdb2pqr and Meeko, and reports the way back:
+
+```python
+print(result["renumbered_residues"])  # 3PTB: {'A/184A': 246, 'A/188A': 247, 'A/221A': 248}
+```
+
+The prepared PDBQT and PDB therefore carry numbers the deposited file does not, for those
+residues only; `renumbered_residues` is `{}` for every structure without an insertion code, whose
+prepared files are byte-identical to what they were before.
 
 ## Parameters
 
@@ -207,6 +230,8 @@ preparation *pipeline*, not a second copy of the parameter definitions.
     "ph_method": "propka",
     "preparation_version": 2,
     "dropped_residues": [],
+    "dropped_residue_ids": [],
+    "renumbered_residues": {},
     "warnings": [],
     "checksum": "a1b2c3d4e5f6..."
 }

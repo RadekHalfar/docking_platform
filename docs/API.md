@@ -524,7 +524,8 @@ Prepares protein structures for docking by cleaning, adding hydrogens, and conve
    viewer and the Docking Box picker read
 
 Non-standard residues (ligands, cofactors, ions) are **always dropped**: pdb2pqr
-has no force-field parameters for them. They are named in `dropped_residues`, and
+has no force-field parameters for them. They are named in `dropped_residues` (names) and in
+`dropped_residue_ids` (chain, number and name, the field to read for a multi-chain receptor), and
 a `keep_residues` request that could not be honoured is reported in `warnings`.
 
 If any step fails, the receptor falls back to the hand-written rigid writer, and
@@ -591,6 +592,12 @@ mistyped as the acceptor `NA`.
         "ph_method": "propka",
         "preparation_version": 2,
         "dropped_residues": ["010", "02J", "PJE"],
+        "dropped_residue_ids": [
+          {"chain": "C", "number": "1", "name": "02J"},
+          {"chain": "C", "number": "5", "name": "PJE"},
+          {"chain": "C", "number": "6", "name": "010"}
+        ],
+        "renumbered_residues": {},
         "warnings": [],
         "tool_versions": {
           "meeko": "0.8.0",

@@ -37,7 +37,7 @@ from services.llm_orchestrator import (
     delete_jobs,
 )
 from services.llm_orchestrator.box_numbers import names_parameter
-from services.llm_orchestrator.intent import detect_run_command
+from services.llm_orchestrator.intent import IntentName, detect_run_command
 from services.llm_orchestrator.llm_factory import LLM_PROVIDERS
 from services.llm_orchestrator import workflow_definition
 from services.llm_orchestrator.run_sources import SourceError
@@ -620,9 +620,11 @@ def _handle_undo_revision(
 # The CLI's words for each reason the save gate refuses.
 SAVE_REFUSALS: Dict[SaveBlockCode, Callable[[SaveBlock], str]] = {
     SaveBlockCode.NO_JOB: lambda block: "No active job state manager — cannot save results.",
-    # A run in this session is never going here: the CLI runs in the foreground.
+    # The run lock is shared, so the run going is one the GUI or another window started: this
+    # session's own run holds the CLI in the foreground.
     SaveBlockCode.RUNNING: lambda block: (
-        "❌ Cannot save: the last run did not complete (status: no results).\n   Run 'rerun' first."
+        "❌ Cannot save: a run of this job is going (started in another window or front end).\n"
+        "   Wait for it to finish."
     ),
     SaveBlockCode.PENDING_CHANGES: lambda block: (
         f"❌ Cannot save: parameters changed since last docking ({', '.join(block.changed)}).\n"
@@ -739,24 +741,24 @@ def _dispatch_intent(
     """
     intent = (intent_result or {}).get("intent")
 
-    if intent == "end_session":
+    if intent == IntentName.END_SESSION:
         session.session_active = False
         print("Goodbye!")
         return True
 
-    if intent == "help":
+    if intent == IntentName.HELP:
         _print_interactive_help()
         return True
 
-    if intent == "show_state":
+    if intent == IntentName.SHOW_STATE:
         print("\n" + session.format_state_summary())
         return True
 
-    if intent == "show_history":
+    if intent == IntentName.SHOW_HISTORY:
         _handle_show_history(session)
         return True
 
-    if intent == "new_workflow":
+    if intent == IntentName.NEW_WORKFLOW:
         parts = user_input.split(maxsplit=1)
         new_req = parts[1].strip() if len(parts) > 1 and user_input.lower().startswith("new ") else user_input.strip()
         if not new_req:
@@ -779,7 +781,7 @@ def _dispatch_intent(
     # "dock ATP into 6lu7" or "run 6lu7" with no Job names what to dock, so it is a request and
     # not a rerun of nothing; a bare "run" or "rerun" names nothing and falls through to the
     # refusal below. This is the GUI chat's rule (`ui/core/chat.py`), applied here too.
-    if intent == "rerun_steps" and not session.has_active_job() and not detect_run_command(user_input):
+    if intent == IntentName.RERUN_STEPS and not session.has_active_job() and not detect_run_command(user_input):
         return process_workflow(
             user_input,
             llm_client,
@@ -793,23 +795,23 @@ def _dispatch_intent(
         ) == 0
 
     # Intents below require an active job.
-    if intent and intent != "unknown" and not session.has_active_job():
+    if intent and intent != IntentName.UNKNOWN and not session.has_active_job():
         print("No active job yet. Start a workflow first.")
         return False
 
     try:
-        if intent == "update_parameters":
+        if intent == IntentName.UPDATE_PARAMETERS:
             changed = _handle_update_parameters(user_input, llm_client, session)
             _hint_rerun(changed, prefix="Parameters updated. ")
             return True
 
-        if intent == "set_protein_geometry":
+        if intent == IntentName.SET_PROTEIN_GEOMETRY:
             target = (intent_result or {}).get("name")
             changed = _handle_set_protein_geometry(target, session, orchestrator)
             _hint_rerun(changed)
             return True
 
-        if intent == "set_docking_algorithm":
+        if intent == IntentName.SET_DOCKING_ALGORITHM:
             # The deterministic detector only yields canonical names, but the LLM
             # classifier can return this intent too, with any "name".
             raw_name = (intent_result or {}).get("name")
@@ -826,7 +828,7 @@ def _dispatch_intent(
             _hint_rerun(changed)
             return True
 
-        if intent == "search_ligand":
+        if intent == IntentName.SEARCH_LIGAND:
             applied = _handle_search_ligand(
                 orchestrator=orchestrator,
                 session=session,
@@ -842,13 +844,13 @@ def _dispatch_intent(
         print(f"❌ {exc}")
         return False
 
-    if intent == "rerun_steps":
+    if intent == IntentName.RERUN_STEPS:
         return _rerun_pending(session, orchestrator)
 
-    if intent == "save_results":
+    if intent == IntentName.SAVE_RESULTS:
         return _handle_save_results(intent_result or {}, session)
 
-    if intent == "undo_revision":
+    if intent == IntentName.UNDO_REVISION:
         rev = (intent_result or {}).get("name")
         return _handle_undo_revision(rev, session)
 

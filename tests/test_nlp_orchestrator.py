@@ -1726,6 +1726,18 @@ def test_save_results_declined_overwrite_prints_final_suffixed_name(monkeypatch,
     assert "Saved bundle 'trial_a'" not in output
 
 
+def test_the_cli_refuses_a_save_during_a_run_by_saying_a_run_is_going():
+    """Each refusal code is worded for what it means: `running` is a run of this Job that has
+    not ended (the run lock, which the GUI shares), so the CLI says to wait for it and does not
+    tell the user to rerun -- that is `last_run_not_completed`'s answer."""
+    from services.llm_orchestrator.interactive_session import SaveBlock, SaveBlockCode
+
+    running = cli.SAVE_REFUSALS[SaveBlockCode.RUNNING](SaveBlock(SaveBlockCode.RUNNING))
+
+    assert "run of this job is going" in running.lower()
+    assert "rerun" not in running.lower()
+
+
 def test_save_results_refused_when_latest_parameters_never_ran(tmp_path, capsys):
     """A restored revision that never ran (e.g. in another process, so this
     one's `pending` is empty) must not be saved over results it didn't

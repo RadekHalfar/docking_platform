@@ -167,6 +167,17 @@ class TestRenumberingInsertionCodes:
         assert mapping == {"A/40A": 41}
 
 
+    def test_a_residue_field_of_look_alike_digits_is_not_read_as_a_number(self):
+        """`str.isdigit()` is true for a superscript, which `int()` then refuses, so a structure
+        carrying one in the residue columns would end preparation with a bare ValueError. Such a
+        field is not a decimal number: it is treated as a coded one and given a free number."""
+        text = _pqr([("N", "GLY", "A", "12"), ("N", "LYS", "A", "1\u00b2")])
+
+        renumbered, mapping = renumber_insertion_codes(text)
+
+        assert mapping == {"A/1\u00b2": 13}
+        assert "\u00b2" not in renumbered
+
 def _pdb(rows):
     """Deposited-structure text in the same columns, for the source side of a drop."""
     lines = []
@@ -249,7 +260,8 @@ class TestWritingTheReceptorPair:
         assert (tmp_path / "r.pdbqt").read_text() == "NEW PDBQT\n"
 
     def test_a_failure_on_the_second_write_leaves_neither(self, tmp_path):
-        """R1-23: the PDBQT used to be written first, so an OSError on the PDB left it behind."""
+        """Neither file is in place until both are written, so a failure on the second leaves no
+        half of a receptor behind."""
         with pytest.raises(OSError):
             _write_receptor_pair(tmp_path / "r.pdbqt", "PDBQT\n",
                                  tmp_path / "missing" / "r.pdb", "PDB\n")

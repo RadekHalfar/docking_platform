@@ -702,7 +702,8 @@ class TestTheRenumberingBetweenPdb2pqrAndMeeko:
     def test_a_receptor_without_insertion_codes_is_handed_over_unchanged(
         self, monkeypatch, sample_protein_pdb, temp_dir
     ):
-        """The inert case, which keeps Stage 2's byte-exact golden receptor byte-exact."""
+        """The inert case: a receptor without an insertion code reaches Meeko byte for byte as
+        pdb2pqr wrote it, which is what keeps the golden receptor byte-exact."""
         handed = self._stub(monkeypatch, self.CLEAN_PQR)
 
         entry = ProteinPreparer().prepare_protein_file(

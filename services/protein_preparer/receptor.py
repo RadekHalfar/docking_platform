@@ -171,10 +171,13 @@ def renumber_insertion_codes(pqr_text: str) -> Tuple[str, Dict[str, int]]:
     deposited identity.
     """
     lines = pqr_text.splitlines(keepends=True)
+    # A decimal check, not ``isdigit``: the latter is true for a superscript, which ``int`` then
+    # refuses, so a structure carrying one would end preparation with a bare ValueError. Such a
+    # field is not a number this file format means, so it is renumbered like an insertion code.
     coded = {
         (line[21], _residue_field(line))
         for line in lines
-        if _atom_line(line) and not _residue_field(line).lstrip("-").isdigit()
+        if _atom_line(line) and not _residue_field(line).lstrip("-").isdecimal()
     }
     if not coded:
         return pqr_text, {}
@@ -184,7 +187,7 @@ def renumber_insertion_codes(pqr_text: str) -> Tuple[str, Dict[str, int]]:
         if not _atom_line(line):
             continue
         field = _residue_field(line)
-        if field.lstrip("-").isdigit():
+        if field.lstrip("-").isdecimal():
             chain = line[21]
             highest[chain] = max(highest.get(chain, 0), int(field))
 
@@ -257,7 +260,7 @@ def _residue_order(triple: Sequence[str]) -> Tuple[str, int, str, str]:
     """Chain, then residue number read as a number where it is one, then its field, then name."""
     chain, number, name = triple
     digits = number.lstrip("-")
-    numeric = int(number) if digits.isdigit() else 0
+    numeric = int(number) if digits.isdecimal() else 0
     return (chain, numeric, number, name)
 
 

@@ -38,3 +38,25 @@ def test_the_minted_seed_spans_one_to_max_seed(monkeypatch, drawn, expected):
 
     assert docking_seed.new_seed() == expected
     assert asked == [MAX_SEED]
+
+
+class TestTheSeedARequestNames:
+    """The published Tool and the request schema both say "0 or above", and nothing validates a
+    request against that schema at run time, so the step that takes the seed has to refuse one
+    the Tool does not accept rather than pass it to the binary."""
+
+    @pytest.mark.parametrize("given", [0, 1, 7, docking_seed.MAX_SEED])
+    def test_a_seed_the_tool_accepts_comes_back_unchanged(self, given):
+        assert docking_seed.validate_seed(given) == given
+
+    @pytest.mark.parametrize("given", [-1, -5, docking_seed.MAX_SEED + 1, 2 ** 64])
+    def test_a_seed_outside_the_binarys_range_is_refused(self, given):
+        with pytest.raises(ValueError, match="seed"):
+            docking_seed.validate_seed(given)
+
+    @pytest.mark.parametrize("given", [2.5, "7", None, True, [1]])
+    def test_a_seed_that_is_not_a_whole_number_is_refused(self, given):
+        """`int(2.5)` would silently dock with 2, and `True` is not a seed, though Python counts
+        it as the integer 1."""
+        with pytest.raises(ValueError, match="seed"):
+            docking_seed.validate_seed(given)

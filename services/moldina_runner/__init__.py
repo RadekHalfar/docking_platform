@@ -52,7 +52,7 @@ from common.config import ServerSettings, load_server_settings
 from common.docking_budget import co_dock_seconds
 from common.docking_bounds import APPLIED_PARAMS, load_bounds
 from common.docking_box import box_holds_any, require_docking_box
-from common.docking_seed import new_seed
+from common.docking_seed import new_seed, validate_seed
 from common.file_io import atomic_write_json
 from common.receptor_files import receptor_atoms
 from common.tool_errors import MCPToolError
@@ -974,8 +974,9 @@ class MoldinaRunner:
             num_modes=num_modes, energy_range=energy_range, parallel=parallel,
             max_workers=max_workers, algorithm=algorithm, run_id=run_id, co_dock=co_dock,
             # 0 is the binary's fallback and means "choose one", which is not reproducible, so a
-            # request that names no seed or names 0 is given one of ours instead.
-            seed=int(seed) if seed else new_seed(),
+            # request that names no seed or names 0 is given one of ours instead; any other seed
+            # is the caller's, and is refused here if the Tool does not accept it.
+            seed=new_seed() if seed is None or seed == 0 else validate_seed(seed),
         )
         with _claimed_output_dir(output_dir, run_id):
             return self._run_claimed(

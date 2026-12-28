@@ -394,7 +394,9 @@ needs; keeping a cofactor would need a Meeko residue template for it.
 
 #### `seed` - Random Seed
 
-- **Range:** 0 and above; a minted seed is 1 to 2147483647 (`common/docking_seed.py`)
+- **Range:** a whole number from 0 to 2147483647, the binary's signed 32-bit seed; a minted
+  seed is 1 to 2147483647 (`common/docking_seed.py`). A seed outside that range, or one
+  that is not a whole number, is refused rather than docked with
 - **Default:** a seed minted for the run
 - **Purpose:** Both searches honour `--seed`, so the same inputs with the same
   seed give the same poses. The binary never reports the seed it picked

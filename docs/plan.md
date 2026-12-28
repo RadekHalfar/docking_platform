@@ -1,6 +1,6 @@
 # Docking platform — Workplan
 
-**Next step:** owner: review the amended spec tests of Stages 4, 10, 20 and 24 (amended 2026-12-28 for the batch; each stage file's header says what was loosened) and re-freeze them with `/approve-stage 4 10 20 24` — one line, which re-freezes all four and opens nothing. Stage 23's amendment waits until Stage 27 closes. Then review the design of Stages 26, 27 and 28 and `/approve-stage 26 27 28 [stop-after=<id>]`. Everything before the batch is DONE (batch 23 24 25 with R13, `fix-ci-after-r13`, `fix-llm-number-as-text` and `fix-huge-number-bounds-check`, accepted 2026-12-27), and modules M1–M4 are declared done (owner, 2026-12-27); what stays open per module is in `docs/reviews/R13-2026-12-26.md`, “Module gates”.
+**Next step:** owner: review the design of Stages 26, 27 and 28 and type `/approve-stage 26 27 28 [stop-after=<id>]`. The four spec-test amendments the batch needs are done and re-frozen (Stages 4, 10, 20 and 24, 2026-12-28; each stage file's header says what was loosened); Stage 23's waits until Stage 27 closes. Nothing is open: the re-freeze opened no work item. Everything before the batch is DONE (batch 23 24 25 with R13, `fix-ci-after-r13`, `fix-llm-number-as-text` and `fix-huge-number-bounds-check`, accepted 2026-12-27), and modules M1–M4 are declared done (owner, 2026-12-27); what stays open per module is in `docs/reviews/R13-2026-12-26.md`, “Module gates”.
 
 # Context
 A molecular-docking platform: a chat request, form or CLI command becomes a docking Workflow

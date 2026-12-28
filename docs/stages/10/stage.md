@@ -12,6 +12,7 @@ Design approved 2026-12-07 (owner, no changes requested).
 Acceptance amended 2026-12-27: `char10_support.py` needs no `# noqa` any more (path set-up before the imports, `__all__` for the names it passes on; R13-5), and docstrings and comments that told history are reworded (R13-7); no check changed (owner, `/amend-acceptance 4 8 9 10 12 23 24`)
 Acceptance re-frozen 2026-12-27 (`/approve-stage 4 8 9 10 12 23 24`)
 Acceptance amended 2026-12-28: the bundle parity check pops the per-run docking seed as it already pops `job_id` and `timestamp`, because Stage 27 mints one per run. **Loosened:** the seed's value is no longer compared between the two front ends, nor between one front end's two bundles. In its place the comparison row carries whether a seed was recorded (`none` or `a whole number`), so one front end silently recording a seed the other does not, or recording it in the wrong shape, still fails. What is no longer caught: two front ends that both record a whole number but disagree on which (owner, `/amend-acceptance 4 10 20 24`). Status stays DONE.
+Acceptance re-frozen 2026-12-28 (`/approve-stage 4 10 20 24`)
 
 Kind: **structural** · Module: M3 · Closes: R0-47
 (`.scratch/r0-baseline/issues/04-stage-e-one-session-module.md`), the root of R0-8, and 2 of

@@ -9,6 +9,7 @@ Acceptance re-frozen 2026-12-25 (`/approve-stage 24 16`)
 Acceptance amended 2026-12-27: construction only: the chemistry file's two imports move above its skip lines, so they need no `# noqa` (R13-5); "today" remarks in docstrings reworded; no check changed (owner, `/amend-acceptance 4 8 9 10 12 23 24`)
 Acceptance re-frozen 2026-12-27 (`/approve-stage 4 8 9 10 12 23 24`)
 Acceptance amended 2026-12-28: EC8's three tightened contract pages are read as "at least the version this stage published" rather than exactly it, because Stage 27 bumps `moldina-runner` to 1.5.0. **Loosened:** the page may now stand above the version this stage published. In its place the changelog row of *this* stage's version must still name what this stage changed (`declared type`, `applied`, `molecule_index`), which the exact pin bought for free. The `applied` set equality is deliberately unchanged: the seed is a top-level result key, and that four-name set is EC5's promise (owner, `/amend-acceptance 4 10 20 24`). Status stays DONE.
+Acceptance re-frozen 2026-12-28 (`/approve-stage 4 10 20 24`)
 
 Kind: **defect** · Module: M1 (and the M3 form, for R10-13's bounds) · Closes: R11-1, R11-2,
 R11-3, R11-4, R11-5, R10-13; issues `.scratch/r11-findings/issues/01`, `03`, `06`, `08`,

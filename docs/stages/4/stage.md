@@ -18,6 +18,7 @@ Acceptance re-frozen 2026-12-24 (`/approve-stage 3 4 6b 12b 16`)
 Acceptance amended 2026-12-27: A35 no longer requires the words "Stage 14" on the two contract pages: each page's `Machine-readable definition` row must name its v1 schema file, the file must exist and define the page's Tools (R13-6); history in docstrings, comments and one assertion message reworded (owner, `/amend-acceptance 4 8 9 10 12 23 24`)
 Acceptance re-frozen 2026-12-27 (`/approve-stage 4 8 9 10 12 23 24`)
 Acceptance amended 2026-12-28: the two command-line checks read the built invocation as flags and their values (`char4_support.flag_values`) instead of comparing the whole argv list, so Stage 27's `--seed` does not redden them. **Loosened:** argument order, and "no other flag is present", are no longer asserted; every flag and value of both modes still is, and the Vina check now asserts all eight shared flags instead of two absences and a two-word tail (owner, `/amend-acceptance 4 10 20 24`). Status stays DONE.
+Acceptance re-frozen 2026-12-28 (`/approve-stage 4 10 20 24`)
 
 Kind: **defect** · Module: M1 (with the consumers of the renamed per-run files in M2, M3 and
 M4, see Files) · Closes: R0-23, R0-24, R0-25, R0-26, R0-28, R0-29, R0-30

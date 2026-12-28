@@ -155,6 +155,17 @@ class TestRenumberingInsertionCodes:
 
         assert mapping == {"A/40A": 41}
 
+    def test_a_file_that_ends_mid_row_without_a_newline_is_read_to_its_last_residue(self):
+        """The same row as the file's last line, with no trailing newline, so it really is 27
+        characters long: a file cut off at the residue field still has its code renumbered."""
+        rows = _pqr([("N", "LYS", "A", "40A"), ("N", "GLY", "A", "40")]).splitlines()
+        text = "\n".join(rows[:2]) + "\n" + rows[2][:27]
+        assert len(rows[2][:27]) == 27
+
+        _renumbered, mapping = renumber_insertion_codes(text)
+
+        assert mapping == {"A/40A": 41}
+
 
 def _pdb(rows):
     """Deposited-structure text in the same columns, for the source side of a drop."""

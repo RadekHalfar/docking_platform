@@ -140,4 +140,4 @@ jobs:
           docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace
           -e MOLDINA_PATH=/workspace/Moldina/moldina
           mcp-ligand-preparer-test:latest
-          python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider
+          python -m pytest tests/test_real_docking.py tests/acceptance/27/test_stage27_reproducible_poses.py -m image -p no:cacheprovider

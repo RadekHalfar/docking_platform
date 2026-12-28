@@ -651,7 +651,7 @@ RDKit together, which no single service image has since the images were split,
 so it runs in the `ligand-preparer` image with the repository's binary:
 
 ```bash
-docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace   -e MOLDINA_PATH=/workspace/Moldina/moldina   mcp-ligand-preparer-test:latest python -m pytest tests/test_real_docking.py -m image -p no:cacheprovider
+docker run --rm -v "$PWD:/workspace:ro" -w /workspace -e PYTHONPATH=/workspace   -e MOLDINA_PATH=/workspace/Moldina/moldina   mcp-ligand-preparer-test:latest python -m pytest tests/test_real_docking.py tests/acceptance/27/test_stage27_reproducible_poses.py -m image -p no:cacheprovider
 ```
 
 (`-p no:cacheprovider` because the repo is mounted read-only.) It carries

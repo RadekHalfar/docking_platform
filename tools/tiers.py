@@ -106,7 +106,8 @@ TIERS: Dict[str, Tier] = {
         name="real-dock",
         image="mcp-ligand-preparer-test",
         pytest_args=("-m", "image", "-p", "no:cacheprovider"),
-        files=("tests/test_real_docking.py",),
+        files=("tests/test_real_docking.py",
+                 "tests/acceptance/27/test_stage27_reproducible_poses.py"),
         env=(f"MOLDINA_PATH={WORKSPACE}/Moldina/moldina",),
     ),
 }

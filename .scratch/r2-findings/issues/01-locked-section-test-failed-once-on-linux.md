@@ -45,3 +45,12 @@ assertion about Revisions, treat it as a Q2 defect.
   `/amend-acceptance 6`.
 - 2026-12-14: failed again on the Windows host, in a run of the ten amended stages' spec folders (2873 passed): `test_concurrent_writers_allocate_gapless_revisions_with_their_files`, thread 2 `TimeoutError` acquiring `.workflow_manifest.lock` within 10.0 s. Passed when re-run alone (2 of 2). Unrelated to fix-v3-harness, which did not touch the file.
 - 2026-12-22, R9: failed once on the Windows host in a run of the state-manager unit suites with `tests/acceptance/6`, `characterization/6`, `acceptance/9` and `characterization/9` (522 passed), while R9's mutmut container loaded the machine; the assertion text was not kept (`tail`). Re-run alone 4 of 4 passed (71–126 s; the time grows with the load). R9's main reviewer also ran it 5 of 5 under the same load. The R9-19 change in that run (a manifest read inside `restore_revision`'s locked build) adds no lock.
+- 2026-12-28, Stage 26 build: failed again on the Windows host in the full host run (9134 passed,
+  this one failed, 32 min), right after a 32-minute `PLAYBOOK_RUN_ALL_SPECS=1` run of the same
+  suite. The text was kept: `run 0: ["thread 3: TimeoutError('Could not acquire lock
+  …\job_run_0\.workflow_manifest.lock within 10.0s; a lock left by a crashed holder clears after
+  30.0s')"]` — the same lock starvation, this time in the **first** of the ten runs. Alone right
+  after, the file passed 2 of 2 (78 s, 82 s). Stage 26 touches `nlp_orchestrator.py`,
+  `services/llm_orchestrator/box_numbers.py` and a new config file only: nothing in the locking
+  path. Sixth occurrence; the recommendation (fair waiters, or a longer lock timeout through
+  `/amend-acceptance 6`) is unchanged and now overdue — it has cost a re-run at six closes.

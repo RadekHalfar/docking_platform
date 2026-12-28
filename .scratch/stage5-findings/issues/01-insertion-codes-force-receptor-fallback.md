@@ -1,6 +1,6 @@
 # A receptor with residue insertion codes falls back to the untrustworthy writer
 
-Status: open (needs triage)
+Status: fixed in Stage 28 (`2cfb759`, `f1a6c0e`)
 Found in: `/plan-stage 5` prototype, 2026-12-03.
 Severity: medium. The result is honest (`charges: none`, `ph_applied: false`, a `warnings` entry
 and `fallback_reason`), and the batch reports `partial`. But a whole protein family — the
@@ -32,3 +32,12 @@ report the mapping (it changes the identity that `dropped_residues` and `keep_re
 Or carry the insertion code in a Meeko-acceptable field. Either way the fix is M1
 protein-preparer code, which Stage 5 is scoped out of; Stage 5's validation set uses complexes
 without insertion codes instead (owner, 2026-12-03).
+
+## Fix (Stage 28, `2cfb759` + `f1a6c0e`)
+
+`renumber_insertion_codes` (`services/protein_preparer/receptor.py`) runs between pdb2pqr and
+Meeko and gives every residue whose field `int()` cannot read the next number free in its own
+chain, reporting the map back as the result's `renumbered_residues`. Measured on real data
+(2026-12-28, `mcp-protein-preparer-test:s27`): 3PTB prepares as `meeko_polymer` with `amber`
+charges and PROPKA pH, its `184A`, `188A` and `221A` renumbered to 246, 247 and 248. Text whose
+residue fields are all integers comes back unchanged, so no other receptor moved.

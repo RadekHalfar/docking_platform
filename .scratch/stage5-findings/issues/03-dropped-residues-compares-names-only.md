@@ -1,6 +1,6 @@
 # `dropped_residue_names` compares names only, and the validation set is now multi-chain
 
-Status: open (needs triage)
+Status: fixed in Stage 28 (`2490352`)
 Found in: Stage 5 build, 2026-12-04. This is R1-24's trigger firing, not a new defect.
 Severity: low for this validation set, medium for the general case. The redocking tier asserts
 that the native ligand is among `dropped_residues`, and that assertion holds. What a name-only
@@ -23,3 +23,11 @@ Compare `(chain, residue number, name)` triples and report those, with an altloc
 test, as R1-24 proposed. The field is part of `prepare_proteins`' published result, so changing
 its entries from names to triples is a contract change and needs a compatibility decision; adding
 a second field beside it is not. M1 protein-preparer code, outside Stage 5's scope.
+
+## Fix (Stage 28, `2490352`)
+
+`dropped_residue_ids` reports the same loss as `{"chain", "number", "name"}` triples, so a residue
+dropped from one chain while a same-named one survives in another is visible; `dropped_residues`
+keeps its name-only meaning and its readers. Both are written on one reader of the fixed columns,
+so the receptor path's "what did pdb2pqr drop" rule has a single home. On real data 3PTB reports
+`[{"chain": "A", "number": "1", "name": "BEN"}, {"chain": "A", "number": "480", "name": "CA"}]`.

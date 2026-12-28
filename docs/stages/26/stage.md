@@ -1,6 +1,6 @@
 # Stage 26 - the request path says what the user said (defect)
 
-Status: IN PROGRESS
+Status: CLOSED (2026-12-28)
 Batch: 26 27 28 → review R14
 Design approved 2026-12-28 (`/approve-stage 26 27 28`; no owner notes, no stop-after)
 
@@ -222,6 +222,154 @@ switch slice 3 adds a branch to.
   stand-in for `process_workflow` reports reply kind `workflow` and whose `_CLI_PRINTED` marker
   `"No active job yet."` reports `needs_job` (`tests/harness/__init__.py:576-598`). Nothing in the
   branch may print the refusal before calling `process_workflow`, or the turn reports both kinds.
+
+## Close report (2026-12-28)
+
+**Delivered:** The CLI's hybrid clarification loop now applies an answer only to the Parameter it
+asked about and to any other Parameter the answer names itself, so an answer of `13 22.5 5.5` to
+the box-centre question no longer sets the box size to the same numbers
+(`.scratch/stage23-findings/issues/06`). The words each Parameter is named by became checked-in
+config (`services/llm_orchestrator/parameter_words.json`), read by a new public
+`box_numbers.names_parameter`, which also knows that a box word qualifying the centre ("box center
+13 22.5 5.5") does not name the box size. With no active Job, a rerun intent that names what to
+dock is now handed to the workflow path instead of being refused, as the GUI chat already did
+(`.scratch/stage23-findings/issues/04`); a bare `run`, `rerun` or `start docking` still refuses.
+Two fold-ins came with it: the CLI's intent switch compares `IntentName` members instead of bare
+strings in fourteen places, and the `running` save refusal says that a run of the job is going
+instead of repeating `last_run_not_completed`'s "rerun first".
+
+**1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `1 failed, 9134 passed, 272
+skipped, 267 deselected in 1956.09s` — the one failure is the known lock-starvation flake
+(`.scratch/r2-findings/issues/01`, sixth occurrence; it passed 2 of 2 alone right after, 78 s and
+82 s, and stage 26 touches nothing in the locking path) · spec tests:
+`PLAYBOOK_RUN_ALL_SPECS=1 python3 -m pytest tests/acceptance/26` → `86 passed` (21 failed / 65
+passed at `stage-26-start`, exactly the set `acceptance.md` recorded); no characterisation,
+contract or eval set of its own · lint / types / architecture: `pre-commit run --all-files` →
+gitleaks, large files, private key, merge conflicts, ruff, import-linter, mypy all Passed;
+`lint-imports` in a throwaway `python:3.12-slim` → `Contracts: 8 kept, 0 broken`.
+**Rewires:** none (`git diff stage-26-start..HEAD -- tests/acceptance/26 docs/stages/26/acceptance.md`
+is empty) · **Harness:** `git diff --stat stage-26-start..HEAD -- tests/harness` → none · `harness-ok`
+lines: unchanged (19 in `tests/harness/__init__.py`, none added or removed).
+**Build mode:** in this session (4 slices, no subagents) · main-session compactions: not measured.
+**Mutation testing:** `DOCKING_REPO_WRITE_GUARD=off tools/mutate.sh --tag r13 --acceptance 26
+services/llm_orchestrator/box_numbers.py` → 68/71 killed (95.8%) · not covered (budget):
+`nlp_orchestrator.py`, whose whole file takes hours, as Stage 12b's and Stage 23's closes recorded
+for the large files (R9-38, R10-50); the stage's three changed functions there
+(`_collect_missing_parameters_hybrid`, `_dispatch_intent`, `SAVE_REFUSALS`) are pinned by the 86
+spec checks and by new unit tests · triage: 3 survivors, 2 of them in the new `names_parameter`;
+killed by new tests: 0; equivalent: 3 —
+`(text or "") -> (text or "XXXX")` in `typed_numbers` (pre-existing code: `"XXXX"` holds no number,
+so the regex finds the same nothing) and in `names_parameter` (`"xxxx"` is no Parameter word, so an
+empty text is not named either way), and the qualifier cut's replacement `" " -> "XX XX"` (both
+separate the neighbouring words; `xx` matches no word in the config, and every box word is also a
+single-word spelling, so no text can tell them apart) · elsewhere: none (the file is the stage's
+own).
+
+**2. Unfixed issues:**
+
+| What | Where | Observed how | Recommendation | Recorded in |
+|---|---|---|---|---|
+| The one-locked-section acceptance test timed out acquiring `.workflow_manifest.lock` within 10 s, in the full host run | `tests/acceptance/6/test_stage6_one_locked_section.py:135` | `python3 -m pytest -q` (9134 passed, this one failed); passed 2 of 2 alone right after | **Leave** for Stage 6's owner decision, but it is now overdue: six closes have paid a re-run for it. Fair waiters, or a longer lock timeout through `/amend-acceptance 6` | `.scratch/r2-findings/issues/01` (sixth comment, `69e2f90`) |
+| The clarification question the real LLM worded covers both box Parameters at once ("What is the desired center value? What box size should be used?"), so a user may reasonably answer both in one line | `nlp_orchestrator.py` `generate_llm_follow_up_question`, wording only | Real-data session 2 (below) | **Leave**. It is not a defect: an answer naming both still sets both (EC2, A3), and an answer naming one sets one. Narrowing the wording to the asked Parameter would be a wording stage, not this one | this row (no defect to file) |
+
+Two open defects this stage closed: `.scratch/stage23-findings/issues/06` (`98d58ae`) and
+`.scratch/stage23-findings/issues/04` (`7f885d2`); both are marked resolved at the batch's review,
+when the owner has run them on real data.
+
+**3. Docs updated:** `docs/LLM_ORCHESTRATION.md` (the hybrid loop applies an answer only to the
+Parameter asked about and those the answer names, with the config's path; and, in the Intent
+section, that a `rerun_steps` naming what to dock is a request when no Job is active while a bare
+run word still refuses), `docs/architecture.md` (the `llm_orchestrator` row names
+`parameter_words.json` beside `box_numbers`) · pre-existing drift fixed: none found · GLOSSARY: no
+new terms (the stage adds no domain concept; "Parameter" and "Intent" are already there).
+
+**4. Acceptance run sheet.** Every row of `acceptance.md` is executable; there is no manual row
+but the real-data run, which is item 5. The table's 17 rows (A1-A17) are the 86 host tests below,
+all run by the agent:
+
+| Row | Expected (from acceptance.md) | Observed by the agent |
+|---|---|---|
+| A1-A2 | The centre answer leaves the box size to its own question, and the box answer keeps the centre | Pass: both the recorded defect and its mirror are green |
+| A3-A4 | An answer naming both keys sets both; an answer echoing the question's own "docking box center" sets the centre alone | Pass, all three parametrisations |
+| A5 | `6lu7` answered to the protein question sets `protein_id`, box untouched | Pass |
+| A6 | `names_parameter`'s 14 rows | Pass, 14 of 14 |
+| A7-A9 | The four LLM readers still return every table key their reply holds, and still drop a key the table does not | Pass, 9 of 9 |
+| A10-A12 | The first `dock …` request starts a Job and reaches the Execute prompt, with no refusal printed; the GUI parses the same message | Pass |
+| A13-A14 | `run`, `rerun`, `start docking` with no Job print the refusal and leave no Job folder | Pass, 6 of 6 |
+| A15-A16 | Every recorded Intent-table row answers as recorded, except the two no-Job `rerun_steps` rows that now take the workflow path | Pass, 48 of 48 |
+| A17 | Front-end parity over A12, A15, A16 | Pass |
+
+Executable acceptance tests: `PLAYBOOK_RUN_ALL_SPECS=1 python3 -m pytest tests/acceptance/26 -q -p
+no:cacheprovider` → `86 passed in 11.56s` · acceptance files unchanged since approval: yes.
+
+**5. Real-data example:** a throwaway stack on the `latest` images
+(`python3 tools/stack_harness.py up --tag latest` → `dockingtest-63fbb03c`, all four services
+healthy), the CLI run in `script-runner` with the local Ollama (`gemma3:4b`), which mounts the
+working tree, so the CLI code is this stage's. Taken down afterwards; the owner's live stack was
+not touched.
+
+Session 1 — EC5, the request that used to be refused, answered `y` so it really docks:
+```
+$ printf 'dock MK1 into 1HSG with center 13 22.5 5.5 and box size 20 20 20\ny\nend\n' | docker compose -p dockingtest-63fbb03c ... run --rm -T -e LLM_PROVIDER=ollama -e LLM_MODEL=gemma3:4b ... script-runner python nlp_orchestrator.py --interactive
+📝 Input: dock MK1 into 1HSG with center 13 22.5 5.5 and box size 20 20 20
+🤖 Parsing with LLM...
+✅ Validating workflow...
+Workflow Summary:
+  Protein: 1HSG
+  Ligands: MK1
+  Docking Center: [13.0, 22.5, 5.5]
+  Box Size: [20.0, 20.0, 20.0]
+Execute this workflow? [Y/n]:
+📥 STEP 1: Getting input files...    ✅ Got protein (RCSB download) and 1 ligand(s) (RCSB download)
+🧪 STEP 2: Preparing ligands...      ✅ Prepared 1 ligand(s)
+🧬 STEP 3: Preparing protein...      ✅ Protein prepared
+⛛️  STEP 4: Running molecular docking...  ✅ Docking completed: 1 successful
+🎨 STEP 5: Generating visualization...    ✅ Visualization prepared: 1 ligand(s)
+✅ WORKFLOW COMPLETED SUCCESSFULLY
+Job ID: job_20261228_101003_06964f   Status: completed
+```
+No `No active job yet. Start a workflow first.` anywhere in the session.
+
+Session 2 — EC1, the clarification answer:
+```
+$ printf 'Download 1HSG and MK1, prepare and dock\n13 22.5 5.5\n20 20 20\nn\nend\n' | ... script-runner python nlp_orchestrator.py --interactive
+📝 Input: Download 1HSG and MK1, prepare and dock
+⚠️  I need a bit more information before running this workflow.
+Required parameters needing clarification:
+  - Please provide docking box center coordinates [x, y, z] (e.g., '10, 20, 30').
+  - Please provide docking box size [x, y, z] in Angstroms (e.g., '25, 30, 35').
+What is the desired center value? What box size should be used?
+Workflow Summary:
+  Protein: 1HSG
+  Ligands: MK1
+  Docking Center: [13.0, 22.5, 5.5]
+  Box Size: [20.0, 20.0, 20.0]
+Execute this workflow? [Y/n]: Workflow cancelled.
+```
+The one question line holds two prompts in a row (`input()` writes no newline and piped stdin does
+not echo): `What is the desired center value?` took `13 22.5 5.5`, then
+`What box size should be used?` took `20 20 20`. `Box Size: [20.0, 20.0, 20.0]` can only have come
+from the second answer — before this stage the first answer set both to `[13.0, 22.5, 5.5]` and the
+second question was never asked. The run ended at the confirmation with `n`, so nothing docked.
+
+**6. Secrets scan:** `gitleaks detect --log-opts="stage-26-start..HEAD"` → `8 commits scanned`,
+`no leaks found`; `git diff stage-26-start..HEAD | grep -nE 'key|token|secret|password|BEGIN .*PRIVATE KEY|Authorization:|sk-|ghp_|glpat-|AKIA'`
+→ only the English word "key" in prose and in `key: value` loop code. `.gitignore` unchanged; the
+stage added one config file that holds vocabulary, no credentials.
+
+**7. Commits in this stage:**
+```
+180cbed docs: an answer sets only the parameter it names, and a first dock request is a request
+69e2f90 docs(issues): the locked-section flake failed again in the stage 26 host run
+a6508d9 docs(26): working notes after the four slices
+0c9cdcb refactor(cli): the intent switch compares IntentName, and a blocked save says why
+7f885d2 fix(cli): a first request that names what to dock starts a Job
+98d58ae fix(cli): a clarification answer changes only the Parameter it names
+0582fa1 feat(orchestrator): names_parameter reads the words a Parameter is asked for by
+284d5e9 docs(26): detailed design
+5c34733 docs(issues): close the settings-file move and the stale latest images
+```
+Status: CLOSED (a stage of batch 26 27 28 → review R14; nothing pushed, `stage-26-start` stays)
 
 ## Working notes
 - 2026-12-28 — `/approve-stage 26 27 28`, no owner notes, no stop-after. Drift check: clean (no

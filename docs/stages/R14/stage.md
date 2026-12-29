@@ -133,3 +133,7 @@ there are no next stages to design. What comes after this acceptance is a questi
 in the Next step below.
 
 Status: DONE — accepted by the owner on 2026-12-29, with the batch 26 27 28
+
+## Acceptance findings (2026-12-29)
+
+The acceptance push turned the `ci` workflow's `ratchet` job red: `noqa grew from 216 to 221` over the pushed range (`de3e042..e105397`, the batch's 72 commits), naming `tests/acceptance/27/stage27_support.py` (BLE001), both stage-28 acceptance files that import `stage28_support` (E402) and two further E402 imports in `tools/redocking_run.py`. The counter was never measured while the batch was built: `tools/ratchet.py count`, the command the project documents, reports `ruff_baseline` and `importlinter_ignores` only, and the `noqa` figure appears in `check --base <ref>`. Three of the five are in frozen spec files. It is a fix of its own (`/approve-fix ci-ratchet-noqa`), not a reopening of this review; every other job of both workflows passed.

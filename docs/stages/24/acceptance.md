@@ -53,7 +53,7 @@ the recommended option of the fork they name; a different choice needs `/amend-a
 | A34 | EC6: a second dock into a used folder still works | `::test_a_run_that_does_write_poses_reports_its_own` | `ok`, `best_affinity -9.1`, and the pose file no longer holds the earlier run's `-1.000` |
 | A35 | EC7: "`convert_docked_poses` with `formats: ["pdbqt"]` reports in its reply that the format was not written. It does not silently write the other three." | `::test_a_request_for_pdbqt_only_is_reported_and_writes_nothing`, `::test_a_mixed_request_writes_what_it_can_and_names_what_it_cannot`, `::test_an_unknown_format_is_named_too` | no `*_poses.*` file for a `pdbqt`-only call, `status` not `ok`, and `pdbqt` named in the reply; a mixed request writes the sdf and names the pdbqt; an unknown name is reported the same way (today all three formats are written silently) |
 | A36 | EC7: the formats it can write are unaffected | `::test_the_three_formats_it_can_write_are_unaffected` | `LIG_poses.sdf` written, `status: "ok"`, `sdf_path` in the entry |
-| A37 | EC8: "Each contract change … has its changelog row" (envelope 1.3.0, moldina-runner 1.4.0, ligand-preparer 1.3.0, and minor rows for protein-preparer and rcsb-downloader) | `test_stage24_records.py::test_each_tightened_contract_publishes_its_new_version_with_a_changelog_row` (3), `::test_the_two_remaining_pages_get_their_minor_row_for_the_empty_request_rule` (2) | each page stands at the version this stage published it at or above, and that version's own changelog row is there and still describes this stage's change (`declared type`, `applied`, `molecule_index`); the two remaining pages are above 1.2.0 with a row naming the empty-request rule. A later stage's additive change publishes a higher minor version on one of the three pages, which leaves this stage's row — and this promise — intact |
+| A37 | EC8: "Each contract change … has its changelog row" (envelope 1.3.0, moldina-runner 1.4.0, ligand-preparer 1.3.0, and minor rows for protein-preparer and rcsb-downloader) | `test_stage24_records.py::test_each_tightened_contract_publishes_its_new_version_with_a_changelog_row` (3), `::test_the_two_remaining_pages_get_their_minor_row_for_the_empty_request_rule` (2) | each page stands at the version this stage published it at or above, and that version's own changelog row is there and still describes this stage's change (`declared type`, `applied`, `molecule_index`); the two remaining pages stand at 1.3.0 or above, the version they publish has a changelog row, and the row of 1.3.0, the version that introduced the empty-request rule on both, names it. A later stage's additive change publishes a higher minor version on one of the five pages, which leaves this stage's row — and this promise — intact |
 | A38 | EC8: "`python3 tools/check_contracts.py` is clean." | `::test_the_contract_and_ci_guards_stay_green` (and the CI guard) | exit code 0 |
 | A39 | EC8: "`docs/adr/0004-contract-tightening-as-a-minor-version.md` records the rule." | `::test_the_contract_tightening_adr_records_the_rule` | the file exists and states the rule (minor version, tightening, a Decision and Consequences) |
 | A40 | EC5: `applied` is documented as an additive field | `::test_the_dock_contract_documents_the_applied_values` | the moldina-runner page names `applied` and the four fields |
@@ -143,6 +143,12 @@ with *these* checks is recorded under "Amended for a later stage" below.
   stage's change, so the promise ("each contract this stage tightened published a new version
   with a changelog row describing it") is unchanged and the check is green both before and
   after the bump.
+- **Stage 28 publishes `protein-preparer` 1.4.0** (finding R14-D5b).
+  `::test_the_two_remaining_pages_get_their_minor_row_for_the_empty_request_rule` reads the
+  empty-request rule in the row of the version that introduced it (1.3.0 on both pages), not in
+  the row of the version the page publishes, so a later version's row need not repeat it. The
+  page still has to stand at that version or above, and the version it publishes still has to
+  have its own row.
 - **Not in conflict, checked** (recorded so Stage 27 keeps it that way): Stage 27 records the
   seed as a top-level result key and not inside `applied`, so
   `test_stage24_applied_values.py::test_the_result_carries_the_four_values_after_clamping`

@@ -26,8 +26,9 @@ VERSIONS = {"mcp-envelope": "1.3.0", "moldina-runner": "1.4.0", "ligand-preparer
 #: What this stage's own changelog row on each of those pages has to describe.
 ROW_STATES = {"mcp-envelope": r"declared type", "moldina-runner": r"applied",
               "ligand-preparer": r"molecule_index"}
-#: The two pages whose only change is the empty-request rule: a minor row above 1.2.0.
-MINOR_ROWS = ("protein-preparer", "rcsb-downloader")
+#: The two pages whose only change is the empty-request rule -> the version that introduced it.
+#: Read the same way: the page stands at least there, and that version's own row states the rule.
+MINOR_ROWS = {"protein-preparer": "1.3.0", "rcsb-downloader": "1.3.0"}
 #: Every page the empty-request rule has to state (EC3).
 EMPTY_REQUEST_PAGES = ("ligand-preparer", "protein-preparer", "rcsb-downloader", "moldina-runner")
 
@@ -77,16 +78,23 @@ def test_each_tightened_contract_publishes_its_new_version_with_a_changelog_row(
     assert re.search(ROW_STATES[name], row, re.IGNORECASE), row
 
 
-@pytest.mark.parametrize("name", MINOR_ROWS)
+@pytest.mark.parametrize("name", sorted(MINOR_ROWS))
 def test_the_two_remaining_pages_get_their_minor_row_for_the_empty_request_rule(name):
-    """EC8: "protein-preparer and rcsb-downloader minor rows for the empty-request rule"."""
+    """EC8: "protein-preparer and rcsb-downloader minor rows for the empty-request rule".
+
+    The rule is looked for in the row of the version that introduced it, so a later version's
+    row describes only its own change. Whatever version the page publishes has a row too.
+    """
     text = _page(name)
     version = _version(text)
+    introduced = MINOR_ROWS[name]
 
-    assert tuple(int(part) for part in version.split(".")) > (1, 2, 0), version
-    assert version in _changelog_versions(text)
-    assert re.search(r"empty|nothing", _changelog_row(text, version), re.IGNORECASE), \
-        _changelog_row(text, version)
+    assert _as_numbers(version) >= _as_numbers(introduced), \
+        f"{name} is published at {version}, below the {introduced} that introduced the rule"
+    assert version in _changelog_versions(text), _changelog_versions(text)
+    assert introduced in _changelog_versions(text), _changelog_versions(text)
+    row = _changelog_row(text, introduced)
+    assert re.search(r"empty|nothing", row, re.IGNORECASE), row
 
 
 def test_the_envelope_page_and_the_api_page_state_the_declared_type_case_the_same_way():

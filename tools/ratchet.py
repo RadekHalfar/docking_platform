@@ -1,7 +1,8 @@
 """The lint ratchet: the lint suppressions may only shrink.
 
     python3 tools/ratchet.py count
-        print `ruff_baseline=<n> importlinter_ignores=<n>` for the working tree
+        print `<kind>=<n>` for every suppression kind in the working tree, the two the baseline
+        started with first: the reading `check` makes without a base ref to compare against
     python3 tools/ratchet.py check --base <ref>
         compare every suppression kind at HEAD with <ref>, as sets: exit 1 naming each
         suppression that appeared (or, for `select` and the import-linter contracts, each one
@@ -16,8 +17,10 @@
 The kinds (`GROWTH_KINDS`, `LOSS_KINDS`): ruff.toml's per-file pairs, extend-per-file pairs,
 ignore, extend-ignore, exclude and select entries; inline `# noqa` and `# type: ignore` per file
 and code, a repeated code counted again, and whole-file switches; the import-linter exceptions,
-`allow_indirect_imports` and contracts. `count` prints the two numbers the baseline started with:
-the (file, rule) pairs in ruff.toml's per-file-ignores and the entries under `ignore_imports`.
+`allow_indirect_imports` and contracts. `count` prints every one of them for the working
+tree, `ruff_baseline` (the (file, rule) pairs in ruff.toml's per-file-ignores) and
+`importlinter_ignores` (the entries under `ignore_imports`) first, so a kind CI compares cannot
+grow unseen between two pushes. `count` reads the tree, `check` reads commits.
 Works on the git repository of the current directory.
 """
 
@@ -215,28 +218,9 @@ def _show(ref: str, path: str) -> str | None:
     return proc.stdout if proc.returncode == 0 else None
 
 
-COUNTS = {"ruff_baseline": (RUFF_FILE, count_ruff_pairs),
-          "importlinter_ignores": (LINTER_FILE, count_import_ignores)}
-
-
-def _counts_at(ref: str) -> dict[str, int | None]:
-    """Each count at `ref`; None when its file does not exist there (no ratchet yet)."""
-    counts: dict[str, int | None] = {}
-    for name, (path, count) in COUNTS.items():
-        text = _show(ref, path)
-        counts[name] = None if text is None else count(text)
-    return counts
-
-
 def _read(path: str) -> str | None:
     p = Path(path)
     return p.read_text(encoding="utf-8") if p.exists() else None
-
-
-def cmd_count() -> int:
-    print(f"ruff_baseline={count_ruff_pairs(_read(RUFF_FILE))} "
-          f"importlinter_ignores={count_import_ignores(_read(LINTER_FILE))}")
-    return 0
 
 
 #: Which file each kind is read from; the comment kinds are read from the tracked `.py` files.
@@ -266,6 +250,45 @@ def _suppression_files(ref: str) -> dict[str, str]:
         text = _show(ref, path)
         files[path] = text or ""
     return files
+
+
+def _suppression_files_now() -> dict[str, str]:
+    """The tracked `.py` files of the working tree whose text holds one of the suppression words,
+    by path. `git grep` without a ref reads the working tree, so an edit counts before it is
+    committed: `count` answers for the tree as it is, where `check` answers for commits."""
+    patterns: list[str] = []
+    for pattern in _GREP_PATTERNS:
+        patterns += ["-e", pattern]
+    proc = _git("grep", "-lIF", "--no-color", *patterns, "--", "*.py")
+    files = {}
+    for raw in proc.stdout.splitlines():
+        path = raw.strip()
+        if path:
+            files[path] = _read(path) or ""
+    return files
+
+
+def suppressions_now() -> dict[str, set[str]]:
+    """Every suppression of the working tree, by kind, as `suppressions_at` reads a ref."""
+    found: dict[str, set[str]] = {}
+    found.update(ruff_suppressions(_read(RUFF_FILE)))
+    found.update(linter_suppressions(_read(LINTER_FILE)))
+    found.update(comment_suppressions(_suppression_files_now()))
+    return found
+
+
+#: `count`'s key order: the two the baseline started with first, adjacent and in that order, then
+#: every other kind. A spec check reads the first two that way, and `count` is the only reading of
+#: the rest that needs no base ref, so none of them is left out.
+COUNT_ORDER = ("ruff_baseline", "importlinter_ignores",
+               *(kind for kind in (*GROWTH_KINDS, *LOSS_KINDS)
+                 if kind not in ("ruff_baseline", "importlinter_ignores")))
+
+
+def cmd_count() -> int:
+    found = suppressions_now()
+    print(" ".join(f"{kind}={len(found[kind])}" for kind in COUNT_ORDER))
+    return 0
 
 
 def suppressions_at(ref: str) -> tuple[dict[str, set[str]], set[str]]:

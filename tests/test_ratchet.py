@@ -61,7 +61,25 @@ class TestCounting:
 
     def test_count_prints_both(self, repo):
         out = _run(repo, "count")
-        assert out.stdout.strip() == "ruff_baseline=2 importlinter_ignores=1"
+        assert out.stdout.split()[:2] == ["ruff_baseline=2", "importlinter_ignores=1"]
+
+    def test_count_reports_every_kind_check_compares(self, repo):
+        """`count` is the quick local reading of what `check` enforces, so a kind only `check`
+        knows is a counter nobody can see without a base ref."""
+        out = _run(repo, "count")
+
+        printed = {pair.split("=")[0] for pair in out.stdout.split()}
+        assert printed == {*ratchet.GROWTH_KINDS, *ratchet.LOSS_KINDS}, out.stdout
+
+    def test_count_sees_an_inline_suppression_of_the_working_tree(self, repo):
+        """The counter that CI broke on: a `# noqa` added to a file, with no commit and no base
+        ref to compare against."""
+        (repo / "b.py").write_text("import os  # noqa: F401\n", encoding="utf-8")
+        _git(repo, "add", "-A")
+
+        out = _run(repo, "count")
+
+        assert "noqa=1" in out.stdout.split(), out.stdout
 
 
 class TestCheck:

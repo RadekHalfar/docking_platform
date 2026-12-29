@@ -50,7 +50,7 @@ among them a service API reference that never heard of the seed and a benchmark 
 because the fix needs a spec test amended.
 
 **1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `9298 passed, 191 skipped, 267
-deselected in 1862.58s`, exit 0 · the covered stages' spec sets ran inside it (`tests/acceptance/26`
+deselected in 1300.03s`, exit 0, no "test-suite guards" section · the covered stages' spec sets ran inside it (`tests/acceptance/26`
 35 passed, `27` 57 passed, `28` 29 passed 2 skipped on the host, plus their image tiers below) ·
 image tiers on `s28`, all four re-run at the final commit: gui **297 passed**, chemistry
 **259 passed**, receptor **121 passed**, real-dock **6 passed**. The chemistry run caught a
@@ -60,10 +60,11 @@ instead of exercising the Tool. They skip on the host without RDKit, which is wh
 saw it; fixed in `db02572`, and the two checks now run (257 → 259) · redocking validation `15 passed in 180.71s` · `pre-commit run --all-files`
 (ruff, mypy baseline 0, import-linter, gitleaks) **Passed** · `tools/check_contracts.py` all valid ·
 `tools/ci_guard.py` exit 0 · ratchet `ruff_baseline=88, importlinter_ignores=0`, unchanged.
-A note on the guard line: two earlier full runs printed a "test-suite guards" section naming a file
-this session had edited **while the run was in progress** (`tests/test_protein_preparer.py`, then
-`docs/reviews/R14-2026-12-28.md`). The guard was right both times and the cause was mine, not the
-suite's; the run above is the one taken with nothing touched.
+A note on the guard line: three earlier full runs printed a "test-suite guards" section naming a
+file this session had edited **while the run was in progress** (`tests/test_protein_preparer.py`,
+then `docs/reviews/R14-2026-12-28.md` twice). The guard was right each time and the cause was mine,
+not the suite's. The run above is the one taken at the final commit with nothing touched, and it
+prints no such section.
 **Rewires:** none · **Harness:** `tests/harness/workflow_replies.py` (the fake reports a `seed`,
 R14-12) · `harness-ok` lines: none added.
 **Build mode:** in this session; five independent passes, four of them as subagents.

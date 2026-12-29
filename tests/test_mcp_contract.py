@@ -40,7 +40,8 @@ TOOLS = [
     ("moldina_runner", "run_docking", "runner", "run_moldina_docking"),
 ]
 
-SAMPLE_BY_TYPE = {"string": "x", "array": ["sdf"], "number": 1, "boolean": True, "object": {}}
+SAMPLE_BY_TYPE = {"string": "x", "array": ["sdf"], "number": 1, "integer": 1, "boolean": True,
+                  "object": {}}
 #: The Workflow's Job id: its folder under the output base is the work folder every path lies in.
 JOB = "contract"
 

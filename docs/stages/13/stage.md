@@ -10,6 +10,7 @@ Acceptance re-frozen 2026-12-14 (`/approve-stage 13`)
 Acceptance amended 2026-12-16: the failing-tool probe raises `ValueError` (Stage 16 keeps only deliberate refusals' text) and the live failing call's paths share one work folder (Stage 17) (`/amend-acceptance 1 6 6b 12b 13`)
 Acceptance re-frozen 2026-12-16 (`/approve-stage 1 6 6b 12b 13`)
 Acceptance amended 2026-12-28: the two whole-call characterisation checks take the minted `seed` out of the dock call's arguments as their helper already takes `run_id` (renamed `_without_per_run_values`), and assert its shape instead — a whole number of at least 1, since Stage 27 mints a seed per run and `--seed 0` is the binary's "choose one". Every other argument, the timeouts and the call order stay pinned exactly (owner, `/amend-acceptance 12b 13`). Status stays DONE.
+Acceptance re-frozen 2026-12-29 (`/approve-stage 12b 13`)
 Acceptance amended 2026-12-22: the real-adapter Workflow check (A26) copies its fixtures under the output base's `uploads/` first, since local input files must now sit under the allowed roots (R9-1, `/amend-acceptance 13 17`)
 Acceptance re-frozen 2026-12-22 (`/approve-stage 13 17`)
 

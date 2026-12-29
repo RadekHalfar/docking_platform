@@ -3,6 +3,7 @@
 Status: DONE (2026-12-29)
 Accepted 2026-12-29 (with review R14)
 Acceptance amended 2026-12-29: the declared `returns` map is read from the server's `tools/list` reply, not from `server.py`'s source; "exactly one `returns=` map in the file" is no longer asserted (A18, R14-6, `/amend-acceptance 23 24 28`)
+Acceptance re-frozen 2026-12-29 (`/approve-stage 23 24 28`)
 Batch: 26 27 28 → review R14
 Design approved 2026-12-28 (`/approve-stage 26 27 28`; no owner notes, no stop-after)
 

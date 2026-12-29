@@ -11,6 +11,7 @@ Acceptance re-frozen 2026-12-27 (`/approve-stage 4 8 9 10 12 23 24`)
 Acceptance amended 2026-12-28: EC8's three tightened contract pages are read as "at least the version this stage published" rather than exactly it, because Stage 27 bumps `moldina-runner` to 1.5.0. **Loosened:** the page may now stand above the version this stage published. In its place the changelog row of *this* stage's version must still name what this stage changed (`declared type`, `applied`, `molecule_index`), which the exact pin bought for free. The `applied` set equality is deliberately unchanged: the seed is a top-level result key, and that four-name set is EC5's promise (owner, `/amend-acceptance 4 10 20 24`). Status stays DONE.
 Acceptance re-frozen 2026-12-28 (`/approve-stage 4 10 20 24`)
 Acceptance amended 2026-12-29: the empty-request rule is read in the changelog row of the version that introduced it (1.3.0 on both pages), not in the newest row (A37, R14-D5b, `/amend-acceptance 23 24 28`)
+Acceptance re-frozen 2026-12-29 (`/approve-stage 23 24 28`)
 
 Kind: **defect** · Module: M1 (and the M3 form, for R10-13's bounds) · Closes: R11-1, R11-2,
 R11-3, R11-4, R11-5, R10-13; issues `.scratch/r11-findings/issues/01`, `03`, `06`, `08`,

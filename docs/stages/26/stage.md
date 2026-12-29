@@ -1,6 +1,7 @@
 # Stage 26 - the request path says what the user said (defect)
 
-Status: CLOSED (2026-12-28)
+Status: DONE (2026-12-29)
+Accepted 2026-12-29 (with review R14)
 Batch: 26 27 28 → review R14
 Design approved 2026-12-28 (`/approve-stage 26 27 28`; no owner notes, no stop-after)
 

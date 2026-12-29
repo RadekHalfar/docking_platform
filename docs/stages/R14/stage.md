@@ -1,6 +1,7 @@
 # R14 - review: Stages 26-28 (Tier 2)
 
-Status: AWAITING ACCEPTANCE (reviewed 2026-12-28, closed 2026-12-29; tag `stage-R14-start`)
+Status: DONE (2026-12-29)
+Accepted 2026-12-29 (report `docs/reviews/R14-2026-12-28.md`), with the batch 26 27 28
 Batch: 26 27 28 → review R14
 
 ## Goal
@@ -131,4 +132,4 @@ the review report says so where a reader of the log would notice.
 there are no next stages to design. What comes after this acceptance is a question for the owner,
 in the Next step below.
 
-Status: AWAITING ACCEPTANCE
+Status: DONE — accepted by the owner on 2026-12-29, with the batch 26 27 28

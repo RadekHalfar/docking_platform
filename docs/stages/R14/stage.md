@@ -52,8 +52,12 @@ because the fix needs a spec test amended.
 **1. Full suite:** `python3 -m pytest -q -p no:cacheprovider` → `9298 passed, 191 skipped, 267
 deselected in 1862.58s`, exit 0 · the covered stages' spec sets ran inside it (`tests/acceptance/26`
 35 passed, `27` 57 passed, `28` 29 passed 2 skipped on the host, plus their image tiers below) ·
-image tiers on `s28`: gui **297 passed**, chemistry **257 passed**, receptor **121 passed**,
-real-dock **6 passed** · redocking validation `15 passed in 180.71s` · `pre-commit run --all-files`
+image tiers on `s28`, all four re-run at the final commit: gui **297 passed**, chemistry
+**259 passed**, receptor **121 passed**, real-dock **6 passed**. The chemistry run caught a
+regression of this review's own: declaring `run_docking`'s `seed` an `integer` (R14-1) gave the
+contract probe a type its sample map had no entry for, so two of its checks ended in a `KeyError`
+instead of exercising the Tool. They skip on the host without RDKit, which is why only this tier
+saw it; fixed in `db02572`, and the two checks now run (257 → 259) · redocking validation `15 passed in 180.71s` · `pre-commit run --all-files`
 (ruff, mypy baseline 0, import-linter, gitleaks) **Passed** · `tools/check_contracts.py` all valid ·
 `tools/ci_guard.py` exit 0 · ratchet `ruff_baseline=88, importlinter_ignores=0`, unchanged.
 A note on the guard line: two earlier full runs printed a "test-suite guards" section naming a file
@@ -106,6 +110,8 @@ the secret-bearing files.
 
 **7. Commits in this review:**
 ```
+db02572 test(contract): the contract probe can sample an integer argument
+e02a42d docs(R14): close report, the review awaits acceptance
 dfaf19f test(receptor): the polymer path passes a request's own values on
 02a710e docs(R14): the review report and the rows it defers
 d36bb02 docs(plan): two fixed rows go, three statements are corrected

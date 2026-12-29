@@ -7,6 +7,7 @@ Stop after close: yes (approved 2026-12-24)
 Design approved 2026-12-24 (`/approve-stage 23 24 25 [stop-after=23]`; no owner notes beyond the stop: the forks as settled 2026-12-24 in Working notes)
 Acceptance amended 2026-12-27: construction only: the spec files need no `# noqa` any more (path set-up before the imports, `__all__`, and the page's imports inside the functions that use them; R13-5); a few docstrings reworded; no check changed (owner, `/amend-acceptance 4 8 9 10 12 23 24`)
 Acceptance re-frozen 2026-12-27 (`/approve-stage 4 8 9 10 12 23 24`)
+Acceptance amended 2026-12-29: the check that the plan's Future Work lists a recorded docking seed (A38, EC10) is removed, because Stage 27 delivered it and its A6 and A19 check the seed itself (`/amend-acceptance 23 24 28`)
 
 Kind: **structural** and **defect** · Modules: M2 (orchestrator and state), M3 (front ends) ·
 Closes: R9-4, R9-7, R9-8, R9-11, R9-14, R9-27, R9-30, R9-33, R9-36, R6-A1, R10-12, R10-14,

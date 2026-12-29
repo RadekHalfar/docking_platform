@@ -464,13 +464,3 @@ def test_the_r10_gate_states_the_relaxed_criterion():
     assert "identical inputs and identical derived files" in _flat(text)
     assert "identical saved bundle contents" not in _flat(_section(text, "Real-data example"))
     assert "identical inputs and identical derived files" in _flat(_section(text, "Real-data example"))
-
-
-def test_the_plan_has_a_future_work_row_for_a_recorded_docking_seed():
-    """EC10: "The plan's Future Work has a row for a recorded docking seed"."""
-    text = (REPO / "docs" / "plan.md").read_text(encoding="utf-8")
-    future = re.search(r"^# Future Work\s*$(.*?)(?=^# |\Z)", text, re.MULTILINE | re.DOTALL)
-    assert future, "no Future Work section"
-    rows = [line for line in future.group(1).splitlines() if line.startswith("|")]
-
-    assert [row for row in rows if "seed" in row.lower() and ("r10-14" in row.lower() or "record" in row.lower())]

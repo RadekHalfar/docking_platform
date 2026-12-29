@@ -23,7 +23,7 @@ Run (host): `python3 -m pytest tests/acceptance/23 -p no:cacheprovider`. The GUI
 GUI-tier command with `tests/acceptance/23/test_stage23_gui.py` added.
 
 Tests per exit criterion: EC1 24 · EC2 8 · EC3 11 · EC4 25 · EC5 30 · EC6 3 · EC7 2 host + 2 GUI
-· EC8 4 host + 1 GUI · EC9 8 + 1 manual · EC10 2. That is 117 host tests and 3 GUI-tier tests.
+· EC8 4 host + 1 GUI · EC9 8 + 1 manual · EC10 1. That is 116 host tests and 3 GUI-tier tests.
 
 Before the build (checked 2026-12-24 at `3e84d03` with `PLAYBOOK_RUN_ALL_SPECS=1`), 94 host tests
 failed for the reasons the reviews give. 23 passed. Those 23 are the GUI half of a parity row
@@ -69,7 +69,7 @@ order lives in one file, there are no import-linter exceptions, and Ctrl+C frees
 | A35 | EC9 "`WorkflowParser` writes no Revision" | `::test_the_workflow_parser_writes_no_revision` | `workflow_parser.py` names no Revision writer. |
 | A36 | EC9 "The package `__init__` exports no adapter class" | `::test_the_package_exports_no_adapter_class` | None of `llm_adapters`' `*Adapter` classes is in the package's `__all__` or reachable as its attribute. |
 | A37 | EC9 "mypy stays at 0, and import-linter at 0 exceptions" | `::test_mypy_stays_at_zero_and_import_linter_at_no_exception`; Manual: `pre-commit run mypy --all-files` and CLAUDE.md's `lint-imports` container command | The baseline is ≤ 0 and `.importlinter` has no `ignore_imports` line. mypy passes; lint-imports keeps every contract with 0 broken. |
-| A38 | EC10 "R10's stage file and the M3 gate text state the relaxed criterion. The plan's Future Work has a row for a recorded docking seed" | `::test_the_r10_gate_states_the_relaxed_criterion`, `::test_the_plan_has_a_future_work_row_for_a_recorded_docking_seed` | `docs/stages/R10/stage.md`'s Real-data example says "identical inputs and identical derived files" and no longer says "identical saved bundle contents". A `# Future Work` row names a seed, and also R10-14 or "record". |
+| A38 | EC10 "R10's stage file and the M3 gate text state the relaxed criterion. The plan's Future Work has a row for a recorded docking seed" | `::test_the_r10_gate_states_the_relaxed_criterion` | `docs/stages/R10/stage.md`'s Real-data example says "identical inputs and identical derived files" and no longer says "identical saved bundle contents". The Future Work row has no check: a recorded docking seed is delivered, and Stage 27's A6 and A19 check it. |
 | A39 | Q3 front-end parity | A1, A3–A9, A11, A17, A23, A27, A28 | Each row runs the same Job state through both front ends via their user command paths. |
 | A40 | Q2 state integrity (concurrent and interrupted writes) | A11–A14, A17 | A second live run is refused, and a dead run frees the Job. |
 
@@ -248,6 +248,8 @@ The stage file's list is confirmed, with these corrections and additions. Each n
   hold, since `20 == 20.0`. This was checked by reading only.
 
 ## Not covered
+- EC10's Future Work row for a recorded docking seed. Every dock records its seed, so the plan need
+  not list it as future work (A38).
 - Whether "already running" is shown on the page itself (the NiceGUI view of a refused Run Docking).
   The host check stops at `ui.core.run_control` and the real bridge (Gaps 7).
 - That the upload limits come from a *checked-in* file. The checks read them through

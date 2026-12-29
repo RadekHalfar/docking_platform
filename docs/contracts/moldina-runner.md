@@ -179,8 +179,8 @@ and `output_dir` are confined: Each path argument must be absolute and lie, with
 ## Compatibility policy
 - Additive change (new optional field, new operation): minor version; consumers keep working.
 - Removal, rename or changed meaning: major version, with a deprecation window agreed with
-- A tightening (a request refused that used to be accepted, no documented client affected): minor version, described in its changelog row ([ADR 0004](../adr/0004-contract-tightening-as-a-minor-version.md)).
   every consumer.
+- A tightening (a request refused that used to be accepted, no documented client affected): minor version, described in its changelog row ([ADR 0004](../adr/0004-contract-tightening-as-a-minor-version.md)).
 - Adding a value to `status` or to the progress `status` is a minor version; consumers must
   tolerate an unknown one. Readers of the progress file treat anything but `running` as
   finished.

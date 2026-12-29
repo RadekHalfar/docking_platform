@@ -149,8 +149,8 @@ ligand's file name is its id percent-encoded outside `[A-Za-z0-9._-]`.
 ## Compatibility policy
 - Additive change (new optional field, new operation): minor version; consumers keep working.
 - Removal, rename or changed meaning: major version, with a deprecation window agreed with
-- A tightening (a request refused that used to be accepted, no documented client affected): minor version, described in its changelog row ([ADR 0004](../adr/0004-contract-tightening-as-a-minor-version.md)).
   every consumer.
+- A tightening (a request refused that used to be accepted, no documented client affected): minor version, described in its changelog row ([ADR 0004](../adr/0004-contract-tightening-as-a-minor-version.md)).
 - Adding a value to the `status` enum is a minor version, and consumers must tolerate an
   unknown one rather than fail: `partial` was added this way.
 - `charges`, `ph_applied`, `ph_method` and `preparation_version` are **required** result

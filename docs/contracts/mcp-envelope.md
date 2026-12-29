@@ -91,8 +91,8 @@ secret authenticates the caller as part of this installation; it does not tell c
 - Additive change (a new optional field in a request or reply, a new method, a new error code):
   minor version; consumers keep working and treat an unknown code as a failure.
 - Removal, rename or changed meaning of a method, field or code: major version, with a
-- A tightening (a request refused that used to be accepted, no documented client affected): minor version, described in its changelog row ([ADR 0004](../adr/0004-contract-tightening-as-a-minor-version.md)).
   deprecation window agreed with every consumer.
+- A tightening (a request refused that used to be accepted, no documented client affected): minor version, described in its changelog row ([ADR 0004](../adr/0004-contract-tightening-as-a-minor-version.md)).
 - Adding or removing the authentication requirement is a major version and needs a
   compatibility review of every caller, because a caller on the other side of the change is
   refused (or, removed, left open).

@@ -7,7 +7,7 @@ rule P-1.10, commit footer `Rewire: 28`).
 Executable checks live in `tests/acceptance/28/` (all marked `acceptance`). Three tiers, because
 the chemistry lives in one image and the two real receptors come over the network:
 
-- host tier (the default run), hermetic, pure text and JSON:
+- host tier (the default run), hermetic, no chemistry (text, JSON and one `tools/list` request):
   `python3 -m pytest tests/acceptance/28/test_stage28_insertion_codes.py tests/acceptance/28/test_stage28_contract.py -p no:cacheprovider`
 - receptor tier — the receptor itself, needs pdb2pqr and PROPKA, so the **protein**-preparer test
   image, after `./docker_build.sh --tag <tag> --test`:
@@ -52,7 +52,7 @@ deriving the insertion-coded fixture from the committed
 | A15 | EC6 "The contract declares both fields optional" | `D::test_the_schema_declares_the_new_field_as_an_optional_property[dropped_residue_ids]`, `[renumbered_residues]`, `D::test_the_result_fields_earlier_stages_made_required_stay_required` | Both names are in `$defs.preparedProtein.properties` and in neither `required` list; the ten fields required before the stage are still required, so "optional" loosens nothing. Optional is load-bearing: `tests/service_stubs.py::stub_protein_preparer` replaces the whole polymer path and feeds the frozen contract-tier producer check |
 | A16 | EC6 with public interface 3 — what each field holds | `D::test_the_schema_says_what_dropped_residue_ids_holds`, `D::test_the_schema_says_what_renumbered_residues_holds` | `dropped_residue_ids` is an array whose items declare `chain`, `number` and `name`; `renumbered_residues` is an object; both carry a non-empty description |
 | A17 | EC6 "every example validates, `tools/check_contracts.py` passes" and "The committed examples gain the fields" | `D::test_every_committed_example_validates_against_the_schema`, `D::test_a_producer_example_shows_both_new_fields_with_real_values`, `D::test_the_contract_checker_passes_on_this_repository` | Every committed `prepare_proteins.*.json` validates against `$defs.prepare_proteins`; at least one example entry carries both fields, its `dropped_residue_ids` names the same residues as its own `dropped_residues` and its `renumbered_residues` is a map; `python3 tools/check_contracts.py` exits 0 |
-| A18 | EC6 "the contract page names them with a real example", and `server.py`'s nested `returns` map | `D::test_the_contract_page_publishes_a_new_version_with_a_changelog_row_naming_both_fields`, `D::test_the_contract_page_documents_the_new_field_in_the_per_receptor_table[*]`, `D::test_the_contract_pages_real_example_shows_both_new_fields`, `D::test_the_tool_declares_the_new_per_receptor_fields[*]` | `docs/contracts/protein-preparer.md` publishes at least 1.4.0 with a changelog row for that version naming both fields; the per-receptor entry table has exactly one row per field, each saying what it holds; one JSON example on the page shows both; the `returns=` map registered in `services/protein_preparer/server.py` names both inside its `prepared_proteins` entry |
+| A18 | EC6 "the contract page names them with a real example", and `server.py`'s nested `returns` map | `D::test_the_contract_page_publishes_a_new_version_with_a_changelog_row_naming_both_fields`, `D::test_the_contract_page_documents_the_new_field_in_the_per_receptor_table[*]`, `D::test_the_contract_pages_real_example_shows_both_new_fields`, `D::test_the_tool_declares_the_new_per_receptor_fields[*]` | `docs/contracts/protein-preparer.md` publishes at least 1.4.0 with a changelog row for that version naming both fields; the per-receptor entry table has exactly one row per field, each saying what it holds; one JSON example on the page shows both; `prepare_proteins`' `returns` map, as the real protein-preparer server's `tools/list` declares it, names both inside its one `prepared_proteins` entry |
 | A19 | EC7 "3PTB prepares on the trustworthy path and 3ERT's fallback reason carries pdb2pqr's own message — both measured once on real data" | `L::test_3ptb_prepares_on_the_trustworthy_path`, `L::test_3erts_reason_carries_pdb2pqrs_own_message_or_it_prepares` (receptor + live tier) | 3PTB, downloaded from RCSB, really carries `184A`, `188A` and `221A`, and prepares with `meeko_polymer` / `amber` / `propka`, no `fallback_reason`, all three identities in `renumbered_residues`, and no non-integer residue field in the prepared PDB. 3ERT either prepares on the trustworthy path, or falls back with a reason that names pdb2pqr and is more than the bare `pdb2pqr exited 1: RuntimeError` the issue recorded |
 | A20 | EC7 "… and recorded in this stage file" | `D::test_the_stage_file_records_what_3ptb_prepared_as`, `D::test_the_stage_file_records_3erts_fallback_reason_in_full` | `docs/stages/28/stage.md` has a line naming 3PTB together with `meeko_polymer`, and a line naming 3ERT together with pdb2pqr's own message (`pdb2pqr exited …`) or with `meeko_polymer` if it prepares after all. The measurement is the owner's real-data run; this pins that its answer is written down |
 | A21 | Q6 "a check that never runs in CI is not a check", and the stage's four-place note | `D::test_the_receptor_tier_manifest_names_this_stages_chemistry_check` | `tools.tiers.TIERS["receptor"].files` names `tests/acceptance/28/test_stage28_receptor_chemistry.py`; Stage 25's frozen checks then force the CI job, CLAUDE.md and `docs/DOCKER_DEPLOYMENT.md` to agree |
@@ -137,7 +137,8 @@ redocking gate at 1HSG, 6W63 and 1STP.
 
 ## Harness needed
 
-No `tests/harness/` function: the receptor path has none today, and
+No new `tests/harness/` function. A18 builds the protein-preparer server with the existing
+`stubbed_tool_server` and `auth_headers`. The receptor path has no builder there, and
 `tests/acceptance/2/stage2_support.py` cannot be imported across spec folders, so this stage's
 folder carries its own `stage28_support.py` (`prepare`, `only_entry`, `receptor_text`,
 `prepared_pdb_text`, `plant_insertion_code`, the PQR readers and builders).
@@ -224,8 +225,10 @@ author's to edit; the builder updates them in one change (A21).
 - **`keep_residues` speaking the new identity.** The triples are a report, not a request;
   `keep_residues` still names residues by name and still cannot be honoured on this path (Stage 2's
   A21).
-- **The MCP transport.** A18 reads the `returns=` map out of `server.py`; that the running service
-  reports it over JSON-RPC is `tests/test_mcp_contract.py`'s job.
+- **The deployed service's answer.** A18 asks the real server class for `tools/list` through Flask's
+  test client, with stand-in chemistry and no socket. Asking a running container is Stage 14's
+  Docker-tier check, which compares the top-level `returns` fields only, not those inside a
+  `prepared_proteins` entry.
 - **Determinism beyond this host and image.** The atom counts and type histograms were measured on
   x86-64 in `mcp-protein-preparer-test:r13` with the pinned stack; A2 compares the two runs with
   each other, so a different build could shift both without failing.

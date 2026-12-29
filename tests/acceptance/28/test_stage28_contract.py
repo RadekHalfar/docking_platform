@@ -2,8 +2,9 @@
 stage file's record of the two real receptors (EC7's recorded half), and the tier manifest that
 makes the receptor-tier checks run in CI.
 
-JSON and prose only: the schema, the committed producer examples, `tools/check_contracts.py`, the
-contract page, the Tool's `returns` map, `tools/tiers.py` and `docs/stages/28/stage.md`.
+No chemistry: the schema, the committed producer examples, `tools/check_contracts.py`, the
+contract page, the `returns` map the Tool declares through `tools/list`, `tools/tiers.py` and
+`docs/stages/28/stage.md`.
 
     PLAYBOOK_RUN_ALL_SPECS=1 python3 -m pytest tests/acceptance/28/test_stage28_contract.py \
       -p no:cacheprovider
@@ -186,10 +187,11 @@ def test_the_contract_pages_real_example_shows_both_new_fields():
 
 
 @pytest.mark.parametrize("field", NEW_FIELDS)
-def test_the_tool_declares_the_new_per_receptor_fields(field):
+def test_the_tool_declares_the_new_per_receptor_fields(tmp_path, field):
     """EC6: "`services/protein_preparer/server.py`'s nested `returns` map gains them too" — the
-    page's rule is that `returns` names the schema's fields."""
-    returns = declared_returns()
+    page's rule is that `returns` names the schema's fields. Read where a caller reads it, in the
+    server's `tools/list` reply."""
+    returns = declared_returns(tmp_path / "server")
     [entry] = returns["prepared_proteins"]
 
     assert field in entry, sorted(entry)

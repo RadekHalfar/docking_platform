@@ -281,7 +281,6 @@ def prepared_pdb_text(entry: dict) -> str:
 CONTRACT_DIR = REPO / "contracts" / "protein-preparer"
 SCHEMA_PATH = CONTRACT_DIR / "protein-preparer.v1.schema.json"
 CONTRACT_PAGE = REPO / "docs" / "contracts" / "protein-preparer.md"
-SERVER_SOURCE = REPO / "services" / "protein_preparer" / "server.py"
 STAGE_FILE = REPO / "docs" / "stages" / "28" / "stage.md"
 
 
@@ -311,20 +310,21 @@ def stage_file_text() -> str:
     return STAGE_FILE.read_text(encoding="utf-8")
 
 
-def declared_returns() -> dict:
-    """The `returns=` map `services/protein_preparer/server.py` registers the Tool with."""
-    import ast
+def declared_returns(root: Path) -> dict:
+    """The `returns` map `prepare_proteins` declares, as `tools/list` answers it: the real
+    protein-preparer server, built under *root* around the harness's stand-in chemistry (so it
+    builds without RDKit), asked through Flask's test client."""
+    from tests import harness
 
-    tree = ast.parse(SERVER_SOURCE.read_text(encoding="utf-8"), filename=str(SERVER_SOURCE))
-    found = [
-        keyword.value
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        for keyword in node.keywords
-        if keyword.arg == "returns"
-    ]
-    assert len(found) == 1, f"server.py registers {len(found)} returns= maps"
-    return ast.literal_eval(found[0])
+    server = harness.stubbed_tool_server("protein_preparer", root)
+    reply = server.app.test_client().post(
+        "/mcp", json={"jsonrpc": "2.0", "id": "s28-list", "method": "tools/list"},
+        headers=harness.auth_headers(),
+    )
+    assert reply.status_code == 200, reply.get_data(as_text=True)
+    tools = {tool["name"]: tool for tool in reply.get_json()["result"]["tools"]}
+    assert "prepare_proteins" in tools, sorted(tools)
+    return tools["prepare_proteins"]["returns"]
 
 
 def run_tool(*args: str) -> subprocess.CompletedProcess:
